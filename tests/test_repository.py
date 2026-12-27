@@ -5,7 +5,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DENYLIST = ROOT / "denylist.local.txt"
 FOLDERS = ("ant_farm", "ui", "ui/src/screens", "ui/src/components", "ui/src/lib", "ui/src/dev", "tests", "docs")
 ROOT_LIMIT = 60
 
@@ -15,14 +14,26 @@ def git(*args: str) -> str:
                           text=True, encoding="utf-8").stdout
 
 
+def denylist() -> Path:
+    """The list of this folder or, in a worktree without one, the list of the main checkout."""
+    here = ROOT / "denylist.local.txt"
+    return here if here.exists() else Path(git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()).parent / here.name
+
+
+def staged_otherwise() -> dict[str, bytes]:
+    """What the next commit holds and the disk no longer does: a file changed or deleted after `git add`."""
+    names = git("diff", "--name-only", "--diff-filter=MDT").splitlines()
+    return {name: subprocess.run(["git", "-C", str(ROOT), "show", f":{name}"], check=True, capture_output=True).stdout
+            for name in names}
+
+
 def public_files() -> list[str]:
     """Tracked or not, all that git does not ignore: what a commit could publish."""
     return [name for name in git("ls-files", "-co", "--exclude-standard").splitlines() if (ROOT / name).is_file()]
 
 
-def readable(file: Path) -> str:
+def readable(data: bytes) -> str:
     """The text of a file. A binary one has none, and the hashes of the lock file hold short terms by chance."""
-    data = file.read_bytes()
     return "" if b"\0" in data else re.sub(r'"integrity": "[^"]*"', "", data.decode("utf-8", "replace"))
 
 
@@ -40,11 +51,13 @@ def find_terms(terms: list[str], name: str, text: str) -> list[str]:
 
 class Boundary(unittest.TestCase):
     def test_nothing_private_can_be_published(self):
-        if not DENYLIST.exists():
+        listed = denylist()
+        if not listed.exists():
             self.assertFalse((ROOT / "config.local.json").exists(), "a project is followed: write denylist.local.txt")
             self.skipTest("there is no denylist.local.txt: NOTHING WAS CHECKED against private names")
-        terms = DENYLIST.read_text(encoding="utf-8").splitlines()
-        found = [hit for name in public_files() for hit in find_terms(terms, name, readable(ROOT / name))]
+        terms = listed.read_text(encoding="utf-8").splitlines()
+        files = [(name, (ROOT / name).read_bytes()) for name in public_files()] + list(staged_otherwise().items())
+        found = [hit for name, data in files for hit in find_terms(terms, name, readable(data))]
         self.assertEqual(found, [])
 
     def test_a_term_is_found_as_a_word_in_any_case_and_not_inside_another(self):
@@ -87,7 +100,8 @@ class Context(unittest.TestCase):
             for token in re.findall(r"`([^`\s*<>]+)`", text):
                 looks_like_path = re.fullmatch(r"[\w.@-]+(/[\w.@-]+)*/?", token) and (
                     "/" in token or token.endswith((".py", ".ts", ".tsx", ".css", ".md", ".json", ".txt")))
-                if looks_like_path and ".local." not in token and not (
+                built_or_private = token.startswith("ui/dist") or ".local." in token  # git ignores them: a new copy has none
+                if looks_like_path and not built_or_private and not (
                         (ROOT / token).exists() or (file.parent / token).exists()):
                     missing.append(f"{name} -> {token}")
             for link in re.findall(r"\]\(([^)#\s]+)", text):

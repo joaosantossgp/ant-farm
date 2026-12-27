@@ -15,9 +15,12 @@ python -m venv .venv
 npm --prefix ui ci
 npm --prefix ui run build
 Copy-Item config.example.json config.local.json
+git config core.hooksPath .githooks
 ```
 
-Then fill in two files that git ignores:
+The last line turns on the checks before each commit and each push, in every worktree of this clone.
+
+Fill in two files that git ignores:
 
 - `config.local.json`: [docs/data-sources.md](docs/data-sources.md) says what each key is. `--config FILE`
   opens the window with another one; end its name in `.local.json`, so git ignores it too.

@@ -66,6 +66,31 @@ in use.
 The spread is wide, so one number would be a promise nobody can keep. Only past tasks that
 took longer than the one that runs count, and waiting for checks is inside them.
 
+## 2026-12-27: the checks run on this computer, not on a server
+
+While the repository is private, GitHub Free includes
+[12 USD of compute a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+for the whole account, about 2,000 minutes of Linux or 1,200 of Windows, and rulesets are
+[not available](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
+So the hooks run the checks and `docs/workflow.md` is kept by hand. Dependabot's own runs are free in both cases.
+
+**When it becomes public**, standard runners and rulesets are free. Turn on, together:
+
+- Before anything else, look for private names in the whole history, the issues and the pull requests. The
+  test reads only the files of today.
+- One workflow, on `pull_request` and on `main`, that runs `tests/check.py` on GitHub's Windows runner, never
+  on a computer of ours: a pull request from anyone would run its code there.
+- `permissions: contents: read`, no secret, and never `pull_request_target`, which gives code from outside
+  more than that. Actions pinned to a commit, and `github-actions` added to `.github/dependabot.yml`.
+- A ruleset on `main`: only by pull request, with that check passed; no forced push, no deletion.
+
+The server will not have the list of private names, so that test is skipped there. The hook stays its only guard.
+
+## 2026-12-27: a limit on what the page loads at start
+
+810 kB, fonts included; it took 784 kB when the limit was set, 538 of them fonts. The room is less than
+assistant-ui weighs (176 kB), so bringing that back into the start fails.
+
 ## Open
 
 - Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Both hooks end here. A worktree has no .venv of its own: the one of the main checkout serves.
+python=.venv/Scripts/python.exe
+[ -x "$python" ] || python="$(git rev-parse --path-format=absolute --git-common-dir)/../$python"
+if [ ! -x "$python" ]; then
+  echo "REFUSED: there is no .venv to run the checks with. README.md, Set up." >&2
+  exit 1
+fi
+"$python" tests/check.py "$@" && exit 0
+echo "REFUSED: a check failed, and the reason is above. Correct it and try again; do not skip the hook." >&2
+exit 1

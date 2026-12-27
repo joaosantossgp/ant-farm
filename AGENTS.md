@@ -18,13 +18,14 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 | Follow another project; know where a figure comes from and how old it is | `docs/data-sources.md` |
 | Know why something is as it is | `docs/decisions.md` |
 | Know how the screen should look and speak | `docs/design.md` |
+| Start, check, review or merge any change; update a dependency | `docs/workflow.md` |
 
 ## Commands
 
 From the root. Setup and how to open the window: `README.md`.
 
-- Tests: `.\.venv\Scripts\python.exe -m unittest discover -s tests`
-- Types and build: `npm --prefix ui run build` (the window shows the built page, so
+- Every check, before a push: `.\.venv\Scripts\python.exe tests/check.py`
+- Types and build alone: `npm --prefix ui run build` (the window shows the built page, so
   build before you look)
 
 ## Hard rules
