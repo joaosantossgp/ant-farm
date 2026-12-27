@@ -11,6 +11,7 @@ Python's own `unittest`, and the test runner that comes with Node; no other tool
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
+- `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of

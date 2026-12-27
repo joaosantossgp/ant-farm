@@ -6,6 +6,8 @@
     "module": "ESNext",
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "moduleResolution": "bundler",
     "isolatedModules": true,
     "noEmit": true,
