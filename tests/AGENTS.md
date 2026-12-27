@@ -9,6 +9,7 @@ Python's own `unittest`; no other tool. What is in TypeScript is run by Node alo
 - `test_dev.py`: picks, queue and the agents' command, with a stand-in for the window. Derive a
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
+- `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
