@@ -1,5 +1,6 @@
 /** The scene with invented projects, for `scene.html`. In the address: ?projects=40&mode=light&motion=little&letter=16&spacing=normal&soil=areia */
 import "../index.css";
+import "./demo.css";
 
 import { Scene } from "./scene.ts";
 import { SOILS } from "./soils.ts";
