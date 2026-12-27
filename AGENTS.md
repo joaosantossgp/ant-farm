@@ -10,7 +10,6 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 |---|---|
 | Read a record in another way, change the estimate or the plan limit | `ant_farm/AGENTS.md`, then `ant_farm/records.py` |
 | Change what needs the person, the order of what is next, or "published" | `ant_farm/board.py` |
-| Change what is said of every project at once, or how many tasks still fit in the limit | `ant_farm/land.py` |
 | Ask GitHub for something else | `ant_farm/github.py` |
 | Add a method the page can call; window, address or browser flags | `ant_farm/__main__.py` and `ui/src/lib/bridge.ts` |
 | Change what a section says or how the layouts differ | `ui/src/screens/AGENTS.md` |

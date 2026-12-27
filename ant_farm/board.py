@@ -2,17 +2,18 @@
 from __future__ import annotations
 
 import os
-import queue
 import re
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
 from ant_farm import github, records
 
 GITHUB_EVERY_S = 5 * 60
-_turns: queue.SimpleQueue[Project] = queue.SimpleQueue()  # whose GitHub is read next: never two at once
+_turns: deque[Project] = deque()  # whose GitHub is read next: never two at once
+_asking = threading.Condition()
 
 
 class Project:
@@ -27,13 +28,17 @@ class Project:
         self._quotas: tuple[float, list] | None = None  # when `_logs` looked, and what it found
 
     def look_at_github(self, now: bool = False) -> None:
-        """Read GitHub in the background, when the last look is old enough or the person asked for it.
-        shortcut: a project waits for the ones asked before it, a second or two each; a front of the line for the one the
-        person asked for, when many are followed."""
-        if self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
-            return
-        self.reading, self._asked = True, time.monotonic()
-        _turns.put(self)
+        """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
+        the front. At worst it waits for the one being read, whose three calls take up to `github.CALL_S` each: a minute.
+        The others wait as long for each one before them. Without a network each call fails at once."""
+        with _asking:
+            if now and self in _turns:
+                _turns.remove(self)
+            elif self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
+                return
+            self.reading, self._asked = True, time.monotonic()
+            _turns.insert(0 if now else len(_turns), self)
+            _asking.notify()
 
     def _fetch(self) -> None:
         try:
@@ -41,7 +46,7 @@ class Project:
                 rows, _ = self._ledger()
             except OSError:
                 rows = []  # the board says so; the issues can still be read
-            lock, kept, _ = self._saved_runs()
+            lock, kept, *_ = self._saved_runs()
             self.github = github.fetch(
                 self.config, {run["issue"] for run in kept} | ({lock["issue"]} if _running(lock) else set()),
                 {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)})
@@ -58,12 +63,16 @@ class Project:
         """When the last look that worked was, when the last one failed if it did, and whether one is on its way."""
         return {"at": self.github and self.github["at"], "failed": self.failed and self.failed["at"], "reading": self.reading}
 
-    def _saved_runs(self) -> tuple[dict, list[dict], list[int]]:
-        """The lock, the runs that are not over, and the issues whose saved state could not be read."""
+    def _saved_runs(self) -> tuple[dict, list[dict], list[int], str | None]:
+        """The lock, the runs that are not over, the issues whose saved state could not be read, and why there is no list
+        of runs, when it was refused."""
         if self.folder is None:
-            return {"state": "none"}, [], []
+            return {"state": "none"}, [], [], None
         lock = records.read_lock(self.folder)
-        return lock, *records.kept_runs(self.folder, self.files, _running(lock))
+        try:
+            return lock, *records.kept_runs(self.folder, self.files, _running(lock)), None
+        except OSError as exc:
+            return lock, [], [], str(exc)
 
     def _log(self, folder: Path, issue: int) -> list[dict]:
         return self.files.get(folder / "runs" / str(issue) / "run.log", records.parse_log)
@@ -88,7 +97,9 @@ class Project:
         if bad:
             notice("warning", "The ledger has lines that cannot be read",
                    f"Line {', '.join(map(str, bad))}: left out of the list, the times and the estimate.")
-        real, kept, unread = self._saved_runs()
+        real, kept, unread, unlisted = self._saved_runs()
+        if unlisted:
+            notice("warning", "The saved runs cannot be listed", "One of them may be waiting for you.", unlisted)
         if unread:
             notice("warning", "A saved run cannot be read", f"Issue {_numbers(unread)}: it may be waiting for you.")
         if real["state"] == "dead":
@@ -129,7 +140,11 @@ class Project:
         if self._quotas and time.monotonic() - self._quotas[0] < old_s:
             return self._quotas[1]
         found = []
-        for run in records.run_folders(self.folder).values() if self.folder else ():
+        try:
+            runs = records.run_folders(self.folder) if self.folder else {}
+        except OSError:
+            runs = {}  # `_saved_runs` says so
+        for run in runs.values():
             try:
                 found.append(self.files.get(f"{run}/run.log", records.log_quota))
             except OSError:
@@ -214,11 +229,14 @@ class Project:
             return min(ranks, default=99), issue["issue"]
 
         ready = sorted(gh["ready"] if gh else (), key=order)
-        ran = records.run_folders(self.folder) if self.folder and ready else {}
+        try:
+            ran = records.run_folders(self.folder) if self.folder and ready else {}
+        except OSError:
+            ran = {issue["issue"] for issue in ready}  # any of them may have run
         trees = self._trees() if ready else {}
         for issue in ready:
             number = issue["issue"]
-            if number == active or number in ran and Path(ran[number], "state.json").exists():
+            if number == active or number in ran and (self.folder / "runs" / str(number) / "state.json").exists():
                 continue  # a saved run is above, and a new one is refused while it is there
             why = "waits for you" if labels["waits"] in issue["labels"] else self._refusal(issue, gh, trees)
             found.append({"issue": number, "title": issue["title"], "kept": False, "why": why})
@@ -288,7 +306,10 @@ class Project:
 
 def _take_turns() -> None:
     while True:
-        _turns.get()._fetch()
+        with _asking:
+            _asking.wait_for(lambda: _turns)
+            project = _turns.popleft()
+        project._fetch()
 
 
 threading.Thread(target=_take_turns, daemon=True).start()

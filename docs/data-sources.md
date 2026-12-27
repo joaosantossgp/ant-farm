@@ -48,7 +48,8 @@ change in the code:
 
 Two `gh` calls, read-only, and one local `git` for branches, in the background: on
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
-asked. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
+worst. When a look fails, the one before stays with its time, and the header and a notice say it failed.
 
 | On screen | From |
 |---|---|
@@ -65,11 +66,12 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 | What | From | When it is not known |
 |---|---|---|
 | Question of a waiting task | `question` in its saved state, whole: text, options, each with a name and a meaning, and a recommended one that is among them | The task waits as "stopped", without the question |
+| `problem` | A folder, ledger line, saved run or list of runs that cannot be read, and a list of GitHub cut at 100, when `queued` is at least what it says | |
 | Failed | A saved run that the machine stopped, or whose process is gone | |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
 | AI of a running task | `ai` in the ledger line of an earlier run of it: the saved state of a live run is not opened | null |
 | Deliveries of the week | The delivered list, by day of this computer, today and the 6 before | null in each day when the ledger cannot be read or there is no driver |
-| Cost of the same days | `usage.cost_usd` in the ledger. A line has the total of its issue so far, so it counts for what is above the highest line before it. A run discarded and started again is counted short | null when no line of those days has a cost. `tasks` says how many issues have one |
+| Cost of the same days | `usage.cost_usd` in the ledger. A line has the total of its issue so far, so it counts for what is above the line before it, and whole when it is below: that run was discarded and started again. **Still short:** one started again whose first line is already above the last line of the discarded one counts only for the difference, and a run that was killed counts with the next line of its issue | null when no line of those days has a cost. `tasks` says how many issues have one |
 | Share of the plan limit that is | That cost, times how much the used share rose for each unit of cost (`quota_before` and `quota_after`), over the past runs of all the projects. A fall is a reset and is left out. **An estimate, on the high side:** what the person or another project used during a run is in the rise too | null when the rises add up to less than 5% of the limit |
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops | null under 5 merged tasks with a cost, or when the reading is older than its window |
 

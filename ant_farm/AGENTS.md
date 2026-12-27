@@ -14,7 +14,7 @@ object, the board. It writes nothing in a followed project. What it keeps is in
   made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads for all the projects, in turn: never two at once.
+  thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **Picks, queue and commands of agents:** `dev.py`. Its first lines describe the files.

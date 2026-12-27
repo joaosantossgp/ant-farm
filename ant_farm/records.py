@@ -5,7 +5,7 @@ The records folder of a project holds:
                           quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone; ai
   runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
   runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree,
-                          conversation, question {"text", "options": [{"name", "meaning"}], "recommended", "why"}
+                          question {"text", "options": [{"name", "meaning"}], "recommended", "why"}
   run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
   queue.log               "--- <instant>" and then how that queue ended, a line each
 """
@@ -143,13 +143,15 @@ def estimate(rows: list[dict], took: dict[int, float], issue: int, elapsed: floa
 
 
 def added(rows: list[dict]) -> list[tuple[dict, float]]:
-    """Each run with the cost it added to its issue: what is above the highest total seen for it."""
-    top: dict = {}
+    """Each run with the cost it added to its issue: what its total is above the one before. A total that fell is of a
+    run that was discarded and started again, and counts whole."""
+    last: dict = {}
     found = []
     for row in rows:
-        before = top.get(row["issue"], 0.0)
-        top[row["issue"]] = max(before, row["cost"] or 0.0)
-        found.append((row, top[row["issue"]] - before))
+        before, total = last.get(row["issue"], 0.0), row["cost"]
+        if total is not None:
+            last[row["issue"]] = total
+        found.append((row, 0.0 if total is None else total - before if total >= before else total))
     return found
 
 
@@ -214,7 +216,7 @@ def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[dateti
     newest: dict[str, tuple[datetime, float]] = {}
     for at, shares in readings:
         for window, share in shares.items():
-            if window in WINDOWS and isinstance(share, (int, float)) and (window not in newest or at > newest[window][0]):
+            if window in WINDOWS and _number(share) is not None and (window not in newest or at > newest[window][0]):
                 newest[window] = (at, float(share))
     return newest
 
@@ -343,7 +345,7 @@ def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dic
         try:
             state = files.get(path, json.loads)
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
-                                                          "owner_asked", "worktree", "conversation")}
+                                                          "owner_asked", "worktree")}
                          | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": _question(state.get("question"))})
         except FileNotFoundError:
             continue  # this run is over

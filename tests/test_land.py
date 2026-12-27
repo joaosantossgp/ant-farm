@@ -217,6 +217,35 @@ class Land(Demo):
         self.assertIn("ledger could not be read", answer["problem"])
         self.assertEqual((answer["week"], answer["last"], answer["spent"]["week"]), ([None] * 7, None, None))
 
+    def test_a_list_that_was_cut_is_said(self):
+        self.ledger("")
+        self.github([(1, ["size:s"])], cut=["ready"])
+        self.assertIn("only the first 100 were read of: ready", self.land()["problem"])
+        self.project.folder = self.root / "gone"
+        self.assertRegex(self.land()["problem"], "does not exist.*first 100")
+
+    def test_runs_that_cannot_be_listed_are_said(self):
+        self.ledger(self.delivery(1, NOW))
+        self.github([(2, ["size:s"])])
+        with mock.patch("os.scandir", side_effect=PermissionError("the door is locked")):
+            answer = self.land()
+        self.assertIn("The saved runs cannot be listed: the door is locked", answer["problem"])
+        self.assertEqual((answer["driver"], answer["week"][-1], answer["queued"], answer["next"]), ("idle", 1, None, None))
+
+    def test_a_first_run_has_a_reading_of_the_limit_before_it_has_a_ledger(self):
+        (self.records / "runs/1").mkdir()
+        (self.records / "runs/1/run.log").write_text(
+            "10:00:00 --- 2030-01-08, issue #1\n11:55:00 refused: 95% of the 5-hour Claude quota is used\n", encoding="utf-8")
+        self.assertEqual(land.every([self.project], NOW)["limit"]["five_hour"]["share"], 0.95)
+
+    def test_a_running_task_costs_no_estimate(self):
+        self.ledger(self.delivery(1, NOW))
+        self.lock(os.getpid(), 7)
+        (self.records / "runs/7").mkdir()
+        (self.records / "runs/7/run.log").write_text(LOG, encoding="utf-8")
+        with mock.patch.object(Project, "_took", side_effect=AssertionError("nobody asked")):
+            self.assertEqual([item["issue"] for item in self.land()["running"]], [7])
+
     def test_one_broken_project_does_not_take_the_others(self):
         config = self.project.config
         away, broken = Project(config | {"name": "Away", "records": "gone"}), Project(config | {"name": "Broken"})
@@ -304,6 +333,30 @@ class Land(Demo):
             while any(project.reading for project in projects) and time.monotonic() < until:
                 time.sleep(0.01)
         self.assertEqual((most, [project.failed for project in projects]), ([1] * 4, [None] * 4))
+
+    def test_a_refresh_of_the_person_goes_to_the_front(self):
+        go, order = threading.Event(), []
+
+        def fetch(config, *_):
+            order.append(config["name"])
+            go.wait(10)
+            return {}
+
+        first, second, third, last = (Project(self.project.config | {"name": name}) for name in ("first", "second", "third", "last"))
+        with mock.patch.object(board.github, "fetch", fetch):
+            first.look_at_github()
+            until = time.monotonic() + 10
+            while not order and time.monotonic() < until:
+                time.sleep(0.01)
+            second.look_at_github()
+            third.look_at_github()
+            third.look_at_github(now=True)  # it waited for its turn already
+            last.look_at_github(now=True)
+            first.look_at_github(now=True)  # it is being read: once is enough
+            go.set()
+            while any(project.reading for project in (first, second, third, last)) and time.monotonic() < until:
+                time.sleep(0.01)
+        self.assertEqual(order, ["first", "last", "third", "second"])
 
 
 class Example(unittest.TestCase):

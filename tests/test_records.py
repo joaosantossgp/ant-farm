@@ -4,13 +4,14 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import records
+from ant_farm import github, records
 from ant_farm.board import Project
 
 LOG = """10:00:00 --- 2030-01-01, issue #7
@@ -77,6 +78,8 @@ class Reading(unittest.TestCase):
         found = records.quota(rows, [records.log_quota(text)], last + timedelta(hours=5))
         self.assertEqual((found["five_hour"]["share"], found["five_hour"]["over"]), (0.88, True))
         self.assertEqual((found["seven_day"]["share"], found["seven_day"]["over"]), (0.2, False))
+        rows[0]["quota"] = json.loads('{"five_hour": NaN, "seven_day": Infinity}')
+        self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1})]], last), {"five_hour": None, "seven_day": None})
         self.assertEqual(records.quota([], [], last), {"five_hour": None, "seven_day": None})
 
 
@@ -95,6 +98,11 @@ class Spending(unittest.TestCase):
         self.assertEqual(records.spent(rows, since), 9)
         self.assertEqual(records.spent(rows, since + timedelta(hours=1, minutes=1)), 5)  # of issue 1 only the 2 it added
         self.assertEqual(records.spent([], since), 0)
+
+    def test_a_run_that_starts_again_counts_whole(self):
+        rows = spending((1, 40, 0, 0, "stopped: a conflict"), (1, None, 0, 0, "machine stop: no"), (1, 12, 0, 0, "stopped: no"), (1, 15, 0, 0))
+        self.assertEqual([cost for _, cost in records.added(rows)], [40, 0, 12, 3])
+        self.assertEqual(records.task_costs(rows), [55])
 
     def test_old_rows_have_no_cost_and_no_reading(self):
         rows, bad = records.parse_ledger("\n".join([
@@ -126,6 +134,25 @@ class Spending(unittest.TestCase):
         self.assertIsNone(records.fits(spending(*few, (5, 10, 0, 0.1, "stopped: a conflict")), "five_hour", 1))
         self.assertIsNone(records.fits(spending(*few, (5, None, 0, 0.1)), "five_hour", 1))
         self.assertIsNone(records.fits(spending(*[(number, 10, 0, 0) for number in range(9)]), "five_hour", 1))
+
+
+class Command(unittest.TestCase):
+    def test_a_call_ends_at_its_limit_with_all_it_started(self):
+        """The child is gone and its own child holds the pipe; or both are there, and both are ended."""
+        with tempfile.TemporaryDirectory() as folder:
+            mark = Path(folder) / "pid"
+            for stays in ("", "time.sleep(20)"):
+                child = "import time; time.sleep(6)"
+                code = (f"import pathlib, subprocess, sys, time; child = subprocess.Popen([sys.executable, '-c', {child!r}]); "
+                        f"pathlib.Path({str(mark)!r}).write_text(str(child.pid)); {stays}")
+                began = time.monotonic()
+                with self.assertRaisesRegex(RuntimeError, "timed out after 1.5 s"):
+                    github.run([sys.executable, "-c", code], timeout=1.5)
+                self.assertLess(time.monotonic() - began, 5)
+                if stays:
+                    self.assertFalse(records.pid_alive(int(mark.read_text())))
+            while records.pid_alive(int(mark.read_text())):
+                time.sleep(0.05)
 
 
 class Window(unittest.TestCase):
@@ -237,13 +264,21 @@ class Folder(Demo):
                   good | {"options": [{"name": "Blue"}]}, good | {"options": None}, good | {"recommended": "Green"},
                   good | {"why": 3}, {"text": "Which color?"}]
         for issue, question in enumerate([good, good | {"recommended": None, "why": None}, *broken], 1):
-            self.save(issue, stopped="a decision is missing", question=question, conversation="abc")
+            self.save(issue, stopped="a decision is missing", question=question)
         kept, bad = records.kept_runs(self.records, records.Files(), None)
         found = {run["issue"]: run["question"] for run in kept}
-        self.assertEqual((bad, len(kept), {run["conversation"] for run in kept}), ([], 13, {"abc"}))
+        self.assertEqual((bad, len(kept)), ([], 13))
         self.assertEqual(found.pop(1), {key: good[key] for key in ("text", "options", "recommended", "why")})
         self.assertEqual((found[2]["recommended"], found.pop(2)["why"]), (None, None))
         self.assertEqual(set(found.values()), {None})
+
+    def test_a_folder_of_runs_that_cannot_be_listed_is_said(self):
+        self.save(1, stopped="a decision is missing")
+        self.github([(1, ["size:s"]), (2, ["size:s"])])
+        with mock.patch("os.scandir", side_effect=PermissionError("the door is locked")):
+            board = self.project.board()
+        self.assertIn("The saved runs cannot be listed", [notice["title"] for notice in board["notices"]])
+        self.assertEqual(([item["issue"] for item in board["next"]], board["quota"]["five_hour"]), ([2], None))
 
     def test_what_waits_for_the_owner(self):
         self.save(1, stopped="look at the color", held=True)

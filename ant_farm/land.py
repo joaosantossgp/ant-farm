@@ -5,9 +5,10 @@ It is made from what `Project` reads for its board, and never from a replay. Wha
 """
 from __future__ import annotations
 
+from contextlib import suppress
 from datetime import datetime, time, timedelta
 
-from ant_farm import records
+from ant_farm import github, records
 from ant_farm.board import Project, _running, _split, _titles, _waits
 
 DAYS = 7
@@ -19,11 +20,10 @@ def every(projects: list[Project], now: datetime) -> dict:
     """All the projects, and how much still fits in the plan limit, which they share."""
     rows, logs = [], []
     for number, project in enumerate({project.folder: project for project in projects}.values()):  # two may follow one folder
-        try:
+        with suppress(Exception):  # the project says so itself, below. One in its first run has a log and no ledger yet
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
+        with suppress(Exception):  # the other readings of the limit count then
             logs += project._logs(LOGS_EVERY_S)
-        except Exception:
-            continue  # the project says of its ledger itself, below; without a log, the other readings of the limit count
     rates = {window: records.share_per_cost(rows, window) for window in records.WINDOWS}
     return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)],
             "limit": limit(rows, logs, now)}
@@ -44,10 +44,11 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
 
 def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> dict:
     gh = project.github
+    problems = [f"GitHub has more than one page: only the first {github.LIMIT} were read of: {', '.join(gh['cut'])}"] \
+        if gh and gh["cut"] else []
     if project.folder and not project.folder.is_dir():
         # GitHub alone can still say who waits, but not what comes next: that depends on the saved runs.
-        return {"problem": f"The records folder does not exist: {project.folder}", "waits": _waiting(project, [], gh, None)}
-    problems = []
+        return {"problem": "; ".join([f"The records folder does not exist: {project.folder}", *problems]), "waits": _waiting(project, [], gh, None)}
     try:
         rows, bad = project._ledger()
         if bad:
@@ -55,7 +56,9 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     except OSError as exc:
         rows = None
         problems.append(f"The ledger could not be read: {exc}")
-    lock, kept, unread = project._saved_runs()
+    lock, kept, unread, unlisted = project._saved_runs()
+    if unlisted:
+        problems.append(f"The saved runs cannot be listed: {unlisted}")
     if unread:
         problems.append(f"A saved run cannot be read, and may wait for you: {', '.join(f'#{issue}' for issue in unread)}")
     titles = _titles(rows or [], kept, gh)
@@ -65,7 +68,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         "problem": "; ".join(problems) or None, "running": _at_work(project, lock, now, rows or [], titles),
         "waits": _waiting(project, kept, gh, active),
         "failed": [{"issue": run["issue"], "title": run["title"], "why": why} for run in kept if (why := _failure(run, lock))]}
-    if gh:
+    if gh and not unlisted:
         ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
         found |= {"queued": len(ready), "next": {key: ready[0][key] for key in ("issue", "title")} if ready else None}
     if project.folder is None:
@@ -82,16 +85,19 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
 
 
 def _at_work(project: Project, lock: dict, now: datetime, rows: list[dict], titles: dict) -> list[dict]:
-    run = project._running(lock, project.folder, now, rows, titles)
-    if not run or not run["issue"]:
+    issue = _running(lock)
+    if not issue:
         return []  # nothing runs, or the driver is still picking one
-    view = run["view"]
+    try:
+        view = project._view(project.folder, issue, now)
+    except OSError:
+        view = None  # no log yet
     stage = view and view["stage"] and {key: view["stage"][key] for key in ("number", "name")}
-    return [{"issue": run["issue"], "title": run["title"], "stage": stage,
+    return [{"issue": issue, "title": titles.get(issue), "stage": stage,
              "work": project.config.get("works", {}).get(str(stage["number"])) if stage else None,
              # The saved state of an issue that runs is not opened, so only an earlier run of it can say this.
-             "ai": next((row["ai"] for row in reversed(rows) if row["issue"] == run["issue"] and row["ai"]), None),
-             "minutes": view and int(view["minutes"])}]
+             "ai": next((row["ai"] for row in reversed(rows) if row["issue"] == issue and row["ai"]), None),
+             "minutes": int(view["minutes"]) if view and view["started"] else None}]
 
 
 def _waiting(project: Project, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
