@@ -1,12 +1,14 @@
 """One read-only look at a project's GitHub: two calls of `gh` and one of `git`."""
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import subprocess
 from datetime import datetime
 
 LIMIT = 100  # what one page of the query holds
+CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
   repository(owner: $owner, name: $name) {
@@ -36,12 +38,23 @@ fragment facts on Issue {
 }"""
 
 
-def run(command: list[str], timeout: float = 60) -> str:
-    done = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, encoding="utf-8",
-                          errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
-    if done.returncode:
-        raise RuntimeError(f"{command[0]} exited with {done.returncode}: {done.stderr.strip()[:500]}")
-    return done.stdout
+def run(command: list[str], timeout: float = CALL_S) -> str:
+    """What the command says. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
+    then waits without a limit for whoever else holds its output."""
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        said, wrong = child.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        # One whose parent is gone already is not found by this. It is left to end by itself, and nothing waits for it.
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+        child.kill()
+        raise RuntimeError(f"{command[0]} timed out after {timeout:g} s") from None
+    if child.returncode:
+        raise RuntimeError(f"{command[0]} exited with {child.returncode}: {wrong.strip()[:500]}")
+    return said
 
 
 def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:

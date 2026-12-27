@@ -10,8 +10,11 @@ object, the board. It writes nothing in a followed project. What it keeps is in
   every few seconds.
 - **The board:** `Project.board` in `board.py` puts the sections together and decides:
   what waits, what comes next, what was published.
+- **Every project at once:** `every` in `land.py`, asked by `Api.land`: each project in a short form,
+  made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
-- **GitHub:** `fetch` in `github.py`, run in a thread by `Project.look_at_github`.
+- **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
+  thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **Picks, queue and commands of agents:** `dev.py`. Its first lines describe the files.
@@ -55,5 +58,6 @@ object, the board. It writes nothing in a followed project. What it keeps is in
 
 ## Check
 
-`tests/test_records.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_records.py`, `tests/test_land.py` for every project at once, and
+`tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

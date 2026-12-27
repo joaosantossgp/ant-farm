@@ -76,8 +76,51 @@ export type Board = {
 /** The config or the records folder cannot be read: there is no board. */
 export type NoBoard = { stamp: string; error: string; projects: string[] };
 
+/** What an agent does in a stage, by the table `works` of the config. */
+export type Work = "carrier" | "gardener" | "soldier" | "scout";
+/** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
+ * every state is in ui/src/lib/land.example.json. */
+export type Land = {
+  index: number;
+  name: string;
+  repo: string;
+  about: string | null;
+  /** "none": there is no driver here, only GitHub. "running" with nothing in `running`: it is picking a task. */
+  driver: "running" | "idle" | "dead" | "unreadable" | "none";
+  /** What cannot be read: the whole records folder, or only a part of it. Then the rest still holds. */
+  problem: string | null;
+  /** `ai`: the last one an earlier run of this task named. */
+  running: { issue: number; title: string | null; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null }[];
+  waits: {
+    issue: number;
+    title: string | null;
+    kind: "question" | "green" | "stopped" | "label";
+    since: string | null;
+    pr: number | null;
+    question: { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null } | null;
+  }[];
+  /** Stopped by the machine: nobody has to answer. The driver takes it up again, so it is counted in `queued` too. */
+  failed: { issue: number; title: string | null; why: string }[];
+  /** How many can start, and the first of them. `queued` null: GitHub or the records were not read. */
+  queued: number | null;
+  next: { issue: number; title: string } | null;
+  last: { issue: number; title: string; at: string } | null;
+  /** Deliveries of the last 7 days of this computer, today last. */
+  week: (number | null)[];
+  /** Of the same 7 days. `week`: nominal cost. `week_share`: about how much of the plan limit of 7 days that is, 1 being
+   * all of it; more than 1 is possible when the limit was renewed in between. `tasks`: how many tasks say their cost. */
+  spent: { week: number | null; week_share: number | null; tasks: number };
+  github: { at: string | null; failed: string | null; reading: boolean };
+};
+/** How many more tasks fit in what is left, if they are dear and if they are cheap. null: not enough is known, or the
+ * reading is older than its window (`over`). `tasks`: how many past ones it rests on. */
+export type Fit = { share: number; at: string; over: boolean; fits: [number, number] | null; tasks: number };
+/** `error`: the config cannot be read, and there are no projects. */
+export type Lands = { stamp: string; error: string | null; projects: Land[]; limit: { five_hour: Fit | null; seven_day: Fit | null } };
+
 type Bridge = {
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
+  land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];

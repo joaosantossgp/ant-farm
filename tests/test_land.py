@@ -1,0 +1,382 @@
+"""Every project in a short form, and the projects without a driver. Every name, number and time here is invented."""
+import json
+import os
+import shutil
+import threading
+import time
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+from ant_farm import __main__ as window
+from ant_farm import board, land
+from ant_farm.board import Project
+from test_records import LOG, Demo, ledger_line
+
+DRIVER = {"records", "worktrees", "stages"}
+EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
+
+# The answer of `land`, as ui/src/lib/bridge.ts says it. A set: one of these values. A tuple: one of these shapes.
+TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
+LAND = {
+    "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
+    "problem": MAYBE_TEXT,
+    "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
+                 "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
+    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
+               "pr": MAYBE_COUNT, "question": ({"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}, None)}],
+    "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "why": TEXT}],
+    "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
+    "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
+    "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
+    "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "reading": bool}}
+FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT}, None)
+ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT}}
+
+
+def misfits(value, shape, where: str = "answer") -> list[str]:
+    """Where `value` is not of the shape."""
+    if isinstance(shape, tuple):
+        tries = [misfits(value, one, where) for one in shape]
+        return [] if [] in tries else max(tries, key=len)
+    if isinstance(shape, dict):
+        if not isinstance(value, dict) or value.keys() != shape.keys():
+            return [f"{where}: other keys"]
+        return [found for key in shape for found in misfits(value[key], shape[key], f"{where}.{key}")]
+    if isinstance(shape, list):
+        return [found for item in value for found in misfits(item, shape[0], where)] if isinstance(value, list) else [f"{where}: no list"]
+    good = value in shape if isinstance(shape, set) else value is None if shape is None else (
+        type(value) in ((int, float) if shape is float else (shape,)))
+    return [] if good else [f"{where}: {value!r}"]
+
+
+class WithoutDriver(Demo):
+    def setUp(self):
+        super().setUp()
+        self.full = self.project.config
+        self.project = Project({key: value for key, value in self.full.items() if key not in DRIVER})
+
+    def test_project_without_driver_shows_github(self):
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        board = self.project.board(opened=1)
+        self.assertEqual((board["error"], board["lock"], board["running"], board["delivered"], board["last_run"]),
+                         (None, "none", None, [], None))
+        self.assertEqual([notice["title"] for notice in board["notices"]], ["This project has no driver here"])
+        self.assertEqual([(item["issue"], item["kind"]) for item in board["needs"]], [(8, "label")])
+        self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, None)])
+
+    def test_github_is_read_without_a_folder(self):
+        with mock.patch("ant_farm.github.fetch", return_value={}) as fetch:
+            self.project._fetch()
+        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set()), None))
+
+    def problem(self, **project) -> str | None:
+        config = self.root / "demo.json"
+        config.write_text(json.dumps({"projects": [project]}), encoding="utf-8")
+        return window.Api(config)._problem
+
+    def test_half_a_driver_in_the_config_is_an_error(self):
+        self.assertIsNone(self.problem(**self.full))
+        self.assertIsNone(self.problem(**self.project.config, about="Sells doors"))
+        self.assertIn("a project has no stages, worktrees", self.problem(**self.project.config, records="logs"))
+        self.assertIn("a project has no labels", self.problem(**{key: self.full[key] for key in self.full if key != "labels"}))
+
+    def test_a_kind_of_work_nobody_can_draw_is_an_error(self):
+        self.assertIsNone(self.problem(**self.full, works={"4": "carrier"}))
+        self.assertIn("works has painter", self.problem(**self.full, works={"4": "carrier", "5": "painter"}))
+
+    def test_there_is_nothing_to_replay(self):
+        config = self.root / "demo.json"
+        config.write_text(json.dumps({"projects": [self.project.config]}), encoding="utf-8")
+        api = window.Api(config)
+        self.assertEqual(api.replay_runs({}), [])
+        with self.assertRaisesRegex(ValueError, "no driver"):
+            api.replay_start({"issue": 1})
+
+
+NOW = datetime(2030, 1, 8, 12).astimezone()
+NOTHING = {"five_hour": None, "seven_day": None}
+QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
+            "recommended": "Blue", "why": "It is the one of the house"}
+
+
+class Land(Demo):
+    def land(self, now: datetime = NOW, project: Project | None = None, **rates) -> dict:
+        return land.land(project or self.project, 0, now, NOTHING | rates)
+
+    def ledger(self, *lines: str) -> None:
+        (self.records / "ledger.jsonl").write_text("\n".join(lines), encoding="utf-8")
+
+    def delivery(self, issue: int, ended: datetime, **more) -> str:
+        return ledger_line(issue, "08:00", 0, **{"started": (ended - timedelta(hours=1)).isoformat(), "ended": ended.isoformat()} | more)
+
+    def test_driver_running(self):
+        self.ledger(self.delivery(7, NOW - timedelta(days=30), result="stopped: a conflict", ai="Demo AI"))
+        self.lock(os.getpid(), 7)
+        (self.records / "runs/7").mkdir()
+        (self.records / "runs/7/run.log").write_text(LOG, encoding="utf-8")
+        self.project.config["works"] = {"4": "carrier"}
+        at = datetime(2030, 1, 1, 10, 15, 30).astimezone()
+        answer = self.land(at)
+        self.assertEqual((answer["driver"], answer["problem"], answer["running"]), ("running", None, [
+            {"issue": 7, "title": "Paint door 7", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo AI",
+             "minutes": 15}]))
+        self.assertEqual(self.land(at + timedelta(seconds=20)), answer)  # the answer changes with the minute, not with the clock
+        self.project.config["works"] = {"5": "gardener"}
+        self.assertIsNone(self.land(at)["running"][0]["work"])
+
+    def test_driver_running_that_picks_an_issue_has_no_task_yet(self):
+        self.lock(os.getpid(), 0)
+        self.assertEqual((self.land()["driver"], self.land()["running"]), ("running", []))
+
+    def test_driver_idle(self):
+        self.ledger("")
+        answer = self.land()
+        self.assertEqual((answer["driver"], answer["problem"], answer["last"], answer["week"]), ("idle", None, None, [0] * 7))
+        self.assertEqual(answer["spent"], {"week": 0, "week_share": None, "tasks": 0})
+
+    def test_driver_dead(self):
+        self.save(7)
+        self.save(8, stopped="the disk is full", stopped_machine=True)
+        self.lock(0, 7)
+        with mock.patch("ant_farm.records.pid_alive", return_value=False):
+            answer = self.land()
+        self.assertEqual((answer["driver"], answer["running"]), ("dead", []))
+        self.assertEqual({item["issue"]: item["why"] for item in answer["failed"]}, {7: "its process is gone", 8: "the disk is full"})
+
+    def test_driver_unreadable(self):
+        (self.records / "run.lock").write_text("{", encoding="utf-8")
+        self.assertEqual(self.land()["driver"], "unreadable")
+
+    def test_driver_none(self):
+        project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        project.github = self.project.github
+        answer = self.land(project=project)
+        self.assertEqual((answer["driver"], answer["problem"], answer["about"], answer["week"], answer["last"]),
+                         ("none", None, "Sells doors", [None] * 7, None))
+        self.assertEqual(answer["spent"], {"week": None, "week_share": None, "tasks": 0})
+        self.assertEqual((answer["queued"], answer["next"]), (1, {"issue": 1, "title": "Paint door 1"}))
+        self.assertEqual([(item["issue"], item["kind"]) for item in answer["waits"]], [(8, "label")])
+
+    def test_question_kind_wins_over_stopped(self):
+        self.save(1, stopped="a decision is missing", question=QUESTION, pr=None)
+        self.save(2, stopped="a decision is missing", question={"text": "Which"})
+        self.save(3, stopped="look at the color", held=True)
+        waits = {item["issue"]: item for item in self.land()["waits"]}
+        self.assertEqual({issue: item["kind"] for issue, item in waits.items()}, {1: "question", 2: "stopped", 3: "green"})
+        self.assertEqual((waits[1]["question"], waits[1]["pr"], waits[2]["question"], waits[3]["pr"]), (QUESTION, None, None, 103))
+
+    def test_week_is_seven_local_days_with_today_last(self):
+        def day(number: int, *clock: int) -> datetime:
+            return datetime(2030, 1, number, *clock).astimezone()
+
+        self.ledger(self.delivery(1, day(1, 23, 30)), self.delivery(2, day(2, 0, 30)), self.delivery(3, day(5, 23, 30)),
+                    self.delivery(4, day(6, 0, 30)), self.delivery(5, day(6, 9)), self.delivery(6, day(6, 9), result="stopped: no"),
+                    self.delivery(7, day(8, 0, 0)))
+        answer = self.land()
+        self.assertEqual(answer["week"], [1, 0, 0, 1, 2, 0, 1])
+        self.assertEqual(answer["last"], {"issue": 7, "title": "Paint door 7", "at": day(8, 0, 0)})
+        self.assertEqual(self.land(day(9, 0, 0))["week"], [0, 0, 1, 2, 0, 1, 0])
+
+    def test_what_the_week_spent_is_unknown_when_no_run_says_it(self):
+        def cost(value) -> dict:
+            return {"usage": {"cost_usd": value}}
+
+        self.ledger(self.delivery(1, NOW - timedelta(days=9), result="stopped: no", **cost(4)), self.delivery(1, NOW, **cost(6)),
+                    self.delivery(2, NOW, **cost(3)), self.delivery(3, NOW - timedelta(days=9), **cost(50)))
+        self.assertEqual(self.land()["spent"], {"week": 5, "week_share": None, "tasks": 2})
+        self.assertEqual(self.land(seven_day=0.01)["spent"], {"week": 5, "week_share": 0.05, "tasks": 2})
+        self.ledger(self.delivery(1, NOW))
+        self.assertEqual(self.land(seven_day=0.01)["spent"], {"week": None, "week_share": None, "tasks": 0})
+
+    def test_queue_is_unknown_before_github(self):
+        self.save(1, stopped="the disk is full", stopped_machine=True)
+        answer = self.land()
+        self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "reading": False}))
+        self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]})
+        self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1"}))
+
+    def test_machine_stop_is_failed_and_not_waits(self):
+        self.save(1, stopped="the disk is full", stopped_machine=True)
+        answer = self.land()
+        self.assertEqual((answer["waits"], answer["failed"]), ([], [{"issue": 1, "title": "Paint door 1", "why": "the disk is full"}]))
+
+    def test_what_cannot_be_read_is_said(self):
+        self.ledger(self.delivery(1, NOW), "{broken")
+        (self.records / "runs/9").mkdir()
+        (self.records / "runs/9/state.json").write_text("{", encoding="utf-8")
+        answer = self.land()
+        self.assertIn("line 2", answer["problem"])
+        self.assertIn("#9", answer["problem"])
+        self.assertEqual(answer["week"][-1], 1)
+        (self.records / "ledger.jsonl").unlink()
+        answer = self.land()
+        self.assertIn("ledger could not be read", answer["problem"])
+        self.assertEqual((answer["week"], answer["last"], answer["spent"]["week"]), ([None] * 7, None, None))
+
+    def test_a_list_that_was_cut_is_said(self):
+        self.ledger("")
+        self.github([(1, ["size:s"])], cut=["ready"])
+        self.assertIn("only the first 100 were read of: ready", self.land()["problem"])
+        self.project.folder = self.root / "gone"
+        self.assertRegex(self.land()["problem"], "does not exist.*first 100")
+
+    def test_runs_that_cannot_be_listed_are_said(self):
+        self.ledger(self.delivery(1, NOW))
+        self.github([(2, ["size:s"])])
+        with mock.patch("os.scandir", side_effect=PermissionError("the door is locked")):
+            answer = self.land()
+        self.assertIn("The saved runs cannot be listed: the door is locked", answer["problem"])
+        self.assertEqual((answer["driver"], answer["week"][-1], answer["queued"], answer["next"]), ("idle", 1, None, None))
+
+    def test_a_first_run_has_a_reading_of_the_limit_before_it_has_a_ledger(self):
+        (self.records / "runs/1").mkdir()
+        (self.records / "runs/1/run.log").write_text(
+            "10:00:00 --- 2030-01-08, issue #1\n11:55:00 refused: 95% of the 5-hour Claude quota is used\n", encoding="utf-8")
+        self.assertEqual(land.every([self.project], NOW)["limit"]["five_hour"]["share"], 0.95)
+
+    def test_a_running_task_costs_no_estimate(self):
+        self.ledger(self.delivery(1, NOW))
+        self.lock(os.getpid(), 7)
+        (self.records / "runs/7").mkdir()
+        (self.records / "runs/7/run.log").write_text(LOG, encoding="utf-8")
+        with mock.patch.object(Project, "_took", side_effect=AssertionError("nobody asked")):
+            self.assertEqual([item["issue"] for item in self.land()["running"]], [7])
+
+    def test_one_broken_project_does_not_take_the_others(self):
+        config = self.project.config
+        away, broken = Project(config | {"name": "Away", "records": "gone"}), Project(config | {"name": "Broken"})
+        self.ledger(*(self.delivery(n, NOW, usage={"cost_usd": 10}, quota_before={"five_hour": 0}, quota_after={"five_hour": 0.1})
+                      for n in range(5)))
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        away.github = self.project.github
+        broken.folder = self.root / "logs" / "other"
+        broken.folder.mkdir()
+        broken._saved_runs = mock.Mock(side_effect=PermissionError("the door is locked"))
+        (away.folder / "runs/1").mkdir(parents=True)
+        (away.folder / "runs/1/run.log").write_text("99:00:00 --- 2030-01-08, issue #1\n", encoding="utf-8")
+        self.assertEqual(land.every([away, self.project], NOW)["limit"]["five_hour"]["tasks"], 5)  # a log that is no log
+        shutil.rmtree(away.folder)
+        first, second, third = land.every([away, broken, self.project], NOW)["projects"]
+        self.assertEqual([first["index"], second["index"], third["index"]], [0, 1, 2])
+        self.assertIn("does not exist", first["problem"])
+        self.assertEqual((first["driver"], first["week"], first["queued"]), ("unreadable", [None] * 7, None))
+        self.assertEqual([item["issue"] for item in first["waits"]], [8])  # GitHub still says it
+        self.assertEqual((second["driver"], second["problem"], second["queued"]), ("unreadable", "the door is locked", None))
+        self.assertEqual((third["problem"], third["week"][-1], third["queued"]), (None, 5, 1))
+
+    def test_the_limit_is_of_all_the_projects_together(self):
+        def folder(name: str, *issues: int) -> Project:
+            (self.root / name / "runs/1").mkdir(parents=True)
+            (self.root / name / "ledger.jsonl").write_text("\n".join(
+                self.delivery(issue, NOW, usage={"cost_usd": 10}, quota_before={"five_hour": 0.4}, quota_after={"five_hour": 0.5})
+                for issue in issues), encoding="utf-8")
+            return Project(self.project.config | {"name": name, "records": name})
+
+        ação, blog = folder("Ação", 1, 2, 3), folder("Blog", 1, 2)  # the same repo, and issue 1 in both
+        self.assertEqual(land.every([ação, ação], NOW)["limit"]["five_hour"]["tasks"], 3)  # one folder is counted once
+        found = land.every([ação, blog], NOW)["limit"]
+        self.assertIsNone(found["seven_day"])
+        self.assertEqual(found["five_hour"], {"share": 0.4, "at": NOW - timedelta(hours=1), "over": False, "fits": (6, 6), "tasks": 5})
+        (self.root / "Blog/runs/1/run.log").write_text(
+            "10:00:00 --- 2030-01-08, issue #1\n11:30:00 refused: 90% of the 5-hour Claude quota is used\n", encoding="utf-8")
+        self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (6, 6))  # looked at a moment ago
+        with mock.patch.object(land, "LOGS_EVERY_S", 0):
+            self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (1, 1))
+        after = land.every([ação, blog], NOW + timedelta(hours=6))["limit"]["five_hour"]
+        self.assertEqual((after["over"], after["fits"]), (True, None))  # that window ended: what is left now is not known
+
+    def test_land_same_stamp_is_short(self):
+        self.save(1, stopped="a decision is missing", question=QUESTION)
+        self.save(2, stopped="the disk is full", stopped_machine=True)
+        self.ledger(ledger_line(3, "08:00", 10, usage={"cost_usd": 3}, quota_before={"five_hour": 0.4}))
+        self.lock(os.getpid(), 7)
+        (self.records / "runs/7").mkdir()
+        (self.records / "runs/7/run.log").write_text(LOG, encoding="utf-8")
+        config = self.root / "demo.json"
+        config.write_text(json.dumps({"projects": [self.project.config, self.project.config | {"records": "gone"}]}), encoding="utf-8")
+        api = window.Api(config)
+        with mock.patch.object(Project, "look_at_github") as look:
+            answer = api.land({"stamp": None})
+            self.assertEqual(misfits(answer, ANSWER), [])
+            self.assertEqual((answer["error"], len(answer["projects"]), look.call_count), (None, 2, 2))
+            self.assertEqual(api.land({"stamp": answer["stamp"]}), {"stamp": answer["stamp"]})
+            api._replay, api._replayed = mock.Mock(folder=self.root, issue=9), 0  # a replay is not of the land
+            self.assertEqual(api.land({"stamp": answer["stamp"]}), {"stamp": answer["stamp"]})
+            self.save(4, stopped="the disk is full", stopped_machine=True)
+            self.assertNotEqual(api.land({"stamp": answer["stamp"]})["stamp"], answer["stamp"])
+
+    def test_a_config_that_cannot_be_read_is_said(self):
+        answer = window.Api(self.root / "none.json").land({})
+        self.assertEqual(misfits(answer, ANSWER), [])
+        self.assertIn("There is no none.json", answer["error"])
+
+    def test_github_is_asked_for_one_project_at_a_time(self):
+        at_once, most, lock = [], [], threading.Lock()
+
+        def fetch(*_):
+            with lock:
+                at_once.append(1)
+                most.append(len(at_once))
+            time.sleep(0.02)
+            at_once.pop()
+            return {}
+
+        projects = [Project(self.project.config) for _ in range(4)]
+        with mock.patch.object(board.github, "fetch", fetch):
+            for project in projects * 2:  # asked again while it waits for its turn: once is enough
+                project.look_at_github()
+            until = time.monotonic() + 10
+            while any(project.reading for project in projects) and time.monotonic() < until:
+                time.sleep(0.01)
+        self.assertEqual((most, [project.failed for project in projects]), ([1] * 4, [None] * 4))
+
+    def test_a_refresh_of_the_person_goes_to_the_front(self):
+        go, order = threading.Event(), []
+
+        def fetch(config, *_):
+            order.append(config["name"])
+            go.wait(10)
+            return {}
+
+        first, second, third, last = (Project(self.project.config | {"name": name}) for name in ("first", "second", "third", "last"))
+        with mock.patch.object(board.github, "fetch", fetch):
+            first.look_at_github()
+            until = time.monotonic() + 10
+            while not order and time.monotonic() < until:
+                time.sleep(0.01)
+            second.look_at_github()
+            third.look_at_github()
+            third.look_at_github(now=True)  # it waited for its turn already
+            last.look_at_github(now=True)
+            first.look_at_github(now=True)  # it is being read: once is enough
+            go.set()
+            while any(project.reading for project in (first, second, third, last)) and time.monotonic() < until:
+                time.sleep(0.01)
+        self.assertEqual(order, ["first", "last", "third", "second"])
+
+
+class Example(unittest.TestCase):
+    def test_example_has_the_shape(self):
+        example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        self.assertEqual(misfits(example, ANSWER), [])
+        projects = example["projects"]
+        self.assertEqual([project["index"] for project in projects], list(range(12)))
+        self.assertEqual({len(project["week"]) for project in projects}, {7})
+        self.assertEqual({project["driver"] for project in projects}, LAND["driver"])
+        running, waits = ([item for project in projects for item in project[key]] for key in ("running", "waits"))
+        self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})
+        self.assertEqual({item["kind"] for item in waits}, {"question", "green", "stopped", "label"})
+        self.assertTrue(all((item["kind"] == "question") == bool(item["question"]) for item in waits))
+        for key in ("problem", "failed", "about", "queued", "next", "last"):
+            self.assertEqual({bool(project[key]) for project in projects}, {True, False}, key)
+        self.assertTrue({None, 0} <= {project["queued"] for project in projects})
+        self.assertTrue(any(None in project["week"] for project in projects) and any(project["github"]["failed"] for project in projects))
+        self.assertEqual({limit["over"] for limit in example["limit"].values()}, {True, False})
+
+
+if __name__ == "__main__":
+    unittest.main()

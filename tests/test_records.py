@@ -4,13 +4,14 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import records
+from ant_farm import github, records
 from ant_farm.board import Project
 
 LOG = """10:00:00 --- 2030-01-01, issue #7
@@ -72,11 +73,86 @@ class Reading(unittest.TestCase):
 
     def test_the_newest_reading_of_the_limit_counts_and_an_old_one_is_over(self):
         rows, _ = records.parse_ledger(ledger_line(1, "08:00", 10, quota_before={"five_hour": 0.1, "seven_day": 0.1}))
-        read = records.parse_log(LOG + "10:20:00 refused: 88% of the 5-hour Claude quota is used (cap 80%)\n")
-        found = records.quota(rows, [read], read[-1]["at"] + timedelta(hours=5))
+        text = LOG + "10:20:00 refused: 88% of the 5-hour Claude quota is used (cap 80%)\n"
+        last = records.parse_log(text)[-1]["at"]
+        found = records.quota(rows, [records.log_quota(text)], last + timedelta(hours=5))
         self.assertEqual((found["five_hour"]["share"], found["five_hour"]["over"]), (0.88, True))
         self.assertEqual((found["seven_day"]["share"], found["seven_day"]["over"]), (0.2, False))
-        self.assertEqual(records.quota([], [], read[-1]["at"]), {"five_hour": None, "seven_day": None})
+        rows[0]["quota"] = json.loads('{"five_hour": NaN, "seven_day": Infinity}')
+        self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1})]], last), {"five_hour": None, "seven_day": None})
+        self.assertEqual(records.quota([], [], last), {"five_hour": None, "seven_day": None})
+
+
+def spending(*runs: tuple) -> list[dict]:
+    """Rows of runs of an hour each, one after the other: (issue, cost, five_hour before and after, result)."""
+    lines = [ledger_line(issue, f"{hour:02}:00", 60, *result, usage={"cost_usd": cost},
+                         quota_before={"five_hour": before}, quota_after={"five_hour": after})
+             for hour, (issue, cost, before, after, *result) in enumerate(runs)]
+    return records.parse_ledger("\n".join(lines))[0]
+
+
+class Spending(unittest.TestCase):
+    def test_spent_counts_an_issue_once(self):
+        rows = spending((1, 4, 0, 0, "stopped: a conflict"), (2, 3, 0, 0), (1, 6, 0, 0), (1, 6, 0, 0), (3, None, 0, 0))
+        since = rows[0]["started"]
+        self.assertEqual(records.spent(rows, since), 9)
+        self.assertEqual(records.spent(rows, since + timedelta(hours=1, minutes=1)), 5)  # of issue 1 only the 2 it added
+        self.assertEqual(records.spent([], since), 0)
+
+    def test_a_run_that_starts_again_counts_whole(self):
+        rows = spending((1, 40, 0, 0, "stopped: a conflict"), (1, None, 0, 0, "machine stop: no"), (1, 12, 0, 0, "stopped: no"), (1, 15, 0, 0))
+        self.assertEqual([cost for _, cost in records.added(rows)], [40, 0, 12, 3])
+        self.assertEqual(records.task_costs(rows), [55])
+
+    def test_old_rows_have_no_cost_and_no_reading(self):
+        rows, bad = records.parse_ledger("\n".join([
+            ledger_line(1, "08:00", 10), ledger_line(2, "09:00", 10, usage={}, quota_after=None),
+            ledger_line(3, "10:00", 10, usage="?", quota_before=[1], quota_after={"five_hour": "?"}),
+            ledger_line(4, "11:00", 10, usage={"cost_usd": True}, quota_before={"five_hour": 0}, quota_after={"five_hour": 1})]))
+        self.assertEqual((bad, [row["cost"] for row in rows], [row["quota_after"] for row in rows]),
+                         ([], [None] * 4, [{}, {}, {"five_hour": "?"}, {"five_hour": 1}]))
+        self.assertEqual((records.spent(rows, rows[0]["started"]), records.share_per_cost(rows, "five_hour")), (0, None))
+
+    def test_a_reset_is_not_a_rise(self):
+        rows = spending((1, 10, 0.1, 0.3), (2, 50, 0.9, 0.1), (3, 10, 0.1, 0.2), (3, 10, 0.2, 0.9), (4, 10, 0.2, 0.2))
+        # 0.2 and 0.1 for 10 each, nothing for the 10 of issue 4. The second run of issue 3 added no cost.
+        self.assertAlmostEqual(records.share_per_cost(rows, "five_hour"), 0.01)
+        self.assertIsNone(records.share_per_cost(rows, "seven_day"))
+        self.assertIsNone(records.share_per_cost(spending((1, 10, 0.1, 0.14)), "five_hour"))
+        self.assertAlmostEqual(records.share_per_cost(spending((1, 10, 0.01, 0.06)), "five_hour"), 0.005)
+
+    def test_fits_says_a_range(self):
+        # 0.01 of the window for each unit: the cheap one (25th of 100) takes 0.1 and the dear one (75th) 0.2.
+        rows = spending((1, 5, 0, 0.05), (2, 10, 0, 0.1), (3, 15, 0, 0.15), (4, 20, 0, 0.2), (5, 40, 0, 0.4))
+        self.assertEqual(records.fits(rows, "five_hour", 0.6), (3, 6))
+        self.assertEqual(records.fits(rows, "five_hour", 0.05), (0, 0))
+        self.assertEqual(records.fits(rows, "five_hour", -0.1), (0, 0))
+
+    def test_too_few_tasks_say_nothing(self):
+        few = [(number, 10, 0, 0.1) for number in (1, 2, 3, 4)]
+        self.assertIsNone(records.fits(spending(*few), "five_hour", 1))
+        self.assertIsNone(records.fits(spending(*few, (5, 10, 0, 0.1, "stopped: a conflict")), "five_hour", 1))
+        self.assertIsNone(records.fits(spending(*few, (5, None, 0, 0.1)), "five_hour", 1))
+        self.assertIsNone(records.fits(spending(*[(number, 10, 0, 0) for number in range(9)]), "five_hour", 1))
+
+
+class Command(unittest.TestCase):
+    def test_a_call_ends_at_its_limit_with_all_it_started(self):
+        """The child is gone and its own child holds the pipe; or both are there, and both are ended."""
+        with tempfile.TemporaryDirectory() as folder:
+            mark = Path(folder) / "pid"
+            for stays in ("", "time.sleep(20)"):
+                child = "import time; time.sleep(6)"
+                code = (f"import pathlib, subprocess, sys, time; child = subprocess.Popen([sys.executable, '-c', {child!r}]); "
+                        f"pathlib.Path({str(mark)!r}).write_text(str(child.pid)); {stays}")
+                began = time.monotonic()
+                with self.assertRaisesRegex(RuntimeError, "timed out after 1.5 s"):
+                    github.run([sys.executable, "-c", code], timeout=1.5)
+                self.assertLess(time.monotonic() - began, 5)
+                if stays:
+                    self.assertFalse(records.pid_alive(int(mark.read_text())))
+            while records.pid_alive(int(mark.read_text())):
+                time.sleep(0.05)
 
 
 class Window(unittest.TestCase):
@@ -99,8 +175,8 @@ class Window(unittest.TestCase):
             opened.assert_called_once()
 
 
-class Folder(unittest.TestCase):
-    """A project folder of its own, and a board made from it."""
+class Demo(unittest.TestCase):
+    """A project folder of its own."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -132,6 +208,10 @@ class Folder(unittest.TestCase):
 
     def lock(self, pid: int, issue: int = 7) -> None:
         (self.records / "run.lock").write_text(json.dumps({"pid": pid, "issue": issue}), encoding="utf-8")
+
+
+class Folder(Demo):
+    """The board made from it."""
 
     def test_a_run_is_alive_only_while_its_process_is(self):
         self.assertEqual(records.read_lock(self.records)["state"], "none")
@@ -177,6 +257,29 @@ class Folder(unittest.TestCase):
         self.lock(os.getpid(), 7)
         self.assertEqual(self.project.board()["needs"], [])
 
+    def test_a_broken_question_is_none(self):
+        good = {"conversation": "abc", "text": "Which color?", "recommended": "Blue", "why": "It is the one of the house",
+                "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}]}
+        broken = [None, "Which color?", [], good | {"text": " "}, good | {"options": []}, good | {"options": ["Blue"]},
+                  good | {"options": [{"name": "Blue"}]}, good | {"options": None}, good | {"recommended": "Green"},
+                  good | {"why": 3}, {"text": "Which color?"}]
+        for issue, question in enumerate([good, good | {"recommended": None, "why": None}, *broken], 1):
+            self.save(issue, stopped="a decision is missing", question=question)
+        kept, bad = records.kept_runs(self.records, records.Files(), None)
+        found = {run["issue"]: run["question"] for run in kept}
+        self.assertEqual((bad, len(kept)), ([], 13))
+        self.assertEqual(found.pop(1), {key: good[key] for key in ("text", "options", "recommended", "why")})
+        self.assertEqual((found[2]["recommended"], found.pop(2)["why"]), (None, None))
+        self.assertEqual(set(found.values()), {None})
+
+    def test_a_folder_of_runs_that_cannot_be_listed_is_said(self):
+        self.save(1, stopped="a decision is missing")
+        self.github([(1, ["size:s"]), (2, ["size:s"])])
+        with mock.patch("os.scandir", side_effect=PermissionError("the door is locked")):
+            board = self.project.board()
+        self.assertIn("The saved runs cannot be listed", [notice["title"] for notice in board["notices"]])
+        self.assertEqual(([item["issue"] for item in board["next"]], board["quota"]["five_hour"]), ([2], None))
+
     def test_what_waits_for_the_owner(self):
         self.save(1, stopped="look at the color", held=True)
         self.save(2, stopped="a decision is missing", stage=4, pr=None)
@@ -197,11 +300,12 @@ class Folder(unittest.TestCase):
                          [(1, "waits for you"), (2, "waits for you"), (3, None), (5, None)])
 
     def test_the_order_and_the_reasons_of_what_comes_next(self):
-        self.github([(1, ["size:s"]), (2, ["size:s", "p1"]), (3, ["p0"]), (4, ["size:s", "mine"]), (5, ["size:s"])],
+        (self.root / ".trees/6-door").mkdir(parents=True)
+        self.github([(1, ["size:s"]), (2, ["size:s", "p1"]), (3, ["p0"]), (4, ["size:s", "mine"]), (5, ["size:s"]), (6, ["size:s"])],
                     branches={5: "feat/5-door"})
         self.assertEqual([(item["issue"], item["why"]) for item in self.project.board()["next"]], [
             (3, "needs one size:* label, has 0"), (2, None), (1, None), (4, "waits for you"),
-            (5, "already started by someone: branch feat/5-door")])
+            (5, "already started by someone: branch feat/5-door"), (6, "already started by someone: work folder 6-door")])
 
     def test_a_start_that_was_killed_counts_in_the_time_of_the_task(self):
         (self.records / "ledger.jsonl").write_text(ledger_line(7, "12:00", 5) + "\n" + ledger_line(8, "12:00", 5), encoding="utf-8")
