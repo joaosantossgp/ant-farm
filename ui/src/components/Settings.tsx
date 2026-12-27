@@ -1,0 +1,39 @@
+import { useEffect, useRef, type ReactNode } from "react";
+
+import { LETTERS, type Look } from "@/lib/look";
+
+import { Segments } from "./Segments";
+import { useFocusBack } from "./useFocusBack";
+
+function Setting({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="flex min-h-setting items-center justify-between gap-[0.8rem]"><span aria-hidden="true">{name}</span>{children}</div>;
+}
+
+type Props = { look: Look; onChange: (look: Look) => void; onClose: () => void };
+
+/** How the person likes the page: each choice holds at once. It opens under the gear, in the holder around it; Esc or a click outside closes it. */
+export function Settings({ look, onChange, onClose }: Props) {
+  const ref = useRef<HTMLElement>(null);
+  useFocusBack(ref);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      const on = event.target instanceof Element ? event.target : null;
+      if (!ref.current?.contains(on) && !on?.closest('[aria-expanded="true"]')) onClose(); // the button that opened it closes it by itself
+    };
+    window.addEventListener("pointerdown", outside, true);
+    return () => window.removeEventListener("pointerdown", outside, true);
+  });
+  return (
+    <section
+      ref={ref} tabIndex={-1} aria-label="Do seu jeito"
+      onKeyDown={(event) => { if (event.key !== "Escape") return; event.preventDefault(); event.stopPropagation(); onClose(); }}
+      className="part absolute right-screen top-[calc(22px+var(--spacing-control))] z-20 max-h-[calc(100%-36px-var(--spacing-control))] w-[31rem] max-w-[calc(100%-36px)] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel outline-none! transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0"
+    >
+      <h2 className="mb-[0.45rem] text-name font-semibold">Do seu jeito</h2>
+      <Setting name="Modo"><Segments label="Modo" value={look.mode} onChange={(mode) => onChange({ ...look, mode })} options={[{ value: "dark", label: "Escuro" }, { value: "light", label: "Claro" }]} /></Setting>
+      <Setting name="Movimento"><Segments label="Movimento" value={look.motion} onChange={(motion) => onChange({ ...look, motion })} options={[{ value: "normal", label: "Normal" }, { value: "little", label: "Pouco" }]} /></Setting>
+      <Setting name="Letra"><Segments label="Letra" value={look.letter} onChange={(letter) => onChange({ ...look, letter })} options={[{ value: LETTERS.small, label: "Menor" }, { value: LETTERS.normal, label: "Normal" }, { value: LETTERS.large, label: "Maior" }]} /></Setting>
+      <Setting name="Espaço"><Segments label="Espaço" value={look.spacing} onChange={(spacing) => onChange({ ...look, spacing })} options={[{ value: "normal", label: "Normal" }, { value: "wide", label: "Folgado" }]} /></Setting>
+    </section>
+  );
+}
