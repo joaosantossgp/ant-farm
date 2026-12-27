@@ -133,7 +133,7 @@ export type Bridge = {
   refresh(asked: { project: number }): null;
   /** Fails when the file is broken, and then the other fails too: it is never written over. */
   settings(asked: Record<string, never>): Settings;
-  /** What is not in `asked` stays. A map takes the place of the whole one before. */
+  /** What is not in `asked` stays, in the two maps too. */
   save_settings(asked: Settings): null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];

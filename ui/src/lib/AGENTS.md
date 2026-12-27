@@ -4,16 +4,18 @@ What the screens share and does not draw.
 
 - `bridge.ts`: the only way to Python, and the types of what comes back. No screen uses
   `window.pywebview`. Nothing checks these types against `ant_farm/`: change both.
-- `land.example.json`: an invented answer of `land`, with every state, to draw from. Only
-  dev mode and the tests load it. `tests/test_land.py` holds its shape and Python's together: a change goes in the three.
-- `projects.ts`: what a project says in Portuguese, its state, order and search. Only types are imported in it, so
-  that Node can test it alone.
+- `poll.ts` and `usePoll.ts`: asking Python again and again. A slow answer never lands on a newer one, the last good
+  one stays with its age, and nothing is asked while the window cannot be seen.
+- `farm.ts`: from what Python reads to what the scene draws. What nobody noted is null there too.
+- `land.example.json`: an invented answer of `land`, with every state. Only the tests load it. `tests/test_land.py` holds its shape and Python's together: a change goes in the three.
+- `projects.ts`: what a project says in Portuguese, its state, order and search. These two import values only
+  by names with their ending, so that Node can test them.
 - `look.ts`: how the person likes the page, on the root of the page and kept by Python (`ant_farm/settings.py`).
   `tests/test_settings.py` holds the values of both together.
 - `keep.ts`: how each choice is read and sent, only what changed. No React in it, so that Node can test it.
-- `format.ts`: times and ages, in the time of this computer.
+- `format.ts`: dates and times, in the time of this computer.
 - `prototypes.ts` and `usePrototypeVariant.ts`: how a question with variants is declared,
   and which one is on. The type keeps fields that no code here reads yet, for the dev
   tools to come.
 
-Check: `npm --prefix ui run build` and `tests/kit.test.mjs`.
+Check: `npm --prefix ui run build`, `tests/kit.test.mjs` and `tests/window.test.mjs`.

@@ -77,7 +77,7 @@ export function WhoIsWho({ first = "carrier", draw, still, onClose }: Props) {
   shown.current = { at, draw };
 
   useEffect(() => {
-    const quiet = still || window.matchMedia("(prefers-reduced-motion: reduce)").matches, chosen = ALL.map((_, place) => Number(place === shown.current.at));
+    const quiet = still, chosen = ALL.map((_, place) => Number(place === shown.current.at));
     let frame = 0, before = 0, time = 0, last = "";
     const paint = (stamp: number) => {
       frame = requestAnimationFrame(paint);

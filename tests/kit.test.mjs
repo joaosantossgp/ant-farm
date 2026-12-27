@@ -15,7 +15,7 @@ const EMPTY = {
 const say = (land) => [nowOf(land), nextOf(land), lastOf(land, NOW), weekOf(land), shareWords(land), shareBasis(land), staleOf(land, NOW) ?? "", unreadOf(land) ?? ""].join("|");
 
 test("what is not known has words, and never a zero", () => {
-  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|sem registro|dias sem registro|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
+  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|não lido|dias não lidos|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
   assert.equal(shareOf(EMPTY), null);
   assert.equal(runningOf({ ...EMPTY, driver: "unreadable" }), null);
   const lost = { ...EMPTY, driver: "idle", problem: "the ledger" };
@@ -83,6 +83,14 @@ test("a choice changes only itself", async () => {
   two.change({ motion: "little" }); // it still shows the dark mode
   await settle();
   assert.deepEqual(file.has, { letter: 17.6, mode: "light", motion: "little", stars: { "a/b": true, "c/d": true }, soils: {} });
+});
+
+test("what was never chosen is not sent", async () => {
+  const page = opened({ has: {} });
+  await settle();
+  page.change({ mode: "light" });
+  await settle();
+  assert.deepEqual(page.sent, [{ mode: "light" }]);
 });
 
 test("a choice made before the first answer holds, and loses none of the others", async () => {

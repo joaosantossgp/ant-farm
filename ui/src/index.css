@@ -4,8 +4,8 @@
 html, body, #root { height: 100%; }
 
 html {
-  background-color: var(--color-surface-1);
-  color: var(--color-text-primary);
+  background-color: var(--color-ground);
+  color: var(--color-line);
   color-scheme: dark;
   font-family: var(--font-sans);
   font-size: var(--letter);
@@ -15,15 +15,11 @@ html {
 :root[data-mode="light"] { color-scheme: light; }
 
 body {
-  font-size: var(--text-sm);
-  line-height: var(--text-sm--line-height);
   margin: 0;
   -webkit-font-smoothing: antialiased;
 }
 
-.font-mono { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-
-/* On the root of each part of the new look: the text of the settings, and what every control in it shares. */
+/* On the root of each part: the text of the settings, and what every control in it shares. */
 @layer base {
   .part {
     color: var(--color-line);
@@ -37,38 +33,9 @@ body {
 }
 .scroll-thin { scrollbar-color: var(--color-frame) transparent; scrollbar-width: thin; }
 
-:focus-visible { outline: 1px solid var(--color-border-focus); outline-offset: 2px; }
-.part :focus-visible, .part:focus-visible { outline-width: 2px; }
+:focus-visible { outline: 2px solid var(--color-hot); outline-offset: 2px; }
 /* The gap inside the ring is filled: over a soil the ring alone falls to 1.2 of contrast, against this it keeps 5. */
 .part button:focus-visible, .part [tabindex="0"]:focus-visible { box-shadow: 0 0 0 2px var(--color-cave); }
 
-/* The thin arrow of a Select. */
-.field-arrow {
-  appearance: none;
-  background-image: var(--field-arrow);
-  background-position: right 6px center;
-  background-repeat: no-repeat;
-  background-size: 12px;
-  padding-right: 24px;
-}
-.field-arrow option { background: var(--color-surface-3); color: var(--color-text-primary); }
-
-/* Groups: each has a line in the middle of the space above it, and the holder cuts off the first one. */
-.page-groups { clip-path: inset(-8px -100vmax -100vmax); display: grid; row-gap: var(--spacing-group); }
-.page-group { min-width: 0; position: relative; }
-.page-group::before {
-  background: var(--color-border-default);
-  content: "";
-  height: 1px;
-  inset: calc(var(--spacing-group) / -2) 0 auto;
-  position: absolute;
-}
-
-::-webkit-scrollbar { height: 5px; width: 5px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: var(--radius-sm); }
-::-webkit-scrollbar-thumb:hover { background: var(--color-action-primary); }
-
-/* The setting of the app, and the one of Windows: either stops it. */
+/* The choice of the person, and only it: what Windows says about motion is not asked. */
 :root[data-motion="little"] :is(*, ::before, ::after) { animation: none !important; transition: none !important; }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

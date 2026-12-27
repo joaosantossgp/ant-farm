@@ -90,11 +90,23 @@ class Settings(Shared):
             thread.join()
         self.assertEqual(self.api.settings({}).keys(), {"mode", "motion", "letter", "spacing", "stars", "soils"})
 
+    def test_the_window_opens_in_the_look_that_was_chosen(self):
+        config = self.folder / "demo.local.json"
+        self.assertEqual(window.address(config), (f"{window.ADDRESS}#", "#1f1711"))
+        self.api.save_settings({"mode": "light", "letter": 17.6, "stars": {"a/b": True}})
+        opened, color = window.address(config)
+        self.assertEqual((opened, color), (f"{window.ADDRESS}#mode=light&letter=17.6", "#f1e8da"))
+        self.assertTrue(window.own_page(opened))
+        (self.folder / settings.NAME).write_text("{", encoding="utf-8")
+        self.assertEqual(window.address(config), (f"{window.ADDRESS}#", "#1f1711"))
+
     def test_the_values_are_the_ones_of_the_page(self):
         page = (ROOT / "ui/src/lib/look.ts").read_text(encoding="utf-8")
         look = re.search(r"type Look = \{(.*)\}", page)[1]
         self.assertEqual({name: tuple(re.findall(r'"(\w+)"', values)) for name, values in re.findall(r"(\w+): ([^;]*)", look) if name != "letter"},
                          {name: values for name, values in settings.LOOK.items() if name != "letter"})
+        soils = (ROOT / "ui/src/scene/soils.ts").read_text(encoding="utf-8")
+        self.assertEqual(tuple(re.findall(r'^  "?([a-z-]+)"?: \{ name:', soils, re.M)), settings.SOILS)
         self.assertEqual(tuple(map(float, re.findall(r"[\d.]+", re.search(r"LETTERS = \{(.*)\}", page)[1]))), settings.LOOK["letter"])
 
 
