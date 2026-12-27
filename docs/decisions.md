@@ -112,6 +112,23 @@ The server will not have the list of private names, so that test is skipped ther
 limit was set, 538 of them fonts. The room is less than
 assistant-ui weighs (176 kB), so bringing that back into the start fails.
 
+## 2026-12-27: 400 MB with the window open
+
+The rule was 150 MB in use at the peak. The nest and the projects seen from above, as chosen in the visual rounds
+(issue #3), pass it, and only a much simpler drawing would not. Measured in a trial window with 40
+projects, the window and every process it started added up, in MB, reserved / in use:
+
+| | At rest | Peak |
+|---|---|---|
+| An empty window | 141 / 95 | |
+| The trial, drawn without the graphics card | 238 / 185 | 362 / 288 |
+| The trial, with it | 499 / 205 | 948 / 314 |
+
+The drawing stays without the card. The limit is now on what is reserved, the higher of the two and the one that
+does not move when Windows takes idle memory back. Reserved is `PrivatePageCount` of `Win32_Process`; in use
+is `WorkingSetPrivate` of `Win32_PerfRawData_PerfProc_Process`. Those numbers are of a trial, not of this app:
+measure the real window when that drawing is in it.
+
 ## Open
 
 - Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`
