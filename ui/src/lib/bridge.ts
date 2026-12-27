@@ -2,6 +2,13 @@
  * The only way from the page to Python. Everything goes through `callBridge`, where a simulated state can later answer
  * in place of Python. `Bridge` says what `Api` in ant_farm/__main__.py takes and gives.
  */
+import type { Look } from "./look";
+
+/** How the person likes the page: only what was chosen is there. Both maps are by the `repo` of a project, and a change
+ * names only the projects that change. `stars`: false takes away the star a project has without a choice. `soils`: a key of
+ * SOILS in `ui/src/scene/soils.ts`. */
+export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string> }>;
+
 export type Step = { id: string; at: string; kind: "note" | "tool" | "refused"; tool: string | null; text: string };
 /** `number` is null for the lines before the first stage of a start. `until` is null while it runs, or when it stopped. */
 export type Stage = { id: string; number: number | null; name: string; at: string; until: string | null; steps: Step[] };
@@ -89,6 +96,8 @@ export type Land = {
   driver: "running" | "idle" | "dead" | "unreadable" | "none";
   /** What cannot be read: the whole records folder, or only a part of it. Then the rest still holds. */
   problem: string | null;
+  /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
+  cut: string[];
   /** `ai`: the last one an earlier run of this task named. */
   running: { issue: number; title: string | null; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null }[];
   waits: {
@@ -118,10 +127,14 @@ export type Fit = { share: number; at: string; over: boolean; fits: [number, num
 /** `error`: the config cannot be read, and there are no projects. */
 export type Lands = { stamp: string; error: string | null; projects: Land[]; limit: { five_hour: Fit | null; seven_day: Fit | null } };
 
-type Bridge = {
+export type Bridge = {
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
   land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;
+  /** Fails when the file is broken, and then the other fails too: it is never written over. */
+  settings(asked: Record<string, never>): Settings;
+  /** What is not in `asked` stays. A map takes the place of the whole one before. */
+  save_settings(asked: Settings): null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];
   replay_start(asked: { project: number; issue: number; speed: number }): null;

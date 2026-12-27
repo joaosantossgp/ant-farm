@@ -13,23 +13,18 @@ from __future__ import annotations
 
 import base64
 import json
-import msvcrt
 import os
 import re
 import shutil
-import tempfile
 import time
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
 from ant_farm import shared
 from ant_farm.github import run
+from ant_farm.kept import alone, load, patiently, read, surely, write
 from ant_farm.records import pid_alive
 
-SIZE = 256 * 1024  # of a file, in bytes
 NAME, TEXT, ITEMS = 200, 2000, 100  # characters of a name and of a comment or note, items of the queue
 TAKE_S = 2.5  # the window looks twice a second
 ANSWER_S = 15  # a page that enters dev mode loads its code first
@@ -44,73 +39,6 @@ else window.pywebview.api.dev_answer({ id: JSON.parse(atob(said)).id,
   answer: { ok: false, error: "The page is loading, or is older than this command." } }); }"""
 
 _asked: dict[str, tuple[Path, dict]] = {}  # the commands the page has not answered: where to, and what
-
-
-def _patiently(action: Callable, tries: int = 20):
-    """`action`, tried again while Windows refuses it because another process has the file open."""
-    for left in range(tries, -1, -1):
-        try:
-            return action()
-        except PermissionError:
-            if not left:
-                raise
-            time.sleep(0.05)
-
-
-@contextmanager
-def _alone():
-    """One thread of one process at a time. Windows frees the lock of a process that dies."""
-    shared().mkdir(parents=True, exist_ok=True)
-    with open(shared() / "lock", "ab") as file:
-        _patiently(lambda: msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1), tries=100)
-        try:
-            yield
-        finally:
-            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
-
-
-def load(path: Path):
-    """The JSON of a file. Raises OSError, or ValueError when it is broken or too large."""
-    def read() -> bytes:
-        with open(path, "rb") as file:
-            return file.read(SIZE + 1)
-
-    data = _patiently(read)
-    if len(data) > SIZE:
-        raise ValueError(f"it has more than {SIZE} bytes")
-    try:
-        return json.loads(data.decode("utf-8-sig"))  # PowerShell writes the mark in front
-    except RecursionError:
-        raise ValueError("it is nested too deep") from None
-
-
-def _kept(name: str, empty, check: Callable):
-    """What a file of ours holds, or `empty` when there is none. A broken one is never written over."""
-    path = shared() / name
-    try:
-        return check(load(path))
-    except FileNotFoundError:
-        return empty
-    except ValueError as exc:
-        raise ValueError(f"{path} cannot be read, and was left as it is: {exc}") from exc
-
-
-def _write(path: Path, value) -> None:
-    """Whole or not at all."""
-    data = json.dumps(value, indent=2).encode()
-    if len(data) > SIZE:
-        raise ValueError(f"{path.name} would pass its limit of {SIZE} bytes, so nothing was written. Shorten a text, or "
-                         "take back what is no longer needed.")
-    handle, draft = tempfile.mkstemp(".tmp", dir=path.parent)
-    try:
-        with open(handle, "wb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-        _patiently(lambda: os.replace(draft, path))
-    except BaseException:
-        os.unlink(draft)
-        raise
 
 
 def _text(value, what: str, most: int = NAME) -> str:
@@ -143,7 +71,7 @@ def _picks(found) -> dict:
 
 def picks() -> dict:
     """The last pick of each prototype. It says what was preferred, and approves nothing."""
-    return _kept("picks.json", {}, _picks)
+    return read(shared() / "picks.json", {}, _picks)
 
 
 def save_pick(prototype: str, variant: str | None, comment: str, by: str, root: Path) -> tuple[dict, dict | None]:
@@ -154,18 +82,16 @@ def save_pick(prototype: str, variant: str | None, comment: str, by: str, root: 
     """
     def save() -> tuple[dict, dict | None]:
         branch = code(root)["branch"]
-        with _alone():
+        with alone():
             found = picks()
             before = found.pop(prototype, None)
             if variant is not None:
                 found[prototype] = {"variant": variant, "comment": comment.strip(), "by": by, "branch": branch and branch[:NAME],
                                     "picked_at": datetime.now().astimezone().isoformat(timespec="milliseconds")}
-            _write(shared() / "picks.json", _picks(found))
+            write(shared() / "picks.json", _picks(found))
         return found, before
 
-    # The threads of pywebview die with the window. Python waits for one of a pool, so the click is not lost.
-    with ThreadPoolExecutor(1) as pool:
-        return pool.submit(save).result()
+    return surely(save)
 
 
 # The queue of decisions
@@ -197,25 +123,25 @@ def _queue(found) -> list[dict]:
 def queue() -> list[dict]:
     """The decisions in order, with the state an agent wrote. Decided and ready are worked out from the picks and from
     the prototypes of the page."""
-    return _kept("queue.json", [], _queue)
+    return read(shared() / "queue.json", [], _queue)
 
 
 def save_queue(items) -> None:
     """Replace the whole queue."""
     kept = _items(items)
-    with _alone():
+    with alone():
         queue()  # raises when the one there is broken
-        _write(shared() / "queue.json", {"items": kept})
+        write(shared() / "queue.json", {"items": kept})
 
 
 def set_state(name: str, state: str) -> None:
-    with _alone():
+    with alone():
         items = queue()
         item = next((item for item in items if item["id"] == name), None)
         if item is None:
             raise ValueError(f"The queue has no item {name}. It has: {', '.join(item['id'] for item in items) or 'none'}.")
         item["state"] = state
-        _write(shared() / "queue.json", {"items": _items(items)})
+        write(shared() / "queue.json", {"items": _items(items)})
 
 
 # The agent's side of a command
@@ -250,19 +176,19 @@ def ask(pid: int, command: dict) -> dict:
     """What the window answers to `command`. Raises ValueError when it does not, OSError when it closes meanwhile."""
     folder, name = shared() / "windows" / str(pid), f"{time.time_ns()}-{os.getpid()}"
     sent, answered = folder / f"{name}.command.json", folder / f"{name}.answer.json"
-    _write(sent, command)
+    write(sent, command)
     start = time.monotonic()
     while (waited := time.monotonic() - start) < ANSWER_S:
         try:
             said = load(answered)
-            _patiently(lambda: answered.unlink(missing_ok=True))
+            patiently(lambda: answered.unlink(missing_ok=True))
             return said
         except FileNotFoundError:
             if not folder.exists():
                 raise ValueError("The window closed without an answer. It may have obeyed before that.") from None
         if waited > TAKE_S:
             try:
-                with _alone():  # two `unlink` in the same instant can both succeed
+                with alone():  # two `unlink` in the same instant can both succeed
                     sent.unlink()
             except (FileNotFoundError, PermissionError):
                 pass  # it was taken, or is being read now
@@ -297,7 +223,7 @@ def take(folder: Path, window) -> None:
             try:
                 command = _command(load(path))
             finally:
-                with _alone():
+                with alone():
                     path.unlink()  # raises when it was taken back meanwhile: then it is not obeyed
             _asked[name] = (answers, command)
             window.run_js(TO_PAGE % base64.b64encode(json.dumps(command | {"id": name}).encode()).decode())
@@ -305,7 +231,7 @@ def take(folder: Path, window) -> None:
             continue
         except Exception as exc:  # a wrong command, or a window that is closing
             _asked.pop(name, None)
-            _write(answers, {"ok": False, "error": str(exc)})
+            write(answers, {"ok": False, "error": str(exc)})
 
 
 def answer(name: str, said: dict, root: Path) -> None:
@@ -322,7 +248,7 @@ def answer(name: str, said: dict, root: Path) -> None:
             said = {"ok": False, "error": str(exc)}
     if command["do"] == "status":
         said = said | {"code": code(root)}
-    _write(path, said)
+    write(path, said)
 
 
 def code(root: Path) -> dict:

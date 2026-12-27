@@ -9,6 +9,7 @@
       "about": "Vende portas pintadas à mão",
       "driver": "running",
       "problem": null,
+      "cut": [],
       "running": [
         {"issue": 41, "title": "Mostrar o frete antes de pagar", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 18}
       ],
@@ -30,6 +31,7 @@
       "about": "Textos sobre jardins",
       "driver": "running",
       "problem": null,
+      "cut": [],
       "running": [
         {"issue": 12, "title": "Procurar textos repetidos", "stage": {"number": 2, "name": "Look around"}, "work": "scout", "ai": null, "minutes": 3}
       ],
@@ -49,6 +51,7 @@
       "about": "Álbum da família",
       "driver": "running",
       "problem": null,
+      "cut": [],
       "running": [
         {"issue": 7, "title": "Girar a foto deitada", "stage": {"number": 5, "name": "Local checks"}, "work": "gardener", "ai": "Demo B", "minutes": 44}
       ],
@@ -68,6 +71,7 @@
       "about": "Caderno de receitas",
       "driver": "running",
       "problem": null,
+      "cut": ["refs"],
       "running": [
         {"issue": 103, "title": "Calcular porções", "stage": {"number": 7, "name": "Checks and review"}, "work": "soldier", "ai": "Demo A", "minutes": 61},
         {"issue": 104, "title": "Imprimir em uma folha só", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 9}
@@ -90,6 +94,7 @@
       "about": "Compromissos da semana",
       "driver": "idle",
       "problem": null,
+      "cut": [],
       "running": [],
       "waits": [
         {"issue": 21, "title": "Juntar as duas agendas", "kind": "stopped", "since": "2030-01-07T19:47:00-03:00", "pr": 22, "question": null},
@@ -110,6 +115,7 @@
       "about": "Toca a lista do dia",
       "driver": "idle",
       "problem": null,
+      "cut": [],
       "running": [],
       "waits": [],
       "failed": [
@@ -129,6 +135,7 @@
       "about": "Rega e colheita",
       "driver": "dead",
       "problem": null,
+      "cut": [],
       "running": [],
       "waits": [],
       "failed": [
@@ -148,6 +155,7 @@
       "about": "Previsão do bairro",
       "driver": "unreadable",
       "problem": null,
+      "cut": [],
       "running": [],
       "waits": [],
       "failed": [],
@@ -165,6 +173,7 @@
       "about": "Trilhas a pé",
       "driver": "unreadable",
       "problem": "The records folder does not exist: X:\\mapa\\logs",
+      "cut": [],
       "running": [],
       "waits": [
         {"issue": 9, "title": "Permissão para usar as fotos", "kind": "label", "since": "2030-01-02T08:30:00-03:00", "pr": null, "question": null}
@@ -184,6 +193,7 @@
       "about": null,
       "driver": "none",
       "problem": null,
+      "cut": [],
       "running": [],
       "waits": [],
       "failed": [],
@@ -201,6 +211,7 @@
       "about": "Quebra-cabeça de letras",
       "driver": "none",
       "problem": null,
+      "cut": [],
       "running": [],
       "waits": [
         {"issue": 2, "title": "Escolher as palavras proibidas", "kind": "label", "since": null, "pr": null, "question": null}
@@ -220,6 +231,7 @@
       "about": "Outra loja, com o mesmo nome",
       "driver": "running",
       "problem": null,
+      "cut": [],
       "running": [
         {"issue": 8, "title": null, "stage": null, "work": null, "ai": null, "minutes": null}
       ],

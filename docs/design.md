@@ -1,13 +1,33 @@
 # Design rules in use
 
-For the prototype the look follows another app of the same owner: dark, dense, quiet. The
-app will get its own colors, fonts and logo later. Until then every value lives in
-`ui/src/tokens.css`, so that change is one file.
+The look was picked by the owner in rounds, by clicking live alternatives: an ant nest in the
+soil, seen from above and from inside, with the words on dark (or light) plates over it. Every
+value lives in `ui/src/tokens.css`. The parts are ready (`ui/src/components/AGENTS.md`); the screen
+of today, `Desk`, wears their colors and letter until the new screen takes its place.
 
-- **Order is priority:** needs you, running, next, delivered, plan limit.
-- **Color is for state.** Orange marks what is active or chosen, green, yellow and red a
-  state. A state always has a sign and a word beside its color.
-- **Four sizes of text.** Weight and grey do the rest.
+## The new look
+
+- **The page speaks Portuguese**, in short words. Code and documents are in English.
+- **Three colors, each with one meaning:** amber runs or is chosen, red orange waits for the person,
+  pale red failed or cannot be read. Each comes with a sign, so color is never alone. The rest is one line
+  color, weaker or stronger.
+- **Words never lie on the soil.** A part brings its own ground, and the focus ring a gap of it, so
+  they read the same on every soil and at every depth. `tests/kit.test.mjs` holds 4.5 for words
+  and 3 for signs and edges, in both modes.
+- **Sizes follow the letter the person chose** (12.8, 14.5 or 17.6 px), and spaces what they asked for (`--air`: tight, normal
+  or wide). A new
+  size is in `rem`. Nothing to click is under 24 px.
+- **The order is who needs what:** waits for the person, failed, runs, the rest. What cannot be read counts
+  as failed: it must not seem calm.
+- **A number that is about says so** ("cerca de 8% do limite"), and what was not read has words
+  ("não lido", "sem conta", "sem registro"), never a zero.
+- **What does not fit is cut** with three dots, and is whole under the pointer.
+- **Little motion** stops the ants and every transition, and so does Windows with animations off.
+
+## Everywhere
+
+- **Order is priority.** On the screen of today: needs you, running, next, delivered, plan limit.
+- **Color is for state**, with a sign and a word beside it. Weight and a weaker line do the rest.
 - **Say it plainly:** short words, sentence case, no icon that needs a guess. When a value
   is worked out, the line under it says how.
 - **No promise:** time left is a range with its basis, never one hour.

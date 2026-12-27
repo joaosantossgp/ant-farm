@@ -8,7 +8,7 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import datetime, time, timedelta
 
-from ant_farm import github, records
+from ant_farm import records
 from ant_farm.board import Project, _running, _split, _titles, _waits
 
 DAYS = 7
@@ -33,7 +33,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     """`rates`: how much of each window of the plan a unit of cost takes. Whatever fails here stays in this project."""
     unknown = {
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
-        "driver": "unreadable" if project.folder else "none", "problem": None, "running": [], "waits": [], "failed": [],
+        "driver": "unreadable" if project.folder else "none", "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
         "queued": None, "next": None, "last": None, "week": [None] * DAYS,
         "spent": {"week": None, "week_share": None, "tasks": 0}, "github": project.github_look()}
     try:
@@ -44,11 +44,10 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
 
 def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> dict:
     gh = project.github
-    problems = [f"GitHub has more than one page: only the first {github.LIMIT} were read of: {', '.join(gh['cut'])}"] \
-        if gh and gh["cut"] else []
+    problems, cut = [], gh["cut"] if gh else []
     if project.folder and not project.folder.is_dir():
         # GitHub alone can still say who waits, but not what comes next: that depends on the saved runs.
-        return {"problem": "; ".join([f"The records folder does not exist: {project.folder}", *problems]), "waits": _waiting(project, [], gh, None)}
+        return {"problem": f"The records folder does not exist: {project.folder}", "cut": cut, "waits": _waiting(project, [], gh, None)}
     try:
         rows, bad = project._ledger()
         if bad:
@@ -65,7 +64,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     kept, unrecorded = _split(kept, gh)
     active = _running(lock)
     found = {
-        "problem": "; ".join(problems) or None, "running": _at_work(project, lock, now, rows or [], titles),
+        "problem": "; ".join(problems) or None, "cut": cut, "running": _at_work(project, lock, now, rows or [], titles),
         "waits": _waiting(project, kept, gh, active),
         "failed": [{"issue": run["issue"], "title": run["title"], "why": why} for run in kept if (why := _failure(run, lock))]}
     if gh and not unlisted:

@@ -129,6 +129,22 @@ does not move when Windows takes idle memory back. Reserved is `PrivatePageCount
 is `WorkingSetPrivate` of `Win32_PerfRawData_PerfProc_Process`. Those numbers are of a trial, not of this app:
 measure the real window when that drawing is in it.
 
+## 2026-12-27: the look of the rounds becomes the parts of the page
+
+The values of the last trial of the rounds are in `ui/src/tokens.css` and its pieces in `ui/src/components`.
+
+- **Letter:** Atkinson Hyperlegible Next, made for people with low vision, in place of Inter. One file, Latin
+  letters, 33 kB. JetBrains Mono went away: the few numbers in columns use the letter of Windows.
+- **Icons:** the shapes in use of Nodo (MIT, `ui/public/fonts/LICENSES.md`), copied into
+  `ui/src/components/Icon.tsx`. Nothing is asked of the network.
+- **Weight at start:** 784,817 bytes before, 310,465 after. The parts themselves are not in the second figure:
+  until the new screen uses them they come only with dev mode.
+- **Left out**, because nothing does them yet: marking a star, choosing the soil, who starts the tasks and what
+  happens when the limit ends.
+- **What the person chose is kept by Python**, because the window runs in private mode and forgets what the page
+  stores. It is beside the config and not in `%USERPROFILE%\.ant-farm`, because stars and soils are of the projects of
+  that config.
+
 ## 2026-12-27: how the drawing works, and what it takes
 
 The land and the nest are drawn on two canvases by plain TypeScript, with no library and no React inside
@@ -144,12 +160,12 @@ invented projects, dark and light, without the graphics card:
 
 | | Dark | Light | Limit |
 |---|---|---|---|
-| Reserved at rest, MB | 250 | 247 | |
-| Reserved at the peak, MB | 351 | 356 | 400 |
-| Between two frames at rest, ms (95% under) | not kept | 10.4 | 16 |
-| Same, while the wheel turns | not kept | 30.1 | |
-| Click to the nest of 12, dug ahead, with the cut, ms | not kept | 386 to 426 | 600 |
-| Same, clicked at once, ms | 585 to 700 | 557 to 732 | 600 |
+| Reserved at rest, MB | 250 and 251 | 247 | |
+| Reserved at the peak, MB | 351 and 330 | 356 | 400 |
+| Between two frames at rest, ms (95% under) | 10.1 | 10.4 | 16 |
+| Same, while the wheel turns | 29.9 | 30.1 | |
+| Click to the nest of 12, dug ahead, with the cut, ms | 382 to 402 | 386 to 426 | 600 |
+| Same, clicked at once, ms | 578 to 700 | 557 to 732 | 600 |
 
 A click at the same instant the pointer arrives can pass the limit of 600 ms. Minimized, it draws no frame. The rest
 of the page is not in these numbers: measure again when it is.
