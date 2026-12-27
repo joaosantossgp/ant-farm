@@ -1,17 +1,17 @@
 # screens
 
-The one screen, `Desk.tsx`, in two layouts that the person is choosing between.
+The one screen: the land with every project, and the nest of the one the person goes into.
 
-- `Desk.tsx`: reads the board again and again, the header, the two layouts, the keys.
-- `sections.tsx`: the sections of the list, in order of priority, shared by both layouts.
-- `Detail.tsx`: what a chosen task shows; `Steps.tsx`: its run, stage by stage.
-- `Desk.prototype.ts`: the question, the layouts and the recommendation. The tabs in the
-  header read it and go away with the choice.
+- `Home.tsx`: where the person is, what is open, the keys, and what covers the drawing.
+- `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of the tasks in the boxes it gives.
+- `NestBar.tsx`: the queue, the deliveries and the limit of a project. `Task.tsx`: one task, whole, beside the
+  nest. `Steps.tsx`: its run, stage by stage.
 
 ## What breaks silently
 
-- **Order of answers:** a slow answer for the task chosen before must not land on the new
-  one. `useBoard` numbers its reads.
+- **Esc is one step back**, one at a time. A panel that closes itself with Esc stops the key; the rest is in `onKey`
+  of `Home.tsx`, in the order of what lies on top.
+- **`show` comes before `enter`:** the effects of `Farm.tsx` run in the order they are written.
 - **Weight:** `Steps.tsx` and the dev bar are loaded on demand. A normal `import` of either
   puts it back in every start.
 - **`Steps.tsx` is the only file that uses assistant-ui.** Its read-only thread fails
@@ -21,7 +21,6 @@ The one screen, `Desk.tsx`, in two layouts that the person is choosing between.
 
 ## Check
 
-Look at both layouts with a run (replay one), with nothing running, and with GitHub
-failing: `--config failing.local.json`, a copy of the config with a repository that does not
-exist, is enough. The name must end in `.local.json`, or git would publish it. Wording and
-look: `docs/design.md`.
+Look at the land and at a nest with a run (replay one), with nothing running, in a project without a driver, and
+with GitHub failing: `--config failing.local.json`, a copy of the config with a repository that does not
+exist, is enough. The name must end in `.local.json`, or git would publish it. Wording and look: `docs/design.md`.

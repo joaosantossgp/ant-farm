@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 
 import { Icon } from "@/components/Icon";
 import type { Stage, Step } from "@/lib/bridge";
-import { formatClock, formatMinutes } from "@/lib/format";
+import { formatClock } from "@/lib/format";
+import { minutesOf } from "@/lib/projects";
 
 /** A stage of the driver as a message: what an agent did is a tool call, what the driver said is text. */
 function asMessage(stage: Stage): ThreadMessage {
@@ -21,12 +22,12 @@ function asMessage(stage: Stage): ThreadMessage {
 
 function StepLine({ step }: { step: Step }) {
   return (
-    <div className="flex gap-3 py-0.5">
-      <time dateTime={step.at} className="shrink-0 font-mono text-xs leading-[18px] text-[var(--color-text-tertiary)]">{formatClock(step.at)}</time>
-      <div className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere text-[var(--color-text-secondary)]">
-        {step.kind === "refused" ? <span className="font-medium text-[var(--color-state-warn)]">▲ Refused {step.tool} </span> : null}
-        {step.kind === "tool" ? <span className="font-medium text-[var(--color-text-primary)]">{step.tool} </span> : null}
-        {step.tool && step.text ? <span className="font-mono">{step.text}</span> : step.text}
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-[0.7rem] py-[0.15rem] text-note">
+      <time dateTime={step.at} className="tabular-nums text-soft">{formatClock(step.at)}</time>
+      <div className="whitespace-pre-wrap wrap-anywhere text-soft">
+        {step.kind === "refused" ? <b className="font-semibold text-need">Negado: </b> : null}
+        {step.tool ? <b className="font-semibold text-line">{step.tool} </b> : null}
+        {step.text}
       </div>
     </div>
   );
@@ -36,27 +37,22 @@ function StageBlock({ stage, steps, newest }: { stage: Stage; steps: Map<string,
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? newest; // the newest one opens by itself and closes when the next begins, until someone decides
   const count = stage.steps.length;
-  const took = stage.until ? formatMinutes((new Date(stage.until).getTime() - new Date(stage.at).getTime()) / 60000) : null;
+  const took = stage.until ? minutesOf((new Date(stage.until).getTime() - new Date(stage.at).getTime()) / 60000).replace("agora", "menos de 1 min") : null;
   return (
-    <MessagePrimitive.Root className="border-b border-[var(--color-border-subtle)]">
+    <MessagePrimitive.Root className="border-b border-hair">
       <button
         type="button"
         aria-expanded={open}
         disabled={!count}
         onClick={() => setChosen(!open)}
-        className="flex w-full items-baseline gap-2 py-1.5 text-left -outline-offset-1! enabled:cursor-pointer enabled:hover:bg-[var(--color-surface-3)]"
+        className="flex min-h-[max(28px,2.4rem)] w-full items-center gap-[0.5rem] text-left -outline-offset-2! hover:bg-wash disabled:cursor-default disabled:hover:bg-transparent"
       >
-        <Icon name={open && count ? "chevron-down" : "chevron-right"} size={12} className={`self-center ${count ? "" : "opacity-0"}`} />
-        <span className="min-w-0 flex-1">
-          {stage.number ? <span className="text-[var(--color-text-tertiary)]">Stage {stage.number} </span> : null}
-          <span className="font-medium">{stage.name}</span>
-        </span>
-        <span className="shrink-0 text-xs text-[var(--color-text-tertiary)]">
-          {[count ? `${count} ${count === 1 ? "line" : "lines"}` : null, took, formatClock(stage.at).slice(0, 5)].filter(Boolean).join(" · ")}
-        </span>
+        <Icon name="caret" className={`text-soft ${count ? (open ? "" : "-rotate-90") : "opacity-0"}`} />
+        <span className="min-w-0 flex-1 truncate" title={stage.name}>{stage.number ? <span className="text-soft">{stage.number}. </span> : null}{stage.name}</span>
+        <span className="shrink-0 text-note text-soft">{[took, formatClock(stage.at).slice(0, 5)].filter(Boolean).join(" · ")}</span>
       </button>
       {open && count ? (
-        <div className="pb-2 pl-5">
+        <div className="pb-[0.6rem] pl-[1.8rem]">
           <MessagePrimitive.Parts>
             {({ part }) => {
               const step = steps.get((part.type === "tool-call" ? part.toolCallId : part.type === "text" ? part.id : undefined) ?? "");
@@ -80,16 +76,16 @@ export default function Steps({ stages }: { stages: Stage[] }) {
   const newest = stages.findLast((stage) => stage.steps.length)?.id;
   return (
     <AuiProvider config={SCOPES}>
-    <ReadonlyThreadProvider messages={messages}>
-      <ThreadPrimitive.Viewport tabIndex={0} aria-label="Steps of the run" className="min-h-0 flex-1 overflow-auto max-md:min-h-48 pr-2 -outline-offset-1!">
-        <ThreadPrimitive.Messages>
-          {({ message }) => {
-            const stage = byId.get(message.id);
-            return stage ? <StageBlock stage={stage} steps={steps} newest={stage.id === newest} /> : <></>;
-          }}
-        </ThreadPrimitive.Messages>
-      </ThreadPrimitive.Viewport>
-    </ReadonlyThreadProvider>
+      <ReadonlyThreadProvider messages={messages}>
+        <ThreadPrimitive.Viewport tabIndex={0} aria-label="Passos da tarefa" className="scroll-thin min-h-[8rem] flex-1 select-text overflow-auto pr-[0.4rem] -outline-offset-2!">
+          <ThreadPrimitive.Messages>
+            {({ message }) => {
+              const stage = byId.get(message.id);
+              return stage ? <StageBlock stage={stage} steps={steps} newest={stage.id === newest} /> : <></>;
+            }}
+          </ThreadPrimitive.Messages>
+        </ThreadPrimitive.Viewport>
+      </ReadonlyThreadProvider>
     </AuiProvider>
   );
 }

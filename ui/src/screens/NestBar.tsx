@@ -1,0 +1,122 @@
+import { useLayoutEffect, useRef, type ReactNode } from "react";
+
+import { Icon, type IconName } from "@/components/Icon";
+import { Bar, BarButton } from "@/components/OutlineButton";
+import type { Board, Fit, Land, Lands } from "@/lib/bridge";
+import { agoOf } from "@/lib/projects";
+
+export type PanelName = "queue" | "delivered" | "limit";
+
+const BUTTONS: { name: PanelName; words: string; icon: IconName }[] = [
+  { name: "queue", words: "Fila", icon: "leaf" }, { name: "delivered", words: "Entregas", icon: "history" }, { name: "limit", words: "Limite", icon: "coins" },
+];
+
+function Panel({ title, beside = "", children }: { title: string; beside?: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="part scroll-thin max-h-[min(34rem,60vh)] w-[26rem] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0">
+      <h2 className="mb-[0.45rem] flex items-baseline justify-between gap-[0.8rem] text-name font-semibold">{title}<small className="text-note font-normal text-soft">{beside}</small></h2>
+      {children}
+    </section>
+  );
+}
+const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
+
+function Item({ icon, title, beside, note, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] w-full grid-cols-[1.8rem_minmax(0,1fr)_auto] items-center text-left -outline-offset-2!">
+      <Icon name={icon} className="text-soft" />
+      <span className="truncate group-hover:text-hot" title={title}>{title}</span>
+      <small className="pl-[0.8rem] text-note text-soft">{beside}</small>
+      {note ? <small className="col-span-2 col-start-2 truncate text-note text-soft" title={note}>{note}</small> : null}
+    </button>
+  );
+}
+
+type OnTask = (issue: number) => void;
+function Queue({ land, board, onTask }: { land: Land; board: Board | null; onTask: OnTask }) {
+  if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty></Panel>;
+  const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null);
+  return (
+    <Panel title="Fila" beside={land.driver === "none" ? "ninguém começa sozinho" : "começam sozinhas"}>
+      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place ? "" : "é a próxima"} onOpen={() => onTask(task.issue)} />)}
+      {can.length ? null : <Empty>Nada na fila</Empty>}
+      {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
+      {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={task.why === "?" ? "o GitHub não foi lido" : task.why!} onOpen={() => onTask(task.issue)} />)}
+    </Panel>
+  );
+}
+
+const SHOWN = 30;
+function Delivered({ board, now, onTask }: { board: Board | null; now: Date; onTask: OnTask }) {
+  const list = board?.delivered;
+  if (!list) return <Panel title="Entregas"><Empty>As entregas não foram lidas</Empty></Panel>;
+  return (
+    <Panel title="Entregas" beside={list.length > SHOWN ? `as últimas ${SHOWN} de ${list.length}` : ""}>
+      {list.slice(0, SHOWN).map((task) => <Item key={task.issue} icon="check" title={task.title} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
+      {list.length ? null : <Empty>Nada entregue ainda</Empty>}
+    </Panel>
+  );
+}
+
+const percent = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : `${Math.round(share * 100)}%`);
+function Room({ fit }: { fit: Fit }) {
+  if (!fit.fits) return <p className="text-soft">Ainda não dá para dizer quantas tarefas cabem</p>;
+  const [few, many] = fit.fits;
+  return <p>{many === 0 ? "Não cabe mais nenhuma tarefa" : few === many ? `Cabem cerca de ${few} tarefas` : `Cabem de ${few} a ${many} tarefas`}<span className="block text-note text-soft">pela conta de {fit.tasks} passadas, de todos os projetos</span></p>;
+}
+function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: Date }) {
+  const { five_hour: short, seven_day: week } = limit, own = land.spent.week_share;
+  if (!week) return <Panel title="Limite da semana"><Empty>Nenhuma leitura do limite ainda</Empty></Panel>;
+  const beside = `lido ${agoOf(week.at, now)}`;
+  if (week.over) return <Panel title="Limite da semana" beside={beside}><Empty>A semana virou depois da última leitura: não dá para saber quanto foi usado</Empty></Panel>;
+  const mine = own === null ? null : Math.min(own, week.share), rest = week.share - (mine ?? 0);
+  const row = (mark: string, name: string, share: number | null) => (
+    <p className="flex min-h-[2.2rem] items-center gap-[0.7rem]"><i className={`h-[0.8rem] w-[0.8rem] rounded-full border border-edge ${mark}`} /><span className="min-w-0 flex-1 truncate">{name}</span><span className="text-soft tabular-nums">{share === null ? "sem conta" : percent(share)}</span></p>
+  );
+  return (
+    <Panel title="Limite da semana" beside={beside}>
+      <div aria-hidden="true" className="mb-[0.5rem] mt-[0.2rem] flex h-[10px] overflow-hidden rounded-full border border-edge">
+        <i className="bg-hot" style={{ width: `${(mine ?? 0) * 100}%` }} /><i className="bg-faint" style={{ width: `${rest * 100}%` }} />
+      </div>
+      {row("bg-hot", mine === null ? land.name : `${land.name}, cerca de`, mine)}
+      {row("bg-faint", mine === null ? "Usado por todos" : "Os outros", rest)}
+      {row("", "Livre", Math.max(0, 1 - week.share))}
+      <hr className="my-[0.6rem] border-rule" />
+      <Room fit={week} />
+      <p className="mt-[0.6rem] text-soft">{!short ? "O limite de 5 horas não foi lido" : short.over ? "O limite de 5 horas virou depois da última leitura" : `Do limite de 5 horas, ${percent(short.share)} usado`}</p>
+    </Panel>
+  );
+}
+
+type Props = {
+  land: Land;
+  board: Board | null;
+  limit: Lands["limit"];
+  now: Date;
+  open: PanelName | null;
+  onOpen: (name: PanelName | null) => void;
+  onTask: OnTask;
+  onSearch: () => void;
+};
+
+/** What there is to see in a project, at the foot of its nest, and the panel that each button opens over it. */
+export function NestBar({ land, board, limit, now, open, onOpen, onTask, onSearch }: Props) {
+  const holder = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { // over its button
+    const button = holder.current?.querySelector<HTMLElement>('[aria-expanded="true"]');
+    if (button && panel.current) panel.current.style.left = `${button.offsetLeft + button.offsetWidth / 2}px`;
+  });
+  return (
+    <div ref={holder} className="absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
+      {open ? (
+        <div ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
+          {open === "queue" ? <Queue land={land} board={board} onTask={onTask} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+        </div>
+      ) : null}
+      <Bar label="O que dá para ver aqui">
+        {BUTTONS.map(({ name, words, icon }) => <BarButton key={name} icon={icon} aria-expanded={open === name} onClick={() => onOpen(open === name ? null : name)}>{words}</BarButton>)}
+        <BarButton icon="search" hotkey="/" onClick={onSearch}>Procurar</BarButton>
+      </Bar>
+    </div>
+  );
+}

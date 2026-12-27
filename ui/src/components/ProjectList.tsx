@@ -34,9 +34,21 @@ const SIGN = {
 };
 
 /** `most`: the largest share of all, which fills the bar. */
-type ItemProps = { land: Land; now: Date; starred: boolean; most: number };
+type ItemProps = { land: Land; now: Date; starred: boolean; most: number; onStar?: (index: number) => void };
 
-const Star = () => <span className="grid place-items-center" title="No centro do terreno"><Icon name="star" /><span className="sr-only">, no centro</span></span>;
+/** At the center of the land, or not. Quiet when not, and a click changes it without going in. */
+function Star({ land, on, onStar }: { land: Land; on: boolean; onStar?: (index: number) => void }) {
+  if (!onStar) return on ? <span className="grid place-items-center" title="No centro do terreno"><Icon name="star" /><span className="sr-only">, no centro</span></span> : <span />;
+  return (
+    <button
+      type="button" tabIndex={-1} aria-pressed={on} aria-label={`${land.name} no centro do terreno`} title={on ? "Tirar do centro do terreno" : "Pôr no centro do terreno"}
+      onClick={(event) => { event.stopPropagation(); onStar(land.index); }}
+      className={`grid h-[max(24px,2.1rem)] w-[max(24px,2.1rem)] place-items-center rounded-[0.5rem] hover:bg-wash ${on ? "text-line" : "text-line/42 hover:text-line"}`}
+    >
+      <Icon name="star" />
+    </button>
+  );
+}
 /** A number; a zero is quiet, and what was not read is said. */
 function Count({ value }: { value: number | null }) {
   return <span className={`text-right tabular-nums ${value ? "" : "text-faint"}`}>{value ?? "não lido"}</span>;
@@ -50,13 +62,13 @@ function Now({ land, now }: { land: Land; now: Date }) {
   </span>;
 }
 
-function Row({ land, now, starred, most }: ItemProps) {
+function Row({ land, now, starred, most, onStar }: ItemProps) {
   const share = shareOf(land), used = land.spent.week_share;
   return (
     <>
       <span className="grid place-items-center">{SIGN[stateOf(land)]}</span>
       <span className={`truncate ${stateOf(land) === "quiet" ? "" : "font-semibold"}`} title={land.name}>{land.name}</span>
-      {starred ? <Star /> : <span />}
+      <Star land={land} on={starred} onStar={onStar} />
       <Now land={land} now={now} />
       <Count value={runningOf(land)} />
       <Count value={land.queued} />
@@ -70,7 +82,7 @@ function Row({ land, now, starred, most }: ItemProps) {
   );
 }
 
-function CardOf({ land, now, starred }: ItemProps) {
+function CardOf({ land, now, starred, onStar }: ItemProps) {
   const state = stateOf(land), running = runningOf(land), share = shareOf(land);
   const counts = [running === null ? "agentes não lidos" : running && `${running} rodando`, land.queued === null ? "fila não lida" : land.queued && `${land.queued} na fila`].filter(Boolean).join(" · ") || lastOf(land, now);
   return (
@@ -80,7 +92,7 @@ function CardOf({ land, now, starred }: ItemProps) {
         <span className="flex h-[2.1rem] items-center gap-[0.4rem] text-name">
           <span className="grid h-[1.5em] w-[1.5em] shrink-0 place-items-center">{SIGN[state]}</span>
           <span className={`truncate ${state === "quiet" ? "" : "font-semibold"}`} title={land.name}>{land.name}</span>
-          {starred ? <span className="ml-auto"><Star /></span> : null}
+          <span className="ml-auto"><Star land={land} on={starred} onStar={onStar} /></span>
         </span>
         <Now land={land} now={now} />
         <span className="flex justify-between gap-[0.5rem] text-note text-soft"><span className="truncate">{counts}</span>{land.spent.week_share ? <span className="tabular-nums" title={shareBasis(land)}>{share}</span> : null}</span>
@@ -94,6 +106,7 @@ type Props = {
   now: Date;
   /** The `index` of the projects with a star. */
   stars?: readonly number[];
+  onStar?: (index: number) => void;
   onEnter: (index: number) => void;
   /** The project in hand, to light it on the land; null: none. */
   onNear?: (index: number | null) => void;
@@ -101,7 +114,7 @@ type Props = {
 };
 
 /** Every project, in rows or cards, over the land: the field has the focus, the arrows walk, Enter goes in, Esc closes. It places itself in the holder around it. */
-export function ProjectList({ projects, now, stars = [], onEnter, onNear, onClose }: Props) {
+export function ProjectList({ projects, now, stars = [], onStar, onEnter, onNear, onClose }: Props) {
   const [typed, setTyped] = useState("");
   const [filter, setFilter] = useState<Filter | null>(null);
   const [sort, setSort] = useState<{ order: Order; back: boolean }>({ order: "now", back: false });
@@ -184,7 +197,7 @@ export function ProjectList({ projects, now, stars = [], onEnter, onNear, onClos
           onPointerLeave={() => { if (performance.now() - walkedAt.current > 300) setPicked(null); }}
         >
           {shown.map((land) => {
-            const item = { land, now, starred: stars.includes(land.index), most }, state = stateOf(land), on = land.index === inHand;
+            const item = { land, now, starred: stars.includes(land.index), most, onStar }, state = stateOf(land), on = land.index === inHand;
             return (
               <div
                 key={land.index} id={`${id}-${land.index}`} role="option" aria-selected={on}

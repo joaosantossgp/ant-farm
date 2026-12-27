@@ -1,0 +1,238 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+import { Icon, type IconName } from "@/components/Icon";
+import { Bar, BarButton, OutlineButton } from "@/components/OutlineButton";
+import { ProjectList } from "@/components/ProjectList";
+import { Search, type PageFunction } from "@/components/Search";
+import { Segments } from "@/components/Segments";
+import { Settings } from "@/components/Settings";
+import { SmallMap } from "@/components/SmallMap";
+import { WhoIsWho } from "@/components/WhoIsWho";
+import { callBridge, type Land, type Work } from "@/lib/bridge";
+import { insideOf, placesOf, type Place } from "@/lib/farm";
+import { useSettings } from "@/lib/look";
+import { agoOf, shareWords, staleOf, stateOf, unreadOf } from "@/lib/projects";
+import { useBoard, useLand } from "@/lib/usePoll";
+import type { Scene } from "@/scene/scene";
+import { SOILS } from "@/scene/soils";
+import { drawFigure } from "@/scene/whoIsWho";
+
+import { Farm } from "./Farm";
+import { LandMap } from "./LandMap";
+import { NestBar, type PanelName } from "./NestBar";
+import { Task } from "./Task";
+
+const DevBar = lazy(() => import("@/dev/DevBar")); // asked for when dev mode is entered, never before
+
+const NONE: Land[] = [];
+/** A nest waits this long for the board of its project; then it opens with what the land knows, and the rest comes in. */
+const PATIENCE_MS = 300;
+
+const SIGN: Record<string, { icon: IconName; color: string }> = {
+  waits: { icon: "bell", color: "text-need" }, failed: { icon: "alert", color: "text-bad" }, runs: { icon: "ant", color: "text-hot" }, quiet: { icon: "nest", color: "text-soft" },
+};
+
+/** One thing that the person has to know about what is on the screen. Whole under the pointer. */
+function Said({ icon = "alert", bad = false, raw, children }: { icon?: IconName; bad?: boolean; raw?: string | null; children: string }) {
+  return <p role="status" title={[children, raw].filter(Boolean).join("\n")} className={`flex h-control min-w-0 items-center gap-[0.5rem] rounded-control border bg-cave px-[0.8rem] ${bad ? "border-bad text-bad" : "border-frame text-soft"}`}><Icon name={icon} /><span className="truncate">{children}</span></p>;
+}
+
+/** Nothing to draw yet, or nothing at all: why, in the middle of the window. */
+function Middle({ title, raw, children }: { title: string; raw?: string | null; children?: ReactNode }) {
+  return (
+    <div role="status" className="part absolute inset-0 z-10 grid place-content-center justify-items-center gap-[0.7rem] bg-sky p-[2rem] text-center">
+      <h1 className="text-title font-semibold">{title}</h1>
+      {children}
+      {raw ? <p className="max-w-[60ch] select-text wrap-anywhere text-note text-soft">{raw}</p> : null}
+    </div>
+  );
+}
+
+/** What GitHub did not answer, of all the projects in one line. */
+function offline(lands: Land[], now: Date): string | null {
+  const silent = lands.filter(({ github }) => github.failed);
+  if (!silent.length) return null;
+  const oldest = silent.map(({ github }) => github.at).sort((a, b) => (a ?? "").localeCompare(b ?? ""))[0];
+  return `GitHub não respondeu${silent.length < lands.length ? ` em ${silent.length} de ${lands.length} projetos` : ""}, ${oldest ? `visto ${agoOf(oldest, now)}` : "nada foi lido dele"}`;
+}
+
+/** The one screen: the land with every project, and the nest of the one the person goes into. Esc is always one step back. */
+export function Home() {
+  const { look, chosen, change, problem } = useSettings();
+  const [{ answer: lands, at, failed }, again] = useLand();
+  const [inside, setInside] = useState<string | null>(null);
+  const [near, setNear] = useState<string | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [asked, setAsked] = useState(0); // which of the questions of the project shows
+  const [open, setOpen] = useState<"list" | "settings" | "search" | PanelName | null>(null);
+  const [map, setMap] = useState<"over" | "held" | null>(null);
+  const [who, setWho] = useState<Work | null>(null);
+  const [close, setClose] = useState(false);
+  const [used, setUsed] = useState(false); // the hint is for who has not done anything yet
+  const [broken, setBroken] = useState<string | null>(null);
+  const [dev, setDev] = useState(false);
+  const scene = useRef<Scene | null>(null), page = useRef<HTMLElement>(null), waiting = useRef(0);
+  const now = new Date();
+
+  const projects = lands?.projects ?? NONE;
+  const places = useMemo(() => (chosen ? placesOf(projects, chosen) : []), [projects, chosen]);
+  const here = places.find(({ id }) => id === inside) ?? null, ahead = here ?? places.find(({ id }) => id === near) ?? null;
+  const [{ answer }, readBoard] = useBoard(ahead?.land.index ?? null, here ? picked : null);
+  const board = answer?.error === null ? answer : null, replay = board?.replay ?? null;
+  const [late, setLate] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLate(ahead?.id ?? null), PATIENCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [ahead?.id]);
+  const known = Boolean(answer) || late === ahead?.id;
+  const nest = useMemo(() => (ahead && known ? { place: ahead, tasks: insideOf(ahead.land, board) } : null), [ahead, known, board]);
+
+  // The first answer tells whether the window was opened with --replay.
+  const [first] = useState(() => callBridge("read", { project: 0, opened: null, stamp: null }));
+  useEffect(() => { void first.then((found) => { if ("replay" in found && found.replay) { setDev(true); setInside((now) => now); } }, () => {}); }, [first]);
+
+  const enter = useCallback((id: string, task: number | null = null) => { setUsed(true); setOpen(null); setMap(null); setInside(id); setPicked(task); setAsked(0); }, []);
+  const enterAt = (index: number, task: number | null = null) => { const place = places.find(({ land }) => land.index === index); if (place) enter(place.id, task); };
+  const leave = useCallback(() => { setOpen(null); setMap(null); setPicked(null); setInside(null); }, []);
+  const onNear = useCallback((id: string | null) => {
+    window.clearTimeout(waiting.current);
+    if (id !== null) waiting.current = window.setTimeout(() => setNear(id), 60); // a pointer that only passes digs nothing
+  }, []);
+  const lit = useCallback((id: string | null) => { scene.current?.land.light(id); onNear(id); }, [onNear]);
+  const star = (place: Place) => change({ stars: { [place.id]: !place.starred } });
+  const toggle = (name: NonNullable<typeof open>) => { setUsed(true); setMap(null); setOpen(open === name ? null : name); };
+  const leaveDev = () => { setDev(false); void callBridge("replay_stop", {}).then(readBoard); };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.altKey && event.code === "KeyD") { event.preventDefault(); return dev ? leaveDev() : setDev(true); }
+      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (event.target instanceof HTMLElement && event.target.matches("input, select"))) return;
+      const act = {
+        l: () => { if (!here) toggle("list"); }, m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": () => toggle("search"), "0": () => { if (!here) scene.current?.land.whole(); },
+        Escape: () => (open ? setOpen(null) : map ? setMap(null) : picked !== null ? setPicked(null) : leave()),
+      }[event.key.toLowerCase() === "escape" ? "Escape" : event.key.toLowerCase()];
+      if (!act) return;
+      event.preventDefault(); // or the letter is typed in the field that opens
+      act();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  useEffect(() => {
+    const onWheel = () => setUsed(true);
+    window.addEventListener("wheel", onWheel, { once: true, passive: true });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
+  const wait = here?.land.waits[Math.min(asked, (here?.land.waits.length ?? 1) - 1)] ?? null, unread = here ? unreadOf(here.land) : null;
+  const beside = here && (picked !== null ? 32 : wait || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
+  if (here) widest.current = { id: here.id, rem: Math.max(beside ?? 0, widest.current.id === here.id ? widest.current.rem : 0) };
+  const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
+  useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
+  const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
+  const margins = {
+    land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: 50 },
+    nest: { left: 0, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
+  };
+
+  const functions: PageFunction[] = [
+    ...(here ? [
+      { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") },
+      { name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe", run: () => setOpen("limit") }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
+    ] : [{ name: "Lista de projetos", icon: "list" as const, run: () => setOpen("list") }]),
+    { name: "Mapa", icon: "nest", run: () => setMap("held") },
+    { name: "Do seu jeito", icon: "gear", words: "ajustes cores letra modo claro escuro espaço terra estrela", run: () => setOpen("settings") },
+    { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho("carrier") },
+    { name: "Ler o GitHub de novo", icon: "history", words: "atualizar agora", run: () => void Promise.all(projects.map(({ index }) => callBridge("refresh", { project: index }))).then(again, (error) => setBroken(String(error))) },
+  ];
+  const waits = projects.filter((land) => land.waits.length).length, silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
+  const facts = here ? [here.land.running.length && !replay ? `${here.land.running.length} rodando` : "", here.land.queued ? `${here.land.queued} na fila` : "", here.land.spent.week_share ? shareWords(here.land) : ""].filter(Boolean) : [];
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      {dev ? <Suspense><DevBar project={here?.land.index ?? 0} replay={replay} onChange={() => { setPicked(null); readBoard(); }} onLeave={leaveDev} /></Suspense> : null}
+      <main ref={page} className="part relative min-h-0 flex-1 overflow-hidden bg-sky">
+        <Farm
+          scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} margins={margins}
+          onNear={onNear} onClose={setClose} onEnter={enter} onLeave={leave} onPick={(issue) => setPicked(issue === picked ? null : issue)}
+          onStar={(id) => { const place = places.find((one) => one.id === id); if (place) star(place); }} onWork={setWho} onFail={setBroken}
+        />
+
+        <header className="pointer-events-none absolute inset-x-screen top-[14px] z-20 flex items-start gap-[0.6rem] *:pointer-events-auto">
+          {/* One button in one place, so that the focus stays on it on the way in and out. */}
+          <OutlineButton icon={here ? "arrow-left" : "list"} hotkey={here ? "Esc" : "L"} aria-expanded={here ? undefined : open === "list"} onClick={here ? leave : () => toggle("list")}>{here ? "Terreno" : "Lista"}</OutlineButton>
+          {here && state ? (
+            <div className="flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap">
+              <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
+              <h1 className="truncate text-[1.32rem] font-semibold" title={here.land.name}>{here.land.name}</h1>
+              <button type="button" aria-pressed={here.starred} aria-label="No centro do terreno" title={here.starred ? "Tirar do centro do terreno" : "Pôr no centro do terreno"} onClick={() => star(here)} className={`grid h-[max(24px,2.3rem)] w-[max(24px,2.3rem)] shrink-0 place-items-center rounded-[0.5rem] hover:bg-wash ${here.starred ? "text-line" : "text-line/42"}`}><Icon name="star" /></button>
+              <p className="flex text-soft max-[1100px]:hidden">{facts.map((fact) => <span key={fact} className="not-first:ml-[0.8rem] not-first:border-l not-first:border-rule not-first:pl-[0.8rem]">{fact}</span>)}</p>
+            </div>
+          ) : null}
+          <div className="pointer-events-none! flex min-w-0 flex-1 justify-center gap-[0.6rem] *:pointer-events-auto">
+            {replay ? <Said icon="history" bad>{`Repetição de uma tarefa passada, não é agora: ${replay.speed} vezes mais rápido`}</Said> : null}
+            {failed && lands ? <Said bad raw={failed}>{`A última leitura falhou, a tela é de ${at ? agoOf(at.toISOString(), now) : "antes"}`}</Said> : null}
+            {broken ? <Said bad raw={broken}>Uma parte do desenho falhou</Said> : null}
+            {problem ? <Said bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null}
+            {here ? (stale ? <Said icon="history">{stale}</Said> : null) : silent ? <Said icon="history">{silent}</Said> : null}
+          </div>
+          {here ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
+          <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
+          <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} waits={waits}>
+            <LandMap scene={scene} places={places} look={look} inside={inside} onNear={here ? onNear : lit} onEnter={enter} />
+          </SmallMap>
+        </header>
+
+        {here ? (
+          <>
+            {picked !== null || wait || unread || here.land.driver === "none" ? (
+              <aside aria-live="polite" className="pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto" style={{ width: `${picked !== null ? 32 : 27}rem` }}>
+                {picked !== null ? <Task key={picked} land={here.land} board={board} issue={picked} now={now} onClose={() => setPicked(null)} />
+                  : wait ? (
+                    <Task key={`w${wait.issue}`} land={here.land} board={board} issue={wait.issue} now={now}>
+                      {here.land.waits.length > 1 ? <span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span> : null}
+                    </Task>
+                  ) : null}
+                {picked === null && unread ? (
+                  <section className="part rounded-panel border border-bad bg-cave p-panel">
+                    <h2 className="flex items-center gap-[0.55rem] font-semibold text-bad"><Icon name="alert" />{unread}</h2>
+                    <p className="mt-[0.4rem] select-text wrap-anywhere text-note text-soft">{here.land.problem ?? (answer?.error || board?.notices.map(({ title, message }) => `${title}. ${message}`).join("\n"))}</p>
+                  </section>
+                ) : null}
+                {picked === null && here.land.driver === "none" ? <p className="part flex items-center gap-[0.55rem] rounded-panel border border-frame bg-cave px-panel py-[0.6rem] text-soft"><Icon name="nest" />Ninguém trabalha aqui sozinho ainda</p> : null}
+              </aside>
+            ) : null}
+            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} open={open === "queue" || open === "delivered" || open === "limit" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onSearch={() => toggle("search")} />
+          </>
+        ) : places.length ? (
+          <>
+            {open === "list" ? null : (
+              <p aria-hidden="true" className="pointer-events-none absolute bottom-[12px] left-screen z-10 flex h-[max(32px,2.7rem)] items-center gap-[1.3rem] rounded-control bg-cave px-[0.9rem] text-soft *:flex *:items-center *:gap-[0.5rem]">
+                {close ? <><span><Icon name="ant" />rodando</span><span><Icon name="leaf" />na fila</span><span><i className="h-[8px] w-[8px] rounded-full bg-soft" />entregas de cada dia</span></>
+                  : <><span><i className="h-[6px] w-[7px] rounded-[50%] bg-hot" /><i className="h-[9px] w-[12px] rounded-[50%] bg-hot" /><i className="h-[14px] w-[18px] rounded-[50%] bg-hot" />mais tarefas rodando, maior</span><span><i className="h-[10px] w-[13px] rounded-[50%] bg-need" />espera você</span></>}
+              </p>
+            )}
+            {used || open ? null : <p className="pointer-events-none absolute bottom-[12px] left-1/2 z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap max-[1250px]:bottom-[calc(24px+2.7rem)]">Roda do mouse aproxima, um clique entra, L abre a lista, M abre o mapa</p>}
+            <Bar label="Tamanho do terreno" className="absolute! bottom-[12px] right-screen z-10">
+              <BarButton icon="minus" aria-label="Afastar" onClick={() => scene.current?.land.zoom(1 / 1.5)} /><BarButton icon="plus" aria-label="Aproximar" onClick={() => scene.current?.land.zoom(1.5)} /><BarButton hotkey="0" onClick={() => scene.current?.land.whole()}>Ver tudo</BarButton>
+            </Bar>
+          </>
+        ) : null}
+
+        {open === "list" && !here ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
+        {open === "settings" ? (
+          <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
+            {here ? <Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /> : null}
+          </Settings>
+        ) : null}
+        {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}
+        {who ? <WhoIsWho first={who} draw={drawFigure(look.mode)} still={look.motion === "little"} onClose={() => setWho(null)} /> : null}
+
+        {lands?.error ? <Middle title="Não consegui ler os seus projetos" raw={lands.error}><p>Corrija o arquivo e abra o app de novo.</p></Middle>
+          : !lands && failed ? <Middle title="A leitura falhou" raw={failed}><OutlineButton onClick={again}>Tentar de novo</OutlineButton></Middle>
+          : !lands || !chosen ? <Middle title="Formigueiro"><p className="text-soft">Abrindo os seus projetos</p></Middle> : null}
+      </main>
+    </div>
+  );
+}

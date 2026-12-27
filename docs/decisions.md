@@ -144,8 +144,3 @@ The values of the last trial of the rounds are in `ui/src/tokens.css` and its pi
 - **What the person chose is kept by Python**, because the window runs in private mode and forgets what the page
   stores. It is beside the config and not in `%USERPROFILE%\.ant-farm`, because stars and soils are of the projects of
   that config.
-
-## Open
-
-- Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`
-  and the other layout go away.
