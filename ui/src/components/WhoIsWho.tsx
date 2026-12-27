@@ -131,7 +131,7 @@ export function WhoIsWho({ first = "carrier", draw, still, onClose }: Props) {
         <canvas ref={canvas} aria-hidden="true" onClick={(event) => choose(Math.floor((event.nativeEvent.offsetX / event.currentTarget.clientWidth) * ALL.length))} className="h-[min(100%,320px)] w-full bg-cave cursor-pointer self-end" />
         <div ref={names} className="grid grid-cols-5">
           {ALL.map((one, place) => (
-            <button key={one.name} type="button" data-first={place === at || undefined} aria-pressed={place === at} onClick={() => choose(place)} className="group grid content-start justify-items-center gap-[0.3rem] py-[0.6rem] text-soft">
+            <button key={one.name} type="button" data-first={place === at || undefined} aria-pressed={place === at} onClick={() => choose(place)} className="group grid content-start justify-items-center gap-[0.3rem] rounded-control py-[0.6rem] text-soft">
               <span className="text-lead group-aria-pressed:font-semibold group-aria-pressed:text-hot">{one.name}</span>
               <span className="flex min-h-[1.4rem] items-center gap-[0.6rem] text-note">{one.head ? <i className="h-[6px] border border-t-0 border-line" style={{ width: one.head * 13 }} /> : null}{one.measure}</span>
             </button>
