@@ -69,5 +69,5 @@ export class Plates {
     c.globalAlpha = 1;
   }
 }
-/** A long name is cut on the land; the card and the list have all of it. */
-const shorten = (text: string, most = 26) => { const letters = [...text]; return letters.length > most ? letters.slice(0, most - 1).join("").trimEnd() + "…" : text; };
+/** A long name is cut to about the room between two hills, or its neighbours would hide it from afar; the card and the list have all of it. */
+const shorten = (text: string, most = 16) => { const letters = [...text]; return letters.length > most ? letters.slice(0, most - 1).join("").trimEnd() + "…" : text; };
