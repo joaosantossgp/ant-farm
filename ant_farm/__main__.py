@@ -14,9 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import shared
+from ant_farm import land, shared
 from ant_farm.board import Project
-from ant_farm.land import WORKS
 
 HOME = Path(__file__).resolve().parents[1]
 PAGE = HOME / "ui/dist/index.html"
@@ -43,8 +42,8 @@ class Api:
             for project in projects:
                 if missing := (KEYS | (DRIVER_KEYS if DRIVER_KEYS & project.keys() else set())) - project.keys():
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
-                if wrong := set(project.get("works", {}).values()) - WORKS:
-                    raise ValueError(f"works has {', '.join(map(str, wrong))}, and knows only {', '.join(sorted(WORKS))}")
+                if wrong := set(project.get("works", {}).values()) - land.WORKS:
+                    raise ValueError(f"works has {', '.join(map(str, wrong))}, and knows only {', '.join(sorted(land.WORKS))}")
             self._projects = [Project(project) for project in projects]
         except FileNotFoundError:
             self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"
@@ -62,9 +61,16 @@ class Api:
         board = project.board(asked.get("opened"), replay) | {
             "projects": [each.config["name"] for each in self._projects], "repo": project.config["repo"],
             "replay": replay and {"issue": replay.issue, "speed": replay.speed, "done": replay.done}}
-        text = json.dumps(board, default=datetime.isoformat)
-        stamp = hashlib.sha1(text.encode()).hexdigest()
-        return {"stamp": stamp} if stamp == asked.get("stamp") else json.loads(text) | {"stamp": stamp}
+        return _stamped(board, asked)
+
+    def land(self, asked: dict) -> dict:
+        """Every project in a short form, and what still fits in the plan limit. Only {"stamp"} when it is what `stamp` had."""
+        if self._problem or not self._projects:
+            return {"stamp": "", "error": self._problem or "The config names no project.", "projects": [],
+                    "limit": {"five_hour": None, "seven_day": None}}
+        for project in self._projects:
+            project.look_at_github()
+        return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone()), asked)
 
     def refresh(self, asked: dict) -> None:
         """Read GitHub again now."""
@@ -125,6 +131,12 @@ class Api:
         pick, or {ok: false, error}."""
         from ant_farm import dev
         dev.answer(asked["id"], asked["answer"], HOME)
+
+
+def _stamped(answer: dict, asked: dict) -> dict:
+    text = json.dumps(answer, default=datetime.isoformat)
+    stamp = hashlib.sha1(text.encode()).hexdigest()
+    return {"stamp": stamp} if stamp == asked.get("stamp") else json.loads(text) | {"stamp": stamp}
 
 
 def own_page(address: str) -> bool:

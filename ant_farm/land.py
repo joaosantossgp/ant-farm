@@ -20,10 +20,10 @@ def every(projects: list[Project], now: datetime) -> dict:
     rows, logs = [], []
     for number, project in enumerate({project.folder: project for project in projects}.values()):  # two may follow one folder
         try:
-            logs += project._logs(LOGS_EVERY_S)
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
-        except OSError:
-            continue  # the project itself says so below
+            logs += project._logs(LOGS_EVERY_S)
+        except Exception:
+            continue  # the project says of its ledger itself, below; without a log, the other readings of the limit count
     rates = {window: records.share_per_cost(rows, window) for window in records.WINDOWS}
     return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)],
             "limit": limit(rows, logs, now)}

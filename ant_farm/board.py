@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import queue
 import re
 import threading
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 from ant_farm import github, records
 
 GITHUB_EVERY_S = 5 * 60
+_turns: queue.SimpleQueue[Project] = queue.SimpleQueue()  # whose GitHub is read next: never two at once
 
 
 class Project:
@@ -25,11 +27,13 @@ class Project:
         self._quotas: tuple[float, list] | None = None  # when `_logs` looked, and what it found
 
     def look_at_github(self, now: bool = False) -> None:
-        """Read GitHub in the background, when the last look is old enough or the person asked for it."""
+        """Read GitHub in the background, when the last look is old enough or the person asked for it.
+        shortcut: a project waits for the ones asked before it, a second or two each; a front of the line for the one the
+        person asked for, when many are followed."""
         if self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
             return
         self.reading, self._asked = True, time.monotonic()
-        threading.Thread(target=self._fetch, daemon=True).start()
+        _turns.put(self)
 
     def _fetch(self) -> None:
         try:
@@ -280,6 +284,14 @@ class Project:
             if pr and pr["mergedAt"]:
                 item["at"] = records.instant(pr["mergedAt"])
         return sorted(merged.values(), key=lambda item: item["at"], reverse=True)
+
+
+def _take_turns() -> None:
+    while True:
+        _turns.get()._fetch()
+
+
+threading.Thread(target=_take_turns, daemon=True).start()
 
 
 def _titles(rows: list[dict], kept: list[dict], gh: dict | None) -> dict[int, str]:

@@ -1,16 +1,55 @@
 """Every project in a short form, and the projects without a driver. Every name, number and time here is invented."""
 import json
 import os
+import shutil
+import threading
+import time
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import land
+from ant_farm import board, land
 from ant_farm.board import Project
 from test_records import LOG, Demo, ledger_line
 
 DRIVER = {"records", "worktrees", "stages"}
+EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
+
+# The answer of `land`, as ui/src/lib/bridge.ts says it. A set: one of these values. A tuple: one of these shapes.
+TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
+LAND = {
+    "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
+    "problem": MAYBE_TEXT,
+    "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
+                 "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
+    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
+               "pr": MAYBE_COUNT, "question": ({"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}, None)}],
+    "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "why": TEXT}],
+    "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
+    "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
+    "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
+    "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "reading": bool}}
+FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT}, None)
+ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT}}
+
+
+def misfits(value, shape, where: str = "answer") -> list[str]:
+    """Where `value` is not of the shape."""
+    if isinstance(shape, tuple):
+        tries = [misfits(value, one, where) for one in shape]
+        return [] if [] in tries else max(tries, key=len)
+    if isinstance(shape, dict):
+        if not isinstance(value, dict) or value.keys() != shape.keys():
+            return [f"{where}: other keys"]
+        return [found for key in shape for found in misfits(value[key], shape[key], f"{where}.{key}")]
+    if isinstance(shape, list):
+        return [found for item in value for found in misfits(item, shape[0], where)] if isinstance(value, list) else [f"{where}: no list"]
+    good = value in shape if isinstance(shape, set) else value is None if shape is None else (
+        type(value) in ((int, float) if shape is float else (shape,)))
+    return [] if good else [f"{where}: {value!r}"]
 
 
 class WithoutDriver(Demo):
@@ -188,6 +227,10 @@ class Land(Demo):
         broken.folder = self.root / "logs" / "other"
         broken.folder.mkdir()
         broken._saved_runs = mock.Mock(side_effect=PermissionError("the door is locked"))
+        (away.folder / "runs/1").mkdir(parents=True)
+        (away.folder / "runs/1/run.log").write_text("99:00:00 --- 2030-01-08, issue #1\n", encoding="utf-8")
+        self.assertEqual(land.every([away, self.project], NOW)["limit"]["five_hour"]["tasks"], 5)  # a log that is no log
+        shutil.rmtree(away.folder)
         first, second, third = land.every([away, broken, self.project], NOW)["projects"]
         self.assertEqual([first["index"], second["index"], third["index"]], [0, 1, 2])
         self.assertIn("does not exist", first["problem"])
@@ -216,6 +259,70 @@ class Land(Demo):
             self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (1, 1))
         after = land.every([ação, blog], NOW + timedelta(hours=6))["limit"]["five_hour"]
         self.assertEqual((after["over"], after["fits"]), (True, None))  # that window ended: what is left now is not known
+
+    def test_land_same_stamp_is_short(self):
+        self.save(1, stopped="a decision is missing", question=QUESTION)
+        self.save(2, stopped="the disk is full", stopped_machine=True)
+        self.ledger(ledger_line(3, "08:00", 10, usage={"cost_usd": 3}, quota_before={"five_hour": 0.4}))
+        self.lock(os.getpid(), 7)
+        (self.records / "runs/7").mkdir()
+        (self.records / "runs/7/run.log").write_text(LOG, encoding="utf-8")
+        config = self.root / "demo.json"
+        config.write_text(json.dumps({"projects": [self.project.config, self.project.config | {"records": "gone"}]}), encoding="utf-8")
+        api = window.Api(config)
+        with mock.patch.object(Project, "look_at_github") as look:
+            answer = api.land({"stamp": None})
+            self.assertEqual(misfits(answer, ANSWER), [])
+            self.assertEqual((answer["error"], len(answer["projects"]), look.call_count), (None, 2, 2))
+            self.assertEqual(api.land({"stamp": answer["stamp"]}), {"stamp": answer["stamp"]})
+            api._replay, api._replayed = mock.Mock(folder=self.root, issue=9), 0  # a replay is not of the land
+            self.assertEqual(api.land({"stamp": answer["stamp"]}), {"stamp": answer["stamp"]})
+            self.save(4, stopped="the disk is full", stopped_machine=True)
+            self.assertNotEqual(api.land({"stamp": answer["stamp"]})["stamp"], answer["stamp"])
+
+    def test_a_config_that_cannot_be_read_is_said(self):
+        answer = window.Api(self.root / "none.json").land({})
+        self.assertEqual(misfits(answer, ANSWER), [])
+        self.assertIn("There is no none.json", answer["error"])
+
+    def test_github_is_asked_for_one_project_at_a_time(self):
+        at_once, most, lock = [], [], threading.Lock()
+
+        def fetch(*_):
+            with lock:
+                at_once.append(1)
+                most.append(len(at_once))
+            time.sleep(0.02)
+            at_once.pop()
+            return {}
+
+        projects = [Project(self.project.config) for _ in range(4)]
+        with mock.patch.object(board.github, "fetch", fetch):
+            for project in projects * 2:  # asked again while it waits for its turn: once is enough
+                project.look_at_github()
+            until = time.monotonic() + 10
+            while any(project.reading for project in projects) and time.monotonic() < until:
+                time.sleep(0.01)
+        self.assertEqual((most, [project.failed for project in projects]), ([1] * 4, [None] * 4))
+
+
+class Example(unittest.TestCase):
+    def test_example_has_the_shape(self):
+        example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        self.assertEqual(misfits(example, ANSWER), [])
+        projects = example["projects"]
+        self.assertEqual([project["index"] for project in projects], list(range(12)))
+        self.assertEqual({len(project["week"]) for project in projects}, {7})
+        self.assertEqual({project["driver"] for project in projects}, LAND["driver"])
+        running, waits = ([item for project in projects for item in project[key]] for key in ("running", "waits"))
+        self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})
+        self.assertEqual({item["kind"] for item in waits}, {"question", "green", "stopped", "label"})
+        self.assertTrue(all((item["kind"] == "question") == bool(item["question"]) for item in waits))
+        for key in ("problem", "failed", "about", "queued", "next", "last"):
+            self.assertEqual({bool(project[key]) for project in projects}, {True, False}, key)
+        self.assertTrue({None, 0} <= {project["queued"] for project in projects})
+        self.assertTrue(any(None in project["week"] for project in projects) and any(project["github"]["failed"] for project in projects))
+        self.assertEqual({limit["over"] for limit in example["limit"].values()}, {True, False})
 
 
 if __name__ == "__main__":
