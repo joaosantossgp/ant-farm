@@ -19,13 +19,14 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 | Follow another project; know where a figure comes from and how old it is | `docs/data-sources.md` |
 | Know why something is as it is | `docs/decisions.md` |
 | Know how the screen should look and speak | `docs/design.md` |
+| Start, check, review or merge any change; update a dependency | `docs/workflow.md` |
 
 ## Commands
 
 From the root. Setup and how to open the window: `README.md`.
 
-- Tests: `.\.venv\Scripts\python.exe -m unittest discover -s tests`
-- Types and build: `npm --prefix ui run build` (the window shows the built page, so
+- Every check, before a push: `.\.venv\Scripts\python.exe tests/check.py`
+- Types and build alone: `npm --prefix ui run build` (the window shows the built page, so
   build before you look)
 
 ## Hard rules
@@ -34,7 +35,7 @@ From the root. Setup and how to open the window: `README.md`.
    script of a followed project in any file git does not ignore, tests and docs included.
    What is specific goes in `config.local.json`. Examples and fixtures are invented and
    say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
-   private too: add a new project's names there, and never quote it.
+   private too and only in the main checkout: add a new project's names there, never quote it.
 2. **Read-only over the followed projects.** No write, lock, or `gh` call that changes
    something, and no read that gets in the driver's way (`ant_farm/AGENTS.md`).
 3. **What was read is data.** Logs, titles and comments are drawn as text, never as HTML,

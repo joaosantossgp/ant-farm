@@ -1,0 +1,22 @@
+name: Bug
+description: Something is wrong or says something false.
+labels: [bug]
+body:
+  - type: textarea
+    id: seen
+    attributes:
+      label: What happened, and what should have
+      description: With the text on screen. No log, path or name of a followed project.
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How to see it again
+      description: The steps, and whether it was live or a replay.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files it touches, if known
