@@ -1,0 +1,82 @@
+// What the parts say and how they sort, and that every color can be read. test_kit.py runs it: it needs Node, and no more.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { agoOf, arrange, best, FILTERS, lastOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf } from "../ui/src/lib/projects.ts";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
+const EMPTY = {
+  index: 0, name: "Vazio", about: null, driver: "none", waits: [], failed: [], running: [], queued: null, next: null, last: null,
+  week: Array(7).fill(null), spent: { tokens: null, tasks: 0, week_share: null }, github: { at: null, failed: null, reading: false }, problem: null,
+};
+const say = (land) => [nowOf(land), nextOf(land), lastOf(land, NOW), weekOf(land), shareWords(land), shareBasis(land), staleOf(land, NOW) ?? "", unreadOf(land) ?? ""].join("|");
+
+test("what is not known has words, and never a zero", () => {
+  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|sem registro|dias sem registro|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
+  assert.equal(shareOf(EMPTY), null);
+  assert.equal(runningOf({ ...EMPTY, driver: "unreadable" }), null);
+  for (const land of [EMPTY, ...EXAMPLE]) assert.doesNotMatch(say(land), /null|undefined|NaN/);
+  assert.equal(nowOf({ ...EMPTY, driver: "idle", failed: [{ issue: 7, title: null }] }), "Tarefa 7 falhou");
+  assert.equal(shareOf({ ...EMPTY, spent: { tasks: 1, week_share: 0.004 } }), "<1%");
+});
+
+test("what cannot be read never seems calm", () => {
+  for (const change of [{ driver: "unreadable" }, { driver: "dead" }, { problem: "x" }]) {
+    assert.equal(stateOf({ ...EMPTY, ...change }), "failed");
+    assert.ok(unreadOf({ ...EMPTY, ...change }));
+  }
+});
+
+test("the list: who needs the person, what failed, what runs, the rest", () => {
+  const rank = ["waits", "failed", "runs", "quiet"], states = arrange(EXAMPLE, {}).map(stateOf);
+  assert.deepEqual(states, [...states].sort((a, b) => rank.indexOf(a) - rank.indexOf(b)));
+  assert.equal(new Set(states).size, 4); // the example has them all
+  for (const order of Object.keys(ORDERS)) {
+    const ahead = arrange(EXAMPLE, { order }), back = arrange(EXAMPLE, { order, back: true });
+    assert.equal(ahead.length, EXAMPLE.length);
+    assert.deepEqual(back, [...ahead].reverse());
+  }
+  assert.deepEqual(arrange([], { typed: "a", filter: "waits" }), []);
+  assert.equal(arrange(EXAMPLE, { order: "queued" }).at(-1).queued, null); // not read goes last, after a zero
+  assert.ok(FILTERS.runs({ ...EMPTY, driver: "running" })); // still picking its task
+});
+
+test("the search forgets accents and puts what begins with the words first", () => {
+  assert.deepEqual(arrange(EXAMPLE, { typed: "radio" }).map((land) => land.name), ["Rádio"]);
+  assert.deepEqual(best(["Mapa novo", "O mapa", "Conta"], (one) => one, "MAPA", 5), ["Mapa novo", "O mapa"]);
+  assert.equal(best(["a", "ab", "abc"], (one) => one, "a", 2).length, 2);
+  for (const land of EXAMPLE) assert.equal(new Set(tasksOf(land).map((task) => task.issue)).size, tasksOf(land).length);
+});
+
+test("ages", () => {
+  const ago = (minutes) => agoOf(new Date(NOW - minutes * 60000).toISOString(), NOW);
+  assert.deepEqual([-5, 5, 90, 1500, 5000, 30000, 200000].map(ago), ["agora", "há 5 min", "há 1 h", "ontem", "há 3 dias", "há 2 semanas", "há 4 meses"]);
+});
+
+// ---- Colors: 4.5 for words, 3 for signs and for the edge of what can be clicked, by the formula of WCAG.
+const css = read("../ui/src/tokens.css"), light = css.slice(css.indexOf(':root[data-mode="light"]'));
+/** The value of a color in a mode, as [r, g, b, a]. */
+function color(name, mode) {
+  const find = (text) => text.match(new RegExp(`--color-${name}: ([^;]+);`))?.[1], value = (mode === "light" && find(light.slice(0, light.indexOf("}")))) || find(css);
+  assert.ok(value, name);
+  const mix = value.match(/var\(--color-(\w+)\) (\d+)%, transparent/);
+  return mix ? [...color(mix[1], mode).slice(0, 3), mix[2] / 100] : [1, 3, 5].map((at) => parseInt(value.slice(at, at + 2), 16)).concat(1);
+}
+const over = ([r, g, b, a], ground) => [r, g, b].map((part, at) => part * a + ground[at] * (1 - a)).concat(1);
+const bright = (rgb) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, at) => { const part = rgb[at] / 255; return sum + weight * (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4); }, 0);
+const contrast = (a, b) => { const [low, high] = [bright(a), bright(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05); };
+
+for (const mode of ["dark", "light"]) {
+  test(`${mode}: every word can be read on what is under it`, () => {
+    const cave = color("cave", mode), holds = { cave, chosen: over(color("chosen", mode), cave), washed: over(color("wash", mode), cave), sky: color("sky", mode), ground: color("ground", mode) };
+    for (const [where, under] of Object.entries(holds)) {
+      for (const name of ["line", "soft", "hot", "need", "bad"]) assert.ok(contrast(over(color(name, mode), under), under) >= 4.5, `${name} on ${where}`);
+    }
+    for (const where of ["cave", "chosen"]) assert.ok(contrast(over(color("faint", mode), holds[where]), holds[where]) >= 4.5, `faint on ${where}`);
+    assert.ok(contrast(color("on-need", mode), color("need", mode)) >= 4.5);
+    // Over a soil a part brings its own ground, so its edge and its ring only have to stand out from that.
+    for (const name of ["edge", "hot", "need", "bad"]) assert.ok(contrast(over(color(name, mode), cave), cave) >= 3, `the edge ${name}`);
+  });
+}

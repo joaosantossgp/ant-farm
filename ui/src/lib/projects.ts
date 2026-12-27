@@ -1,0 +1,159 @@
+import type { Land, Work } from "./bridge";
+
+/**
+ * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
+ * null or was not read has words of its own here, and never becomes a zero.
+ */
+
+/** "failed" is also what cannot be read: it needs a look, and must not seem calm. */
+export type State = "waits" | "failed" | "runs" | "quiet";
+
+export function stateOf(land: Land): State {
+  if (land.waits.length) return "waits";
+  if (land.failed.length || land.problem !== null || land.driver === "unreadable" || land.driver === "dead") return "failed";
+  return land.driver === "running" || land.running.length ? "runs" : "quiet";
+}
+
+/** The kinds of work: the ant that does each, and what she does here. */
+export const WORKS: Record<Work, { ant: string; does: string; icon: "flask" | "wrench" | "shield" | "search" }> = {
+  gardener: { ant: "Jardineira", does: "Testa", icon: "flask" },
+  carrier: { ant: "Carregadeira", does: "Constrói", icon: "wrench" },
+  soldier: { ant: "Soldada", does: "Revisa", icon: "shield" },
+  scout: { ant: "Exploradora", does: "Pesquisa", icon: "search" },
+};
+
+/** `issue` 0: the driver is still picking one. */
+export const titleOf = (task: { issue: number; title: string | null }) => task.title ?? (task.issue ? `Tarefa ${task.issue}` : "Escolhendo uma tarefa");
+export const aiOf = (ai: string | null) => ai ?? "IA não informada";
+export const minutesOf = (minutes: number | null) => (minutes === null ? "tempo não lido" : minutes < 1 ? "agora" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)} h ${String(Math.round(minutes) % 60).padStart(2, "0")}`);
+
+export function waitOf(wait: Land["waits"][number]): string {
+  if (wait.question) return wait.question.text;
+  return { question: "Pergunta sem texto: ", green: "Pronta: ", stopped: "Parou: ", label: "" }[wait.kind] + titleOf(wait);
+}
+
+/** What cannot be read of this project, or null. */
+export function unreadOf(land: Land): string | null {
+  if (land.problem !== null) return "Parte dos registros não foi lida";
+  if (land.driver === "unreadable") return "Os registros não foram lidos";
+  return land.driver === "dead" && !land.failed.length ? "O executor parou no meio" : null;
+}
+
+/** GitHub did not answer: how old what is on screen is. null: it answered. */
+export function staleOf({ github }: Land, now: Date): string | null {
+  if (github.failed) return github.at ? `GitHub não respondeu, visto ${agoOf(github.at, now)}` : "GitHub não respondeu";
+  return github.at ? null : github.reading ? "Lendo o GitHub" : "GitHub ainda não lido";
+}
+
+/** The one line that says how the project is now. */
+export function nowOf(land: Land): string {
+  const { waits: [wait], failed: [failure], running, driver, queued, last } = land;
+  if (wait) return waitOf(wait);
+  if (failure) return `${titleOf(failure)} falhou`;
+  const unread = unreadOf(land);
+  if (unread) return unread;
+  if (running.length) return titleOf(running[0]) + (running.length > 1 ? ` e mais ${running.length - 1}` : "");
+  if (driver === "running") return "Escolhendo uma tarefa";
+  if (driver === "none") return "Sem agentes aqui";
+  if (queued === null) return "Parado, fila não lida";
+  return queued ? "Parado, com fila" : last ? "Tudo em dia" : "Nada plantado";
+}
+
+/** How many run, or null when the records were not read. */
+export const runningOf = (land: Land) => (land.driver === "unreadable" ? null : land.running.length);
+export const nextOf = (land: Land) => land.next?.title ?? (land.queued === null ? "não lida" : land.queued ? "sem nome" : "nada");
+/** Of a project that keeps no records: nobody noted when something got ready. */
+const unkept = (land: Land) => land.week.every((day) => day === null);
+export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : unkept(land) ? "sem registro" : "nada ainda");
+export function weekOf(land: Land): string {
+  if (unkept(land)) return "dias sem registro";
+  const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
+  return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", com falhas" : "");
+}
+/** About how much of the limit of the week this project used, short. null: not enough is known. */
+export function shareOf({ spent: { week_share: share } }: Land): string | null {
+  if (share === null) return null;
+  return share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
+}
+/** The same in words, and what it rests on. */
+export function shareWords(land: Land): string {
+  const share = shareOf(land);
+  return share === null ? "Limite usado: sem conta" : share === "<1%" ? "menos de 1% do limite" : share === "0%" ? "0% do limite" : `cerca de ${share} do limite`;
+}
+export function shareBasis(land: Land): string {
+  const { tasks, week_share } = land.spent;
+  if (week_share === null) return "Ainda não dá para saber quanto do limite da semana foi usado";
+  return `${shareWords(land)} da semana, pela conta de ${tasks} ${tasks === 1 ? "tarefa" : "tarefas"}`;
+}
+
+export function agoOf(iso: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60000), days = Math.floor(minutes / 1440);
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `há ${minutes} min`;
+  if (days < 1) return `há ${Math.floor(minutes / 60)} h`;
+  if (days < 2) return "ontem";
+  if (days < 14) return `há ${days} dias`;
+  return days < 60 ? `há ${Math.floor(days / 7)} semanas` : `há ${Math.floor(days / 30)} meses`;
+}
+
+const RANK: Record<State, number> = { waits: 0, failed: 1, runs: 2, quiet: 3 };
+const text = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+/** Newest first; what is not known goes last. */
+const newest = (a: Land, b: Land) => (b.last ? Date.parse(b.last.at) : 0) - (a.last ? Date.parse(a.last.at) : 0);
+const most = (a: number | null, b: number | null) => (b ?? -1) - (a ?? -1);
+/** Who needs the person, what failed, what runs, the rest. */
+export const urgent = (a: Land, b: Land) => RANK[stateOf(a)] - RANK[stateOf(b)] || b.running.length - a.running.length || newest(a, b) || a.index - b.index;
+
+/** The columns of the list. Each sorts by what matters most first. */
+export const ORDERS = {
+  name: (a: Land, b: Land) => text(a.name, b.name),
+  now: urgent,
+  running: (a: Land, b: Land) => most(runningOf(a), runningOf(b)),
+  queued: (a: Land, b: Land) => most(a.queued, b.queued),
+  next: (a: Land, b: Land) => Number(!a.next) - Number(!b.next) || text(nextOf(a), nextOf(b)),
+  last: newest,
+  share: (a: Land, b: Land) => most(a.spent.week_share, b.spent.week_share),
+};
+export type Order = keyof typeof ORDERS;
+
+export const FILTERS = {
+  waits: (land: Land) => stateOf(land) === "waits",
+  runs: (land: Land) => land.running.length > 0 || stateOf(land) === "runs", // one that waits can run too
+  quiet: (land: Land) => stateOf(land) === "quiet",
+};
+export type Filter = keyof typeof FILTERS;
+
+const plain = (words: string) => words.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** How well `words` answer what was typed: 2 begins with it, 1 holds it, 0 no. Accents do not count. */
+function match(words: string, typed: string): number {
+  const all = plain(words), asked = plain(typed.trim());
+  if (!asked || all.startsWith(asked)) return 2;
+  return all.split(" ").some((word) => word.startsWith(asked)) || asked.split(" ").every((word) => all.includes(word)) ? 1 : 0;
+}
+
+/** The tasks of a project that have a name on the page. */
+export type Task = { land: Land; issue: number; title: string; state: "waits" | "failed" | "runs" | "queued" | "done"; work: Work | null };
+export function tasksOf(land: Land): Task[] {
+  const all: Task[] = [
+    ...land.waits.map((task) => ({ land, issue: task.issue, title: titleOf(task), state: "waits" as const, work: null })),
+    ...land.failed.map((task) => ({ land, issue: task.issue, title: titleOf(task), state: "failed" as const, work: null })),
+    ...land.running.filter((task) => task.issue).map((task) => ({ land, issue: task.issue, title: titleOf(task), state: "runs" as const, work: task.work })),
+    ...(land.next ? [{ land, issue: land.next.issue, title: land.next.title, state: "queued" as const, work: null }] : []),
+    ...(land.last ? [{ land, issue: land.last.issue, title: land.last.title, state: "done" as const, work: null }] : []),
+  ];
+  return all.filter((task, place) => all.findIndex((other) => other.issue === task.issue) === place); // one that failed is the next too
+}
+
+/** The projects of the list, in order. The typed words look in the name, in what happens and in the tasks. */
+export function arrange(lands: Land[], { typed = "", filter = null, order = "now", back = false }: { typed?: string; filter?: Filter | null; order?: Order; back?: boolean }): Land[] {
+  const found = lands.filter((land) => (!filter || FILTERS[filter](land))
+    && [land.name, nowOf(land), ...tasksOf(land).map((task) => task.title)].some((words) => match(words, typed)));
+  found.sort((a, b) => ORDERS[order](a, b) || urgent(a, b));
+  return back ? found.reverse() : found;
+}
+
+/** The best answers first, `limit` at most. */
+export function best<T>(items: T[], words: (item: T) => string, typed: string, limit: number): T[] {
+  return items.map((item) => ({ item, score: match(words(item), typed) })).filter(({ score }) => score)
+    .sort((a, b) => b.score - a.score).slice(0, limit).map(({ item }) => item);
+}
