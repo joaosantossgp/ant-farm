@@ -119,6 +119,7 @@
   --letter: 12.8px;
   --air: 1.3;
 }
+:root[data-spacing="tight"] { --air: 0.76; }
 :root[data-spacing="normal"] { --air: 1; }
 
 /* Light: the same soil, dry. */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** How the person likes the page. The same shape as `Look` of `ui/src/scene/types.ts`. `letter`: px. */
-export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "normal" | "wide" };
+export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "tight" | "normal" | "wide" };
 
 export const LETTERS = { small: 12.8, normal: 14.5, large: 17.6 };
 const STORED = "ant_farm.look";
@@ -18,7 +18,7 @@ function readLook(): Look {
     mode: kept.mode === "light" ? "light" : FIRST.mode,
     motion: kept.motion === "little" ? "little" : FIRST.motion,
     letter: Object.values(LETTERS).find((size) => size === kept.letter) ?? FIRST.letter,
-    spacing: kept.spacing === "normal" ? "normal" : FIRST.spacing,
+    spacing: kept.spacing === "tight" || kept.spacing === "normal" ? kept.spacing : FIRST.spacing,
   };
 }
 

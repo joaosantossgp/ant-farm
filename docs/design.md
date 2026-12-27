@@ -14,7 +14,8 @@ of today, `Desk`, wears their colors and letter until the new screen takes its p
 - **Words never lie on the soil.** A part brings its own ground, and the focus ring a gap of it, so
   they read the same on every soil and at every depth. `tests/kit.test.mjs` holds 4.5 for words
   and 3 for signs and edges, in both modes.
-- **Sizes follow the letter the person chose** (12.8, 14.5 or 17.6 px), and spaces what they asked for. A new
+- **Sizes follow the letter the person chose** (12.8, 14.5 or 17.6 px), and spaces what they asked for (`--air`: tight, normal
+  or wide). A new
   size is in `rem`. Nothing to click is under 24 px.
 - **The order is who needs what:** waits for the person, failed, runs, the rest. What cannot be read counts
   as failed: it must not seem calm.

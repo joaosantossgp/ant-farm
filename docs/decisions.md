@@ -140,7 +140,7 @@ The values of the last trial of the rounds are in `ui/src/tokens.css` and its pi
 - **Weight at start:** 784,817 bytes before, 310,465 after. The parts themselves are not in the second figure:
   until the new screen uses them they come only with dev mode.
 - **Left out**, because nothing does them yet: marking a star, choosing the soil, who starts the tasks and what
-  happens when the limit ends. The spacing "Junto" too: two are enough.
+  happens when the limit ends.
 - **The look the person chose is lost when the window closes**, because the window runs in private mode. To
   keep it Python must store it, as it does the picks.
 

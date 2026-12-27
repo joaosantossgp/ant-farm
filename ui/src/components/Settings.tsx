@@ -33,7 +33,7 @@ export function Settings({ look, onChange, onClose }: Props) {
       <Setting name="Modo"><Segments label="Modo" value={look.mode} onChange={(mode) => onChange({ ...look, mode })} options={[{ value: "dark", label: "Escuro" }, { value: "light", label: "Claro" }]} /></Setting>
       <Setting name="Movimento"><Segments label="Movimento" value={look.motion} onChange={(motion) => onChange({ ...look, motion })} options={[{ value: "normal", label: "Normal" }, { value: "little", label: "Pouco" }]} /></Setting>
       <Setting name="Letra"><Segments label="Letra" value={look.letter} onChange={(letter) => onChange({ ...look, letter })} options={[{ value: LETTERS.small, label: "Menor" }, { value: LETTERS.normal, label: "Normal" }, { value: LETTERS.large, label: "Maior" }]} /></Setting>
-      <Setting name="Espaço"><Segments label="Espaço" value={look.spacing} onChange={(spacing) => onChange({ ...look, spacing })} options={[{ value: "normal", label: "Normal" }, { value: "wide", label: "Folgado" }]} /></Setting>
+      <Setting name="Espaço"><Segments label="Espaço" value={look.spacing} onChange={(spacing) => onChange({ ...look, spacing })} options={[{ value: "tight", label: "Junto" }, { value: "normal", label: "Normal" }, { value: "wide", label: "Folgado" }]} /></Setting>
     </section>
   );
 }
