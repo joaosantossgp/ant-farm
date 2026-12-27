@@ -79,6 +79,54 @@ class Reading(unittest.TestCase):
         self.assertEqual(records.quota([], [], read[-1]["at"]), {"five_hour": None, "seven_day": None})
 
 
+def spending(*runs: tuple) -> list[dict]:
+    """Rows of runs of an hour each, one after the other: (issue, cost, five_hour before and after, result)."""
+    lines = [ledger_line(issue, f"{hour:02}:00", 60, *result, usage={"cost_usd": cost},
+                         quota_before={"five_hour": before}, quota_after={"five_hour": after})
+             for hour, (issue, cost, before, after, *result) in enumerate(runs)]
+    return records.parse_ledger("\n".join(lines))[0]
+
+
+class Spending(unittest.TestCase):
+    def test_spent_counts_an_issue_once(self):
+        rows = spending((1, 4, 0, 0, "stopped: a conflict"), (2, 3, 0, 0), (1, 6, 0, 0), (1, 6, 0, 0), (3, None, 0, 0))
+        since = rows[0]["started"]
+        self.assertEqual(records.spent(rows, since), 9)
+        self.assertEqual(records.spent(rows, since + timedelta(hours=1, minutes=1)), 5)  # of issue 1 only the 2 it added
+        self.assertEqual(records.spent([], since), 0)
+
+    def test_old_rows_have_no_cost_and_no_reading(self):
+        rows, bad = records.parse_ledger("\n".join([
+            ledger_line(1, "08:00", 10), ledger_line(2, "09:00", 10, usage={}, quota_after=None),
+            ledger_line(3, "10:00", 10, usage="?", quota_before=[1], quota_after={"five_hour": "?"}),
+            ledger_line(4, "11:00", 10, usage={"cost_usd": True}, quota_before={"five_hour": 0}, quota_after={"five_hour": 1})]))
+        self.assertEqual((bad, [row["cost"] for row in rows], [row["quota_after"] for row in rows]),
+                         ([], [None] * 4, [{}, {}, {"five_hour": "?"}, {"five_hour": 1}]))
+        self.assertEqual((records.spent(rows, rows[0]["started"]), records.share_per_cost(rows, "five_hour")), (0, None))
+
+    def test_a_reset_is_not_a_rise(self):
+        rows = spending((1, 10, 0.1, 0.3), (2, 50, 0.9, 0.1), (3, 10, 0.1, 0.2), (3, 10, 0.2, 0.9), (4, 10, 0.2, 0.2))
+        # 0.2 and 0.1 for 10 each, nothing for the 10 of issue 4. The second run of issue 3 added no cost.
+        self.assertAlmostEqual(records.share_per_cost(rows, "five_hour"), 0.01)
+        self.assertIsNone(records.share_per_cost(rows, "seven_day"))
+        self.assertIsNone(records.share_per_cost(spending((1, 10, 0.1, 0.14)), "five_hour"))
+        self.assertAlmostEqual(records.share_per_cost(spending((1, 10, 0.01, 0.06)), "five_hour"), 0.005)
+
+    def test_fits_says_a_range(self):
+        # 0.01 of the window for each unit: the cheap one (25th of 100) takes 0.1 and the dear one (75th) 0.2.
+        rows = spending((1, 5, 0, 0.05), (2, 10, 0, 0.1), (3, 15, 0, 0.15), (4, 20, 0, 0.2), (5, 40, 0, 0.4))
+        self.assertEqual(records.fits(rows, "five_hour", 0.6), (3, 6))
+        self.assertEqual(records.fits(rows, "five_hour", 0.05), (0, 0))
+        self.assertEqual(records.fits(rows, "five_hour", -0.1), (0, 0))
+
+    def test_too_few_tasks_say_nothing(self):
+        few = [(number, 10, 0, 0.1) for number in (1, 2, 3, 4)]
+        self.assertIsNone(records.fits(spending(*few), "five_hour", 1))
+        self.assertIsNone(records.fits(spending(*few, (5, 10, 0, 0.1, "stopped: a conflict")), "five_hour", 1))
+        self.assertIsNone(records.fits(spending(*few, (5, None, 0, 0.1)), "five_hour", 1))
+        self.assertIsNone(records.fits(spending(*[(number, 10, 0, 0) for number in range(9)]), "five_hour", 1))
+
+
 class Window(unittest.TestCase):
     def test_the_window_stays_on_its_own_page(self):
         page = window.ADDRESS
@@ -180,6 +228,21 @@ class Folder(Demo):
         self.save(7, stopped="a decision")
         self.lock(os.getpid(), 7)
         self.assertEqual(self.project.board()["needs"], [])
+
+    def test_a_broken_question_is_none(self):
+        good = {"conversation": "abc", "text": "Which color?", "recommended": "Blue", "why": "It is the one of the house",
+                "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}]}
+        broken = [None, "Which color?", [], good | {"text": " "}, good | {"options": []}, good | {"options": ["Blue"]},
+                  good | {"options": [{"name": "Blue"}]}, good | {"options": None}, good | {"recommended": "Green"},
+                  good | {"why": 3}, {"text": "Which color?"}]
+        for issue, question in enumerate([good, good | {"recommended": None, "why": None}, *broken], 1):
+            self.save(issue, stopped="a decision is missing", question=question, conversation="abc")
+        kept, bad = records.kept_runs(self.records, records.Files(), None)
+        found = {run["issue"]: run["question"] for run in kept}
+        self.assertEqual((bad, len(kept), {run["conversation"] for run in kept}), ([], 13, {"abc"}))
+        self.assertEqual(found.pop(1), {key: good[key] for key in ("text", "options", "recommended", "why")})
+        self.assertEqual((found[2]["recommended"], found.pop(2)["why"]), (None, None))
+        self.assertEqual(set(found.values()), {None})
 
     def test_what_waits_for_the_owner(self):
         self.save(1, stopped="look at the color", held=True)

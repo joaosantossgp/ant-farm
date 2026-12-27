@@ -1,9 +1,11 @@
 """Reads what the driver of a project leaves on disk. It never writes there.
 
 The records folder of a project holds:
-  ledger.jsonl            one JSON object per run that ended: issue, title, pr, started, ended, result, quota_before
+  ledger.jsonl            one JSON object per run that ended: issue, title, pr, started, ended, result, quota_before,
+                          quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone
   runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
-  runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree
+  runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree,
+                          conversation, question {"text", "options": [{"name", "meaning"}], "recommended", "why"}
   run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
   queue.log               "--- <instant>" and then how that queue ended, a line each
 """
@@ -89,6 +91,15 @@ def instant(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone()
 
 
+def _dict(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _number(value: object) -> float | None:
+    """A figure of the records that can be counted with. NaN, which JSON of Python lets in, cannot."""
+    return float(value) if type(value) in (int, float) and 0 <= value < float("inf") else None
+
+
 def parse_ledger(text: str) -> tuple[list[dict], list[int]]:
     """The runs, and the numbers of the lines that could not be read."""
     rows, bad = [], []
@@ -99,7 +110,8 @@ def parse_ledger(text: str) -> tuple[list[dict], list[int]]:
             row = json.loads(line)
             rows.append({"issue": int(row["issue"]), "title": str(row.get("title") or ""), "pr": row.get("pr"),
                          "started": instant(row["started"]), "ended": instant(row["ended"]),
-                         "result": str(row["result"]), "quota": row.get("quota_before") or {}})
+                         "result": str(row["result"]), "quota": _dict(row.get("quota_before")),
+                         "quota_after": _dict(row.get("quota_after")), "cost": _number(_dict(row.get("usage")).get("cost_usd"))})
         except (ValueError, KeyError, TypeError):
             bad.append(number)
     return rows, bad
@@ -127,6 +139,52 @@ def estimate(rows: list[dict], took: dict[int, float], issue: int, elapsed: floa
     return {"tasks": len(past), "low": past[0] if past else None, "high": past[-1] if past else None,
             "longer": len(longer), "more_low": longer[0] if longer else None,
             "more_high": longer[-1] if longer else None}
+
+
+def added(rows: list[dict]) -> list[tuple[dict, float]]:
+    """Each run with the cost it added to its issue: what is above the highest total seen for it."""
+    top: dict = {}
+    found = []
+    for row in rows:
+        before = top.get(row["issue"], 0.0)
+        top[row["issue"]] = max(before, row["cost"] or 0.0)
+        found.append((row, top[row["issue"]] - before))
+    return found
+
+
+def spent(rows: list[dict], since: datetime) -> float:
+    """The nominal cost of the runs that ended from `since` on."""
+    return sum(cost for row, cost in added(rows) if row["ended"] >= since)
+
+
+def share_per_cost(rows: list[dict], window: str) -> float | None:
+    """How much the used share of `window` rose for each unit of cost, over the runs that say both. An estimate: what
+    the person used by hand during a run is in it too. None when the rises are too small to say."""
+    rises = costs = 0.0
+    for row, cost in added(rows):
+        before, after = _number(row["quota"].get(window)), _number(row["quota_after"].get(window))
+        if cost > 0 and before is not None and after is not None and after >= before:  # a fall is a reset
+            rises, costs = rises + after - before, costs + cost
+    return rises / costs if round(rises, 6) >= 0.05 else None
+
+
+def task_costs(rows: list[dict]) -> list[float]:
+    """The total cost of each merged issue that has one, the cheapest first."""
+    merged = {row["issue"] for row in rows if row["result"].startswith("merged")}
+    total: dict = {}
+    for row, cost in added(rows):
+        total[row["issue"]] = total.get(row["issue"], 0.0) + cost
+    return sorted(cost for issue, cost in total.items() if issue in merged and cost > 0)
+
+
+def fits(rows: list[dict], window: str, left: float) -> tuple[int, int] | None:
+    """How many tasks fit in what is `left` of `window`: if they are dear (75th percentile), and if they are cheap (25th)."""
+    costs, rate = task_costs(rows), share_per_cost(rows, window)
+    if len(costs) < 5 or rate is None:
+        return None
+    quarter = (len(costs) - 1) // 4
+    dear, cheap = costs[-1 - quarter], costs[quarter]
+    return tuple(int(round(max(0.0, left) / (rate * cost), 6)) for cost in (dear, cheap))
 
 
 def parse_log(text: str) -> list[dict]:
@@ -160,7 +218,7 @@ def quota(rows: list[dict], logs: list[list[dict]], now: datetime) -> dict:
             newest[window] = (at, float(share))
 
     for row in rows:
-        for window, share in row["quota"].items() if isinstance(row["quota"], dict) else ():
+        for window, share in row["quota"].items():
             add(row["started"], window, share)
     for line in (line for log in logs for line in log):
         if used := _USED.search(line["text"]):
@@ -246,6 +304,18 @@ def shorten(text: str, root: str, worktrees: str) -> str:
     return re.sub(rf"{base}(?:[\\/]{trees}[\\/][^\\/\s\"']+)?[\\/]?", "", text, flags=re.IGNORECASE)
 
 
+def _question(asked: object) -> dict | None:
+    """What a blocked run asks the person, when it is whole: a question that lost an option must not be answered."""
+    found = {key: _dict(asked).get(key) for key in ("text", "options", "recommended", "why")}
+    options = found["options"] if isinstance(found["options"], list) else []
+    texts = [found["text"], *(_dict(option).get(key) for option in options for key in ("name", "meaning"))]
+    if not options or not all(isinstance(text, str) and text.strip() for text in texts):
+        return None
+    if found["recommended"] not in (None, *(option["name"] for option in options)) or not isinstance(found["why"], str | None):
+        return None
+    return found | {"options": [{"name": option["name"], "meaning": option["meaning"]} for option in options]}
+
+
 def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dict], list[int]]:
     """The saved states of runs that are not over, the one that stopped first in front, and the issues whose state could
     not be read. The state of the running issue is not opened: the driver could not replace it in that moment."""
@@ -256,8 +326,8 @@ def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dic
         try:
             state = files.get(path, json.loads)
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
-                                                          "owner_asked", "worktree")}
-                         | {"issue": int(state["issue"]), "saved": path.stat().st_mtime})
+                                                          "owner_asked", "worktree", "conversation")}
+                         | {"issue": int(state["issue"]), "saved": path.stat().st_mtime, "question": _question(state.get("question"))})
         except FileNotFoundError:
             continue  # the run ended since the folder was listed
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
