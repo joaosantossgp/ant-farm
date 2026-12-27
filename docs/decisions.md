@@ -66,6 +66,24 @@ in use.
 The spread is wide, so one number would be a promise nobody can keep. Only past tasks that
 took longer than the one that runs count, and waiting for checks is inside them.
 
+## 2026-12-27: picks and queue live in the folder of the user, not in a repository
+
+The window runs in private mode, so what the page stores is gone when it closes, and a comment
+may hold a private name. Everything is in `%USERPROFILE%\.ant-farm`. Not `%LOCALAPPDATA%`: an
+app that runs agents may see a private copy of new folders there. A pick says who recorded it,
+the owner's click or an agent, but every program of the user can write the file. So it is a
+preference and never an approval.
+
+## 2026-12-27: agents reach the window through files, not a port
+
+A port would open the window to every page and program that can reach it, and needs a key. A
+command is a file that the window takes within half a second. With dev mode off that costs one
+sleeping thread; the code comes with the first command. It goes to the page as encoded data
+through `run_js`, not `evaluate_js`, which wraps the script in an `eval` of its own.
+
+Only the window writes the picks. `dev_pick` of the page always says `owner`, and a pick that
+came by command always says `agent`, so neither side states who it is.
+
 ## Open
 
 - Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`

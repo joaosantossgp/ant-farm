@@ -6,11 +6,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import threading
 import webbrowser
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ant_farm import shared
 from ant_farm.board import Project
 
 HOME = Path(__file__).resolve().parents[1]
@@ -19,6 +22,7 @@ HOST = "ant-farm.example"  # exists only inside the window: the folder of PAGE, 
 ADDRESS = f"https://{HOST}/{PAGE.name}"
 TOKENS = HOME / "ui/src/tokens.css"
 KEYS = {"name", "repo", "root", "records", "worktrees", "stages", "labels"}
+LOOK_S = 0.5  # how often the window looks for a command of an agent
 # Less memory: no drawing by the graphics card, and one page process.
 BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1"
 
@@ -89,6 +93,29 @@ class Api:
             self._replay.close()
             self._replay = None
 
+    # Dev mode too. The first of these, or the first command of an agent, loads ant_farm/dev.py.
+
+    def dev_picks(self, _: dict) -> dict:
+        """The last pick of each prototype: {prototype: {variant, comment, picked_at, by: "owner" | "agent", branch}}."""
+        from ant_farm import dev
+        return dev.picks()
+
+    def dev_pick(self, asked: dict) -> dict:
+        """The owner clicked: keep `variant` and `comment` for `prototype`; `variant` null takes it back. All the picks."""
+        from ant_farm import dev
+        return dev.save_pick(asked["prototype"], asked["variant"], asked.get("comment") or "", "owner", HOME)
+
+    def dev_queue(self, _: dict) -> list[dict]:
+        """The decisions in order: [{id, title, note?, prototype?, state: "building" | "next"}]."""
+        from ant_farm import dev
+        return dev.queue()
+
+    def dev_answer(self, asked: dict) -> None:
+        """What the page says to the command `id`: {ok: true, shows}, with `pick: {prototype, variant}` for the command
+        pick, or {ok: false, error}."""
+        from ant_farm import dev
+        dev.answer(asked["id"], asked["answer"], HOME)
+
 
 def own_page(address: str) -> bool:
     return address.partition("#")[0] == ADDRESS
@@ -108,6 +135,20 @@ def guard(window) -> None:
     view = window.native.browser.webview
     view.CoreWebView2InitializationCompleted += serve
     view.NavigationStarting += check
+
+
+def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
+    """Let the agents' command find this window in `folder`, and hand on what it leaves there."""
+    window.events.loaded.wait()
+    shutil.rmtree(folder, ignore_errors=True)  # of a killed window that had the same process id
+    folder.mkdir(parents=True)
+    draft = folder / "window.tmp"
+    draft.write_text(json.dumps({"root": str(HOME), "config": str(config)}), encoding="utf-8")
+    draft.replace(folder / "window.json")
+    while not closed.wait(LOOK_S):
+        if any(folder.glob("*.command.json")):
+            from ant_farm import dev
+            dev.take(folder, window)
 
 
 def main() -> None:
@@ -136,7 +177,11 @@ def main() -> None:
     window = webview.create_window("Ant Farm", url=ADDRESS, js_api=api, width=1100, height=760,
                                    min_size=(560, 480), background_color=background)
     window.events.before_show += guard
+    folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
+    threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()
     webview.start()
+    closed.set()
+    shutil.rmtree(folder, ignore_errors=True)
     api.replay_stop({})
 
 

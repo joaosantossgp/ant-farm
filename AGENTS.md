@@ -15,6 +15,7 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 | Change what a section says or how the layouts differ | `ui/src/screens/AGENTS.md` |
 | Change a color, font, size or radius | `ui/src/tokens.css`, the only place |
 | Add or change a dev tool | `ui/src/dev/AGENTS.md` |
+| Ask or move an open window, read what the owner picked, keep the queue of decisions | "The agents' command" in `ant_farm/AGENTS.md` |
 | Follow another project; know where a figure comes from and how old it is | `docs/data-sources.md` |
 | Know why something is as it is | `docs/decisions.md` |
 | Know how the screen should look and speak | `docs/design.md` |
