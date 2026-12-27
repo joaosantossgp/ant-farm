@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import webbrowser
 from datetime import datetime
@@ -103,7 +104,7 @@ class Api:
     def dev_pick(self, asked: dict) -> dict:
         """The owner clicked: keep `variant` and `comment` for `prototype`; `variant` null takes it back. All the picks."""
         from ant_farm import dev
-        return dev.save_pick(asked["prototype"], asked["variant"], asked.get("comment") or "", "owner", HOME)
+        return dev.save_pick(asked["prototype"], asked["variant"], asked.get("comment") or "", "owner", HOME)[0]
 
     def dev_queue(self, _: dict) -> list[dict]:
         """The decisions in order: [{id, title, note?, prototype?, state: "building" | "next"}]."""
@@ -141,14 +142,17 @@ def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
     """Let the agents' command find this window in `folder`, and hand on what it leaves there."""
     window.events.loaded.wait()
     shutil.rmtree(folder, ignore_errors=True)  # of a killed window that had the same process id
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     draft = folder / "window.tmp"
     draft.write_text(json.dumps({"root": str(HOME), "config": str(config)}), encoding="utf-8")
     draft.replace(folder / "window.json")
     while not closed.wait(LOOK_S):
-        if any(folder.glob("*.command.json")):
-            from ant_farm import dev
-            dev.take(folder, window)
+        try:
+            if any(folder.glob("*.command.json")):
+                from ant_farm import dev
+                dev.take(folder, window)
+        except Exception as exc:  # the next command must still be heard
+            print(f"A command of an agent failed: {exc!r}", file=sys.stderr)
 
 
 def main() -> None:

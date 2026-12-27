@@ -77,9 +77,10 @@ preference and never an approval.
 ## 2026-12-27: agents reach the window through files, not a port
 
 A port would open the window to every page and program that can reach it, and needs a key. A
-command is a file that the window takes within half a second. With dev mode off that costs one
-sleeping thread; the code comes with the first command. It goes to the page as encoded data
-through `run_js`, not `evaluate_js`, which wraps the script in an `eval` of its own.
+command is a file that the window takes within half a second. With dev mode off that costs a
+thread that wakes twice a second and lists one folder, 0.11 ms each time; the code comes with the
+first command. It goes to the page as encoded data through `run_js`, not `evaluate_js`, which
+wraps the script in an `eval` of its own.
 
 Only the window writes the picks. `dev_pick` of the page always says `owner`, and a pick that
 came by command always says `agent`, so neither side states who it is.

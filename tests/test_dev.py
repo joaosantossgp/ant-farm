@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from unittest import mock
 
 from ant_farm import __main__ as window
 from ant_farm import dev, dev_control
+from ant_farm.github import run
 
 ROOT = Path(__file__).resolve().parents[1]
 HOSTILE = '");alert(1)//</script>\u2028\' `${1}` \\'
@@ -88,7 +90,43 @@ class Picks(Shared):
         api.dev_pick({"prototype": "bell", "variant": "loud", "comment": ""})
         self.assertEqual(api.dev_pick({"prototype": "door-color", "variant": "red"})["door-color"]["variant"], "red")
         self.assertEqual(list(api.dev_pick({"prototype": "door-color", "variant": None})), ["bell"])
-        self.assertEqual([path.name for path in self.folder.iterdir()], ["picks.json"])
+        self.assertEqual({path.name for path in self.folder.iterdir()}, {"lock", "picks.json"})
+
+    def test_a_blank_comment_or_a_long_branch_does_not_lose_the_pick(self):
+        with mock.patch.object(dev, "code", return_value=CODE | {"branch": "b" * 300}):
+            for said, kept in ((" \n", ""), (" as is\n", "as is")):
+                dev.save_pick("bell", "loud", said, "owner", ROOT)
+                self.assertEqual((dev.picks()["bell"]["comment"], dev.picks()["bell"]["branch"]), (kept, "b" * 200))
+
+    def test_a_click_is_kept_when_the_window_closes_while_git_is_slow(self):
+        script = """
+import threading, time
+from pathlib import Path
+from ant_farm import __main__ as window, dev
+def slow(*_):
+    time.sleep(1)
+    raise TimeoutError
+dev.run = slow
+click = {"prototype": "bell", "variant": "loud"}
+threading.Thread(target=window.Api(Path("none.json")).dev_pick, args=(click,), daemon=True).start()
+time.sleep(0.3)
+"""
+        done = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((done.stderr, dev.picks()["bell"]["variant"]), ("", "loud"))
+
+    def test_a_file_that_is_full_says_so(self):
+        with mock.patch.object(dev, "SIZE", 300), self.assertRaisesRegex(ValueError, "picks.json would pass its limit"):
+            dev.save_pick("bell", "loud", "x" * 300, "owner", ROOT)
+        self.assertEqual(dev.picks(), {})
+
+    def test_a_file_that_another_process_reads_is_replaced_when_it_is_free(self):
+        dev.save_pick("bell", "loud", "", "owner", ROOT)
+        reader = open(self.folder / "picks.json", "rb")
+        closing = threading.Timer(0.3, reader.close)
+        closing.start()
+        dev.save_pick("bell", "quiet", "", "owner", ROOT)
+        closing.join()
+        self.assertEqual(dev.picks()["bell"]["variant"], "quiet")
 
     def test_a_broken_file_is_reported_and_stays(self):
         good = {"variant": "blue", "comment": "", "picked_at": "2030-01-01T10:00:00+00:00", "by": "owner", "branch": None}
@@ -111,7 +149,7 @@ class Picks(Shared):
             with self.assertRaises(ValueError):
                 dev.save_pick(**{"prototype": "bell", "variant": "quiet", "comment": "", "by": "owner", "root": ROOT} | wrong)
         self.assertEqual((self.folder / "picks.json").read_bytes(), before)
-        self.assertEqual([path.name for path in self.folder.iterdir()], ["picks.json"])
+        self.assertEqual({path.name for path in self.folder.iterdir()}, {"lock", "picks.json"})
 
     def test_picks_made_at_once_are_all_kept(self):
         threads = [threading.Thread(target=dev.save_pick, args=(f"door-{n}", "blue", "", "owner", ROOT)) for n in range(12)]
@@ -152,6 +190,23 @@ class Queue(Shared):
             with self.assertRaisesRegex(ValueError, "queue.json"):
                 change()
         self.assertEqual(path.read_text(encoding="utf-8"), '{"items": [')
+
+    def test_two_processes_that_change_both_files_lose_nothing(self):
+        dev.save_queue([{"id": f"{who}-{n}", "title": "A door"} for who in "ab" for n in range(15)])
+        script = """
+import sys, time
+from ant_farm import dev, shared
+dev.code = lambda root: {"branch": None}
+(shared() / f"ready-{sys.argv[1]}").touch()
+while len(list(shared().glob("ready-*"))) < 2:
+    time.sleep(0.01)
+for n in range(15):
+    dev.save_pick(f"{sys.argv[1]}-{n}", "blue", "", "owner", None)
+    dev.set_state(f"{sys.argv[1]}-{n}", "building")
+"""
+        both = [subprocess.Popen([sys.executable, "-c", script, who], cwd=ROOT) for who in "ab"]
+        self.assertEqual([process.wait(30) for process in both], [0, 0])
+        self.assertEqual((len(dev.picks()), {item["state"] for item in dev.queue()}), (30, {"building"}))
 
 
 class Command(Shared):
@@ -194,6 +249,13 @@ class Command(Shared):
         pick = json.loads(out)["door-color"]
         self.assertEqual((pick["by"], pick["variant"], pick["comment"]), ("agent", "blue", "as said on the call"))
 
+    def test_a_pick_of_an_agent_answers_with_the_one_it_replaced(self):
+        self.open_window(Page(lambda command: {"ok": True, "pick": {"prototype": "bell", "variant": "quiet"}}))
+        self.assertIsNone(json.loads(self.control("pick", "bell", "1")[1])["replaced"])
+        dev.save_pick("bell", "loud", "my own words", "owner", ROOT)
+        replaced = json.loads(self.control("pick", "bell", "1")[1])["replaced"]
+        self.assertEqual((replaced["variant"], replaced["comment"], replaced["by"]), ("loud", "my own words", "owner"))
+
     def test_a_pick_that_cannot_be_kept_is_no_success(self):
         self.write("picks.json", "{")
         self.open_window(Page(lambda command: {"ok": True, "pick": {"prototype": "door-color", "variant": "blue"}}))
@@ -225,6 +287,42 @@ class Command(Shared):
         self.assertEqual(code, 1)
         self.assertIn("did not take", err)
         self.assertEqual([path.name for path in folder.iterdir()], ["window.json"])
+
+    def test_a_command_taken_back_while_it_is_read_is_not_obeyed(self):
+        folder, page = self.write("windows/1/1-1.command.json", '{"do": "enter"}').parent, Page()
+        read = dev.load
+
+        def slow(path):
+            said = read(path)
+            path.unlink()
+            return said
+
+        with mock.patch.object(dev, "load", slow):
+            dev.take(folder, page)
+        self.assertEqual((page.scripts, list(folder.iterdir())), ([], []))
+
+    def test_a_wrong_command_does_not_stop_the_one_after_it(self):
+        folder = self.write("windows/1/1-1.command.json", "{").parent
+        self.write("windows/1/2-1.command.json", '{"do": "enter"}')
+        dev.take(folder, Page(lambda command: {"ok": True, "shows": None}))
+        self.assertEqual([dev.load(folder / f"{n}-1.answer.json")["ok"] for n in (1, 2)], [False, True])
+
+    def test_the_window_still_hears_after_a_failure(self):
+        self.write(f"windows/{os.getpid()}/left.txt", "")
+        self.open_window(Page(lambda command: {"ok": True, "shows": None}))
+        with mock.patch.object(dev, "take", side_effect=[OSError("disk"), mock.DEFAULT], wraps=dev.take) as take, \
+                contextlib.redirect_stderr(io.StringIO()) as log:
+            self.assertEqual(dev.ask(os.getpid(), {"do": "enter"})["ok"], True)
+        self.assertGreaterEqual(take.call_count, 2)
+        self.assertEqual(log.getvalue().count("\n"), 1)
+
+    def test_a_window_that_closes_is_said_at_once(self):
+        folder = self.write(f"windows/{os.getpid()}/window.json", '{"root": "C:/work", "config": "C:/work/a.json"}').parent
+        closing = threading.Timer(0.3, shutil.rmtree, (folder,))
+        closing.start()
+        _, _, err = self.control("enter")
+        closing.join()
+        self.assertIn("The window closed", err)
 
     def test_a_page_that_says_nothing_is_an_error(self):
         self.open_window(Page())
@@ -263,13 +361,18 @@ class Command(Shared):
         self.assertIn(f"{os.getppid()}", err)
         self.assertEqual(self.control("enter", "--pid", str(os.getpid()))[0], 0)
         self.assertEqual(self.control("enter", "--pid", "1")[0], 1)
+        self.write(f"windows/{os.getppid()}/window.json", "{")  # broken: it is said, and the other still obeys
+        self.assertIn("cannot be read", self.control("enter")[2])
+        self.assertEqual(self.control("enter", "--pid", str(os.getpid()))[0], 0)
 
-    def test_waiting_ends_with_the_next_pick(self):
-        dev.save_pick("bell", "loud", "", "owner", ROOT)
-        picking = threading.Timer(0.3, dev.save_pick, ("door-color", "blue", "", "owner", ROOT))
-        picking.start()
-        code, out, _ = self.control("picks", "--wait")
-        picking.join()
+    def test_waiting_ends_with_the_next_pick_of_that_prototype(self):
+        picking = [threading.Timer(after, dev.save_pick, (name, "blue", "", "owner", ROOT))
+                   for after, name in ((0.2, "bell"), (1.2, "door-color"))]
+        for timer in picking:
+            timer.start()
+        code, out, _ = self.control("picks", "--wait", "door-color")
+        for timer in picking:
+            timer.join()
         self.assertEqual((code, set(json.loads(out))), (0, {"bell", "door-color"}))
 
     def test_it_runs_by_its_path_from_any_folder_with_no_window(self):
@@ -282,6 +385,25 @@ class Command(Shared):
         self.assertEqual(json.loads(run("queue", "--state", "door", "building").stdout)[0]["state"], "building")
         done = run("queue", "--set", "missing.json")
         self.assertEqual((done.returncode, "Traceback" in done.stderr), (1, False), done.stderr)
+
+
+class Open(Shared):
+    def test_the_window_listens_while_it_is_open_and_leaves_no_folder(self):
+        folder, heard = self.folder / "windows" / str(os.getpid()), []
+
+        def start():
+            until = time.monotonic() + 5
+            while not (folder / "window.json").exists() and time.monotonic() < until:
+                time.sleep(0.01)
+            heard.append(dev.ask(os.getpid(), {"do": "enter"})["ok"])
+
+        page = Page(lambda command: {"ok": True, "shows": None})
+        page.events.before_show = mock.MagicMock()
+        webview = SimpleNamespace(settings={}, create_window=lambda *_, **__: page, start=start)
+        with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(sys, "argv", ["ant_farm"]), \
+                mock.patch.object(window, "PAGE", self.write("index.html", "")):
+            window.main()
+        self.assertEqual((heard, folder.exists()), ([True], False))
 
 
 class Off(Shared):
@@ -317,6 +439,13 @@ class Code(unittest.TestCase):
             self.assertEqual((found["branch"], found["commit"], found["changed"]), (None, None, True))
         with mock.patch.object(dev, "run", side_effect=FileNotFoundError("no git")):
             self.assertIn("no git", dev.code(ROOT)["problem"])
+
+    def test_a_slow_git_is_not_waited_for(self):
+        slow = [sys.executable, "-c", "import time; time.sleep(9)"]
+        with mock.patch.object(dev, "GIT_S", 0.2), mock.patch.object(dev, "run", lambda _, limit: run(slow, limit)):
+            found = dev.code(ROOT)
+        self.assertEqual(found["branch"], None)
+        self.assertIn("timed out", found["problem"])
 
 
 if __name__ == "__main__":

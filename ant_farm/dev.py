@@ -3,6 +3,7 @@
 In the folder of `ant_farm.shared`:
   picks.json                         {prototype: {"variant", "comment", "picked_at", "by", "branch"}}
   queue.json                         {"items": [{"id", "title", "note"?, "prototype"?, "state"}]}
+  lock                               empty, held by the process that changes one of these or takes a command
   windows/<pid>/window.json          {"root", "config"} of an open window, written by `listen` in __main__.py
   windows/<pid>/<id>.command.json    what an agent asks of it, gone when taken
   windows/<pid>/<id>.answer.json     what came back
@@ -12,13 +13,15 @@ from __future__ import annotations
 
 import base64
 import json
+import msvcrt
 import os
 import re
 import shutil
 import tempfile
-import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -30,6 +33,7 @@ SIZE = 256 * 1024  # of a file, in bytes
 NAME, TEXT, ITEMS = 200, 2000, 100  # characters of a name and of a comment or note, items of the queue
 TAKE_S = 2.5  # the window looks twice a second
 ANSWER_S = 15  # a page that enters dev mode loads its code first
+GIT_S = 2  # a pick waits for git, and is kept without the branch after this
 STATES = ("building", "next")
 COMMANDS = {"status": (), "enter": (), "leave": (), "show": ("page", "enlarge", "state"),
             "pick": ("prototype", "option", "comment")}
@@ -39,19 +43,30 @@ if (window.antFarm) window.antFarm(said);
 else window.pywebview.api.dev_answer({ id: JSON.parse(atob(said)).id,
   answer: { ok: false, error: "The page is loading, or is older than this command." } }); }"""
 
-_saving = threading.Lock()  # each call of the page comes in a thread of its own
 _asked: dict[str, tuple[Path, dict]] = {}  # the commands the page has not answered: where to, and what
 
 
-def _patiently(action: Callable):
+def _patiently(action: Callable, tries: int = 20):
     """`action`, tried again while Windows refuses it because another process has the file open."""
-    for left in range(20, -1, -1):
+    for left in range(tries, -1, -1):
         try:
             return action()
         except PermissionError:
             if not left:
                 raise
             time.sleep(0.05)
+
+
+@contextmanager
+def _alone():
+    """One thread of one process at a time. Windows frees the lock of a process that dies."""
+    shared().mkdir(parents=True, exist_ok=True)
+    with open(shared() / "lock", "ab") as file:
+        _patiently(lambda: msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1), tries=100)
+        try:
+            yield
+        finally:
+            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def load(path: Path):
@@ -84,7 +99,8 @@ def _write(path: Path, value) -> None:
     """Whole or not at all."""
     data = json.dumps(value, indent=2).encode()
     if len(data) > SIZE:
-        raise ValueError(f"{path.name} would have more than {SIZE} bytes. Nothing was written.")
+        raise ValueError(f"{path.name} would pass its limit of {SIZE} bytes, so nothing was written. Shorten a text, or "
+                         "take back what is no longer needed.")
     handle, draft = tempfile.mkstemp(".tmp", dir=path.parent)
     try:
         with open(handle, "wb") as file:
@@ -95,11 +111,6 @@ def _write(path: Path, value) -> None:
     except BaseException:
         os.unlink(draft)
         raise
-
-
-def _save(name: str, value) -> None:
-    shared().mkdir(parents=True, exist_ok=True)
-    _write(shared() / name, value)
 
 
 def _text(value, what: str, most: int = NAME) -> str:
@@ -135,22 +146,26 @@ def picks() -> dict:
     return _kept("picks.json", {}, _picks)
 
 
-def save_pick(prototype: str, variant: str | None, comment: str, by: str, root: Path) -> dict:
-    """Keep one pick in place of the one before, or take it back when `variant` is None. Returns all of them.
+def save_pick(prototype: str, variant: str | None, comment: str, by: str, root: Path) -> tuple[dict, dict | None]:
+    """Keep one pick in place of the one before, or take it back when `variant` is None. Returns all the picks, and the
+    one that was there before.
 
-    shortcut: branches that ask about the same prototype share its pick, and two windows that save in the same instant
-    can lose one; key by branch, or lock across processes, when that happens.
+    shortcut: branches that ask about the same prototype share its pick; key by branch when that happens.
     """
-    branch = code(root)["branch"]
-    with _saving:
-        found = picks()
-        if variant is None:
-            found.pop(prototype, None)
-        else:
-            found[prototype] = {"variant": variant, "comment": comment, "by": by, "branch": branch,
-                                "picked_at": datetime.now().astimezone().isoformat(timespec="milliseconds")}
-        _save("picks.json", _picks(found))
-    return found
+    def save() -> tuple[dict, dict | None]:
+        branch = code(root)["branch"]
+        with _alone():
+            found = picks()
+            before = found.pop(prototype, None)
+            if variant is not None:
+                found[prototype] = {"variant": variant, "comment": comment.strip(), "by": by, "branch": branch and branch[:NAME],
+                                    "picked_at": datetime.now().astimezone().isoformat(timespec="milliseconds")}
+            _write(shared() / "picks.json", _picks(found))
+        return found, before
+
+    # The threads of pywebview die with the window. Python waits for one of a pool, so the click is not lost.
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(save).result()
 
 
 # The queue of decisions
@@ -186,29 +201,29 @@ def queue() -> list[dict]:
 
 
 def save_queue(items) -> None:
-    """Replace the whole queue.
-
-    shortcut: no lock; two agents that change it in the same instant can lose one change. Lock it if that happens.
-    """
+    """Replace the whole queue."""
     kept = _items(items)
-    queue()  # raises when the one there is broken
-    _save("queue.json", {"items": kept})
+    with _alone():
+        queue()  # raises when the one there is broken
+        _write(shared() / "queue.json", {"items": kept})
 
 
 def set_state(name: str, state: str) -> None:
-    items = queue()
-    item = next((item for item in items if item["id"] == name), None)
-    if item is None:
-        raise ValueError(f"The queue has no item {name}. It has: {', '.join(item['id'] for item in items) or 'none'}.")
-    item["state"] = state
-    save_queue(items)
+    with _alone():
+        items = queue()
+        item = next((item for item in items if item["id"] == name), None)
+        if item is None:
+            raise ValueError(f"The queue has no item {name}. It has: {', '.join(item['id'] for item in items) or 'none'}.")
+        item["state"] = state
+        _write(shared() / "queue.json", {"items": _items(items)})
 
 
 # The agent's side of a command
 
 
 def windows() -> tuple[list[dict], list[int]]:
-    """The open windows, and the ids of those that ended without removing their record, which goes now.
+    """The open windows, and the ids of those that ended without removing their record, which goes now. A window whose
+    record cannot be read has a `problem` in place of its root and config, and still takes commands.
 
     shortcut: another process that got the id of a killed window passes for it, and the command is then not taken; keep
     the start time of the process in the record if that happens.
@@ -226,8 +241,8 @@ def windows() -> tuple[list[dict], list[int]]:
             found.append({"pid": int(folder.name), "root": record["root"], "config": record["config"]})
         except FileNotFoundError:
             continue  # it is opening or closing
-        except (ValueError, KeyError, TypeError) as exc:
-            raise ValueError(f"{folder / 'window.json'} cannot be read, and was left as it is: {exc!r}") from exc
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            found.append({"pid": int(folder.name), "problem": f"window.json cannot be read, and was left as it is: {exc!r}"})
     return found, gone
 
 
@@ -240,17 +255,19 @@ def ask(pid: int, command: dict) -> dict:
     while (waited := time.monotonic() - start) < ANSWER_S:
         try:
             said = load(answered)
-            _patiently(answered.unlink)
+            _patiently(lambda: answered.unlink(missing_ok=True))
             return said
         except FileNotFoundError:
-            pass
+            if not folder.exists():
+                raise ValueError("The window closed without an answer. It may have obeyed before that.") from None
         if waited > TAKE_S:
             try:
-                sent.unlink()
+                with _alone():  # two `unlink` in the same instant can both succeed
+                    sent.unlink()
             except (FileNotFoundError, PermissionError):
                 pass  # it was taken, or is being read now
             else:
-                raise ValueError("The window did not take the command, and it was taken back. The window may be starting.")
+                raise ValueError("The window did not take the command, and it was taken back. Its page may be busy: try again.")
         time.sleep(0.05)
     raise ValueError("The window took the command and did not answer. It may still obey: ask for the status.")
 
@@ -280,7 +297,8 @@ def take(folder: Path, window) -> None:
             try:
                 command = _command(load(path))
             finally:
-                path.unlink()  # raises when it was taken back meanwhile: then it is not obeyed
+                with _alone():
+                    path.unlink()  # raises when it was taken back meanwhile: then it is not obeyed
             _asked[name] = (answers, command)
             window.run_js(TO_PAGE % base64.b64encode(json.dumps(command | {"id": name}).encode()).decode())
         except OSError:
@@ -291,13 +309,15 @@ def take(folder: Path, window) -> None:
 
 
 def answer(name: str, said: dict, root: Path) -> None:
-    """Give an agent what the page says to its command. The option it asked to pick is kept here, as an agent's."""
+    """Give an agent what the page says to its command. The option it asked to pick is kept here, as an agent's, and the
+    answer has the pick it `replaced`, or None."""
     if name not in _asked:
         raise ValueError(f"No command {name} waits for an answer.")
     path, command = _asked.pop(name)
     if command["do"] == "pick" and said["ok"]:
         try:
-            save_pick(said["pick"]["prototype"], said["pick"]["variant"], command.get("comment", ""), "agent", root)
+            _, before = save_pick(said["pick"]["prototype"], said["pick"]["variant"], command.get("comment", ""), "agent", root)
+            said = said | {"replaced": before}
         except (OSError, ValueError) as exc:
             said = {"ok": False, "error": str(exc)}
     if command["do"] == "status":
@@ -311,7 +331,7 @@ def code(root: Path) -> dict:
     found = {"branch": None, "commit": None, "changed": None, "problem": None,
              "built": datetime.fromtimestamp(page.stat().st_mtime).astimezone().isoformat() if page.exists() else None}
     try:
-        lines = run(["git", "--no-optional-locks", "-C", str(root), "status", "--porcelain=v2", "--branch"]).splitlines()
+        lines = run(["git", "--no-optional-locks", "-C", str(root), "status", "--porcelain=v2", "--branch"], GIT_S).splitlines()
     except Exception as exc:  # git is missing, slow or refuses: a pick must not be lost for that
         return found | {"problem": str(exc)}
     facts = dict(line[2:].split(" ", 1) for line in lines if line.startswith("# branch."))

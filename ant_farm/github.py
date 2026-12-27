@@ -36,8 +36,8 @@ fragment facts on Issue {
 }"""
 
 
-def run(command: list[str]) -> str:
-    done = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=60, encoding="utf-8",
+def run(command: list[str], timeout: float = 60) -> str:
+    done = subprocess.run(command, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, encoding="utf-8",
                           errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
     if done.returncode:
         raise RuntimeError(f"{command[0]} exited with {done.returncode}: {done.stderr.strip()[:500]}")

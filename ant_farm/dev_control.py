@@ -24,7 +24,7 @@ def _window(pid: int | None) -> dict:
     if len(found) == 1:
         return found[0]
     if found:
-        listed = ", ".join(f"{window['pid']} ({window['root']})" for window in found)
+        listed = ", ".join(f"{window['pid']} ({window.get('root') or window['problem']})" for window in found)
         raise ValueError(f"More than one window is open. Choose with --pid: {listed}.")
     removed = f" Removed the record of a window that ended without closing: {', '.join(map(str, gone))}." if gone else ""
     raise ValueError(f"No window {'is open' if pid is None else f'with the id {pid} is open'}.{removed}")
@@ -49,7 +49,7 @@ def _ask(args: argparse.Namespace) -> dict:
 
 def _picks(args: argparse.Namespace) -> dict:
     before = found = dev.picks()
-    while args.wait and found == before:
+    while args.wait and found.get(args.wait) == before.get(args.wait):
         time.sleep(0.5)
         found = dev.picks()
     return found
@@ -83,7 +83,7 @@ def main(said: list[str] | None = None) -> int:
     pick.add_argument("--comment", metavar="TEXT")
     pick.set_defaults(work=_ask)
     picks = verbs.add_parser("picks", help="the picks; needs no window")
-    picks.add_argument("--wait", action="store_true", help="until one changes")
+    picks.add_argument("--wait", metavar="PROTOTYPE", help="until its pick changes; start this before you show it")
     picks.set_defaults(work=_picks)
     queue = verbs.add_parser("queue", help="the queue of decisions; needs no window")
     change = queue.add_mutually_exclusive_group()
