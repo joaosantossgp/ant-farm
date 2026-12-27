@@ -28,9 +28,9 @@ function standIn(context: CanvasRenderingContext2D, { work, x, ground, scale, ch
   context.stroke();
 }
 
-/** Every part of the new look, in every state of the invented example, on the whole window. The look chosen here stays until the window closes. */
+/** Every part of the new look, in every state of the invented example, on the whole window. The look chosen here is kept, as the person's. */
 export function Parts({ onClose }: { onClose: () => void }) {
-  const [look, setLook] = useLook();
+  const [look, setLook, problem] = useLook();
   const [count, setCount] = useState(EXAMPLE.length);
   const [open, setOpen] = useState<"list" | "settings" | "search" | null>(null);
   const [who, setWho] = useState<Work | null>(null);
@@ -100,7 +100,7 @@ export function Parts({ onClose }: { onClose: () => void }) {
       </main>
 
       {open === "list" ? <ProjectList projects={projects} now={NOW} stars={[0, 3]} onEnter={enter} onNear={setNear} onClose={close} /> : null}
-      {open === "settings" ? <Settings look={look} onChange={setLook} onClose={close} /> : null}
+      {open === "settings" ? <Settings look={look} onChange={setLook} onClose={close} problem={problem} /> : null}
       {open === "search" ? <Search projects={projects} functions={functions} onProject={enter} onTask={(task) => setTold(`Task ${task.issue} of ${task.land.name}`)} onClose={close} /> : null}
       {who ? <WhoIsWho first={who} draw={standIn} still={look.motion === "little"} onClose={() => setWho(null)} /> : null}
     </div>

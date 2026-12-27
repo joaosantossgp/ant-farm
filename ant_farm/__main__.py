@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import land, shared
+from ant_farm import land, settings, shared
 from ant_farm.board import Project
 
 HOME = Path(__file__).resolve().parents[1]
@@ -33,6 +33,7 @@ class Api:
     """What the page can call. Every method takes one object."""
 
     def __init__(self, config: Path) -> None:
+        self._config = config
         self._projects: list[Project] = []
         self._problem = None
         self._replay = None
@@ -75,6 +76,14 @@ class Api:
     def refresh(self, asked: dict) -> None:
         """Read GitHub again now."""
         self._projects[asked.get("project") or 0].look_at_github(now=True)
+
+    def settings(self, _: dict) -> dict:
+        """How the person likes the page: only what was chosen. Raises when the file is broken."""
+        return settings.load(self._config)
+
+    def save_settings(self, asked: dict) -> None:
+        """Keep the settings in `asked`; the others stay as they are."""
+        settings.save(self._config, asked)
 
     def open_link(self, asked: dict) -> None:
         """Open a page of GitHub in the person's browser. No other address."""

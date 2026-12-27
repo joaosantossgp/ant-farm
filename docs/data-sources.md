@@ -23,6 +23,21 @@ Read once, when the window opens. Every key is needed but the ones marked option
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
 GitHub is shown then, and a notice says so.
 
+## The settings
+
+`settings.local.json`, beside the config: what the person chose in the window, and the only file the app writes
+there. Read once, when the window opens, and written at each choice.
+
+| Key | What it is |
+|---|---|
+| `mode`, `motion`, `letter`, `spacing` | The look: dark or light, normal or little motion, the size of the letter in px, tight, normal or wide |
+| `stars` | The projects with a star, by the `repo` of the config, each with `true`. No screen shows it yet |
+| `soils` | The soil of a project, by the same `repo`: one name of the list in `ant_farm/settings.py`. No screen shows it yet |
+
+What was never chosen is not in the file. A name the app does not know stays there as it is. When the file cannot be
+read, or has a value that is not one of these, the page uses its first look, the settings panel says why nothing is
+kept, and the file stays as it was until the person corrects or deletes it.
+
 ## Records on disk
 
 Their format is described at the top of `ant_farm/records.py`. Looked at every 3 seconds

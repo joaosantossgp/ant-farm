@@ -1,0 +1,47 @@
+"""How the person likes the page: one file beside the config, read at each opening.
+
+It has the names of LOOK, each with one of its values, and two maps by the `repo` of a project: `stars`, to true, and
+`soils`, to one of SOILS. What was never chosen is not there: the page says what it is then. Any other name is of
+another version, and stays in the file.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from ant_farm import kept
+
+NAME = "settings.local.json"  # git ignores it: it names projects
+LOOK = {"mode": ("dark", "light"), "motion": ("normal", "little"), "letter": (12.8, 14.5, 17.6), "spacing": ("tight", "normal", "wide")}
+SOILS = ("terra-roxa", "cerrado", "barro-amarelo", "massape", "terra-preta", "areia", "varzea")  # as in ui/src/scene/soils.ts
+MAPS = {"stars": (True,), "soils": SOILS}
+REPO = 200  # characters
+
+
+def _check(found) -> dict:
+    if not isinstance(found, dict):
+        raise ValueError("the settings are not an object")
+    for name, values in LOOK.items():
+        if name in found and found[name] not in values:
+            raise ValueError(f"{name} must be one of {', '.join(map(str, values))}")
+    for name, values in MAPS.items():
+        chosen = found.get(name, {})
+        if not isinstance(chosen, dict) or not all(0 < len(repo) <= REPO for repo in chosen):
+            raise ValueError(f"{name} must be an object with the repo of each project")
+        if any(type(value) is not type(values[0]) or value not in values for value in chosen.values()):  # 1 is not true
+            raise ValueError(f"{name} must have for each project one of {', '.join(map(str, values))}")
+    return found
+
+
+def load(config: Path) -> dict:
+    """What was chosen. Raises ValueError when the file is broken."""
+    found = kept.read(config.with_name(NAME), {}, _check)
+    return {name: found[name] for name in (*LOOK, *MAPS) if name in found}
+
+
+def save(config: Path, changes: dict) -> None:
+    """Put `changes` in place of what was there under the same names. A map comes whole."""
+    if other := _check(changes).keys() - LOOK.keys() - MAPS.keys():
+        raise ValueError(f"there is no setting {', '.join(sorted(other))}")
+    path = config.with_name(NAME)
+    with kept.alone():
+        kept.write(path, kept.read(path, {}, _check) | changes)

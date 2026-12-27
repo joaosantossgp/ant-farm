@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { LETTERS, type Look } from "@/lib/look";
 
+import { Icon } from "./Icon";
 import { Segments } from "./Segments";
 import { useFocusBack } from "./useFocusBack";
 
@@ -9,10 +10,16 @@ function Setting({ name, children }: { name: string; children: ReactNode }) {
   return <div className="flex min-h-setting items-center justify-between gap-[0.8rem]"><span aria-hidden="true">{name}</span>{children}</div>;
 }
 
-type Props = { look: Look; onChange: (look: Look) => void; onClose: () => void };
+type Props = {
+  look: Look;
+  onChange: (look: Look) => void;
+  onClose: () => void;
+  /** Why the choices are not being kept for the next opening. */
+  problem?: string | null;
+};
 
 /** How the person likes the page: each choice holds at once. It opens under the gear, in the holder around it; Esc or a click outside closes it. */
-export function Settings({ look, onChange, onClose }: Props) {
+export function Settings({ look, onChange, onClose, problem = null }: Props) {
   const ref = useRef<HTMLElement>(null);
   useFocusBack(ref);
   useEffect(() => {
@@ -34,6 +41,12 @@ export function Settings({ look, onChange, onClose }: Props) {
       <Setting name="Movimento"><Segments label="Movimento" value={look.motion} onChange={(motion) => onChange({ ...look, motion })} options={[{ value: "normal", label: "Normal" }, { value: "little", label: "Pouco" }]} /></Setting>
       <Setting name="Letra"><Segments label="Letra" value={look.letter} onChange={(letter) => onChange({ ...look, letter })} options={[{ value: LETTERS.small, label: "Menor" }, { value: LETTERS.normal, label: "Normal" }, { value: LETTERS.large, label: "Maior" }]} /></Setting>
       <Setting name="Espaço"><Segments label="Espaço" value={look.spacing} onChange={(spacing) => onChange({ ...look, spacing })} options={[{ value: "tight", label: "Junto" }, { value: "normal", label: "Normal" }, { value: "wide", label: "Folgado" }]} /></Setting>
+      {problem ? (
+        <div role="alert" className="mt-[0.45rem] border-t border-rule pt-[0.6rem]">
+          <p className="flex items-center gap-[0.5rem] font-semibold text-bad"><Icon name="alert" />Suas escolhas não estão sendo guardadas</p>
+          <p className="mt-[0.2rem] select-text text-note break-words text-soft">{problem}</p>
+        </div>
+      ) : null}
     </section>
   );
 }

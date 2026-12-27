@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import dev, dev_control
+from ant_farm import dev, dev_control, kept
 from ant_farm.github import run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,7 +115,7 @@ time.sleep(0.3)
         self.assertEqual((done.stderr, dev.picks()["bell"]["variant"]), ("", "loud"))
 
     def test_a_file_that_is_full_says_so(self):
-        with mock.patch.object(dev, "SIZE", 300), self.assertRaisesRegex(ValueError, "picks.json would pass its limit"):
+        with mock.patch.object(kept, "SIZE", 300), self.assertRaisesRegex(ValueError, "picks.json would pass its limit"):
             dev.save_pick("bell", "loud", "x" * 300, "owner", ROOT)
         self.assertEqual(dev.picks(), {})
 
@@ -133,7 +133,7 @@ time.sleep(0.3)
         for text in ("", '{"door-color": {"vari', "[]", '{"door-color": "blue"}', "[" * 100_000, '{"a": NaN}',
                      json.dumps({"door-color": good | {"by": "someone"}}), json.dumps({"door-color": good | {"variant": 1}}),
                      json.dumps({"door-color": good | {"picked_at": "today"}}), json.dumps({"door-color": good | {"run": "x"}}),
-                     json.dumps({"door-color": good | {"comment": "x" * 5000}}), " " * (dev.SIZE + 1)):
+                     json.dumps({"door-color": good | {"comment": "x" * 5000}}), " " * (kept.SIZE + 1)):
             path = self.write("picks.json", text)
             with self.subTest(text[:60]):
                 with self.assertRaisesRegex(ValueError, "picks.json"):

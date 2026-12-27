@@ -2,6 +2,12 @@
  * The only way from the page to Python. Everything goes through `callBridge`, where a simulated state can later answer
  * in place of Python. `Bridge` says what `Api` in ant_farm/__main__.py takes and gives.
  */
+import type { Look } from "./look";
+
+/** How the person likes the page: only what was chosen is there. Both maps are by the `repo` of a project. `soils`: a key
+ * of SOILS in `ui/src/scene/soils.ts`. */
+export type Settings = Partial<Look & { stars: Record<string, true>; soils: Record<string, string> }>;
+
 export type Step = { id: string; at: string; kind: "note" | "tool" | "refused"; tool: string | null; text: string };
 /** `number` is null for the lines before the first stage of a start. `until` is null while it runs, or when it stopped. */
 export type Stage = { id: string; number: number | null; name: string; at: string; until: string | null; steps: Step[] };
@@ -122,6 +128,10 @@ type Bridge = {
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
   land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;
+  /** Fails when the file is broken, and then the other fails too: it is never written over. */
+  settings(asked: Record<string, never>): Settings;
+  /** What is not in `asked` stays. A map takes the place of the whole one before. */
+  save_settings(asked: Settings): null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];
   replay_start(asked: { project: number; issue: number; speed: number }): null;

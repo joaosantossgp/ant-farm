@@ -141,8 +141,9 @@ The values of the last trial of the rounds are in `ui/src/tokens.css` and its pi
   until the new screen uses them they come only with dev mode.
 - **Left out**, because nothing does them yet: marking a star, choosing the soil, who starts the tasks and what
   happens when the limit ends.
-- **The look the person chose is lost when the window closes**, because the window runs in private mode. To
-  keep it Python must store it, as it does the picks.
+- **What the person chose is kept by Python**, because the window runs in private mode and forgets what the page
+  stores. It is beside the config and not in `%USERPROFILE%\.ant-farm`, because stars and soils are of the projects of
+  that config.
 
 ## Open
 
