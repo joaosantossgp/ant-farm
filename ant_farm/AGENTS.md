@@ -1,8 +1,9 @@
 # ant_farm
 
 The Python side: opens the window, reads the records and GitHub, and gives the page one
-object, the board. It writes nothing in a followed project. What it keeps is in
-`%USERPROFILE%\.ant-farm`, outside every repository, because it may hold a private name.
+object, the board. It writes nothing in a followed project. What it keeps is its own: the settings of the
+person, in `settings.local.json` beside the config, and what dev mode keeps, in `%USERPROFILE%\.ant-farm`. Git
+sees neither, because both may hold a private name.
 
 ## Where to enter
 
@@ -17,6 +18,9 @@ object, the board. It writes nothing in a followed project. What it keeps is in
   thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
+- **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
+  kept already, and no screen uses them yet.
+- **A file of ours:** `kept.py` reads and writes it: whole or not at all, one writer at a time. Use it for a new one.
 - **Picks, queue and commands of agents:** `dev.py`. Its first lines describe the files.
 
 ## The agents' command
@@ -58,6 +62,6 @@ object, the board. It writes nothing in a followed project. What it keeps is in
 
 ## Check
 
-`tests/test_records.py`, `tests/test_land.py` for every project at once, and
+`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_settings.py`, and
 `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

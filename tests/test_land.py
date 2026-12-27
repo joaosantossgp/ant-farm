@@ -21,7 +21,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
 TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
-    "problem": MAYBE_TEXT,
+    "problem": MAYBE_TEXT, "cut": [TEXT],
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
@@ -220,9 +220,12 @@ class Land(Demo):
     def test_a_list_that_was_cut_is_said(self):
         self.ledger("")
         self.github([(1, ["size:s"])], cut=["ready"])
-        self.assertIn("only the first 100 were read of: ready", self.land()["problem"])
+        answer = self.land()
+        self.assertEqual((answer["cut"], answer["problem"]), (["ready"], None))
         self.project.folder = self.root / "gone"
-        self.assertRegex(self.land()["problem"], "does not exist.*first 100")
+        answer = self.land()
+        self.assertEqual(answer["cut"], ["ready"])
+        self.assertIn("does not exist", answer["problem"])
 
     def test_runs_that_cannot_be_listed_are_said(self):
         self.ledger(self.delivery(1, NOW))
@@ -371,7 +374,7 @@ class Example(unittest.TestCase):
         self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})
         self.assertEqual({item["kind"] for item in waits}, {"question", "green", "stopped", "label"})
         self.assertTrue(all((item["kind"] == "question") == bool(item["question"]) for item in waits))
-        for key in ("problem", "failed", "about", "queued", "next", "last"):
+        for key in ("problem", "cut", "failed", "about", "queued", "next", "last"):
             self.assertEqual({bool(project[key]) for project in projects}, {True, False}, key)
         self.assertTrue({None, 0} <= {project["queued"] for project in projects})
         self.assertTrue(any(None in project["week"] for project in projects) and any(project["github"]["failed"] for project in projects))

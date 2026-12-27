@@ -20,4 +20,4 @@ The page of the window: React, Tailwind and Vite, built into `ui/dist`, which gi
 ## Check
 
 `npm --prefix ui run build`, then open the window at 560 px and at about 1100 px, in both
-layouts. The page has no tests of its own.
+layouts. What the parts say, how they sort and their contrast: `tests/kit.test.mjs`.

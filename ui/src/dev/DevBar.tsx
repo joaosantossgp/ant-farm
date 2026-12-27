@@ -4,6 +4,8 @@ import { Button } from "@/components/Button";
 import { Select } from "@/components/Select";
 import { callBridge, type Board } from "@/lib/bridge";
 
+import { Parts } from "./Parts";
+
 const SPEEDS = [5, 20, 60];
 
 type Props = {
@@ -20,6 +22,7 @@ export default function DevBar({ project, replay, onChange, onLeave }: Props) {
   const [issue, setIssue] = useState(replay?.issue ?? null);
   const [speed, setSpeed] = useState(replay?.speed ?? 20);
   const [failed, setFailed] = useState<string | null>(null);
+  const [parts, setParts] = useState(false);
   useEffect(() => {
     callBridge("replay_runs", { project }).then((found) => { setRuns(found); setIssue((picked) => picked ?? found[0] ?? null); }, (error) => setFailed(String(error)));
   }, [project]);
@@ -37,6 +40,8 @@ export default function DevBar({ project, replay, onChange, onLeave }: Props) {
       <Button size="xs" disabled={issue === null} onClick={() => issue !== null && act(callBridge("replay_start", { project, issue, speed }))}>{replay ? "Restart" : "Start"}</Button>
       {replay ? <Button size="xs" onClick={() => act(callBridge("replay_stop", {}))}>Stop</Button> : null}
       {failed ? <span role="alert" className="text-xs text-[var(--color-state-err)]">! {failed}</span> : null}
+      <Button size="xs" onClick={() => setParts(true)}>Parts of the new look</Button>
+      {parts ? <Parts onClose={() => setParts(false)} /> : null}
       <Button variant="ghost" size="xs" className="ml-auto" title="Ctrl+Alt+D" onClick={onLeave}>Leave</Button>
     </div>
   );

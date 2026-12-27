@@ -8,9 +8,11 @@ html {
   color: var(--color-text-primary);
   color-scheme: dark;
   font-family: var(--font-sans);
-  font-size: 13px; /* only the unit of `rem`: text without a class takes the size of the body */
+  font-size: var(--letter);
   font-synthesis-weight: none;
 }
+
+:root[data-mode="light"] { color-scheme: light; }
 
 body {
   font-size: var(--text-sm);
@@ -21,7 +23,24 @@ body {
 
 .font-mono { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 
+/* On the root of each part of the new look: the text of the settings, and what every control in it shares. */
+@layer base {
+  .part {
+    color: var(--color-line);
+    font-size: var(--text-read);
+    line-height: var(--text-read--line-height);
+    user-select: none;
+  }
+  .part button { cursor: pointer; }
+  .part ::placeholder { color: var(--color-soft); opacity: 1; }
+  .part input, .part a { user-select: text; }
+}
+.scroll-thin { scrollbar-color: var(--color-frame) transparent; scrollbar-width: thin; }
+
 :focus-visible { outline: 1px solid var(--color-border-focus); outline-offset: 2px; }
+.part :focus-visible, .part:focus-visible { outline-width: 2px; }
+/* The gap inside the ring is filled: over a soil the ring alone falls to 1.2 of contrast, against this it keeps 5. */
+.part button:focus-visible, .part [tabindex="0"]:focus-visible { box-shadow: 0 0 0 2px var(--color-cave); }
 
 /* The thin arrow of a Select. */
 .field-arrow {
@@ -50,4 +69,6 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: var(--radius-sm); }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-action-primary); }
 
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }
+/* The setting of the app, and the one of Windows: either stops it. */
+:root[data-motion="little"] :is(*, ::before, ::after) { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

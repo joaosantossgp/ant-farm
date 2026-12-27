@@ -5,6 +5,7 @@
     "types": ["vite/client"],
     "module": "ESNext",
     "skipLibCheck": true,
+    "resolveJsonModule": true,
     "moduleResolution": "bundler",
     "isolatedModules": true,
     "noEmit": true,
