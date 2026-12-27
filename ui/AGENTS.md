@@ -4,10 +4,12 @@ The page of the window: React, Tailwind and Vite, built into `ui/dist`, which gi
 
 - `index.html` holds the content policy. A new kind of resource fails there first, and
   the window shows nothing of it: its developer tools are off.
-- `public/look.js` puts the look the person chose on the page before the first paint. `src/main.tsx` starts the page; `src/tokens.css` holds every color, font, size and
+- `public/look.js` puts the look the person chose on the page before the first paint.
+- `src/main.tsx` starts the page; `src/tokens.css` holds every color, font, size and
   radius; `src/index.css` holds the few rules a class cannot say.
-- Then by job: `ui/src/scene/AGENTS.md`, `ui/src/screens/AGENTS.md`, `ui/src/components/AGENTS.md`,
-  `ui/src/lib/AGENTS.md` and `ui/src/dev/AGENTS.md`.
+- Then by job: `ui/src/screens/AGENTS.md`, `ui/src/components/AGENTS.md`,
+  `ui/src/lib/AGENTS.md`, `ui/src/dev/AGENTS.md` and `ui/src/scene/AGENTS.md`, the drawing.
+- `scene.html` shows that drawing alone, with invented projects; the build leaves it out.
 
 ## What breaks silently
 

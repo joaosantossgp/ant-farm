@@ -144,3 +144,28 @@ The values of the last trial of the rounds are in `ui/src/tokens.css` and its pi
 - **What the person chose is kept by Python**, because the window runs in private mode and forgets what the page
   stores. It is beside the config and not in `%USERPROFILE%\.ant-farm`, because stars and soils are of the projects of
   that config.
+
+## 2026-12-27: how the drawing works, and what it takes
+
+The land and the nest are drawn on two canvases by plain TypeScript, with no library and no React inside
+(`ui/src/scene/AGENTS.md`). One worker does what takes long, so the page never waits for it.
+
+- **Seats grow from the middle.** The trial had 40 places set by hand. Here they come from a sum with a fixed
+  start, so any number fits and one more project moves none of the others.
+- **An unknown AI has a color of its own, neutral.** The trial gave it the color of Claude, which said something false.
+- **Tests in TypeScript run in Node itself**, which reads the types away (22.18 or newer). No new tool.
+
+Measured with `tests/measure_scene.py`: the window of the app with the scene alone, 1538 by 812 points at 125%, 40
+invented projects, dark and light, without the graphics card:
+
+| | Dark | Light | Limit |
+|---|---|---|---|
+| Reserved at rest, MB | 250 and 251 | 247 | |
+| Reserved at the peak, MB | 351 and 330 | 356 | 400 |
+| Between two frames at rest, ms (95% under) | 10.1 | 10.4 | 16 |
+| Same, while the wheel turns | 29.9 | 30.1 | |
+| Click to the nest of 12, dug ahead, with the cut, ms | 382 to 402 | 386 to 426 | 600 |
+| Same, clicked at once, ms | 578 to 700 | 557 to 732 | 600 |
+
+A click at the same instant the pointer arrives can pass the limit of 600 ms. Minimized, it draws no frame. The rest
+of the page is not in these numbers: measure again when it is.

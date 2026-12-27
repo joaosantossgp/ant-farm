@@ -18,7 +18,6 @@ import { SOILS } from "@/scene/soils";
 import { drawFigure } from "@/scene/whoIsWho";
 
 import { Farm } from "./Farm";
-import { LandMap } from "./LandMap";
 import { NestBar, type PanelName } from "./NestBar";
 import { Task } from "./Task";
 

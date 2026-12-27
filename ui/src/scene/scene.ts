@@ -47,6 +47,7 @@ export class Scene {
   show(plots: Plot[], look: Look, inside: { plot: Plot; chambers: Chamber[] } | null): void {
     this.#cut.look = look;
     this.#land.show(plots, look);
+    if (this.#cut.inside !== null && !plots.some((plot) => plot.id === this.#cut.inside)) this.#cut.leave(); // the project is gone
     if (inside) this.#nest.show(inside.plot, inside.chambers, look);
   }
   /** Goes into the nest of a project that `show` was given. */

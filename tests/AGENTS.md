@@ -1,6 +1,7 @@
 # tests
 
-Python's own `unittest`, and the test runner that comes with Node; no other tool.
+Python's own `unittest`, and the test runner that comes with Node; no other tool. What Node runs is started from Python,
+by `test_kit.py` and `test_scene.py`.
 
 - `test_records.py`: reading, estimate, limit, what waits and what is next, and the lock
   of the window on its page. Fixtures are written in the test and every value is invented.
@@ -10,8 +11,10 @@ Python's own `unittest`, and the test runner that comes with Node; no other tool
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
+- `window.test.mjs`: asking again and again, and from what Python reads to what the scene draws. Also run by `test_kit.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
+- `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
