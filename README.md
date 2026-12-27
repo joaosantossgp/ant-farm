@@ -15,14 +15,19 @@ python -m venv .venv
 npm --prefix ui ci
 npm --prefix ui run build
 Copy-Item config.example.json config.local.json
+git config core.hooksPath .githooks
 ```
 
-Then fill in two files that git ignores:
+The last line turns on the checks before each commit and each push, in every worktree whose branch has
+the folder `.githooks`.
+
+Fill in two files that git ignores:
 
 - `config.local.json`: [docs/data-sources.md](docs/data-sources.md) says what each key is. `--config FILE`
   opens the window with another one; end its name in `.local.json`, so git ignores it too.
-- `denylist.local.txt`: one private name or path per line. The tests look for them in everything git
-  could publish, and fail when there is a config and no such list.
+- `denylist.local.txt`: one private name or path per line, only in the main checkout: every worktree reads
+  that one. The tests look for them in everything git could publish, and fail when there is a config and
+  no such list.
 
 ## Run
 

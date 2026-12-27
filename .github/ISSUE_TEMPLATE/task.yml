@@ -1,0 +1,25 @@
+name: Task
+description: One change that one pull request can close.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What is true when it is done, for the person who uses the window. No private name of a followed project.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How we know it is done
+      description: What can be checked, with missing, old and failed values where they apply.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files it touches
+      description: Two tasks that touch the same files are not done at the same time.
+    validations:
+      required: true

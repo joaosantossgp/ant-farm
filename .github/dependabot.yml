@@ -1,0 +1,15 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: monthly
+    groups:
+      page:
+        # A major version comes alone. So does assistant-ui, pinned because the tests cannot see it break: docs/workflow.md.
+        exclude-patterns: ["@assistant-ui/react"]
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: monthly
