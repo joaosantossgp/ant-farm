@@ -129,6 +129,21 @@ does not move when Windows takes idle memory back. Reserved is `PrivatePageCount
 is `WorkingSetPrivate` of `Win32_PerfRawData_PerfProc_Process`. Those numbers are of a trial, not of this app:
 measure the real window when that drawing is in it.
 
+## 2026-12-27: the look of the rounds becomes the parts of the page
+
+The values of the last trial of the rounds are in `ui/src/tokens.css` and its pieces in `ui/src/components`.
+
+- **Letter:** Atkinson Hyperlegible Next, made for people with low vision, in place of Inter. One file, Latin
+  letters, 33 kB. JetBrains Mono went away: the few numbers in columns use the letter of Windows.
+- **Icons:** the shapes in use of Nodo (MIT, `ui/public/fonts/LICENSES.md`), copied into
+  `ui/src/components/Icon.tsx`. Nothing is asked of the network.
+- **Weight at start:** 784,817 bytes before, 310,465 after. The parts themselves are not in the second figure:
+  until the new screen uses them they come only with dev mode.
+- **Left out**, because nothing does them yet: marking a star, choosing the soil, who starts the tasks and what
+  happens when the limit ends. The spacing "Junto" too: two are enough.
+- **The look the person chose is lost when the window closes**, because the window runs in private mode. To
+  keep it Python must store it, as it does the picks.
+
 ## Open
 
 - Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`
