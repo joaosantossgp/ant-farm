@@ -5,17 +5,23 @@ The app follows the projects listed in `config.local.json` (invented example:
 
 ## The config, per project
 
-Read once, when the window opens. Every key is needed, the five inside `labels` too.
+Read once, when the window opens. Every key is needed but the ones marked optional, the five inside
+`labels` too.
 
 | Key | What it is |
 |---|---|
 | `name` | How the project is called in the window |
 | `repo` | The owner and the name on GitHub, with a slash between them |
 | `root` | Its folder on this computer, a clone of the repository |
+| `about` | Optional. One line that says what the project is |
 | `records` | The folder of the driver's records, inside `root` |
 | `worktrees` | Where the driver makes its worktrees, inside `root`. A folder there means that its issue was started, and paths are shown without it |
 | `stages` | How many stages a run has |
+| `works` | Optional. The kind of work of a stage, by its number: `carrier` builds, `gardener` tests, `soldier` reviews, `scout` researches. A stage that is not here has no kind on screen |
 | `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… |
+
+A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
+GitHub is shown then, and a notice says so.
 
 ## Records on disk
 

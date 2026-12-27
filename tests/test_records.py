@@ -99,8 +99,8 @@ class Window(unittest.TestCase):
             opened.assert_called_once()
 
 
-class Folder(unittest.TestCase):
-    """A project folder of its own, and a board made from it."""
+class Demo(unittest.TestCase):
+    """A project folder of its own."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -132,6 +132,10 @@ class Folder(unittest.TestCase):
 
     def lock(self, pid: int, issue: int = 7) -> None:
         (self.records / "run.lock").write_text(json.dumps({"pid": pid, "issue": issue}), encoding="utf-8")
+
+
+class Folder(Demo):
+    """The board made from it."""
 
     def test_a_run_is_alive_only_while_its_process_is(self):
         self.assertEqual(records.read_lock(self.records)["state"], "none")

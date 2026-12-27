@@ -22,7 +22,8 @@ PAGE = HOME / "ui/dist/index.html"
 HOST = "ant-farm.example"  # exists only inside the window: the folder of PAGE, with no server and no port
 ADDRESS = f"https://{HOST}/{PAGE.name}"
 TOKENS = HOME / "ui/src/tokens.css"
-KEYS = {"name", "repo", "root", "records", "worktrees", "stages", "labels"}
+KEYS = {"name", "repo", "root", "labels"}
+DRIVER_KEYS = {"records", "worktrees", "stages"}  # all of them, or none in a project without a driver
 LOOK_S = 0.5  # how often the window looks for a command of an agent
 # Less memory: no drawing by the graphics card, and one page process.
 BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1"
@@ -39,7 +40,7 @@ class Api:
         try:
             projects = json.loads(config.read_text(encoding="utf-8"))["projects"]
             for project in projects:
-                if missing := KEYS - project.keys():
+                if missing := (KEYS | (DRIVER_KEYS if DRIVER_KEYS & project.keys() else set())) - project.keys():
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
             self._projects = [Project(project) for project in projects]
         except FileNotFoundError:
@@ -75,7 +76,8 @@ class Api:
 
     def replay_runs(self, asked: dict) -> list[int]:
         """Dev mode: the issues with a log to replay, the newest first."""
-        logs = (self._projects[asked.get("project") or 0].folder / "runs").glob("*/run.log")
+        folder = self._projects[asked.get("project") or 0].folder
+        logs = (folder / "runs").glob("*/run.log") if folder else ()
         return [int(log.parent.name) for log in sorted(logs, key=lambda log: log.stat().st_mtime, reverse=True)
                 if log.parent.name.isdigit()]
 
@@ -83,10 +85,14 @@ class Api:
         """Dev mode: replay the run of `issue` at `speed` times its pace."""
         from ant_farm.replay import Replay  # only dev mode loads it
 
+        index = asked.get("project") or 0
+        folder = self._projects[index].folder
+        if folder is None:
+            raise ValueError("this project has no driver here")
         self.replay_stop({})
-        self._replayed = asked.get("project") or 0
+        self._replayed = index
         issue = int(asked["issue"])
-        self._replay = Replay(self._projects[self._replayed].folder / "runs" / str(issue) / "run.log", issue,
+        self._replay = Replay(folder / "runs" / str(issue) / "run.log", issue,
                               float(asked.get("speed") or 20))
 
     def replay_stop(self, _: dict) -> None:

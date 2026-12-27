@@ -14,7 +14,7 @@ GITHUB_EVERY_S = 5 * 60
 class Project:
     def __init__(self, config: dict) -> None:
         self.config = config
-        self.folder = Path(config["root"]) / config["records"]
+        self.folder = Path(config["root"]) / config["records"] if "records" in config else None  # None: no driver here
         self.files = records.Files()
         self.github: dict | None = None  # the last look that worked
         self.failed: dict | None = None  # {"at", "why"} of the last look, when it did not
@@ -34,8 +34,7 @@ class Project:
                 rows, _ = self._ledger()
             except OSError:
                 rows = []  # the board says so; the issues can still be read
-            lock = records.read_lock(self.folder)
-            kept, _ = records.kept_runs(self.folder, self.files, _running(lock))
+            lock, kept, _ = self._saved_runs()
             self.github = github.fetch(
                 self.config, {run["issue"] for run in kept} | ({lock["issue"]} if _running(lock) else set()),
                 {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)})
@@ -46,20 +45,30 @@ class Project:
             self.reading = False
 
     def _ledger(self) -> tuple[list[dict], list[int]]:
-        return self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
+        return ([], []) if self.folder is None else self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
+
+    def _saved_runs(self) -> tuple[dict, list[dict], list[int]]:
+        """The lock, the runs that are not over, and the issues whose saved state could not be read."""
+        if self.folder is None:
+            return {"state": "none"}, [], []
+        lock = records.read_lock(self.folder)
+        return lock, *records.kept_runs(self.folder, self.files, _running(lock))
 
     def _log(self, folder: Path, issue: int) -> list[dict]:
         return self.files.get(folder / "runs" / str(issue) / "run.log", records.parse_log)
 
     def board(self, opened: int | None = None, replay=None) -> dict:
         """`opened`: the issue whose steps are on screen. `replay`: a past run read in place of the live one."""
-        if not self.folder.is_dir():
+        if self.folder and not self.folder.is_dir():
             return {"error": f"The records folder does not exist: {self.folder}"}
         now, gh, notices = datetime.now().astimezone(), self.github, []
 
         def notice(variant: str, title: str, message: str, details: str | None = None) -> None:
             notices.append({"key": title, "variant": variant, "title": title, "message": message, "details": details})
 
+        if self.folder is None:
+            notice("warning", "This project has no driver here", "What runs, what was delivered and the plan limit are "
+                   "not known. Only its GitHub is shown.")
         try:
             rows, bad = self._ledger()
         except OSError as exc:
@@ -68,8 +77,7 @@ class Project:
         if bad:
             notice("warning", "The ledger has lines that cannot be read",
                    f"Line {', '.join(map(str, bad))}: left out of the list, the times and the estimate.")
-        real = records.read_lock(self.folder)
-        kept, unread = records.kept_runs(self.folder, self.files, _running(real))
+        real, kept, unread = self._saved_runs()
         if unread:
             notice("warning", "A saved run cannot be read", f"Issue {_numbers(unread)}: it may be waiting for you.")
         if real["state"] == "dead":
@@ -98,9 +106,9 @@ class Project:
         kept = [run for run in kept if run not in unrecorded]
         active = _running(real)
         return {
-            "error": None, "notices": notices, "stages": self.config["stages"],
+            "error": None, "notices": notices, "stages": self.config.get("stages", 0),
             "needs": self._needs(kept, gh, active), "running": running, "lock": lock["state"],
-            "last_run": rows and {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60},
+            "last_run": {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": self._next(kept, gh, active),
             "delivered": None if rows is None else self._delivered(rows, unrecorded, gh),
             "quota": records.quota(rows or [], self._logs(), now),
@@ -110,7 +118,7 @@ class Project:
 
     def _logs(self) -> list[list[dict]]:
         found = []
-        for path in (self.folder / "runs").glob("*/run.log"):
+        for path in (self.folder / "runs").glob("*/run.log") if self.folder else ():
             try:
                 found.append(self.files.get(path, records.parse_log))
             except OSError:
@@ -128,6 +136,8 @@ class Project:
         return took
 
     def _queue_end(self) -> dict | None:
+        if self.folder is None:
+            return None
         try:
             return self.files.get(self.folder / "queue.log", records.queue_end)
         except OSError:
@@ -153,6 +163,8 @@ class Project:
     def _opened(self, issue: int, lock: dict, folder: Path, now: datetime, titles: dict) -> dict:
         live = _running(lock) == issue
         found = {"issue": issue, "title": titles.get(issue), "live": live, "view": None, "problem": None}
+        if folder is None:
+            return found
         try:
             found["view"] = self._view(folder if live else self.folder, issue, now if live else None)
         except FileNotFoundError:
@@ -191,7 +203,7 @@ class Project:
 
         for issue in sorted(gh["ready"] if gh else (), key=order):
             number = issue["issue"]
-            if number == active or (self.folder / "runs" / str(number) / "state.json").exists():
+            if number == active or self.folder and (self.folder / "runs" / str(number) / "state.json").exists():
                 continue  # a saved run is above, and a new one is refused while it is there
             why = "waits for you" if labels["waits"] in issue["labels"] else self._refusal(issue, gh, own=False)
             found.append({"issue": number, "title": issue["title"], "kept": False, "why": why})
@@ -228,6 +240,8 @@ class Project:
             return f"pull request #{gh['closing'][number]} already closes it"
         if number in gh["branches"]:
             return f"already started by someone: branch {gh['branches'][number]}"
+        if self.folder is None:
+            return None  # no driver, so no work folders of one
         tree = next((Path(self.config["root"]) / self.config["worktrees"]).glob(f"{number}-*"), None)
         return f"already started by someone: work folder {tree.name}" if tree else None
 

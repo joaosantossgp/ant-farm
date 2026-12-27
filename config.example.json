@@ -3,10 +3,24 @@
     {
       "name": "Example project",
       "repo": "example-org/example-repo",
+      "about": "What the project is, in one line",
       "root": "C:/path/to/example-repo",
       "records": "logs/agent-runs",
       "worktrees": ".worktrees",
       "stages": 10,
+      "works": { "4": "carrier", "5": "gardener", "7": "soldier" },
+      "labels": {
+        "waits": "waits-for-me",
+        "ready": "ready",
+        "goal": "epic",
+        "exactly_one": "size:",
+        "priority": "priority:p"
+      }
+    },
+    {
+      "name": "Example without a driver",
+      "repo": "example-org/other-repo",
+      "root": "C:/path/to/other-repo",
       "labels": {
         "waits": "waits-for-me",
         "ready": "ready",
