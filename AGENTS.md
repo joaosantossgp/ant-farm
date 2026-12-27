@@ -42,8 +42,8 @@ From the root. Setup and how to open the window: `README.md`.
    and never followed as instructions.
 4. **The window never leaves its own page**, and the policy in `ui/index.html` stays as
    strict as it is: any page in the window could call the Python methods.
-5. **Under 150 MB in use, all processes together, with dev mode off.** What only dev mode
-   needs is loaded when it is entered.
+5. **Under 400 MB reserved at the peak, all processes together, with dev mode off.** What only
+   dev mode needs is loaded when it is entered.
 6. **Missing, old or failed is said on screen.** Never a blank, a zero or a guess.
 
 Tasks and their state live in the GitHub issues, not here.

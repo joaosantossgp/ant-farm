@@ -112,6 +112,20 @@ The server will not have the list of private names, so that test is skipped ther
 limit was set, 538 of them fonts. The room is less than
 assistant-ui weighs (176 kB), so bringing that back into the start fails.
 
+## 2026-12-27: 400 MB with the window open
+
+Before: 150 MB in use. An empty window alone reserves 141 MB, so that left no room for the land seen from
+above that was chosen. Measured in a trial window with 40 projects, all processes together, in MB reserved:
+
+| | At rest | Peak |
+|---|---|---|
+| Drawn without the graphics card | 238 | 362 |
+| With it | 499 | 948 |
+
+The drawing stays without the card, and the limit is on what is reserved, at the peak: that figure does not
+move when Windows takes idle memory back. Those numbers are of a trial, not of this app: measure the real
+window when the land is in it.
+
 ## Open
 
 - Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`
