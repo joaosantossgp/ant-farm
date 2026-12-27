@@ -10,6 +10,7 @@ What the screens share and does not draw.
   that Node can test it alone.
 - `look.ts`: how the person likes the page, on the root of the page and kept by Python (`ant_farm/settings.py`).
   `tests/test_settings.py` holds the values of both together.
+- `keep.ts`: how each choice is read and sent, only what changed. No React in it, so that Node can test it.
 - `format.ts`: times and ages, in the time of this computer.
 - `prototypes.ts` and `usePrototypeVariant.ts`: how a question with variants is declared,
   and which one is on. The type keeps fields that no code here reads yet, for the dev

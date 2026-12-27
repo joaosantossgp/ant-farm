@@ -12,7 +12,7 @@ function Setting({ name, children }: { name: string; children: ReactNode }) {
 
 type Props = {
   look: Look;
-  onChange: (look: Look) => void;
+  onChange: (changes: Partial<Look>) => void;
   onClose: () => void;
   /** Why the choices are not being kept for the next opening. */
   problem?: string | null;
@@ -37,13 +37,14 @@ export function Settings({ look, onChange, onClose, problem = null }: Props) {
       className="part absolute right-screen top-[calc(22px+var(--spacing-control))] z-20 max-h-[calc(100%-36px-var(--spacing-control))] w-[31rem] max-w-[calc(100%-36px)] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel outline-none! transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0"
     >
       <h2 className="mb-[0.45rem] text-name font-semibold">Do seu jeito</h2>
-      <Setting name="Modo"><Segments label="Modo" value={look.mode} onChange={(mode) => onChange({ ...look, mode })} options={[{ value: "dark", label: "Escuro" }, { value: "light", label: "Claro" }]} /></Setting>
-      <Setting name="Movimento"><Segments label="Movimento" value={look.motion} onChange={(motion) => onChange({ ...look, motion })} options={[{ value: "normal", label: "Normal" }, { value: "little", label: "Pouco" }]} /></Setting>
-      <Setting name="Letra"><Segments label="Letra" value={look.letter} onChange={(letter) => onChange({ ...look, letter })} options={[{ value: LETTERS.small, label: "Menor" }, { value: LETTERS.normal, label: "Normal" }, { value: LETTERS.large, label: "Maior" }]} /></Setting>
-      <Setting name="Espaço"><Segments label="Espaço" value={look.spacing} onChange={(spacing) => onChange({ ...look, spacing })} options={[{ value: "tight", label: "Junto" }, { value: "normal", label: "Normal" }, { value: "wide", label: "Folgado" }]} /></Setting>
+      <Setting name="Modo"><Segments label="Modo" value={look.mode} onChange={(mode) => onChange({ mode })} options={[{ value: "dark", label: "Escuro" }, { value: "light", label: "Claro" }]} /></Setting>
+      <Setting name="Movimento"><Segments label="Movimento" value={look.motion} onChange={(motion) => onChange({ motion })} options={[{ value: "normal", label: "Normal" }, { value: "little", label: "Pouco" }]} /></Setting>
+      <Setting name="Letra"><Segments label="Letra" value={look.letter} onChange={(letter) => onChange({ letter })} options={[{ value: LETTERS.small, label: "Menor" }, { value: LETTERS.normal, label: "Normal" }, { value: LETTERS.large, label: "Maior" }]} /></Setting>
+      <Setting name="Espaço"><Segments label="Espaço" value={look.spacing} onChange={(spacing) => onChange({ spacing })} options={[{ value: "tight", label: "Junto" }, { value: "normal", label: "Normal" }, { value: "wide", label: "Folgado" }]} /></Setting>
       {problem ? (
         <div role="alert" className="mt-[0.45rem] border-t border-rule pt-[0.6rem]">
           <p className="flex items-center gap-[0.5rem] font-semibold text-bad"><Icon name="alert" />Suas escolhas não estão sendo guardadas</p>
+          <p className="mt-[0.2rem]">Corrija ou apague o arquivo settings.local.json, que fica ao lado da configuração.</p>
           <p className="mt-[0.2rem] select-text text-note break-words text-soft">{problem}</p>
         </div>
       ) : null}

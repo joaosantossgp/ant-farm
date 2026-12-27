@@ -1,12 +1,16 @@
 """How the person likes the page, kept between openings. Every project here is invented."""
 import json
 import re
+import subprocess
+import sys
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
 from ant_farm import kept, settings
+from ant_farm.github import run
 from test_dev import ROOT, Shared
 
 LOOK = {"mode": "light", "motion": "little", "letter": 17.6, "spacing": "tight"}
@@ -26,14 +30,14 @@ class Settings(Shared):
         self.api.save_settings({"mode": "dark"})  # the others stay
         self.assertEqual(window.Api(self.folder / "demo.local.json").settings({}), LOOK | {
             "mode": "dark", "stars": {"example-org/shop": True}, "soils": {"example-org/shop": "massape"}})
-        self.api.save_settings({"stars": {}})  # a map comes whole: this is how a star goes away
-        self.assertEqual(self.api.settings({})["stars"], {})
+        self.api.save_settings({"stars": {"example-org/blog": False}})  # the other projects stay too
+        self.assertEqual(self.api.settings({})["stars"], {"example-org/shop": True, "example-org/blog": False})
 
     def test_only_known_names_and_values_are_taken(self):
         self.api.save_settings(LOOK)
         before = self.path.read_bytes()
         for wrong in ({"color": "blue"}, {"mode": "blue"}, {"mode": None}, {"mode": ["dark"]}, {"letter": 40}, {"letter": "12.8"},
-                      {"spacing": "none"}, {"stars": []}, {"stars": {"example-org/shop": 1}}, {"stars": {"example-org/shop": False}},
+                      {"spacing": "none"}, {"stars": []}, {"stars": {"example-org/shop": 1}}, {"stars": {"example-org/shop": None}},
                       {"stars": {"": True}}, {"soils": {"example-org/shop": "moon"}}, {"soils": {"x" * 201: "areia"}}, [], None):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.api.save_settings(wrong)
@@ -60,6 +64,22 @@ class Settings(Shared):
             self.api.save_settings({"mode": "dark"})
         self.assertEqual(self.api.settings({}), LOOK)
         self.assertEqual({path.name for path in self.folder.iterdir()}, {"lock", self.path.name})
+
+    def test_a_draft_left_by_a_killed_write_is_not_seen_by_git(self):
+        with mock.patch("os.replace", side_effect=OSError("disk")) as replace, self.assertRaises(OSError):
+            self.api.save_settings(LOOK)
+        draft = Path(replace.call_args[0][0])
+        self.assertEqual(draft.parent, self.folder)
+        run(["git", "-C", str(ROOT), "check-ignore", draft.name])  # raises when git would see it beside the config
+
+    def test_a_choice_is_kept_when_the_window_closes_at_once(self):
+        script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, kept\n"
+                  "slow = kept.read\n"
+                  "kept.read = lambda *a: (time.sleep(0.5), slow(*a))[1]\n"
+                  "api = window.Api(Path(sys.argv[1]))\n"
+                  "threading.Thread(target=api.save_settings, args=({'mode': 'light'},), daemon=True).start(); time.sleep(0.2)")
+        subprocess.run([sys.executable, "-c", script, str(self.folder / "demo.local.json")], cwd=ROOT, check=True, timeout=30)
+        self.assertEqual(self.api.settings({}), {"mode": "light"})
 
     def test_two_windows_that_change_other_things_lose_nothing(self):
         changes = [{"mode": "light"}, {"motion": "little"}, {"letter": 14.5}, {"spacing": "normal"}, {"stars": {"a/b": True}}, {"soils": {"a/b": "areia"}}]

@@ -17,13 +17,12 @@ import os
 import re
 import shutil
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 from ant_farm import shared
 from ant_farm.github import run
-from ant_farm.kept import alone, load, patiently, read, write
+from ant_farm.kept import alone, load, patiently, read, surely, write
 from ant_farm.records import pid_alive
 
 NAME, TEXT, ITEMS = 200, 2000, 100  # characters of a name and of a comment or note, items of the queue
@@ -92,9 +91,7 @@ def save_pick(prototype: str, variant: str | None, comment: str, by: str, root: 
             write(shared() / "picks.json", _picks(found))
         return found, before
 
-    # The threads of pywebview die with the window. Python waits for one of a pool, so the click is not lost.
-    with ThreadPoolExecutor(1) as pool:
-        return pool.submit(save).result()
+    return surely(save)
 
 
 # The queue of decisions

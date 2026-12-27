@@ -7,6 +7,7 @@ import os
 import tempfile
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -36,6 +37,13 @@ def alone():
             yield
         finally:
             msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def surely(action: Callable):
+    """`action`, ended even when the window closes meanwhile: the threads of pywebview die with it, and Python waits for
+    one of a pool. So a click is not lost."""
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(action).result()
 
 
 def load(path: Path):
@@ -69,7 +77,8 @@ def write(path: Path, value) -> None:
     if len(data) > SIZE:
         raise ValueError(f"{path.name} would pass its limit of {SIZE} bytes, so nothing was written. Shorten a text, or "
                          "take back what is no longer needed.")
-    handle, draft = tempfile.mkstemp(".tmp", dir=path.parent)
+    # A killed write leaves its draft there, and it can name projects: git ignores this ending.
+    handle, draft = tempfile.mkstemp(".local.json", dir=path.parent)
     try:
         with open(handle, "wb") as file:
             file.write(data)
