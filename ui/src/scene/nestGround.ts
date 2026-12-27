@@ -37,7 +37,7 @@ export function shine(c: Pen, disc: OffscreenCanvas, x: number, y: number, radiu
 }
 
 /** The outline of a chamber: a dome that is never quite round, over a flat floor. */
-function outline(r: Room): Path2D {
+export function outline(r: Room): Path2D {
   const next = chance(217 + r.seat * 31), f = [next() * 6, next() * 6, next() * 6], lean = (next() - 0.5) * 0.16, path = new Path2D();
   for (let k = 0; k <= 56; k++) {
     const a = (k / 56) * TAU, e = 1 + 0.045 * Math.sin(a * 2 + f[2]) + 0.035 * Math.sin(a * 3 + f[0]) + 0.02 * Math.sin(a * 5 + f[1]);
@@ -49,7 +49,7 @@ function outline(r: Room): Path2D {
 }
 
 export function paintNest({ plan, width: W, height: H, scale, soil, light, states }: NestOrder): ImageBitmap {
-  const [out, c] = sheet(W * scale, H * scale, true), { base, tunnels, rooms, mouth } = plan, top = (x: number) => surface(plan, x);
+  const [out, c] = sheet(W * scale, H * scale), { base, tunnels, rooms, mouth } = plan, top = (x: number) => surface(plan, x);
   const depthAt = (y: number) => soilAt(soil, light, Math.max(0, Math.min(1, (y - base) / (H - base)))), ink = triple(inkOn(depthAt(base))), cave = caveOf(soil), tone = tones(light ? "light" : "dark");
   const shapes = rooms.map((r) => ({ r, state: states[r.id], path: outline(r) }));
   /** All that was dug, `more` pixels wider. */
@@ -153,7 +153,7 @@ function furnish(c: Pen, r: Room, state: Chamber["state"], path: Path2D, cave: s
 
 /** How far each point is from what was dug, in pixels, with slow waves so that the lines look like soil. */
 function distances(points: Uint8ClampedArray, w: number, h: number, step: number): Float32Array {
-  const f = new Float32Array(w * h).fill(1e6), D = Math.SQRT2;
+  const f = new Float32Array(w * h).fill(1e6), D = 1.414;
   for (let i = 0; i < f.length; i++) if (points[i * 4 + 3] > 127) f[i] = 0;
   for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; f[i] = Math.min(f[i], f[i - 1] + 1, f[i - w] + 1, f[i - w - 1] + D, f[i - w + 1] + D); }
   for (let y = h - 2; y >= 0; y--) for (let x = w - 2; x > 0; x--) { const i = y * w + x; f[i] = Math.min(f[i], f[i + 1] + 1, f[i + w] + 1, f[i + w + 1] + D, f[i + w - 1] + D); }

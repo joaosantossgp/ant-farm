@@ -26,7 +26,7 @@ export class Plates {
     if (this.#made.size > 400) this.#made.clear();
     const font = (p: Part) => `${"weight" in p && p.weight ? p.weight : 400} ${size}px ${this.#font}`, [, pen] = sheet(1, 1);
     const widths = parts.map((p) => { if ("sign" in p) return size * 1.24; pen.font = font(p); return pen.measureText(p.text).width; });
-    const gap = size * 0.4, side = size * 0.72, above = size * 0.24 * (0.6 + 0.4 * (this.#look.spacing === "wide" ? 1.3 : 1));
+    const gap = size * 0.4, side = size * 0.72, above = size * 0.24 * (0.6 + 0.4 * { tight: 0.76, normal: 1, wide: 1.3 }[this.#look.spacing]);
     const width = Math.ceil(widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1) + side * 2), height = Math.ceil(size * 1.45 + above * 2), k = this.#scale;
     const [image, c] = sheet((width + 2 * RIM) * k, (height + 2 * RIM) * k);
     c.scale(k, k); c.translate(RIM, RIM);

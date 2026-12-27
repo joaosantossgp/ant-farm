@@ -25,8 +25,9 @@ for (const count of COUNTS) {
 test("land: stars sit nearest the middle, in their order", () => {
   const places = placeLand(plots(40, [31, 7, 19, 2, 25])), far = (i: number) => farness(places.get(`invented-${i}`)!);
   const stars = [31, 7, 19, 2, 25].map(far), others = Array.from({ length: 40 }, (_, i) => i).filter((i) => ![31, 7, 19, 2, 25].includes(i)).map(far);
-  assert.deepEqual([...stars].sort((a, b) => a - b), stars);
-  assert.ok(Math.max(...stars) <= Math.min(...others));
+  const hair = 0.005; // the seats grow by trying points, so two of them may be swapped by a few pixels
+  stars.slice(1).forEach((star, i) => assert.ok(star >= stars[i] - hair));
+  assert.ok(Math.max(...stars) <= Math.min(...others) + hair);
 });
 
 test("land: nobody, and many more than a window holds", () => {

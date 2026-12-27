@@ -8,7 +8,7 @@ export const ROOM = { width: 75, height: 51 };
 /** The first seats wait for a star, so that putting one on moves nobody away from the middle. */
 const FOR_STARS = 3;
 /** How many seats further out a project may land, by its own name: neighbours in the list are not always neighbours here. */
-const SPREAD = 4;
+const SPREAD = 8;
 
 /** How far from the middle, on a land wider than tall. */
 export const farness = ([x, y]: Point) => Math.hypot(((x - CENTER[0]) / LAND.width) ** 2, ((y - CENTER[1]) / LAND.height) ** 2) ** 0.5;
@@ -23,7 +23,7 @@ function seat(index: number): Point {
     for (let reach = 0.2; !best; reach += 0.1) {
       for (let i = 0; i < 700; i++) {
         const at: Point = [CENTER[0] + (draw() * 2 - 1) * (edge + reach) * LAND.width, CENTER[1] + (draw() * 2 - 1) * (edge + reach) * LAND.height];
-        const wide = ROOM.width * 2 + 8 + draw() * 24, tall = ROOM.height * 2 + 6 + draw() * 20;
+        const wide = ROOM.width * 2 + 14 + draw() * 24, tall = ROOM.height * 2 + 14 + draw() * 20;
         if ((!best || farness(at) < farness(best)) && seats.every(([x, y]) => Math.abs(x - at[0]) >= wide || Math.abs(y - at[1]) >= tall)) best = at;
       }
     }

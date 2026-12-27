@@ -13,6 +13,8 @@ export const SIZES: Record<Caste, number> = { scout: 0.96, carrier: 1, soldier: 
 export type SideAnt = {
   caste: Caste; coat: Coat; x: number; y: number; size: number; phase: number; t: number; seed: number;
   angle?: number; dir?: number; yaw?: number; still?: number; bow?: number; load?: number; line?: number; alpha?: number;
+  /** Color of its leaf, as "r,g,b": another one where the ground is pale. */
+  leaf?: string;
 };
 
 /** hip x, hip y, where the foot rests, side it reaches to, thigh, shin, foot, side it bends to, moment of the step. */
@@ -52,10 +54,10 @@ const SHAPES: Record<Caste, Shape> = {
 };
 
 const LEAF = path("M0 0C9-6 15-15 14-27C14-38 7-52-5-60C-14-57-20-60-28-52C-35-50-42-44-45-33C-41-20-30-9-17-4C-10-1-4 0 0 0Z");
-function drawLeaf(c: Pen, px: number, cave: string): void {
+function drawLeaf(c: Pen, px: number, cave: string, leaf = "166,196,104"): void {
   c.save();
-  c.fillStyle = cave; c.fill(LEAF); c.fillStyle = "rgba(166,196,104,.28)"; c.fill(LEAF);
-  c.strokeStyle = "rgb(166,196,104)"; c.lineWidth = px; c.stroke(LEAF);
+  c.fillStyle = cave; c.fill(LEAF); c.fillStyle = `rgba(${leaf},.28)`; c.fill(LEAF);
+  c.strokeStyle = `rgb(${leaf})`; c.lineWidth = px; c.stroke(LEAF);
   c.clip(LEAF); c.globalAlpha *= 0.6; c.lineWidth = px * 0.75;
   c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-10, -26, -20, -58);
   for (let i = 0; i < 6; i++) { const y = -7 - i * 8.5, x = -2 - i * 2.9; c.moveTo(x, y); c.quadraticCurveTo(x + 9, y - 5, x + 20, y - 14); c.moveTo(x, y); c.quadraticCurveTo(x - 11, y - 1, x - 26, y - 10); }
@@ -155,7 +157,7 @@ export function drawAntSide(c: Pen, a: SideAnt, cave: string): void {
     const [x, y] = onHead(...S.mouth), z = a.load;
     part(x, 0.16, () => {
       c.translate(x, y); c.rotate(-0.12 + Math.sin(p * TAU * 2 - 0.9) * 0.045 + Math.sin(t * 1.3) * 0.03); c.scale(z, z);
-      if (S.load === "leaf") drawLeaf(c, px / z, cave); else drawFungus(c, px / z);
+      if (S.load === "leaf") drawLeaf(c, px / z, cave, a.leaf); else drawFungus(c, px / z);
     });
   }
   if (sin < -0.02) { skull(); trunk(); } else { trunk(); skull(); }

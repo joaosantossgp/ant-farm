@@ -46,6 +46,9 @@ export const flame = (ground: string) => FLAMES.find((h) => contrast(h, ground) 
 /** The line that draws on the ground: contours, edges, grass. */
 export const inkOn = (ground: string) => (contrast("#f2e2c8", ground) > contrast("#24160d", ground) ? "#f2e2c8" : "#24160d");
 
+/** Of a leaf that waits, and of the ones they carry on dark ground. */
+export const LEAF = "#8fb04e";
+
 /** What lives in a chamber keeps the dark of the inside of the ground in both modes. */
 export const INSIDE = { line: "232,212,184", cut: "#1a100a", hot: "255,184,92", need: "255,138,101", failed: "236,84,62" };
 export const caveOf = (soil: Soil) => { const { wet } = earth(soil); return lit(wet, 0.055 / Math.max(0.35, brightness(wet) * 9)); };
@@ -84,6 +87,8 @@ const COATS: [RegExp, Coat][] = [
   [/gemini|google/i, { color: "#f0d894" }],
   [/local|ollama|llama|qwen|mistral/i, { color: "#b8354e", shine: "#ea98a6" }],
 ];
+/** Where the ants are shown for their bodies, no AI is meant: earth color, and paler the ones that are not chosen (`chosen` 0 to 1). */
+export function plainCoat(mode: Look["mode"], chosen: number): Coat { return { color: mix(SCREEN[mode].plate, mode === "light" ? "#a9633d" : "#c4946a", 0.5 + 0.5 * chosen) }; }
 const NEUTRAL: Coat = { color: "#c4b4a0" };
 /** One nobody knows is neutral. */
 export const coatOf = (ai: string | null): Coat => (ai && COATS.find(([name]) => name.test(ai))?.[1]) || NEUTRAL;

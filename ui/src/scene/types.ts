@@ -3,7 +3,7 @@
 /** A key of SOILS in `soils.ts`. */
 export type Soil = string;
 /** `letter`: size of the text in pixels, as on the root of the page. */
-export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "normal" | "wide" };
+export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "tight" | "normal" | "wide" };
 /** null: no kind is known, a plain carrier with no tag of work. */
 export type Body = "gardener" | "carrier" | "scout" | "soldier" | null;
 
@@ -28,8 +28,6 @@ export type Chamber = {
   state: "runs" | "waits" | "failed" | "queued" | "done";
   work: Body;
   ai: string | null;
-  /** How long it runs, in a few words, beside the name of the AI. */
-  time: string | null;
 };
 
 /** Space at each side of the window that something else covers, in pixels. */
@@ -49,12 +47,17 @@ export type LandEvents = {
 export type NestEvents = {
   /** A chamber or a leaf at the entrance was clicked. */
   onPick?(id: number): void;
+  /** The chambers of the nest, each with the empty box where the name of its task is drawn. The view places the boxes.
+   * `alone`: there is room for the sign only. */
+  onTags?(tags: Map<number, { box: HTMLElement; alone: boolean }>): void;
   /** The person turned the wheel back. Esc belongs to the page. */
   onLeave?(): void;
   onFail?(message: string): void;
 };
 
 export interface LandView {
+  /** What the bars and the list cover, so that the land uses what is left. */
+  margin: Margin;
   show(plots: Plot[], look: Look): void;
   /** Goes to one project. */
   focus(id: string): void;
@@ -63,7 +66,11 @@ export interface LandView {
   stop(): void;
 }
 export interface NestView {
+  /** At the right and at the bottom the soil goes on, but nothing is dug there. */
+  margin: Margin;
+  /** Digs it ahead when nobody is inside yet. */
   show(plot: Plot, chambers: Chamber[], look: Look): void;
+  /** Rings one chamber, or none. */
   focus(id: number | null): void;
   stop(): void;
 }

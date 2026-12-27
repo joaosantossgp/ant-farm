@@ -29,7 +29,12 @@ function gridFor(hills: Hill[]): Grid {
   return step === 5 ? { x: -660, y: -440, step, nx, ny } : { x: LAND.width / 2 - (nx * step) / 2, y: LAND.height / 2 - (ny * step) / 2, step, nx, ny };
 }
 
-/** Returns the light rings of each project: the lines around its mouth, the inner ones first. */
+/** No hill is round: how far its side reaches at angle `a`. */
+const bulge = (a: number, turn: number) => 1 + 0.12 * Math.sin(a * 2 + turn) + 0.075 * Math.sin(a * 3 + turn * 2.4) + 0.03 * Math.sin(a * 5 + turn * 1.3);
+/** The line it would have at a share of its size if nobody was near. */
+const alone = ({ x, y, size, turn }: Hill, share: number): Ring => Float32Array.from({ length: 64 }, (_, i) => { const a = ((i >> 1) / 32) * Math.PI * 2, r = size * share * bulge(a, turn); return i % 2 ? y + Math.sin(a) * r : x + Math.cos(a) * r; });
+
+/** Returns the light rings of each project: the lines around its mouth and no other, the inner ones first. */
 export function raise({ hills, trails }: Heights): Ring[][] {
   const grid = gridFor(hills), { nx, ny, step } = grid, N = nx * ny;
   const f = new Float32Array(N), first = new Float32Array(N).fill(1e9), second = new Float32Array(N).fill(1e9), owner = new Uint16Array(N), wx = new Float32Array(N), wy = new Float32Array(N);
@@ -54,7 +59,7 @@ export function raise({ hills, trails }: Heights): Ring[][] {
     for (let j = j0; j <= j1; j++) {
       const dy = grid.y + j * step - y;
       for (let i = i0; i <= i1; i++) {
-        const dx = grid.x + i * step - x, a = Math.atan2(dy, dx), k = size * (1 + 0.12 * Math.sin(a * 2 + turn) + 0.075 * Math.sin(a * 3 + turn * 2.4) + 0.03 * Math.sin(a * 5 + turn * 1.3));
+        const dx = grid.x + i * step - x, k = size * bulge(Math.atan2(dy, dx), turn);
         f[j * nx + i] += height * Math.exp(-(dx * dx + dy * dy) / (k * k));
       }
     }
@@ -80,13 +85,16 @@ export function raise({ hills, trails }: Heights): Ring[][] {
     return { lines, boxes: lines.map(boxOf) };
   });
   land = { sheets, levels, trails, things: scatter(hills, trails, grid) };
-  return hills.map(({ x, y, size }) => {
+  return hills.map((hill) => {
+    const { x, y, size } = hill;
     const around: [number, Ring][] = [];
     for (const { lines, boxes } of levels) lines.forEach((p, i) => {
       const [a, b, c, d] = boxes[i], area = (c - a) * (d - b);
-      if (x > a && x < c && y > b && y < d && area < size * size * 16 && area > 240 && isInside(p, x, y)) around.push([area, p]);
+      if (x > a && x < c && y > b && y < d && area < size * size * 16 && area > 240 && isInside(p, x, y) && !hills.some((o) => (o.x !== x || o.y !== y) && isInside(p, o.x, o.y))) around.push([area, p]);
     });
-    return around.sort((p, q) => p[0] - q[0]).slice(0, 3).map(([, p]) => p.slice());
+    // two hills side by side have few lines each, or none: light on a line of both would join them
+    const own = around.sort((p, q) => p[0] - q[0]).slice(0, 3).map(([, p]) => p.slice());
+    return own.length === 3 ? own : [0.26, 0.37, 0.47].map((share) => alone(hill, share));
   });
 }
 
