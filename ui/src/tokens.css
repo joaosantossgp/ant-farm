@@ -1,53 +1,91 @@
 /* The look of the app, in one place: fonts, colors, sizes of text, space, radii and motion. No other file names one. */
 
-/* Fonts: bundled, no download. Licenses in public/fonts/LICENSES.md (SIL OFL 1.1). */
+/* Bundled, no download. License in public/fonts/LICENSES.md (SIL OFL 1.1). */
 @font-face {
-  font-family: "Inter";
-  font-weight: 100 900;
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 200 800;
   font-display: swap;
-  src: url("/fonts/Inter-Variable.woff2") format("woff2");
-  size-adjust: 107%;
-  ascent-override: 90%;
-  descent-override: 22%;
-  line-gap-override: 0%;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/JetBrainsMono-Regular.woff2") format("woff2");
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  font-weight: 500;
-  font-display: swap;
-  src: url("/fonts/JetBrainsMono-Medium.woff2") format("woff2");
+  src: url("/fonts/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
 }
 
-@theme {
-  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+/* `static`: every value is on the root, for the drawings to read too. Python reads the first `surface-1`, as hex, for the window. */
+@theme static {
+  --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
 
-  --color-surface-1: #0a0a0a;
-  --color-surface-2: #141414;
-  --color-surface-3: #1c1c1c;
-  --color-surface-4: #242424;
+  /* Dark: the soil when it is wet. The light one is below. */
+  --color-ground: #1f1711;
+  --color-sky: #17110d; /* over the ground, behind the drawings */
+  --color-cave: #15100b; /* what holds words: buttons, tags, panels */
+  --color-line: #ecd8bc; /* words and thin lines */
+  --color-hot: #ffb85c; /* runs, or is chosen */
+  --color-need: #ff8a65; /* waits for the person */
+  --color-bad: #ff9a86; /* failed, or cannot be read */
+  --color-on-need: #241a13; /* words over `need` */
+  --color-ember: #ec543e; /* the light of a hill that failed: never words */
 
-  --color-border-subtle: #1f1f1f;
-  --color-border-default: #2a2a2a;
-  --color-border-strong: #3a3a3a;
-  --color-border-focus: #ff7a1a;
+  /* The line, weaker. The tests hold what is for words above 4.5 and what is for signs above 3. */
+  --color-soft: color-mix(in srgb, var(--color-line) 80%, transparent); /* second words */
+  --color-faint: color-mix(in srgb, var(--color-line) 60%, transparent); /* a zero, "nada" */
+  --color-edge: color-mix(in srgb, var(--color-line) 52%, transparent); /* around what can be clicked */
+  --color-frame: color-mix(in srgb, var(--color-line) 42%, transparent); /* around a panel */
+  --color-rule: color-mix(in srgb, var(--color-line) 20%, transparent);
+  --color-hair: color-mix(in srgb, var(--color-line) 10%, transparent); /* between rows */
+  --color-wash: color-mix(in srgb, var(--color-line) 9%, transparent); /* under the pointer */
+  --color-chosen: color-mix(in srgb, var(--color-hot) 14%, transparent);
+  --color-veil: rgb(10 6 3 / 0.45); /* over the page, behind the search */
 
-  --color-text-primary: #e6e6e6;
-  --color-text-secondary: #b3b3b3;
-  --color-text-tertiary: #898989;
-  --color-text-inverse: #0a0a0a;
+  /* Sizes follow the letter of the settings: 1rem is that letter. */
+  --text-note: 0.96rem;
+  --text-note--line-height: 1.4;
+  --text-read: 1rem;
+  --text-read--line-height: 1.4;
+  --text-name: 1.12rem;
+  --text-name--line-height: 1.4;
+  --text-lead: 1.2rem;
+  --text-lead--line-height: 1.5;
+  --text-title: 1.7rem;
+  --text-title--line-height: 1.3;
+
+  /* `--air`: how much space the person asked for. Nothing to click is under 24 px. */
+  --spacing-control: max(32px, calc(2rem + 0.75rem * var(--air)));
+  --spacing-control-side: calc(0.55rem + 0.4rem * var(--air));
+  --spacing-segment: max(30px, 2.5rem);
+  --spacing-field: 2.9rem;
+  --spacing-row: max(36px, calc(1.9rem + 1rem * var(--air)));
+  --spacing-hill-card: calc(6.6rem + 1.3rem * var(--air));
+  --spacing-setting: max(34px, calc(2.6rem + 0.5rem * var(--air)));
+  --spacing-panel: calc(0.8rem + 0.3rem * var(--air));
+  --spacing-card-line: calc(0.42rem * var(--air));
+  --spacing-screen: 18px; /* from the side of the window */
+
+  --radius-control: 0.6rem;
+  --radius-panel: 0.9rem;
+
+  --shadow-panel: 0 16px 50px rgb(0 0 0 / 0.45);
+
+  /* From here on, the names of the screen of today (`Desk`). They go away with it. */
+  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  --color-surface-1: #1f1711;
+  --color-surface-2: color-mix(in srgb, var(--color-line) 4%, var(--color-ground));
+  --color-surface-3: color-mix(in srgb, var(--color-line) 8%, var(--color-ground));
+  --color-surface-4: color-mix(in srgb, var(--color-line) 12%, var(--color-ground));
+
+  --color-border-subtle: color-mix(in srgb, var(--color-line) 10%, var(--color-ground));
+  --color-border-default: color-mix(in srgb, var(--color-line) 20%, var(--color-ground));
+  --color-border-strong: color-mix(in srgb, var(--color-line) 42%, var(--color-ground));
+  --color-border-focus: var(--color-hot);
+
+  --color-text-primary: var(--color-line);
+  --color-text-secondary: color-mix(in srgb, var(--color-line) 88%, var(--color-ground));
+  --color-text-tertiary: color-mix(in srgb, var(--color-line) 74%, var(--color-ground));
+  --color-text-inverse: var(--color-on-need);
 
   --color-state-ok: #4ade80;
   --color-state-warn: #fbbf24;
-  --color-state-err: #f87171;
+  --color-state-err: var(--color-bad);
 
-  --color-action-primary: #ff7a1a;
+  --color-action-primary: var(--color-hot);
 
   --spacing-0: 0;
   --spacing-px: 1px;
@@ -60,11 +98,9 @@
   --spacing-8: 32px;
   --spacing-group: 32px; /* between two groups */
 
-  --default-transition-duration: 120ms;
-  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* The levels of text: detail, body, section, title. No other size exists. */
-  --text-*: initial;
   --text-xs: 11px;
   --text-xs--line-height: 16px;
   --text-sm: 12px;
@@ -78,7 +114,32 @@
   --radius-md: 4px;
 }
 
+/* What the person chose (`lib/look.ts` puts it on the root). Without a choice: dark, small letter, wide. */
+:root {
+  --letter: 12.8px;
+  --air: 1.3;
+}
+:root[data-spacing="normal"] { --air: 1; }
+
+/* Light: the same soil, dry. */
+:root[data-mode="light"] {
+  --color-ground: #f1e8da;
+  --color-sky: #f7f0e4;
+  --color-cave: #fffaf1;
+  --color-line: #38261a;
+  --color-hot: #8a4200;
+  --color-need: #a02c10;
+  --color-bad: #a5281a;
+  --color-on-need: #fff8ec;
+  --color-faint: color-mix(in srgb, var(--color-line) 70%, transparent);
+
+  --color-surface-1: #f1e8da;
+  --color-state-ok: #166534;
+  --color-state-warn: #8a4200;
+}
+
+/* Of the screen of today too. */
 :root {
   --state-fill: 0%; /* how much a state color tints its box */
-  --field-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23858585' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.75 3 3 3-3'/%3E%3C/svg%3E");
+  --field-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23a08f7a' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.75 3 3 3-3'/%3E%3C/svg%3E");
 }
