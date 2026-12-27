@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from ant_farm import shared
 from ant_farm.board import Project
+from ant_farm.land import WORKS
 
 HOME = Path(__file__).resolve().parents[1]
 PAGE = HOME / "ui/dist/index.html"
@@ -42,6 +43,8 @@ class Api:
             for project in projects:
                 if missing := (KEYS | (DRIVER_KEYS if DRIVER_KEYS & project.keys() else set())) - project.keys():
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
+                if wrong := set(project.get("works", {}).values()) - WORKS:
+                    raise ValueError(f"works has {', '.join(map(str, wrong))}, and knows only {', '.join(sorted(WORKS))}")
             self._projects = [Project(project) for project in projects]
         except FileNotFoundError:
             self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"

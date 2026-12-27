@@ -1,0 +1,126 @@
+"""Every project in a short form, for the view of all of them at once.
+
+It is made from what `Project` reads for its board, and never from a replay. What is not known is None, not zero.
+`Land` in ui/src/lib/bridge.ts says what each field is.
+"""
+from __future__ import annotations
+
+from datetime import datetime, time, timedelta
+
+from ant_farm import records
+from ant_farm.board import Project, _running, _split, _titles, _waits
+
+DAYS = 7
+LOGS_EVERY_S = 30
+WORKS = {"carrier", "gardener", "soldier", "scout"}
+
+
+def every(projects: list[Project], now: datetime) -> dict:
+    """All the projects, and how much still fits in the plan limit, which they share."""
+    rows, logs = [], []
+    for number, project in enumerate({project.folder: project for project in projects}.values()):  # two may follow one folder
+        try:
+            logs += project._logs(LOGS_EVERY_S)
+            rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
+        except OSError:
+            continue  # the project itself says so below
+    rates = {window: records.share_per_cost(rows, window) for window in records.WINDOWS}
+    return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)],
+            "limit": limit(rows, logs, now)}
+
+
+def land(project: Project, index: int, now: datetime, rates: dict[str, float | None]) -> dict:
+    """`rates`: how much of each window of the plan a unit of cost takes. Whatever fails here stays in this project."""
+    unknown = {
+        "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
+        "driver": "unreadable" if project.folder else "none", "problem": None, "running": [], "waits": [], "failed": [],
+        "queued": None, "next": None, "last": None, "week": [None] * DAYS,
+        "spent": {"week": None, "week_share": None, "tasks": 0}, "github": project.github_look()}
+    try:
+        return unknown | _read(project, now, rates)
+    except Exception as exc:
+        return unknown | {"problem": str(exc) or type(exc).__name__}
+
+
+def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> dict:
+    gh = project.github
+    if project.folder and not project.folder.is_dir():
+        # GitHub alone can still say who waits, but not what comes next: that depends on the saved runs.
+        return {"problem": f"The records folder does not exist: {project.folder}", "waits": _waiting(project, [], gh, None)}
+    problems = []
+    try:
+        rows, bad = project._ledger()
+        if bad:
+            problems.append(f"The ledger has lines that cannot be read: line {', '.join(map(str, bad))}")
+    except OSError as exc:
+        rows = None
+        problems.append(f"The ledger could not be read: {exc}")
+    lock, kept, unread = project._saved_runs()
+    if unread:
+        problems.append(f"A saved run cannot be read, and may wait for you: {', '.join(f'#{issue}' for issue in unread)}")
+    titles = _titles(rows or [], kept, gh)
+    kept, unrecorded = _split(kept, gh)
+    active = _running(lock)
+    found = {
+        "problem": "; ".join(problems) or None, "running": _at_work(project, lock, now, rows or [], titles),
+        "waits": _waiting(project, kept, gh, active),
+        "failed": [{"issue": run["issue"], "title": run["title"], "why": why} for run in kept if (why := _failure(run, lock))]}
+    if gh:
+        ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
+        found |= {"queued": len(ready), "next": {key: ready[0][key] for key in ("issue", "title")} if ready else None}
+    if project.folder is None:
+        return found
+    found["driver"] = {"alive": "running", "none": "idle"}.get(lock["state"], lock["state"])
+    if rows is not None:
+        merged = project._merged(rows, unrecorded, gh)
+        days = [item["at"].date() for item in merged]
+        first = now.date() - timedelta(days=DAYS - 1)
+        found |= {"last": {key: merged[0][key] for key in ("issue", "title", "at")} if merged else None,
+                  "week": [days.count(first + timedelta(days=day)) for day in range(DAYS)],
+                  "spent": _spent(rows, datetime.combine(first, time()).astimezone(), rates["seven_day"])}
+    return found
+
+
+def _at_work(project: Project, lock: dict, now: datetime, rows: list[dict], titles: dict) -> list[dict]:
+    run = project._running(lock, project.folder, now, rows, titles)
+    if not run or not run["issue"]:
+        return []  # nothing runs, or the driver is still picking one
+    view = run["view"]
+    stage = view and view["stage"] and {key: view["stage"][key] for key in ("number", "name")}
+    return [{"issue": run["issue"], "title": run["title"], "stage": stage,
+             "work": project.config.get("works", {}).get(str(stage["number"])) if stage else None,
+             # The saved state of an issue that runs is not opened, so only an earlier run of it can say this.
+             "ai": next((row["ai"] for row in reversed(rows) if row["issue"] == run["issue"] and row["ai"]), None),
+             "minutes": view and int(view["minutes"])}]
+
+
+def _waiting(project: Project, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
+    asked = {run["issue"]: run["question"] for run in kept}
+    found = []
+    for need in project._needs(kept, gh, active):
+        question = asked.get(need["issue"]) if need["kind"] == "stopped" else None
+        found.append({key: need[key] for key in ("issue", "title", "since", "pr")}
+                     | {"kind": "question" if question else need["kind"], "question": question})
+    return found
+
+
+def _failure(run: dict, lock: dict) -> str | None:
+    """Why a saved run stopped, when it was the machine and not a doubt for the person."""
+    if _waits(run):
+        return None
+    return run["stopped"] or ("its process is gone" if lock["state"] == "dead" and lock["issue"] == run["issue"] else None)
+
+
+def _spent(rows: list[dict], since: datetime, rate: float | None) -> dict:
+    recent = [row for row in rows if row["ended"] >= since]
+    tasks = {row["issue"] for row in recent if row["cost"] is not None}
+    week = records.spent(rows, since) if tasks or not recent else None  # runs that do not say their cost are not free
+    return {"week": week, "week_share": None if week is None or rate is None else week * rate, "tasks": len(tasks)}
+
+
+def limit(all_rows: list[dict], all_logs: list[list[tuple[datetime, dict]]], now: datetime) -> dict:
+    """The newest reading of each window and how many tasks still fit in it. `all_rows`: an issue is one key in all of them."""
+    tasks = len(records.task_costs(all_rows))
+    return {window: reading and reading | {
+        "fits": None if reading["over"] else records.fits(all_rows, window, 1 - reading["share"]), "tasks": tasks}
+        for window, reading in records.quota(all_rows, all_logs, now).items()}

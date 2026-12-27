@@ -2,7 +2,7 @@
 
 The records folder of a project holds:
   ledger.jsonl            one JSON object per run that ended: issue, title, pr, started, ended, result, quota_before,
-                          quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone
+                          quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone; ai
   runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
   runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree,
                           conversation, question {"text", "options": [{"name", "meaning"}], "recommended", "why"}
@@ -17,7 +17,7 @@ import json
 import msvcrt
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from ctypes import wintypes
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -40,7 +40,7 @@ _TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Gre
 _USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
 
 
-def read_text(path: Path) -> str:
+def read_text(path: Path | str) -> str:
     """The text of a file, without getting in the driver's way: a plain `open` makes a deletion by another process
     fail while it lasts."""
     handle = _kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x80, None)  # read; share read, write and delete
@@ -54,10 +54,10 @@ class Files:
     """Parsed files, read again only when they changed."""
 
     def __init__(self) -> None:
-        self._seen: dict[tuple[Path, Callable], tuple[tuple[int, int], object]] = {}
+        self._seen: dict[tuple[Path | str, Callable], tuple[tuple[int, int], object]] = {}
 
-    def get(self, path: Path, parse: Callable):
-        info = path.stat()
+    def get(self, path: Path | str, parse: Callable):
+        info = os.stat(path)
         mark = (info.st_mtime_ns, info.st_size)
         if self._seen.get((path, parse), (None,))[0] != mark:
             self._seen[path, parse] = (mark, parse(read_text(path)))
@@ -111,7 +111,8 @@ def parse_ledger(text: str) -> tuple[list[dict], list[int]]:
             rows.append({"issue": int(row["issue"]), "title": str(row.get("title") or ""), "pr": row.get("pr"),
                          "started": instant(row["started"]), "ended": instant(row["ended"]),
                          "result": str(row["result"]), "quota": _dict(row.get("quota_before")),
-                         "quota_after": _dict(row.get("quota_after")), "cost": _number(_dict(row.get("usage")).get("cost_usd"))})
+                         "quota_after": _dict(row.get("quota_after")), "cost": _number(_dict(row.get("usage")).get("cost_usd")),
+                         "ai": row.get("ai") if isinstance(row.get("ai"), str) else None})
         except (ValueError, KeyError, TypeError):
             bad.append(number)
     return rows, bad
@@ -209,27 +210,33 @@ def parse_log(text: str) -> list[dict]:
     return lines
 
 
-def quota(rows: list[dict], logs: list[list[dict]], now: datetime) -> dict:
-    """The newest reading of each window. No record holds a reset time: a reading older than its window is over."""
+def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[datetime, float]]:
     newest: dict[str, tuple[datetime, float]] = {}
+    for at, shares in readings:
+        for window, share in shares.items():
+            if window in WINDOWS and isinstance(share, (int, float)) and (window not in newest or at > newest[window][0]):
+                newest[window] = (at, float(share))
+    return newest
 
-    def add(at: datetime, window: str, share: object) -> None:
-        if window in WINDOWS and isinstance(share, (int, float)) and (window not in newest or at > newest[window][0]):
-            newest[window] = (at, float(share))
 
-    for row in rows:
-        for window, share in row["quota"].items():
-            add(row["started"], window, share)
-    for line in (line for log in logs for line in log):
+def log_quota(text: str) -> list[tuple[datetime, dict]]:
+    """The newest reading of each window that a run log has: {window: share}, each with its instant."""
+    found = []
+    for line in parse_log(text):
         if used := _USED.search(line["text"]):
-            add(line["at"], "five_hour" if used[2] == "5-hour" else "seven_day", int(used[1]) / 100)
+            found.append((line["at"], {"five_hour" if used[2] == "5-hour" else "seven_day": int(used[1]) / 100}))
         elif "quota used {" in line["text"]:
             try:
-                shares = ast.literal_eval(line["text"].partition("quota used ")[2])
+                found.append((line["at"], _dict(ast.literal_eval(line["text"].partition("quota used ")[2]))))
             except (ValueError, SyntaxError):
                 continue
-            for window, share in shares.items() if isinstance(shares, dict) else ():
-                add(line["at"], window, share)
+    return [(at, {window: share}) for window, (at, share) in _newest(found).items()]
+
+
+def quota(rows: list[dict], logs: list[list[tuple[datetime, dict]]], now: datetime) -> dict:
+    """The newest reading of each window, `logs` as `log_quota` gives them. No record holds a reset time: a reading older
+    than its window is over."""
+    newest = _newest((*((row["started"], row["quota"]) for row in rows), *(reading for log in logs for reading in log)))
     return {window: {"share": newest[window][1], "at": newest[window][0], "over": now - newest[window][0] >= length}
             if window in newest else None for window, length in WINDOWS.items()}
 
@@ -316,20 +323,30 @@ def _question(asked: object) -> dict | None:
     return found | {"options": [{"name": option["name"], "meaning": option["meaning"]} for option in options]}
 
 
+def run_folders(folder: Path) -> dict[int, str]:
+    """The folder of each issue that ever ran."""
+    try:
+        with os.scandir(folder / "runs") as found:
+            return {int(entry.name): entry.path for entry in found if entry.name.isdigit()}
+    except FileNotFoundError:
+        return {}  # nothing ran yet
+
+
 def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dict], list[int]]:
     """The saved states of runs that are not over, the one that stopped first in front, and the issues whose state could
     not be read. The state of the running issue is not opened: the driver could not replace it in that moment."""
     found, bad = [], []
-    for path in (folder / "runs").glob("*/state.json"):
-        if not path.parent.name.isdigit() or int(path.parent.name) == running:
+    for issue, run in run_folders(folder).items():
+        if issue == running:
             continue
+        path = f"{run}/state.json"
         try:
             state = files.get(path, json.loads)
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
                                                           "owner_asked", "worktree", "conversation")}
-                         | {"issue": int(state["issue"]), "saved": path.stat().st_mtime, "question": _question(state.get("question"))})
+                         | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": _question(state.get("question"))})
         except FileNotFoundError:
-            continue  # the run ended since the folder was listed
+            continue  # this run is over
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            bad.append(int(path.parent.name))
+            bad.append(issue)
     return sorted(found, key=lambda run: run["saved"]), bad

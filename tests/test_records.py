@@ -72,11 +72,12 @@ class Reading(unittest.TestCase):
 
     def test_the_newest_reading_of_the_limit_counts_and_an_old_one_is_over(self):
         rows, _ = records.parse_ledger(ledger_line(1, "08:00", 10, quota_before={"five_hour": 0.1, "seven_day": 0.1}))
-        read = records.parse_log(LOG + "10:20:00 refused: 88% of the 5-hour Claude quota is used (cap 80%)\n")
-        found = records.quota(rows, [read], read[-1]["at"] + timedelta(hours=5))
+        text = LOG + "10:20:00 refused: 88% of the 5-hour Claude quota is used (cap 80%)\n"
+        last = records.parse_log(text)[-1]["at"]
+        found = records.quota(rows, [records.log_quota(text)], last + timedelta(hours=5))
         self.assertEqual((found["five_hour"]["share"], found["five_hour"]["over"]), (0.88, True))
         self.assertEqual((found["seven_day"]["share"], found["seven_day"]["over"]), (0.2, False))
-        self.assertEqual(records.quota([], [], read[-1]["at"]), {"five_hour": None, "seven_day": None})
+        self.assertEqual(records.quota([], [], last), {"five_hour": None, "seven_day": None})
 
 
 def spending(*runs: tuple) -> list[dict]:
@@ -264,11 +265,12 @@ class Folder(Demo):
                          [(1, "waits for you"), (2, "waits for you"), (3, None), (5, None)])
 
     def test_the_order_and_the_reasons_of_what_comes_next(self):
-        self.github([(1, ["size:s"]), (2, ["size:s", "p1"]), (3, ["p0"]), (4, ["size:s", "mine"]), (5, ["size:s"])],
+        (self.root / ".trees/6-door").mkdir(parents=True)
+        self.github([(1, ["size:s"]), (2, ["size:s", "p1"]), (3, ["p0"]), (4, ["size:s", "mine"]), (5, ["size:s"]), (6, ["size:s"])],
                     branches={5: "feat/5-door"})
         self.assertEqual([(item["issue"], item["why"]) for item in self.project.board()["next"]], [
             (3, "needs one size:* label, has 0"), (2, None), (1, None), (4, "waits for you"),
-            (5, "already started by someone: branch feat/5-door")])
+            (5, "already started by someone: branch feat/5-door"), (6, "already started by someone: work folder 6-door")])
 
     def test_a_start_that_was_killed_counts_in_the_time_of_the_task(self):
         (self.records / "ledger.jsonl").write_text(ledger_line(7, "12:00", 5) + "\n" + ledger_line(8, "12:00", 5), encoding="utf-8")
