@@ -22,5 +22,6 @@ The one screen, `Desk.tsx`, in two layouts that the person is choosing between.
 ## Check
 
 Look at both layouts with a run (replay one), with nothing running, and with GitHub
-failing: a config with a repository that does not exist is enough. Wording and look:
-`docs/design.md`.
+failing: `--config failing.local.json`, a copy of the config with a repository that does not
+exist, is enough. The name must end in `.local.json`, or git would publish it. Wording and
+look: `docs/design.md`.

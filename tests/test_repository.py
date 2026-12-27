@@ -41,6 +41,7 @@ def find_terms(terms: list[str], name: str, text: str) -> list[str]:
 class Boundary(unittest.TestCase):
     def test_nothing_private_can_be_published(self):
         if not DENYLIST.exists():
+            self.assertFalse((ROOT / "config.local.json").exists(), "a project is followed: write denylist.local.txt")
             self.skipTest("there is no denylist.local.txt: NOTHING WAS CHECKED against private names")
         terms = DENYLIST.read_text(encoding="utf-8").splitlines()
         found = [hit for name in public_files() for hit in find_terms(terms, name, readable(ROOT / name))]
@@ -52,7 +53,7 @@ class Boundary(unittest.TestCase):
         self.assertEqual(find_terms(["door"], "a.md", "indoors"), [])
 
     def test_the_local_files_are_ignored(self):
-        for name in ("config.local.json", "denylist.local.txt"):
+        for name in ("config.local.json", "other.local.json", "denylist.local.txt"):
             self.assertIn(name, git("check-ignore", "--no-index", name))
             self.assertEqual(git("ls-files", name), "")
 

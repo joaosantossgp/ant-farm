@@ -17,8 +17,12 @@ npm --prefix ui run build
 Copy-Item config.example.json config.local.json
 ```
 
-Then fill in `config.local.json`, which git ignores: [docs/data-sources.md](docs/data-sources.md)
-says what each key is.
+Then fill in two files that git ignores:
+
+- `config.local.json`: [docs/data-sources.md](docs/data-sources.md) says what each key is. `--config FILE`
+  opens the window with another one; end its name in `.local.json`, so git ignores it too.
+- `denylist.local.txt`: one private name or path per line. The tests look for them in everything git
+  could publish, and fail when there is a config and no such list.
 
 ## Run
 

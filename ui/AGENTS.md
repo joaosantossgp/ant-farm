@@ -2,8 +2,8 @@
 
 The page of the window: React, Tailwind and Vite, built into `ui/dist`, which git ignores.
 
-- `index.html` holds the content policy. A new kind of resource fails there first, with
-  only a line in the console.
+- `index.html` holds the content policy. A new kind of resource fails there first, and
+  the window shows nothing of it: its developer tools are off.
 - `src/main.tsx` starts the page; `src/tokens.css` holds every color, font, size and
   radius; `src/index.css` holds the few rules a class cannot say.
 - Then by job: `ui/src/screens/AGENTS.md`, `ui/src/components/AGENTS.md`,

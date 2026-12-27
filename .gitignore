@@ -1,8 +1,9 @@
-# What is specific to a project never leaves this computer (AGENTS.md, "The public boundary").
-config.local.json
-denylist.local.txt
+# What is specific to a project never leaves this computer (AGENTS.md, hard rule 1).
+*.local.json
+*.local.txt
 
 .venv/
+.worktrees/
 node_modules/
 ui/dist/
 __pycache__/
