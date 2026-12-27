@@ -200,7 +200,7 @@
       "queued": 0,
       "next": null,
       "last": null,
-      "week": [null, null, null, null, null, null, null],
+      "week": [0, 0, 0, 0, 0, 0, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
       "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
     },
@@ -219,8 +219,8 @@
       "failed": [],
       "queued": 4,
       "next": {"issue": 3, "title": "Dica depois de um minuto"},
-      "last": null,
-      "week": [null, null, null, null, null, null, null],
+      "last": {"issue": 1, "title": "Teclado na tela", "at": "2030-01-05T18:20:00-03:00"},
+      "week": [0, 0, 0, 1, 0, 0, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
       "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
     },

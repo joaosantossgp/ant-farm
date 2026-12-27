@@ -153,10 +153,13 @@ class Land(Demo):
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
         self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
-        project.github = self.project.github
+        self.assertEqual((self.land(project=project)["week"], project.board()["delivered"]), ([None] * 7, None))  # GitHub was not read
+        project.github = self.project.github | {"merged": [
+            {"issue": pr, "title": f"Door {pr}", "pr": pr, "at": NOW - timedelta(days=days)} for pr, days in ((5, 9), (6, 1), (7, 1))]}
         answer = self.land(project=project)
+        self.assertEqual([item["issue"] for item in project.board()["delivered"]], [6, 7, 5])
         self.assertEqual((answer["driver"], answer["problem"], answer["about"], answer["week"], answer["last"]),
-                         ("none", None, "Sells doors", [None] * 7, None))
+                         ("none", None, "Sells doors", [0] * 5 + [2, 0], {"issue": 6, "title": "Door 6", "at": NOW - timedelta(days=1)}))
         self.assertEqual(answer["spent"], {"week": None, "week_share": None, "tasks": 0})
         self.assertEqual((answer["queued"], answer["next"]), (1, {"issue": 1, "title": "Paint door 1"}))
         self.assertEqual([(item["issue"], item["kind"]) for item in answer["waits"]], [(8, "label")])

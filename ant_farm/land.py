@@ -71,16 +71,19 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
         found |= {"queued": len(ready), "next": {key: ready[0][key] for key in ("issue", "title")} if ready else None}
     if project.folder is None:
-        return found
+        return found | (_delivered(project._merged([], [], gh), now) if gh else {})
     found["driver"] = {"alive": "running", "none": "idle"}.get(lock["state"], lock["state"])
     if rows is not None:
-        merged = project._merged(rows, unrecorded, gh)
-        days = [item["at"].date() for item in merged]
-        first = now.date() - timedelta(days=DAYS - 1)
-        found |= {"last": {key: merged[0][key] for key in ("issue", "title", "at")} if merged else None,
-                  "week": [days.count(first + timedelta(days=day)) for day in range(DAYS)],
-                  "spent": _spent(rows, datetime.combine(first, time()).astimezone(), rates["seven_day"])}
+        since = datetime.combine(now.date() - timedelta(days=DAYS - 1), time()).astimezone()
+        found |= _delivered(project._merged(rows, unrecorded, gh), now) | {"spent": _spent(rows, since, rates["seven_day"])}
     return found
+
+
+def _delivered(merged: list[dict], now: datetime) -> dict:
+    """`merged`: the newest first."""
+    days = [item["at"].date() for item in merged]
+    return {"last": {key: merged[0][key] for key in ("issue", "title", "at")} if merged else None,
+            "week": [days.count(now.date() - timedelta(days=DAYS - 1 - day)) for day in range(DAYS)]}
 
 
 def _at_work(project: Project, lock: dict, now: datetime, rows: list[dict], titles: dict) -> list[dict]:

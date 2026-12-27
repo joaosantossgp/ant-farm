@@ -63,11 +63,10 @@ export function nowOf(land: Land): string {
 /** How many run, or null when the records were not read. */
 export const runningOf = (land: Land) => (land.driver === "unreadable" ? null : land.running.length);
 export const nextOf = (land: Land) => land.next?.title ?? (land.queued === null ? "não lida" : land.queued ? "sem nome" : "nada");
-/** The ledger of a project that has one could not be read. Without a driver there is none: nobody noted when something got ready. */
+/** Neither the ledger nor, in a project without a driver, its GitHub said when something got ready. */
 const unreadLedger = (land: Land) => land.week.every((day) => day === null);
-export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : land.driver === "none" ? "sem registro" : unreadLedger(land) ? "não lido" : "nada ainda");
+export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : unreadLedger(land) ? "não lido" : "nada ainda");
 export function weekOf(land: Land): string {
-  if (land.driver === "none") return "dias sem registro";
   if (unreadLedger(land)) return "dias não lidos";
   const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
   return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", faltam dias" : "");

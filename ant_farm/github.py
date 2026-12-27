@@ -38,6 +38,9 @@ fragment facts on Issue {
 }"""
 
 
+_MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt } }"
+
+
 def run(command: list[str], timeout: float = CALL_S) -> str:
     """What the command says. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
     then waits without a limit for whoever else holds its output."""
@@ -64,7 +67,7 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     owner, _, name = project["repo"].partition("/")
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
         f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName mergeCommit {{ oid }} }}"
-        for number in sorted(prs)]
+        for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}", "-f", f"owner={owner}",
                           "-f", f"name={name}", "-f", f"waits[]={labels['waits']}", "-f",
@@ -83,6 +86,8 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
         "ready": [_issue(node) for node in raw["ready"]["nodes"]],
         "issues": {number: _issue(raw[f"i{number}"]) for number in issues},
         "prs": {number: raw[f"p{number}"] for number in prs},
+        "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
+                   for pr in raw.get("merged", {"nodes": []})["nodes"]],
         "closing": {closed["number"]: pr["number"] for pr in raw["open"]["nodes"]
                     for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
