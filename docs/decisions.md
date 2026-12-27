@@ -77,7 +77,8 @@ So the hooks run the checks and `docs/workflow.md` is kept by hand. Dependabot's
 **When it becomes public**, standard runners and rulesets are free. Turn on, together:
 
 - Before anything else, look for private names in the whole history, the issues and the pull requests. The
-  test reads only the files of today.
+  checks read the files of today and what a push adds.
+- Choose a licence.
 - One workflow, on `pull_request` and on `main`, that runs `tests/check.py` on GitHub's Windows runner, never
   on a computer of ours: a pull request from anyone would run its code there.
 - `permissions: contents: read`, no secret, and never `pull_request_target`, which gives code from outside
@@ -88,7 +89,8 @@ The server will not have the list of private names, so that test is skipped ther
 
 ## 2026-12-27: a limit on what the page loads at start
 
-810 kB, fonts included; it took 784 kB when the limit was set, 538 of them fonts. The room is less than
+810 kB of all that is built, fonts included, but what is loaded on demand; it took 785 kB when the
+limit was set, 538 of them fonts. The room is less than
 assistant-ui weighs (176 kB), so bringing that back into the start fails.
 
 ## Open

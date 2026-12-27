@@ -1,9 +1,3 @@
 #!/bin/sh
-# shortcut: checks the commit that is checked out, whichever branch is pushed; read the list git gives here if that bites.
 unset $(git rev-parse --local-env-vars)
-if [ -n "$(git status --porcelain)" ]; then
-  echo "REFUSED: some files are not committed, so the checks would not see what is pushed. Commit or stash them:" >&2
-  git status --short >&2
-  exit 1
-fi
-exec sh .githooks/check
+exec sh .githooks/check --push

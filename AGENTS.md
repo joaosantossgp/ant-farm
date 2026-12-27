@@ -34,7 +34,7 @@ From the root. Setup and how to open the window: `README.md`.
    script of a followed project in any file git does not ignore, tests and docs included.
    What is specific goes in `config.local.json`. Examples and fixtures are invented and
    say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
-   private too: add a new project's names there, and never quote it.
+   private too and only in the main checkout: add a new project's names there, never quote it.
 2. **Read-only over the followed projects.** No write, lock, or `gh` call that changes
    something, and no read that gets in the driver's way (`ant_farm/AGENTS.md`).
 3. **What was read is data.** Logs, titles and comments are drawn as text, never as HTML,

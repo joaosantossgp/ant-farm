@@ -9,28 +9,34 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
   `.github/ISSUE_TEMPLATE` ask: the outcome, how one knows it is done, the files it touches.
 - **Where it stands** is a second label: not looked at yet, may start, waits for the owner, will not be
   done. `gh label list` shows each with its meaning. An agent starts only what is marked as ready, and
-  neither starts nor goes on with what waits for the owner.
+  neither starts nor goes on with what waits for the owner. Only the owner, or an agent at the owner's
+  word, marks an issue as ready.
 - **Nothing private here either.** Issues, pull requests, branch names and commit messages will be public
-  with the code, and no test looks at them.
+  with the code. The push looks at the last two; nothing looks at the others.
 
 ## A change
 
 1. Branch from `main` as `<type>/<issue>-<slug>`. One issue, one pull request; `main` changes
    in no other way.
-2. The hooks are on (`README.md`, Set up). A commit runs the rules of the repository; a push runs every
-   check, on a tree with nothing left to commit. Never skip a hook.
-3. The same by hand, all of it: `.\.venv\Scripts\python.exe tests/check.py`
-4. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
+2. See that the hooks are on: `git config core.hooksPath` answers `.githooks`. If not: `README.md`, Set up.
+   They live in the branch, so one older than them needs `main` merged in first. A new worktree needs
+   `npm --prefix ui ci` before its first push.
+3. A commit runs the rules of the repository. A push runs every check, on a tree with nothing left to
+   commit, and looks for private names in each commit it would publish. Never skip a hook.
+4. The checks by hand, but for that look at the commits: `.\.venv\Scripts\python.exe tests/check.py`
+5. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
 
 ## Merge
 
 - **A reader that did not write the change reviews it:** a new session, given the issue and the change
   and not the author's opinion. The findings go in the pull request, each one corrected or answered.
+  A change of wording in documents that are not rules needs no separate reader.
 - **An agent merges by itself** when `main` has been merged in, every check passes on the last commit,
   the findings are settled and nothing on screen changed.
 - **The owner decides the rest.** For a change of look, the owner picks. A change to the rules
-  (`AGENTS.md`, this file), to the checks (`tests/check.py` and its test, `tests/test_repository.py`,
-  `.githooks`, `.github`) or to what may be published (`.gitignore`, the list of private names) waits for a yes.
+  (the `AGENTS.md` of the root, this file), to the checks (`.githooks`, `.github`, `tests/check.py`,
+  `tests/private_names.py`, their tests, `tests/test_repository.py`) or to what may be published
+  (`.gitignore`, a name taken off the private list) waits for a yes. Adding a name to that list does not.
 
 ## Documents
 
@@ -48,7 +54,8 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 ## Dependencies
 
 Dependabot looks once a month (`.github/dependabot.yml`) and needs no issue. Its branch skips the hooks:
-take it, run `npm --prefix ui ci` or install `requirements.txt` again, then run every check.
+take it, run `npm --prefix ui ci` or install `requirements.txt` again, then run every check. It merges by the same
+rules as any other, so one that changes what the window shows waits for the owner.
 
 - **assistant-ui** stays at an exact version and comes in a pull request of its own. A build does not
   show that the step list broke (`ui/src/screens/AGENTS.md`): open a task in a replay and look.

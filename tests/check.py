@@ -2,17 +2,21 @@
 
     python tests/check.py            all: tests, types and build of the page, weight of the page at start
     python tests/check.py --commit   the rules of the repository only, private names included: about a second
+    python tests/check.py --push     all, and the commits about to be published; for the hook, which says which
 """
 import argparse
-import re
 import shutil
 import subprocess
 import sys
 import unittest
+from fnmatch import fnmatch
 from pathlib import Path
 
+from private_names import find_in_push, git, pushed, read_terms
+
 ROOT = Path(__file__).resolve().parents[1]
-START_LIMIT = 810_000  # bytes. On 2026-12-27 the page took 783,914: 538,228 of fonts, the rest code and style.
+START_LIMIT = 810_000  # bytes. On 2026-12-27 the page took 784,796: 538,228 of fonts, the rest code and style.
+ON_DEMAND = ("Steps-*", "DevBar-*")  # what the page asks for later, by the name of its file in ui/dist
 
 
 def run_tests(pattern: str) -> bool:
@@ -24,24 +28,31 @@ def run_tests(pattern: str) -> bool:
 
 
 def loaded_at_start(dist: Path) -> int:
-    """Bytes of the page, the files it names, and the fonts its style names. What is loaded on demand is not in it."""
-    page = dist / "index.html"
-    files = {(dist / name).resolve() for name in re.findall(r'(?:src|href)="([^"]+)"', page.read_text(encoding="utf-8"))}
-    if not any(file.suffix == ".js" for file in files):
-        raise ValueError("the built page names no script: loaded_at_start no longer understands it")
-    for sheet in [file for file in files if file.suffix == ".css"]:
-        files |= {(sheet.parent / name).resolve()
-                  for name in re.findall(r"""url\(["']?(?!["']?data:)([^"')]+)""", sheet.read_text(encoding="utf-8"))}
-    return sum(file.stat().st_size for file in {page.resolve(), *files})
+    """Bytes of all that was built but ON_DEMAND. What escapes: code of the page that asks for one of those at start."""
+    return sum(file.stat().st_size for file in dist.rglob("*")
+               if file.is_file() and not any(fnmatch(file.name, name) for name in ON_DEMAND))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the checks of the repository.")
-    parser.add_argument("--commit", action="store_true", help="only the fast part")
-    commit = parser.parse_args().commit
-    if not run_tests("test_repository.py" if commit else "test*.py"):
+    part = parser.add_mutually_exclusive_group()
+    part.add_argument("--commit", action="store_true", help="only the fast part")
+    part.add_argument("--push", action="store_true", help="all, and the commits that git names on standard input")
+    args = parser.parse_args()
+    if args.push:
+        refs = pushed(sys.stdin.read())
+        if not refs:
+            return  # only deletions
+        if found := find_in_push(ROOT, read_terms(ROOT) or [], refs):
+            sys.exit("\n".join(found) + "\nThese private names are in commits no remote has yet, or in the name of the branch. Rewrite\n"
+                     "them (git commit --amend, or git reset --soft to before the first one and commit again), or rename\n"
+                     "the branch. A new commit on top would still publish the old one.")
+        # shortcut: the tests and the build see what is checked out, whichever branch is pushed.
+        if left := git(ROOT, "status", "--short").decode("utf-8"):
+            sys.exit(f"{left}These are not committed, so the checks would not see what is pushed. Commit or stash them.")
+    if not run_tests("test_repository.py" if args.commit else "test*.py"):
         sys.exit("The tests failed.")
-    if commit:
+    if args.commit:
         return
     npm = shutil.which("npm")
     if not npm or not (ROOT / "ui/node_modules").is_dir():
@@ -51,9 +62,9 @@ def main() -> None:
     size = loaded_at_start(ROOT / "ui/dist")
     print(f"The page loads {size:,} bytes at start; the limit is {START_LIMIT:,}.")
     if size > START_LIMIT:
-        sys.exit("Too heavy at start. Load on demand what the first look does not need (`lazy` in ui/src/screens/Desk.tsx),\n"
-                 "or take the new dependency out. If it is worth its weight, the owner agrees to a higher START_LIMIT in\n"
-                 "tests/check.py, with the reason in docs/decisions.md.")
+        sys.exit("Too heavy at start. Load on demand what the first look does not need (`lazy` in ui/src/screens/Desk.tsx)\n"
+                 "and name it in ON_DEMAND, or take the new dependency out. If it is worth its weight, the owner agrees to\n"
+                 "a higher START_LIMIT in tests/check.py, with the reason in docs/decisions.md.")
     print("All checks passed.")
 
 
