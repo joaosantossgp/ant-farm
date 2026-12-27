@@ -5,6 +5,8 @@
     "types": ["vite/client"],
     "module": "ESNext",
     "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "moduleResolution": "bundler",
     "isolatedModules": true,
     "noEmit": true,
