@@ -1,0 +1,53 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+html, body, #root { height: 100%; }
+
+html {
+  background-color: var(--color-surface-1);
+  color: var(--color-text-primary);
+  color-scheme: dark;
+  font-family: var(--font-sans);
+  font-size: 13px; /* only the unit of `rem`: text without a class takes the size of the body */
+  font-synthesis-weight: none;
+}
+
+body {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+:focus-visible { outline: 1px solid var(--color-border-focus); outline-offset: 2px; }
+
+/* The thin arrow of a Select. */
+.field-arrow {
+  appearance: none;
+  background-image: var(--field-arrow);
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+  background-size: 12px;
+  padding-right: 24px;
+}
+.field-arrow option { background: var(--color-surface-3); color: var(--color-text-primary); }
+
+/* Groups: each has a line in the middle of the space above it, and the holder cuts off the first one. */
+.page-groups { clip-path: inset(-8px -100vmax -100vmax); display: grid; row-gap: var(--spacing-group); }
+.page-group { min-width: 0; position: relative; }
+.page-group::before {
+  background: var(--color-border-default);
+  content: "";
+  height: 1px;
+  inset: calc(var(--spacing-group) / -2) 0 auto;
+  position: absolute;
+}
+
+::-webkit-scrollbar { height: 5px; width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: var(--radius-sm); }
+::-webkit-scrollbar-thumb:hover { background: var(--color-action-primary); }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }

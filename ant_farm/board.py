@@ -1,0 +1,278 @@
+"""What the window shows of one project: its records and its GitHub, put together."""
+from __future__ import annotations
+
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+from ant_farm import github, records
+
+GITHUB_EVERY_S = 5 * 60
+
+
+class Project:
+    def __init__(self, config: dict) -> None:
+        self.config = config
+        self.folder = Path(config["root"]) / config["records"]
+        self.files = records.Files()
+        self.github: dict | None = None  # the last look that worked
+        self.failed: dict | None = None  # {"at", "why"} of the last look, when it did not
+        self.reading = False
+        self._asked = float("-inf")
+
+    def look_at_github(self, now: bool = False) -> None:
+        """Read GitHub in the background, when the last look is old enough or the person asked for it."""
+        if self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
+            return
+        self.reading, self._asked = True, time.monotonic()
+        threading.Thread(target=self._fetch, daemon=True).start()
+
+    def _fetch(self) -> None:
+        try:
+            try:
+                rows, _ = self._ledger()
+            except OSError:
+                rows = []  # the board says so; the issues can still be read
+            lock = records.read_lock(self.folder)
+            kept, _ = records.kept_runs(self.folder, self.files, _running(lock))
+            self.github = github.fetch(
+                self.config, {run["issue"] for run in kept} | ({lock["issue"]} if _running(lock) else set()),
+                {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)})
+            self.failed = None
+        except Exception as exc:  # whatever failed, the window says so and keeps what it had
+            self.failed = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
+        finally:
+            self.reading = False
+
+    def _ledger(self) -> tuple[list[dict], list[int]]:
+        return self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
+
+    def _log(self, folder: Path, issue: int) -> list[dict]:
+        return self.files.get(folder / "runs" / str(issue) / "run.log", records.parse_log)
+
+    def board(self, opened: int | None = None, replay=None) -> dict:
+        """`opened`: the issue whose steps are on screen. `replay`: a past run read in place of the live one."""
+        if not self.folder.is_dir():
+            return {"error": f"The records folder does not exist: {self.folder}"}
+        now, gh, notices = datetime.now().astimezone(), self.github, []
+
+        def notice(variant: str, title: str, message: str, details: str | None = None) -> None:
+            notices.append({"key": title, "variant": variant, "title": title, "message": message, "details": details})
+
+        try:
+            rows, bad = self._ledger()
+        except OSError as exc:
+            rows, bad = None, []
+            notice("error", "The ledger could not be read", "Past runs, times and the plan limit are incomplete.", str(exc))
+        if bad:
+            notice("warning", "The ledger has lines that cannot be read",
+                   f"Line {', '.join(map(str, bad))}: left out of the list, the times and the estimate.")
+        real = records.read_lock(self.folder)
+        kept, unread = records.kept_runs(self.folder, self.files, _running(real))
+        if unread:
+            notice("warning", "A saved run cannot be read", f"Issue {_numbers(unread)}: it may be waiting for you.")
+        if real["state"] == "dead":
+            notice("warning", "A run ended without cleaning up",
+                   f"Process {real['pid']} of issue #{real['issue']} is gone, and its lock is still there.")
+        if real["state"] == "unreadable":
+            notice("warning", "The lock of the driver cannot be read", "Whether something runs now is not known.")
+        if replay and _running(real):
+            notice("warning", "A real run is active", f"Issue #{real['issue']}. Stop the replay to follow it.")
+        if self.failed:
+            notice("error", "GitHub could not be read",
+                   f"What is shown from it is from {gh['at']:%H:%M}." if gh else
+                   "Issues with the label, the ready issues and what was published are not known.", self.failed["why"])
+        if gh and gh["cut"]:
+            notice("warning", "GitHub has more than one page",
+                   f"Only the first {github.LIMIT} were read of: {', '.join(gh['cut'])}.")
+
+        lock, clock, folder = (records.read_lock(replay.folder), replay.now(), replay.folder) if replay else (
+            real, now, self.folder)
+        titles = {row["issue"]: row["title"] for row in rows or []}
+        titles |= {run["issue"]: run["title"] for run in kept}
+        if gh:
+            titles |= {found["issue"]: found["title"] for found in (*gh["issues"].values(), *gh["ready"], *gh["waiting"])}
+        running = self._running(lock, folder, clock, rows or [], titles)
+        unrecorded = [run for run in kept if gh and gh["prs"].get(run["pr"], {}).get("state") == "MERGED"]
+        kept = [run for run in kept if run not in unrecorded]
+        active = _running(real)
+        return {
+            "error": None, "notices": notices, "stages": self.config["stages"],
+            "needs": self._needs(kept, gh, active), "running": running, "lock": lock["state"],
+            "last_run": rows and {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60},
+            "queue_end": self._queue_end(), "next": self._next(kept, gh, active),
+            "delivered": None if rows is None else self._delivered(rows, unrecorded, gh),
+            "quota": records.quota(rows or [], self._logs(), now),
+            "github": {"at": gh and gh["at"], "failed": self.failed and self.failed["at"], "reading": self.reading},
+            "opened": opened and self._opened(opened, lock, folder, clock, titles),
+        }
+
+    def _logs(self) -> list[list[dict]]:
+        found = []
+        for path in (self.folder / "runs").glob("*/run.log"):
+            try:
+                found.append(self.files.get(path, records.parse_log))
+            except OSError:
+                continue  # its own panel says so; another reading of the limit counts then
+        return found
+
+    def _took(self, rows: list[dict]) -> dict[int, float]:
+        """The minutes of each past task: by its log or by the ledger, whichever has more of it."""
+        took = records.minutes(rows)
+        for issue in took:
+            try:
+                took[issue] = max(took[issue], self.files.get(self.folder / "runs" / str(issue) / "run.log", records.log_minutes))
+            except OSError:
+                continue  # the log is gone: the ledger is what is left
+        return took
+
+    def _queue_end(self) -> dict | None:
+        try:
+            return self.files.get(self.folder / "queue.log", records.queue_end)
+        except OSError:
+            return None
+
+    def _view(self, folder: Path, issue: int, now: datetime | None) -> dict:
+        return records.run_view(self._log(folder, issue), now, self.config["root"], self.config["worktrees"])
+
+    def _running(self, lock: dict, folder: Path, now: datetime, rows: list[dict], titles: dict) -> dict | None:
+        issue = _running(lock)
+        if issue is None:
+            return None
+        found = {"issue": issue, "title": titles.get(issue), "view": None, "now": now, "estimate": None}
+        try:
+            view = self._view(folder, issue, now) if issue else None
+        except OSError:
+            return found
+        if view and view["started"]:
+            found |= {"view": {key: value for key, value in view.items() if key != "stages"},
+                      "estimate": records.estimate(rows, self._took(rows), issue, view["minutes"])}
+        return found
+
+    def _opened(self, issue: int, lock: dict, folder: Path, now: datetime, titles: dict) -> dict:
+        live = _running(lock) == issue
+        found = {"issue": issue, "title": titles.get(issue), "live": live, "view": None, "problem": None}
+        try:
+            found["view"] = self._view(folder if live else self.folder, issue, now if live else None)
+        except FileNotFoundError:
+            pass  # the driver never started it
+        except OSError as exc:
+            found["problem"] = str(exc)
+        return found
+
+    def _needs(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
+        """What waits for the owner: the saved runs first, then the issues with the label."""
+        label = self.config["labels"]["waits"]
+        found = []
+        for run in kept:
+            if not _waits(run) or _released(run, gh, label):
+                continue
+            why = run["stopped"] or "no reason was saved"
+            found.append({"issue": run["issue"], "title": run["title"], "pr": run["pr"], "since": _saved(run),
+                          "kind": "green" if run["held"] else "stopped",
+                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None})
+        seen = {item["issue"] for item in found} | {active}
+        return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
+                         "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"]}
+                        for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
+
+    def _next(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
+        """The order of the driver: the saved runs, the one that stopped first in front, then the ready issues by
+        priority and number. `why`: what keeps one from starting; "?" when only GitHub can say."""
+        labels = self.config["labels"]
+        found = [{"issue": run["issue"], "title": run["title"], "kept": True, "why": self._kept_waits(run, gh)}
+                 for run in kept]
+
+        def order(issue: dict) -> tuple[int, int]:
+            ranks = [int(rank) for name in issue["labels"]
+                     if (rank := name.removeprefix(labels["priority"])) != name and rank.isdigit()]
+            return min(ranks, default=99), issue["issue"]
+
+        for issue in sorted(gh["ready"] if gh else (), key=order):
+            number = issue["issue"]
+            if number == active or (self.folder / "runs" / str(number) / "state.json").exists():
+                continue  # a saved run is above, and a new one is refused while it is there
+            why = "waits for you" if labels["waits"] in issue["labels"] else self._refusal(issue, gh, own=False)
+            found.append({"issue": number, "title": issue["title"], "kept": False, "why": why})
+        return found
+
+    def _kept_waits(self, run: dict, gh: dict | None) -> str | None:
+        if run["stage"] == 3:
+            return "its start never finished: discard it first"
+        if not Path(run["worktree"] or "?").exists():
+            return "its work folder is gone: discard it first"
+        issue = gh and gh["issues"].get(run["issue"])
+        if not issue:
+            return "waits for you" if _waits(run) else "?"
+        if (state := gh["prs"].get(run["pr"], {}).get("state", "OPEN")) != "OPEN":
+            return f"its pull request is {state.lower()}"
+        if _waits(run) and not _released(run, gh, self.config["labels"]["waits"]):
+            return "waits for you"
+        return self._refusal(issue, gh, own=True)
+
+    def _refusal(self, issue: dict, gh: dict, own: bool) -> str | None:
+        labels, number = self.config["labels"], issue["issue"]
+        one_of = [name for name in issue["labels"] if name.startswith(labels["exactly_one"])]
+        if not issue["open"]:
+            return "it is closed"
+        if labels["goal"] in issue["labels"]:
+            return "it is a goal, not a task"
+        if len(one_of) != 1:
+            return f"needs one {labels['exactly_one']}* label, has {len(one_of)}"
+        if issue["blocked"]:
+            return f"blocked by {_numbers(issue['blocked'])}"
+        if own:
+            return None
+        if number in gh["closing"]:
+            return f"pull request #{gh['closing'][number]} already closes it"
+        if number in gh["branches"]:
+            return f"already started by someone: branch {gh['branches'][number]}"
+        tree = next((Path(self.config["root"]) / self.config["worktrees"]).glob(f"{number}-*"), None)
+        return f"already started by someone: work folder {tree.name}" if tree else None
+
+    def _delivered(self, rows: list[dict], unrecorded: list[dict], gh: dict | None) -> list[dict]:
+        took = self._took(rows)
+        merged = {row["issue"]: {"issue": row["issue"], "title": row["title"], "pr": row["pr"], "at": row["ended"],
+                                 "how": None if row["result"] == "merged" else row["result"]}
+                  for row in rows if row["result"].startswith("merged")}
+        merged |= {run["issue"]: {"issue": run["issue"], "title": run["title"], "pr": run["pr"], "at": None,
+                                  "how": "merged on GitHub; the driver has not closed its run yet"} for run in unrecorded}
+        for item in merged.values():
+            pr = gh["prs"].get(item["pr"]) if gh else None
+            if pr and pr["mergedAt"]:
+                item["at"] = records.instant(pr["mergedAt"])
+            item["minutes"] = took.get(item["issue"])
+            item["published"] = _published(pr, gh)
+        return sorted(merged.values(), key=lambda item: item["at"], reverse=True)
+
+
+def _running(lock: dict) -> int | None:
+    """The issue of the live run, 0 while the driver picks one, None when nothing runs."""
+    return lock["issue"] if lock["state"] == "alive" else None
+
+
+def _waits(run: dict) -> bool:
+    return bool(run["held"] or run["stopped"] and not run["stopped_machine"])
+
+
+def _released(run: dict, gh: dict | None, label: str) -> bool:
+    """The label was set and is gone: the owner said go."""
+    issue = gh and gh["issues"].get(run["issue"])
+    return bool(issue and run["owner_asked"] and label not in issue["labels"])
+
+
+def _published(pr: dict | None, gh: dict | None) -> dict:
+    """Whether the newest version on GitHub holds the merge: it does when the merge is on the main branch and not among
+    the commits that came after that version."""
+    if not pr or not pr["mergeCommit"] or gh["unreleased"] is None or pr["baseRefName"] != gh["base"]:
+        return {"state": "unknown"}
+    return {"state": "no" if pr["mergeCommit"]["oid"] in gh["unreleased"] else "yes", **gh["release"]}
+
+
+def _saved(run: dict) -> datetime:
+    return datetime.fromtimestamp(run["saved"]).astimezone()
+
+
+def _numbers(issues: list[int]) -> str:
+    return ", ".join(f"#{number}" for number in issues)

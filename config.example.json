@@ -1,0 +1,19 @@
+{
+  "projects": [
+    {
+      "name": "Example project",
+      "repo": "example-org/example-repo",
+      "root": "C:/path/to/example-repo",
+      "records": "logs/agent-runs",
+      "worktrees": ".worktrees",
+      "stages": 10,
+      "labels": {
+        "waits": "waits-for-me",
+        "ready": "ready",
+        "goal": "epic",
+        "exactly_one": "size:",
+        "priority": "priority:p"
+      }
+    }
+  ]
+}

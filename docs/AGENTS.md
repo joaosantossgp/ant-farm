@@ -1,0 +1,11 @@
+# docs
+
+What the code cannot say. One home for each fact: link to it from elsewhere.
+
+- `decisions.md`: a choice, its date and its reason. Add to it; mark an old one as replaced.
+- `data-sources.md`: each figure on screen, where it comes from, how old it can be and what
+  shows when it fails. Change it in the same commit as the reading.
+- `design.md`: the rules of look and words in use.
+
+No plans, tasks or states: those are GitHub issues. Check: `tests/test_repository.py`
+fails when a file names a path that is gone.

@@ -1,0 +1,144 @@
+"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]]"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from ant_farm.board import Project
+
+HOME = Path(__file__).resolve().parents[1]
+PAGE = HOME / "ui/dist/index.html"
+HOST = "ant-farm.example"  # exists only inside the window: the folder of PAGE, with no server and no port
+ADDRESS = f"https://{HOST}/{PAGE.name}"
+TOKENS = HOME / "ui/src/tokens.css"
+KEYS = {"name", "repo", "root", "records", "worktrees", "stages", "labels"}
+# Less memory: no drawing by the graphics card, and one page process.
+BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1"
+
+
+class Api:
+    """What the page can call. Every method takes one object."""
+
+    def __init__(self, config: Path) -> None:
+        self._projects: list[Project] = []
+        self._problem = None
+        self._replay = None
+        self._replayed = 0  # the project of the replay
+        try:
+            projects = json.loads(config.read_text(encoding="utf-8"))["projects"]
+            for project in projects:
+                if missing := KEYS - project.keys():
+                    raise ValueError(f"a project has no {', '.join(sorted(missing))}")
+            self._projects = [Project(project) for project in projects]
+        except FileNotFoundError:
+            self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            self._problem = f"{config} cannot be read: {exc!r}"
+
+    def read(self, asked: dict) -> dict:
+        """The board of `project`, with the steps of the issue `opened`. Only {"stamp"} when it is what `stamp` had."""
+        if self._problem or not self._projects:
+            return {"stamp": "", "error": self._problem or "The config names no project.", "projects": []}
+        index = asked.get("project") or 0
+        project = self._projects[index]
+        project.look_at_github()
+        replay = self._replay if self._replayed == index else None
+        board = project.board(asked.get("opened"), replay) | {
+            "projects": [each.config["name"] for each in self._projects], "repo": project.config["repo"],
+            "replay": replay and {"issue": replay.issue, "speed": replay.speed, "done": replay.done}}
+        text = json.dumps(board, default=datetime.isoformat)
+        stamp = hashlib.sha1(text.encode()).hexdigest()
+        return {"stamp": stamp} if stamp == asked.get("stamp") else json.loads(text) | {"stamp": stamp}
+
+    def refresh(self, asked: dict) -> None:
+        """Read GitHub again now."""
+        self._projects[asked.get("project") or 0].look_at_github(now=True)
+
+    def open_link(self, asked: dict) -> None:
+        """Open a page of GitHub in the person's browser. No other address."""
+        address = urlsplit(asked["url"])
+        if (address.scheme, address.netloc) != ("https", "github.com"):
+            raise ValueError(f"not a page of GitHub: {asked['url']}")
+        webbrowser.open(asked["url"])
+
+    def replay_runs(self, asked: dict) -> list[int]:
+        """Dev mode: the issues with a log to replay, the newest first."""
+        logs = (self._projects[asked.get("project") or 0].folder / "runs").glob("*/run.log")
+        return [int(log.parent.name) for log in sorted(logs, key=lambda log: log.stat().st_mtime, reverse=True)
+                if log.parent.name.isdigit()]
+
+    def replay_start(self, asked: dict) -> None:
+        """Dev mode: replay the run of `issue` at `speed` times its pace."""
+        from ant_farm.replay import Replay  # only dev mode loads it
+
+        self.replay_stop({})
+        self._replayed = asked.get("project") or 0
+        issue = int(asked["issue"])
+        self._replay = Replay(self._projects[self._replayed].folder / "runs" / str(issue) / "run.log", issue,
+                              float(asked.get("speed") or 20))
+
+    def replay_stop(self, _: dict) -> None:
+        if self._replay:
+            self._replay.close()
+            self._replay = None
+
+
+def own_page(address: str) -> bool:
+    return address.partition("#")[0] == ADDRESS
+
+
+def guard(window) -> None:
+    """Give the window its page, and keep it there: any page it shows could call the methods of `Api`."""
+    from Microsoft.Web.WebView2.Core import CoreWebView2HostResourceAccessKind  # pywebview has loaded it by now
+
+    def serve(view, _) -> None:
+        view.CoreWebView2.SetVirtualHostNameToFolderMapping(HOST, str(PAGE.parent), CoreWebView2HostResourceAccessKind.Deny)
+
+    def check(_, navigation) -> None:
+        if not own_page(str(navigation.Uri)):
+            navigation.Cancel = True
+
+    view = window.native.browser.webview
+    view.CoreWebView2InitializationCompleted += serve
+    view.NavigationStarting += check
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m ant_farm", description="Follow autonomous coding agents.")
+    parser.add_argument("--config", type=Path, default=HOME / "config.local.json", metavar="FILE")
+    parser.add_argument("--replay", type=int, metavar="ISSUE", help="open in dev mode and replay this past run")
+    parser.add_argument("--speed", type=float, default=20, help="how many times faster the replay goes (default 20)")
+    args = parser.parse_args()
+    if not PAGE.exists():
+        parser.error("the page is not built: npm --prefix ui install, then npm --prefix ui run build")
+    if args.speed <= 0:
+        parser.error("--speed must be above 0")
+    api = Api(args.config.resolve())
+    if args.replay is not None:
+        try:
+            api.replay_start({"issue": args.replay, "speed": args.speed})
+        except (OSError, ValueError, IndexError) as exc:
+            parser.error(f"#{args.replay} cannot be replayed: {exc}")
+
+    os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = BROWSER  # read when the window is created
+    import webview  # noqa: PLC0415 - after the arguments, so a wrong one answers at once
+
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False  # a new window is a navigation, which `guard` cancels
+    webview.settings["ALLOW_FILE_URLS"] = False
+    background = re.search(r"--color-surface-1: (#\w+)", TOKENS.read_text(encoding="utf-8"))[1]
+    window = webview.create_window("Ant Farm", url=ADDRESS, js_api=api, width=1100, height=760,
+                                   min_size=(560, 480), background_color=background)
+    window.events.before_show += guard
+    webview.start()
+    api.replay_stop({})
+
+
+if __name__ == "__main__":
+    main()

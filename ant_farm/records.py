@@ -1,0 +1,265 @@
+"""Reads what the driver of a project leaves on disk. It never writes there.
+
+The records folder of a project holds:
+  ledger.jsonl            one JSON object per run that ended: issue, title, pr, started, ended, result, quota_before
+  runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
+  runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree
+  run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
+  queue.log               "--- <instant>" and then how that queue ended, a line each
+"""
+from __future__ import annotations
+
+import ast
+import ctypes
+import json
+import msvcrt
+import os
+import re
+from collections.abc import Callable
+from ctypes import wintypes
+from datetime import datetime, timedelta
+from pathlib import Path
+
+_kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+_kernel.CreateFileW.restype = wintypes.HANDLE
+_kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+_kernel.OpenProcess.restype = wintypes.HANDLE
+_kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+_kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
+LINE = re.compile(r"(\d\d:\d\d:\d\d) (.*)")
+START = re.compile(r"--- (\d{4}-\d\d-\d\d), issue #\d+")
+_STAGE = re.compile(r"stage (\d+) started: (.*)")
+_SESSION = re.compile(r"author session (\d+) \((\w+)\)(?:.*?effort (\w+))?(?:.*?, (\d+) s,)?(?:.*?turns (\d+))?")
+_TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob|WebFetch|WebSearch|Task|Agent|Skill"
+                   r"|TodoWrite|StructuredOutput|mcp__\S+)(?: (.*))?$", re.DOTALL)
+_USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
+
+
+def read_text(path: Path) -> str:
+    """The text of a file, without getting in the driver's way: a plain `open` makes a deletion by another process
+    fail while it lasts."""
+    handle = _kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x80, None)  # read; share read, write and delete
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), "rb") as file:
+        return file.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+
+
+class Files:
+    """Parsed files, read again only when they changed."""
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[Path, Callable], tuple[tuple[int, int], object]] = {}
+
+    def get(self, path: Path, parse: Callable):
+        info = path.stat()
+        mark = (info.st_mtime_ns, info.st_size)
+        if self._seen.get((path, parse), (None,))[0] != mark:
+            self._seen[path, parse] = (mark, parse(read_text(path)))
+        return self._seen[path, parse][1]
+
+
+def pid_alive(pid: int) -> bool:
+    handle = _kernel.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == 5  # access denied: it exists
+    code = wintypes.DWORD()
+    _kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+    _kernel.CloseHandle(handle)
+    return code.value == 259  # still active; an exited process opens while someone holds a handle to it
+
+
+def read_lock(folder: Path) -> dict:
+    """{"state": "none" | "alive" | "dead" | "unreadable", "issue", "pid"}"""
+    try:
+        holder = json.loads(read_text(folder / "run.lock"))
+        pid, issue = int(holder["pid"]), int(holder["issue"])
+    except FileNotFoundError:
+        return {"state": "none"}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"state": "unreadable"}
+    return {"state": "alive" if pid_alive(pid) else "dead", "issue": issue, "pid": pid}
+
+
+def instant(text: str) -> datetime:
+    """An instant of the ledger in the time of this computer; one without a zone is local already."""
+    return datetime.fromisoformat(text).astimezone()
+
+
+def parse_ledger(text: str) -> tuple[list[dict], list[int]]:
+    """The runs, and the numbers of the lines that could not be read."""
+    rows, bad = [], []
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            rows.append({"issue": int(row["issue"]), "title": str(row.get("title") or ""), "pr": row.get("pr"),
+                         "started": instant(row["started"]), "ended": instant(row["ended"]),
+                         "result": str(row["result"]), "quota": row.get("quota_before") or {}})
+        except (ValueError, KeyError, TypeError):
+            bad.append(number)
+    return rows, bad
+
+
+def minutes(rows: list[dict]) -> dict[int, float]:
+    """The minutes of every run of each issue together. They include what a run waited for, as its checks."""
+    total: dict[int, float] = {}
+    for row in rows:
+        total[row["issue"]] = total.get(row["issue"], 0) + (row["ended"] - row["started"]).total_seconds() / 60
+    return total
+
+
+def log_minutes(text: str) -> float:
+    """The same from the log. It also has the starts that were killed, which left no line in the ledger."""
+    return run_view(parse_log(text), None)["minutes"]
+
+
+def estimate(rows: list[dict], took: dict[int, float], issue: int, elapsed: float) -> dict:
+    """What the past tasks that the driver merged itself `took`, and how much longer than `elapsed` the ones that took
+    longer needed. The issue itself does not count."""
+    merged = {row["issue"] for row in rows if row["result"] == "merged"} - {issue}
+    past = sorted(total for number, total in took.items() if number in merged)
+    longer = [total - elapsed for total in past if total > elapsed]
+    return {"tasks": len(past), "low": past[0] if past else None, "high": past[-1] if past else None,
+            "longer": len(longer), "more_low": longer[0] if longer else None,
+            "more_high": longer[-1] if longer else None}
+
+
+def parse_log(text: str) -> list[dict]:
+    """The lines of a run log with their instants. A line without a time goes with the one above it."""
+    lines: list[dict] = []
+    at = None
+    for raw in text.split("\n"):
+        found = LINE.match(raw)
+        if not found:
+            if raw.strip() and lines:
+                lines[-1]["text"] += f"\n{raw.rstrip()}"
+            continue
+        clock = datetime.strptime(found[1], "%H:%M:%S").time()
+        if start := START.match(found[2]):
+            at = datetime.combine(datetime.fromisoformat(start[1]), clock)
+        elif at is None:
+            continue  # nothing says which day this is
+        else:
+            new = datetime.combine(at, clock)
+            at = new + timedelta(days=1) if new < at - timedelta(hours=1) else max(new, at)  # past midnight
+        lines.append({"at": at.astimezone(), "text": found[2]})
+    return lines
+
+
+def quota(rows: list[dict], logs: list[list[dict]], now: datetime) -> dict:
+    """The newest reading of each window. No record holds a reset time: a reading older than its window is over."""
+    newest: dict[str, tuple[datetime, float]] = {}
+
+    def add(at: datetime, window: str, share: object) -> None:
+        if window in WINDOWS and isinstance(share, (int, float)) and (window not in newest or at > newest[window][0]):
+            newest[window] = (at, float(share))
+
+    for row in rows:
+        for window, share in row["quota"].items() if isinstance(row["quota"], dict) else ():
+            add(row["started"], window, share)
+    for line in (line for log in logs for line in log):
+        if used := _USED.search(line["text"]):
+            add(line["at"], "five_hour" if used[2] == "5-hour" else "seven_day", int(used[1]) / 100)
+        elif "quota used {" in line["text"]:
+            try:
+                shares = ast.literal_eval(line["text"].partition("quota used ")[2])
+            except (ValueError, SyntaxError):
+                continue
+            for window, share in shares.items() if isinstance(shares, dict) else ():
+                add(line["at"], window, share)
+    return {window: {"share": newest[window][1], "at": newest[window][0], "over": now - newest[window][0] >= length}
+            if window in newest else None for window, length in WINDOWS.items()}
+
+
+def queue_end(text: str) -> dict | None:
+    """When the last queue ended, and why."""
+    at, _, rest = f"\n{text}".rpartition("\n--- ")[2].partition("\n")
+    try:
+        return {"at": instant(at.strip()), "why": rest.split("\n")[0]}
+    except ValueError:
+        return None
+
+
+def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees: str = "") -> dict:
+    """A run log as stages with their steps. `now` is None for a run that is over."""
+    stages: list[dict] = []
+    starts: list[dict] = []  # each start of the driver on this issue
+    sessions: list[dict] = []
+    for index, line in enumerate(lines):
+        text = shorten(line["text"], root, worktrees)
+        if START.match(text):
+            starts.append({"at": line["at"], "end": line["at"], "counts": False})
+            stages.append({"id": f"{index}", "number": None, "name": f"Start {len(starts)}", "at": line["at"],
+                           "until": None, "steps": []})
+            continue
+        starts[-1]["end"] = line["at"]
+        if stage := _STAGE.match(text):
+            stages.append({"id": f"{index}", "number": int(stage[1]), "name": stage[2], "at": line["at"],
+                           "until": None, "steps": []})
+            starts[-1]["counts"] |= int(stage[1]) > 2  # a start refused before is no run, and the ledger has none
+            if stage[2] == "Author session":
+                sessions.append({"kind": None, "first": not starts[-1].get("session")})
+                starts[-1]["session"] = True
+            continue
+        if re.fullmatch(r"stage \d+ done", text):
+            stages[-1]["until"] = line["at"]
+            continue
+        step = {"id": f"{index}", "at": line["at"], "kind": "note", "tool": None, "text": text}
+        if ended := _SESSION.match(text):
+            if not sessions or sessions[-1]["kind"]:  # one that ran inside another stage
+                sessions.append({"kind": None, "first": False})
+            sessions[-1]["kind"] = ended[2]
+            facts = [ended[4] and f"{round(int(ended[4]) / 60)} min", ended[5] and f"{ended[5]} turns",
+                     ended[3] and f"{ended[3]} effort"]
+            step["text"] = f"Session {ended[1]} ended ({ended[2].replace('_', ' ')}): {', '.join(filter(None, facts))}"
+        elif tool := _TOOL.match(text.removeprefix("refused: ")):
+            step |= {"kind": "refused" if text.startswith("refused: ") else "tool", "tool": tool[1],
+                     "text": tool[2] or ""}
+        if step["tool"] and sessions:
+            sessions[-1]["worked"] = True
+        stages[-1]["steps"].append(step)
+    if now is not None and starts:
+        starts[-1]["end"] = max(now, starts[-1]["at"])
+        starts[-1]["counts"] = True
+    # One that stopped before its first step, as when its tools could not be installed, was no session.
+    sessions = [session for session in sessions if session["kind"] or session.get("worked")]
+    numbered = [stage for stage in stages if stage["number"]]
+    stage = numbered[-1] if numbered else None
+    return {"stages": stages, "stage": stage, "last": stage["steps"][-1] if stage and stage["steps"] else None,
+            "started": starts[-1]["at"] if starts else None, "starts": len(starts),
+            "minutes": sum((start["end"] - start["at"]).total_seconds() for start in starts if start["counts"]) / 60,
+            "sessions": len(sessions),
+            "repairs": sum(session["kind"] not in ("first", "continue") if session["kind"] else not session["first"]
+                           for session in sessions)}
+
+
+def shorten(text: str, root: str, worktrees: str) -> str:
+    """Drops the folder of the project and of its worktrees, the same in every line."""
+    if not root:
+        return text
+    base, trees = (re.escape(part.replace("\\", "/")).replace("/", r"[\\/]") for part in (root, worktrees))
+    return re.sub(rf"{base}(?:[\\/]{trees}[\\/][^\\/\s\"']+)?[\\/]?", "", text, flags=re.IGNORECASE)
+
+
+def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dict], list[int]]:
+    """The saved states of runs that are not over, the one that stopped first in front, and the issues whose state could
+    not be read. The state of the running issue is not opened: the driver could not replace it in that moment."""
+    found, bad = [], []
+    for path in (folder / "runs").glob("*/state.json"):
+        if not path.parent.name.isdigit() or int(path.parent.name) == running:
+            continue
+        try:
+            state = files.get(path, json.loads)
+            found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
+                                                          "owner_asked", "worktree")}
+                         | {"issue": int(state["issue"]), "saved": path.stat().st_mtime})
+        except FileNotFoundError:
+            continue  # the run ended since the folder was listed
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            bad.append(int(path.parent.name))
+    return sorted(found, key=lambda run: run["saved"]), bad

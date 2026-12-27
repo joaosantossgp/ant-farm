@@ -1,0 +1,8 @@
+# What is specific to a project never leaves this computer (AGENTS.md, "The public boundary").
+config.local.json
+denylist.local.txt
+
+.venv/
+node_modules/
+ui/dist/
+__pycache__/
