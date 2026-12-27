@@ -16,7 +16,7 @@ type Passer = { walker: Walker; path: Path; caste: NonNullable<Body>; ai: string
 /** What is on the screen. It stays until the picture of what was asked last is ready. */
 type Dug = {
   plot: Plot; chambers: Chamber[]; look: Look; plan: NestPlan; picture: ImageBitmap; scale: number;
-  workers: Worker[]; passers: Passer[]; calls: { room: Room; path: Path2D; around: Path2D }[];
+  workers: Worker[]; passers: Passer[]; calls: Room[];
 };
 type Order = { plot: Plot; chambers: Chamber[]; look: Look };
 const LEAVES = 6;
@@ -137,7 +137,7 @@ export class Nest implements NestView {
       const way = { from: -reach, to: reach, size, speed: 42 * size, seed: 3 + room.seat * 4, way: i % 2 ? 1 : -1 } as const;
       return { room, caste, ai, key, walker: old.find((o) => o.key === key)?.walker ?? new (caste === "scout" ? Sniffer : Walker)(way) };
     });
-    dug.calls = at("waits").map((room) => { const path = outline(room), around = new Path2D(path); around.rect(-99, -99, this.#width + 199, this.#height + 199); return { room, path, around }; });
+    dug.calls = at("waits");
     if (dug.look.motion === "little") return void (dug.passers = []);
     if (dug.passers.length) return;
     // the feet of who passes go along the floor of the tunnels
@@ -197,12 +197,10 @@ export class Nest implements NestView {
     }
     for (const { room, walker: w, caste, ai } of workers)
       drawAntSide(c, { caste, coat: coatOf(ai), x: room.x + w.at, y: room.floor - 1, size: w.o.size, phase: w.phase, still: moves ? w.still : 1, bow: w.bow, dir: facing(w.dir), yaw: moves ? w.yaw : undefined, t, seed: w.o.seed, load: 0.8, line: plan.spots.length > 20 ? 0.9 : 1.15 }, cave);
-    const beat = moves ? 0.5 + 0.5 * Math.sin(t * 2.6) : 0.5, strength = (0.75 + beat * 0.25) * (light ? 0.6 : 0.8);
-    for (const { room, path, around } of calls) {
-      // the light of the call falls on the soil around the chamber, so the ant inside stays easy to see
+    const beat = moves ? 0.5 + 0.5 * Math.sin(t * 2.6) : 0.5, strength = (0.75 + beat * 0.25) * (light ? 0.64 : 0.93);
+    for (const room of calls) {
       const R = Math.max(96, room.half * 3) * (1 + beat * 0.12), task = dug.chambers.find((q) => q.id === room.id), size = room.half * 0.0118;
-      c.save(); c.clip(path); shine(c, this.#call, room.x, room.y, R, strength * 0.16, light); c.restore();
-      c.save(); c.clip(around, "evenodd"); shine(c, this.#call, room.x, room.y, R, strength * 1.16, light); c.restore();
+      shine(c, this.#call, room.x, room.y, R, strength, light);
       drawAntSide(c, { caste: "soldier", coat: coatOf(task?.ai ?? null), x: room.x - size * 4, y: room.floor - 1, size: size * 0.94, dir: 1, phase: 0.1, still: 1, bow: -0.55, t: t * 1.5, seed: 5, line: 1 }, cave);
     }
     const ringed = plan.rooms.find((r) => r.id === this.#ringed);
