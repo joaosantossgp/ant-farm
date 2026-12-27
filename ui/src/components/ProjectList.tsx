@@ -72,11 +72,11 @@ function Row({ land, now, starred, most }: ItemProps) {
 
 function CardOf({ land, now, starred }: ItemProps) {
   const state = stateOf(land), running = runningOf(land), share = shareOf(land);
-  const counts = running === null || land.queued === null ? "contagem não lida" : [running && `${running} rodando`, land.queued && `${land.queued} na fila`].filter(Boolean).join(" · ") || lastOf(land, now);
+  const counts = [running === null ? "agentes não lidos" : running && `${running} rodando`, land.queued === null ? "fila não lida" : land.queued && `${land.queued} na fila`].filter(Boolean).join(" · ") || lastOf(land, now);
   return (
     <>
       <Hill state={state} running={land.running.length} seed={land.index} />
-      <span className="grid min-w-0 flex-1 content-center gap-[0.15rem]">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-[0.15rem]">
         <span className="flex h-[2.1rem] items-center gap-[0.4rem] text-name">
           <span className="grid h-[1.5em] w-[1.5em] shrink-0 place-items-center">{SIGN[state]}</span>
           <span className={`truncate ${state === "quiet" ? "" : "font-semibold"}`} title={land.name}>{land.name}</span>
@@ -139,7 +139,8 @@ export function ProjectList({ projects, now, stars = [], onEnter, onNear, onClos
     <section
       aria-label="Lista de projetos"
       onKeyDown={walk}
-      className="part absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex max-h-[calc(100%-36px-var(--spacing-control))] w-[min(74rem,calc(100%-420px))] min-w-[min(66rem,calc(100%-36px))] flex-col overflow-hidden rounded-panel border border-frame bg-cave shadow-panel transition-[opacity,translate] duration-200 starting:-translate-x-[22px] starting:opacity-0 max-[1250px]:w-[calc(100%-36px)]"
+      tabIndex={-1} // a click on a blank part keeps the keys here
+      className="part absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex max-h-[calc(100%-36px-var(--spacing-control))] w-[min(74rem,calc(100%-420px))] min-w-[min(66rem,calc(100%-36px))] flex-col overflow-hidden rounded-panel border border-frame bg-cave shadow-panel outline-none! transition-[opacity,translate] duration-200 starting:-translate-x-[22px] starting:opacity-0 max-[1250px]:w-[calc(100%-36px)]"
     >
       <div className="flex items-center gap-[0.6rem] pb-[0.7rem] pl-[1rem] pr-[0.9rem] pt-[0.9rem]">
         <label className="flex h-field max-w-[20rem] flex-1 items-center gap-[0.6rem] rounded-control border border-edge px-[0.9rem] focus-within:border-hot">
@@ -178,7 +179,7 @@ export function ProjectList({ projects, now, stars = [], onEnter, onNear, onClos
         )}
         <div
           ref={body} id={`${id}-all`} role="listbox" aria-label="Projetos"
-          className={cards ? "grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] content-start gap-[0.7rem] pb-[1rem] pl-[1rem] pr-[0.6rem] pt-[0.3rem]" : ""}
+          className={cards ? "grid grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))] content-start gap-[0.7rem] pb-[1rem] pl-[1rem] pr-[0.6rem] pt-[0.3rem]" : ""}
           // A list that slides under a still pointer, moved by the arrows, must not take the choice.
           onPointerLeave={() => { if (performance.now() - walkedAt.current > 300) setPicked(null); }}
         >

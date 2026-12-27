@@ -7,7 +7,7 @@ GitHub. It changes nothing in either.
 
 ## Set up
 
-Windows with the WebView2 runtime, Python 3.11, Node 20.11 or newer, and `gh` logged in.
+Windows with the WebView2 runtime, Python 3.11, Node 22.18 or newer, and `gh` logged in.
 
 ```powershell
 python -m venv .venv

@@ -50,7 +50,7 @@ type Props = {
 
 /** What there is to know about a project before going in: beside its nest, few words, never its tasks one by one. Its name is on the land. */
 export function ProjectCard({ land, now, onEnter }: Props) {
-  const state = stateOf(land), [wait, ...others] = land.waits, unread = unreadOf(land), stale = staleOf(land, now), share = land.spent.week_share;
+  const state = stateOf(land), [wait, ...others] = land.waits, unread = unreadOf(land), stale = staleOf(land, now), share = land.spent.week_share, running = runningOf(land), last = lastOf(land, now);
   const about = land.about ?? "Ainda sem descrição";
   return (
     <article aria-label={land.name} className={`part relative grid w-[min(268px,18.6rem)] grid-cols-[minmax(0,1fr)] gap-card-line rounded-[9px] border bg-cave px-[0.85rem] pb-[0.64rem] pt-[0.64rem] ${{ waits: "border-need", failed: "border-bad", runs: "border-frame", quiet: "border-frame" }[state]}`}>
@@ -61,17 +61,17 @@ export function ProjectCard({ land, now, onEnter }: Props) {
       {stale ? <Line icon="history">{stale}</Line> : null}
       <Rule />
       {land.driver === "none" ? <Line icon="nest">Sem agentes aqui</Line> : null}
-      <div className="flex items-center gap-[0.5rem]">
-        {land.driver === "none" ? null : <Count icon="ant" value={runningOf(land)} name="rodando" look="text-hot" />}
+      {running === 0 && land.queued === 0 ? null : <div className="flex items-center gap-[0.5rem]">
+        {land.driver === "none" ? null : <Count icon="ant" value={running} name="rodando" look="text-hot" />}
         <Count icon="leaf" value={land.queued} name="na fila" look="text-soft" />
         {land.queued === null ? null : <span className="min-w-0 flex-1 truncate text-soft" title={`A próxima: ${nextOf(land)}`}>{nextOf(land)}</span>}
-      </div>
-      {land.last ? <Line icon="check" end={agoOf(land.last.at, now)}>{land.last.title}</Line> : <Line icon="check">{`Entregas: ${lastOf(land, now)}`}</Line>}
+      </div>}
+      {land.last ? <Line icon="check" end={agoOf(land.last.at, now)}>{land.last.title}</Line> : last === "nada ainda" ? null : <Line icon="check">{`Entregou: ${last}`}</Line>}
       <div className="flex items-center justify-between gap-[0.5rem] text-soft"><Week week={land.week} /><span className="shrink-0">{weekOf(land)}</span></div>
-      <div className="flex items-center gap-[0.8rem] text-soft" title={shareBasis(land)}>
+      {share === 0 ? null : <div className="flex items-center gap-[0.8rem] text-soft" title={shareBasis(land)}>
         {share !== null ? <span className="h-[2px] flex-1 bg-rule"><i className="block h-full bg-line" style={{ width: `${Math.min(100, share * 100)}%` }} /></span> : null}
         {shareWords(land)}
-      </div>
+      </div>}
       <Rule />
       <button type="button" onClick={() => onEnter(land.index)} className="flex items-center justify-between rounded-[9px] pt-[0.1rem] font-semibold after:absolute after:inset-0 after:content-['']">
         Entrar<Icon name="arrow-right" />

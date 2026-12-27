@@ -26,12 +26,14 @@ GitHub is shown then, and a notice says so.
 ## The settings
 
 `settings.local.json`, beside the config: what the person chose in the window, and the only file the app writes
-there. Read once, when the window opens, and written at each choice.
+there. Read once, when the window opens, and written at each choice: only what changed, so two windows do not undo each
+other. **Keep the config out of the followed projects.** With `--config` naming a file inside one, the app would write
+there, and it must change nothing in them.
 
 | Key | What it is |
 |---|---|
 | `mode`, `motion`, `letter`, `spacing` | The look: dark or light, normal or little motion, the size of the letter in px, tight, normal or wide |
-| `stars` | The projects with a star, by the `repo` of the config, each with `true`. No screen shows it yet |
+| `stars` | The projects with a star, by the `repo` of the config, each with `true`, or `false` for one that has a star without a choice. No screen shows it yet |
 | `soils` | The soil of a project, by the same `repo`: one name of the list in `ant_farm/settings.py`. No screen shows it yet |
 
 What was never chosen is not in the file. A name the app does not know stays there as it is. When the file cannot be
@@ -81,7 +83,8 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 | What | From | When it is not known |
 |---|---|---|
 | Question of a waiting task | `question` in its saved state, whole: text, options, each with a name and a meaning, and a recommended one that is among them | The task waits as "stopped", without the question |
-| `problem` | A folder, ledger line, saved run or list of runs that cannot be read, and a list of GitHub cut at 100, when `queued` is at least what it says | |
+| `problem` | A folder, ledger line, saved run or list of runs that cannot be read | |
+| `cut` | The lists of GitHub that have more than the 100 that were read. Nothing failed; `queued` is then at least what it says | Empty |
 | Failed | A saved run that the machine stopped, or whose process is gone | |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
 | AI of a running task | `ai` in the ledger line of an earlier run of it: the saved state of a live run is not opened | null |

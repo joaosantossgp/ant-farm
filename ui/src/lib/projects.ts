@@ -34,15 +34,16 @@ export function waitOf(wait: Land["waits"][number]): string {
 
 /** What cannot be read of this project, or null. */
 export function unreadOf(land: Land): string | null {
-  if (land.problem !== null) return "Parte dos registros não foi lida";
   if (land.driver === "unreadable") return "Os registros não foram lidos";
+  if (land.problem !== null) return "Nem tudo foi lido";
   return land.driver === "dead" && !land.failed.length ? "O executor parou no meio" : null;
 }
 
-/** GitHub did not answer: how old what is on screen is. null: it answered. */
-export function staleOf({ github }: Land, now: Date): string | null {
+/** GitHub did not answer, and how old what is on screen is, or it has more than was read. null: it said all. */
+export function staleOf({ github, cut }: Land, now: Date): string | null {
   if (github.failed) return github.at ? `GitHub não respondeu, visto ${agoOf(github.at, now)}` : "GitHub não respondeu";
-  return github.at ? null : github.reading ? "Lendo o GitHub" : "GitHub ainda não lido";
+  if (github.at) return cut.length ? "Do GitHub, só os 100 primeiros" : null;
+  return github.reading ? "Lendo o GitHub" : "GitHub ainda não lido";
 }
 
 /** The one line that says how the project is now. */
@@ -62,13 +63,14 @@ export function nowOf(land: Land): string {
 /** How many run, or null when the records were not read. */
 export const runningOf = (land: Land) => (land.driver === "unreadable" ? null : land.running.length);
 export const nextOf = (land: Land) => land.next?.title ?? (land.queued === null ? "não lida" : land.queued ? "sem nome" : "nada");
-/** Of a project that keeps no records: nobody noted when something got ready. */
-const unkept = (land: Land) => land.week.every((day) => day === null);
-export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : unkept(land) ? "sem registro" : "nada ainda");
+/** The ledger of a project that has one could not be read. Without a driver there is none: nobody noted when something got ready. */
+const unreadLedger = (land: Land) => land.week.every((day) => day === null);
+export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : land.driver === "none" ? "sem registro" : unreadLedger(land) ? "não lido" : "nada ainda");
 export function weekOf(land: Land): string {
-  if (unkept(land)) return "dias sem registro";
+  if (land.driver === "none") return "dias sem registro";
+  if (unreadLedger(land)) return "dias não lidos";
   const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
-  return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", com falhas" : "");
+  return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", faltam dias" : "");
 }
 /** About how much of the limit of the week this project used, short. null: not enough is known. */
 export function shareOf({ spent: { week_share: share } }: Land): string | null {

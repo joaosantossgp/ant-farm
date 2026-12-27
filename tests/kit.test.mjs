@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { keep } from "../ui/src/lib/keep.ts";
 import { agoOf, arrange, best, FILTERS, lastOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
 const EMPTY = {
   index: 0, name: "Vazio", about: null, driver: "none", waits: [], failed: [], running: [], queued: null, next: null, last: null,
-  week: Array(7).fill(null), spent: { tokens: null, tasks: 0, week_share: null }, github: { at: null, failed: null, reading: false }, problem: null,
+  week: Array(7).fill(null), spent: { tokens: null, tasks: 0, week_share: null }, github: { at: null, failed: null, reading: false }, problem: null, cut: [],
 };
 const say = (land) => [nowOf(land), nextOf(land), lastOf(land, NOW), weekOf(land), shareWords(land), shareBasis(land), staleOf(land, NOW) ?? "", unreadOf(land) ?? ""].join("|");
 
@@ -17,6 +18,9 @@ test("what is not known has words, and never a zero", () => {
   assert.equal(say(EMPTY), "Sem agentes aqui|não lida|sem registro|dias sem registro|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
   assert.equal(shareOf(EMPTY), null);
   assert.equal(runningOf({ ...EMPTY, driver: "unreadable" }), null);
+  const lost = { ...EMPTY, driver: "idle", problem: "the ledger" };
+  assert.deepEqual([lastOf(lost, NOW), weekOf(lost), unreadOf(lost)], ["não lido", "dias não lidos", "Nem tudo foi lido"]);
+  assert.equal(weekOf({ ...lost, week: [null, 0, 0, 0, 0, 0, 0] }), "nada na semana, faltam dias");
   for (const land of [EMPTY, ...EXAMPLE]) assert.doesNotMatch(say(land), /null|undefined|NaN/);
   assert.equal(nowOf({ ...EMPTY, driver: "idle", failed: [{ issue: 7, title: null }] }), "Tarefa 7 falhou");
   assert.equal(shareOf({ ...EMPTY, spent: { tasks: 1, week_share: 0.004 } }), "<1%");
@@ -27,6 +31,12 @@ test("what cannot be read never seems calm", () => {
     assert.equal(stateOf({ ...EMPTY, ...change }), "failed");
     assert.ok(unreadOf({ ...EMPTY, ...change }));
   }
+});
+
+test("nothing read is not the same as something missing, and a long GitHub is healthy", () => {
+  assert.equal(unreadOf({ ...EMPTY, driver: "unreadable", problem: "the folder" }), "Os registros não foram lidos");
+  const long = { ...EMPTY, driver: "idle", cut: ["refs"], github: { at: NOW.toISOString(), failed: null, reading: false } };
+  assert.deepEqual([stateOf(long), unreadOf(long), staleOf(long, NOW)], ["quiet", null, "Do GitHub, só os 100 primeiros"]);
 });
 
 test("the list: who needs the person, what failed, what runs, the rest", () => {
@@ -48,6 +58,55 @@ test("the search forgets accents and puts what begins with the words first", () 
   assert.deepEqual(best(["Mapa novo", "O mapa", "Conta"], (one) => one, "MAPA", 5), ["Mapa novo", "O mapa"]);
   assert.equal(best(["a", "ab", "abc"], (one) => one, "a", 2).length, 2);
   for (const land of EXAMPLE) assert.equal(new Set(tasksOf(land).map((task) => task.issue)).size, tasksOf(land).length);
+});
+
+/** A window over `file`, as Python keeps it. `file.broken`: it cannot be read. `held`: its answers wait for `free`. */
+function opened(file, held = false) {
+  let free, said;
+  const gate = held ? new Promise((done) => (free = done)) : null, sent = [];
+  const change = keep(async (method, asked) => {
+    if (method === "settings" && gate) await gate;
+    if (file.broken) throw new Error(file.broken);
+    if (method === "settings") return structuredClone(file.has);
+    sent.push(asked);
+    file.has = { ...file.has, ...asked, stars: { ...file.has.stars, ...asked.stars }, soils: { ...file.has.soils, ...asked.soils } };
+  }, (chosen, problem) => (said = { ...chosen, problem }));
+  return { change, sent, free, now: () => said };
+}
+const settle = () => new Promise((done) => setTimeout(done, 5));
+
+test("a choice changes only itself", async () => {
+  const file = { has: { letter: 17.6, stars: { "a/b": true } } }, one = opened(file), two = opened(file);
+  await settle();
+  one.change({ mode: "light", stars: { "c/d": true } });
+  await settle();
+  two.change({ motion: "little" }); // it still shows the dark mode
+  await settle();
+  assert.deepEqual(file.has, { letter: 17.6, mode: "light", motion: "little", stars: { "a/b": true, "c/d": true }, soils: {} });
+});
+
+test("a choice made before the first answer holds, and loses none of the others", async () => {
+  const file = { has: { letter: 17.6, mode: "dark" } }, page = opened(file, true);
+  page.change({ mode: "light" });
+  page.free();
+  await settle();
+  assert.equal(page.now().mode, "light");
+  assert.equal(page.now().letter, 17.6);
+  assert.deepEqual([file.has.mode, file.has.letter], ["light", 17.6]);
+});
+
+test("a broken file is said, and what is corrected by hand comes back with the next choice", async () => {
+  const file = { has: { letter: 17.6 }, broken: "a comma" }, page = opened(file);
+  await settle();
+  page.change({ mode: "light" });
+  await settle();
+  assert.equal(page.now().problem, "a comma");
+  file.broken = null;
+  page.change({ motion: "little" });
+  await settle();
+  const { mode, motion, letter, problem } = page.now();
+  assert.deepEqual({ mode, motion, letter, problem }, { mode: "light", motion: "little", letter: 17.6, problem: null });
+  assert.deepEqual([file.has.mode, file.has.motion], ["light", "little"]); // the choice that failed went too
 });
 
 test("ages", () => {
