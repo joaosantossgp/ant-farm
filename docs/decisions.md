@@ -114,17 +114,20 @@ assistant-ui weighs (176 kB), so bringing that back into the start fails.
 
 ## 2026-12-27: 400 MB with the window open
 
-Before: 150 MB in use. An empty window alone reserves 141 MB, so that left no room for the land seen from
-above that was chosen. Measured in a trial window with 40 projects, all processes together, in MB reserved:
+The rule was 150 MB in use at the peak. The nest and the projects seen from above, as chosen in the visual rounds
+(issue #3), pass it, and only a much simpler drawing would not. Measured in a trial window with 40
+projects, the window and every process it started added up, in MB, reserved / in use:
 
 | | At rest | Peak |
 |---|---|---|
-| Drawn without the graphics card | 238 | 362 |
-| With it | 499 | 948 |
+| An empty window | 141 / 95 | |
+| The trial, drawn without the graphics card | 238 / 185 | 362 / 288 |
+| The trial, with it | 499 / 205 | 948 / 314 |
 
-The drawing stays without the card, and the limit is on what is reserved, at the peak: that figure does not
-move when Windows takes idle memory back. Those numbers are of a trial, not of this app: measure the real
-window when the land is in it.
+The drawing stays without the card. The limit is now on what is reserved, the higher of the two and the one that
+does not move when Windows takes idle memory back. Reserved is `PrivatePageCount` of `Win32_Process`; in use
+is `WorkingSetPrivate` of `Win32_PerfRawData_PerfProc_Process`. Those numbers are of a trial, not of this app:
+measure the real window when that drawing is in it.
 
 ## Open
 
