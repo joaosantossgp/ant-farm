@@ -267,7 +267,8 @@ def _take_back(entries: list[dict], entry: dict) -> bool:
 def _twin(entries: list[dict], entry: dict) -> dict | None:
     """The same act, when it is on its way: a second click, or another window. A stop goes beside any other. A step is filed once for good."""
     if entry["kind"] == "file":
-        return next((other for other in entries if other["state"] != "refused" and all(entry[key] == other[key] for key in ("repo", "kind", "said"))), None)
+        return next((other for other in entries if other["state"] != "refused" and all(entry[key] == other[key] for key in ("repo", "kind", "said"))
+                     and (other["state"] != "done" or other["root"] == entry["root"])), None)  # after the project moved, GitHub says which task it is
     for other in entries:
         if not _same_task(entry, other) or (entry["kind"] == "stop") != (other["kind"] == "stop"):
             continue
@@ -742,8 +743,9 @@ def _file(project: Project, entry: dict, step: dict) -> None:
     number, labels = step["number"], project.config["labels"]
     if not number:
         command = ["gh", "issue", "create", "--repo", project.config["repo"], f"--title={step['title']}", "--body-file", "-"]
-        if labels.get("new") not in (None, labels["ready"]):  # never the one that lets it start: somebody plans it first
-            command.append(f"--label={labels['new']}")
+        # Never the one that lets it start, in capitals or not, which are the same for GitHub: somebody plans it first.
+        if (new := labels.get("new")) and new.casefold() != labels["ready"].casefold():
+            command.append(f"--label={new}")
         try:
             said = github.run(command, said="\n\n".join(filter(None, (_sign(entry), step["changes"], step["research"]))) + "\n")
             number = int(re.search(r"/issues/(\d+)\s*$", said)[1])

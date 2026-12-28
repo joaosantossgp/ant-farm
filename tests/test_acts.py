@@ -1132,7 +1132,7 @@ class File(Acts):
 
     def test_its_label_is_the_one_of_what_nobody_looked_at_and_never_the_one_that_starts(self):
         labels = self.api._projects[0].config["labels"]
-        for name, mark, last in (("unseen", self.first, "--label=unseen"), (labels["ready"], self.second, "-")):
+        for name, mark, last in (("unseen", self.first, "--label=unseen"), (labels["ready"].upper(), self.second, "-")):  # one label for GitHub
             with mock.patch.dict(labels, new=name):
                 self.file(mark)
             self.assertEqual(self.gh.sent[-1][-1], last)
@@ -1198,6 +1198,13 @@ class File(Acts):
             self.assertEqual(self.states(), [("file", 51, "done", None)])
         (self.shared / "acts.json").unlink()
         self.assertEqual((self.file(), self.last["issue"], len(self.gh.filed)), (("done", None), 50, 2))
+
+    def test_after_the_project_moved_its_task_is_found_on_github(self):
+        self.file()
+        self.config.write_text(json.dumps({"projects": [self.with_driver(self.root / "blog")]}))
+        moved = window.Api(self.config)
+        self.assertEqual(moved.acts({}), [])
+        self.assertEqual((self.file(api=moved), self.last["issue"], len(self.gh.filed)), (("done", None), 50, 1))
 
     def test_the_mark_in_an_issue_from_outside_is_not_believed(self):
         self.gh.filed.append({"number": 50, "body": f"<!-- ant-farm-step:{self.first} -->", "authorAssociation": "NONE"})
