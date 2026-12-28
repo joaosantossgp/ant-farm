@@ -17,7 +17,6 @@ KNOWN = {
     ("ui/src/components/OutlineButton.tsx", "text-[0.92em]"): 1,
     ("ui/src/components/ProjectCard.tsx", "rounded-[9px]"): 2,
     ("ui/src/components/ProjectList.tsx", "rounded-[0.5rem]"): 1,
-    ("ui/src/components/ProjectList.tsx", "rounded-[0.8rem]"): 1,
     ("ui/src/components/Search.tsx", "rounded-[0.5rem]"): 1,
     ("ui/src/components/Search.tsx", "rounded-[1rem]"): 1,
     ("ui/src/components/SmallMap.tsx", "rounded-[0.8rem]"): 1,

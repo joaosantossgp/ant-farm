@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { callWords } from "@/lib/day";
 
 import { Key } from "./OutlineButton";
+import { useFocusBack } from "./useFocusBack";
 
 type Props = {
   open: boolean;
@@ -15,6 +16,13 @@ type Props = {
   /** The drawing of all the projects. It says its own size. */
   children: ReactNode;
 };
+
+/** The open map takes the keyboard, or the arrows and Enter go on in what is under it. Not from a field, when only the pointer passes over the pin. */
+function Unfolded({ held, children }: { held: boolean; children: ReactNode }) {
+  const [typing] = useState(() => !held && Boolean(document.activeElement?.matches("input, textarea"))), frame = useRef<HTMLElement>(null);
+  useFocusBack(frame);
+  return <section ref={typing ? undefined : frame} tabIndex={-1} aria-label="Mapa" className="overflow-hidden rounded-[0.8rem] border border-edge bg-ground shadow-panel outline-none!">{children}</section>;
+}
 
 /** All the projects, small: a pin that opens into the map. The frame only; the drawing belongs to the scene. */
 export function SmallMap({ open, onOpen, held = false, waits, unknown, children }: Props) {
@@ -40,7 +48,7 @@ export function SmallMap({ open, onOpen, held = false, waits, unknown, children 
       </button>
       {open ? (
         <div className="absolute right-0 top-full z-20 origin-[calc(100%-40px)_0] pt-[8px] transition-[scale,opacity] duration-200 starting:scale-[0.14] starting:opacity-0">
-          <div className="overflow-hidden rounded-[0.8rem] border border-edge bg-ground shadow-panel">{children}</div>
+          <Unfolded held={held}>{children}</Unfolded>
         </div>
       ) : null}
     </div>

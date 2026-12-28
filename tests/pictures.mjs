@@ -100,12 +100,14 @@ async function goTo({ find, typed = find, at = "land", words, then = [] }, { tel
   }
   const says = (some) => run(`document.body.innerText.includes(${JSON.stringify(some)})`);
   for (const some of words) await until(`the words "${some}"`, () => says(some));
-  for (const { click, press, on, change, words, gone } of then) {
+  for (const { click, press, on, change, words, gone, seen } of then) {
     if (change) await run(`turn(${JSON.stringify(change(LAND))})`);
     else if (press) for (const type of ["rawKeyDown", "keyUp"]) await tell("Input.dispatchKeyEvent", { type, key: press });
     else await run(`[...document.querySelectorAll("button")].findLast((one) => !one.disabled && one.textContent.startsWith(${JSON.stringify(click)})).click()`);
     for (const some of words) await until(`the words "${some}"`, () => says(some));
-    if (press) await until(`the focus on "${on}"`, () => run(`document.activeElement !== document.body && document.activeElement.textContent.startsWith(${JSON.stringify(on)})`));
+    if (press) await until(`the focus on "${on}"`, () => run(`document.activeElement !== document.body && (document.activeElement.textContent || document.activeElement.ariaLabel || "").startsWith(${JSON.stringify(on)})`));
+    // what is under another part has its words in the page, and the person does not see them
+    if (seen) await until(`"${seen}" to be on top`, () => run(`(() => { const one = [...document.querySelectorAll("button")].find((some) => some.textContent.startsWith(${JSON.stringify(seen)})), { x, y, width, height } = one.getBoundingClientRect(); return one.contains(document.elementFromPoint(x + width / 2, y + height / 2)); })()`));
     if (gone) await until(`"${gone}" to go`, async () => !(await says(gone)));
   }
   await run("stir()");

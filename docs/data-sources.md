@@ -270,13 +270,13 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 
 **What the names ask of GitHub:** nothing more for what waits, runs or is ready, whose text came already. For a delivery, the text of the issue that its pull request
 closes comes in the same call, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
-none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Tarefas" reads it. A delivery without a pull request,
+none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Todas as tarefas" reads it. A delivery without a pull request,
 or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
 not a task, and to know its issue would ask for up to 100 more texts at each look.
 
 ### All the tasks of a project
 
-Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
+Asked only when the person opens "Todas as tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
 novo". The open ones are read first and show at once; then the ones that got ready, which take three times as long. One page
 of 100 at a time, with the text of each issue for its name, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
 stays with its age when a new one fails, and the ones that got ready with their own. Without any, only what the board
