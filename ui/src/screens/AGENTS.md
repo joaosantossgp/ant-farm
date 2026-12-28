@@ -3,6 +3,7 @@
 The one screen: the land with every project, and the nest of the one the person goes into.
 
 - `Home.tsx`: where the person is, what is open, the keys, and what covers the drawing.
+- `Opening.tsx`: the scout that stands over the words while the projects are read for the first time.
 - `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of parts, tasks and leaves in the boxes it gives.
 - `AllTasks.tsx`: every task of a project, over the nest. `Limits.tsx`: the limit of each AI, always in the header, and the frame of a panel under it (`Corner`).
 - `Waiting.tsx`: what waits for the person in all the projects. Only the search opens it; its order and minutes are in `ui/src/lib/waiting.ts`.
