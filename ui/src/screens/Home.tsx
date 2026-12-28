@@ -97,7 +97,8 @@ export function Home() {
     window.clearTimeout(waiting.current);
     if (id !== null) waiting.current = window.setTimeout(() => setNear(id), 60); // a pointer that only passes digs nothing
   }, []);
-  const lit = useCallback((id: string | null) => { scene.current?.land.light(id); onNear(id); }, [onNear]);
+  const lit = useCallback((id: string | null) => scene.current?.land.pick(id), []);
+  const drawMap = useCallback((canvas: HTMLCanvasElement | null) => scene.current?.map(canvas), []);
   const star = (place: Place) => change({ stars: { [place.id]: !place.starred } });
   const toggle = (name: NonNullable<typeof open>) => { setUsed(true); setMap(null); setOpen(open === name ? null : name); };
   const leaveDev = () => { setDev(false); void callBridge("replay_stop", {}).then(readBoard); };
@@ -179,7 +180,7 @@ export function Home() {
           {here ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
           <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} waits={waits}>
-            <LandMap scene={scene} places={places} look={look} inside={inside} onNear={here ? onNear : lit} onEnter={enter} />
+            <canvas ref={drawMap} />
           </SmallMap>
         </header>
 

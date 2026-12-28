@@ -98,7 +98,7 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
   const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
-  const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), next = of(board?.next) ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : undefined);
+  const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : undefined);
   const running = board?.running?.issue === issue ? board.running : null, opened = onClose && board?.opened?.issue === issue ? board.opened : null;
   const state = wait ? "waits" : failure ? "failed" : live || running ? "runs" : next ? "queued" : "done", { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
   const title = titleOf({ issue, title: [wait, failure, live, running, next, ready, opened].find((task) => task?.title)?.title ?? null });
@@ -116,7 +116,7 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Said>{failure.why}</Said><p className="text-soft">O executor tenta de novo sozinho.</p></> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
-        {state === "queued" && next ? "why" in next && next.why ? <><p>Não pode começar ainda.</p><Said>{next.why}</Said></> : <p className="text-soft">Na fila, espera a vez.</p> : null}
+        {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{queued.why === "?" ? "O GitHub não foi lido, e só ele diz por quê." : queued.why}</Said></> : <p className="text-soft">Na fila, espera a vez.</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         <div className="grid justify-items-start gap-[0.5rem]">
           <OpenOnGitHub path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
