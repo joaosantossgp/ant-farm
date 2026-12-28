@@ -59,6 +59,8 @@ export const GARDEN = {
   pulp: "236,228,208", flesh: ["#dfe3c2", "#efe6cd", "#dcc8a0", "#a98a5f"], fuzz: "255,250,236", hole: "#4a321d", vein: "26,16,10",
   grain: "#e9d9ae", fresh: "#fff6dc", rim: "rgba(60,38,20,.85)",
 };
+/** Files as grains and folders as fields (issue 44), by how lately they changed: from still for months to changed a lot this week. */
+export const HEATS = { grains: ["#8d6b45", "#bd9a68", "#e9d9ae", "#fff6dc"], dark: ["#2b2019", "#47362a", "#545a31", "#78893f"], light: ["#c3a88a", "#d9c7a8", "#c3c992", "#98ae5c"], word: "#2b1b10" };
 /** Over a hill lit in the light mode: brighter than the light inside, or a pale ground would swallow it. */
 export const LIT = "255,236,170";
 export const caveOf = (soil: Soil) => { const { wet } = earth(soil); return lit(wet, 0.055 / Math.max(0.35, brightness(wet) * 9)); };

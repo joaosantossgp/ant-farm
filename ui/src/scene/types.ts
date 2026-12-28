@@ -56,6 +56,8 @@ export type Leaf = {
 export type PartsEvents = {
   /** A leaf was clicked, outside, on the way or in its chamber. */
   onPick?(id: number): void;
+  /** A chamber was clicked, where no leaf, piece or ant is. */
+  onEnter?(part: string | null): void;
   /** What the pointer is on, for the words of the page. */
   onOver?(id: number | null, x: number, y: number): void;
   /** Each chamber with two empty boxes: over it for its name, under it for the tasks that are there. `null` is the one of the

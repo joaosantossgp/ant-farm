@@ -39,9 +39,9 @@ export function shine(c: Pen, disc: OffscreenCanvas, x: number, y: number, radiu
 /** The outline of a chamber: a dome that is never quite round, over a flat floor. */
 /** The edge of a chamber, from its right side round by the floor. */
 export function rim(r: Room): Point[] {
-  const next = chance(217 + r.seat * 31), f = [next() * 6, next() * 6, next() * 6], lean = (next() - 0.5) * 0.16;
-  return Array.from({ length: 57 }, (_, k): Point => {
-    const a = (k / 56) * TAU, e = 1 + 0.045 * Math.sin(a * 2 + f[2]) + 0.035 * Math.sin(a * 3 + f[0]) + 0.02 * Math.sin(a * 5 + f[1]);
+  const next = chance(217 + r.seat * 31), f = [next() * 6, next() * 6, next() * 6], lean = (next() - 0.5) * 0.16, sides = r.half > 200 ? 220 : 56;
+  return Array.from({ length: sides + 1 }, (_, k): Point => {
+    const a = (k / sides) * TAU, e = 1 + 0.045 * Math.sin(a * 2 + f[2]) + 0.035 * Math.sin(a * 3 + f[0]) + 0.02 * Math.sin(a * 5 + f[1]);
     const X = r.x + Math.cos(a) * r.half * e;
     return [X, Math.min(r.y + Math.sin(a) * r.tall * e + Math.cos(a) * lean * r.tall, r.floor + Math.sin(X * 0.09) * 0.7)];
   });

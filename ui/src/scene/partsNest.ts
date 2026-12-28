@@ -7,7 +7,7 @@ import type { Helper } from "./helper.ts";
 import { Loop } from "./loop.ts";
 import { clamp, lerp, nearing, soft, type Point } from "./math.ts";
 import { glow, outline, shine, surface } from "./nestGround.ts";
-import type { NestPlan } from "./nestPlaces.ts";
+import type { NestPlan, Room } from "./nestPlaces.ts";
 import { waysOf, type Stand } from "./road.ts";
 import { drawSign } from "./signs.ts";
 import { caveOf, coatOf, GARDEN, INSIDE, tones } from "./soils.ts";
@@ -31,6 +31,8 @@ export class PartsNest {
   speed = 1;
   margin: Margin = { left: 0, top: 0, right: 0, bottom: 0 };
   readonly colony = new Colony();
+  /** The chamber the page speaks of: `part`, or undefined for none. */
+  ring: string | null | undefined;
   #c: CanvasRenderingContext2D;
   #words: HTMLElement;
   #events: PartsEvents;
@@ -50,9 +52,10 @@ export class PartsNest {
     this.canvas = canvas; this.#words = words; this.#events = events; this.#helper = helper;
     this.#c = canvas.getContext("2d", { alpha: false })!;
     const at = (e: MouseEvent) => { const r = canvas.getBoundingClientRect(); return this.#leafAt(e.clientX - r.left, e.clientY - r.top); };
-    canvas.addEventListener("pointermove", (e) => { const id = at(e); canvas.style.cursor = id === null ? "" : "pointer"; this.point(id, e.clientX, e.clientY); });
+    const hall = (e: MouseEvent) => { const r = canvas.getBoundingClientRect(); return this.#hallAt(e.clientX - r.left, e.clientY - r.top); };
+    canvas.addEventListener("pointermove", (e) => { const id = at(e); canvas.style.cursor = id === null && !(events.onEnter && hall(e)) ? "" : "pointer"; this.point(id, e.clientX, e.clientY); });
     canvas.addEventListener("pointerleave", () => this.point(null));
-    canvas.addEventListener("click", (e) => { const id = at(e); if (id !== null) events.onPick?.(id); });
+    canvas.addEventListener("click", (e) => { const id = at(e), into = hall(e); if (id !== null) events.onPick?.(id); else if (into) events.onEnter?.(into.home.part); });
   }
   size(width: number, height: number, scale: number): void {
     this.#width = width; this.#height = height; this.#scale = scale;
@@ -135,6 +138,9 @@ export class PartsNest {
   // ---------------------------------------------------------------- what lies where
   #place(job: Job): { x: number; y: number } { const { plan, dir } = this.#dug!, x = plan.mouth + dir * job.at; return { x, y: surface(plan, x) }; }
   #heap(job: Job): { x: number; y: number } { const { room, ways } = job.home; return { x: room.x + SPOTS[job.spot % SPOTS.length] * room.half * ways.ground.side, y: room.floor - 1 }; }
+  #hallAt(x: number, y: number): Hall | undefined { return this.#dug?.halls.find(({ home: { room: r } }) => Math.abs(x - r.x) < r.half && y > r.y - r.tall && y < r.floor + 6); }
+  /** Where the chamber of a part is, for who goes closer to it. */
+  where(part: string | null): Room | undefined { return this.#dug?.halls.find((h) => h.home.part === part)?.home.room; }
   /** Whose leaf, pieces or ant is there. */
   #leafAt(x: number, y: number): number | null {
     if (!this.#dug) return null;
@@ -183,6 +189,7 @@ export class PartsNest {
         c.strokeStyle = `rgba(${INSIDE.need},${lights.waits})`; c.lineWidth = 5; c.stroke(path);
       }
       if (lights.failed > 0.01) { c.strokeStyle = `rgba(${INSIDE.failed},${lights.failed})`; c.lineWidth = 3; c.stroke(path); }
+      if (part === this.ring) { c.strokeStyle = `rgb(${INSIDE.line})`; c.lineWidth = 3; c.stroke(path); }
       if (part === null) { c.setLineDash([7, 7]); c.strokeStyle = `rgba(${INSIDE.line},.9)`; c.lineWidth = 2; c.stroke(path); c.setLineDash([]); }
     }
     for (const { ant, stand } of ants) if (!ant.inRoom && !ant.onGround) this.#ant(ant, stand, cave, light);

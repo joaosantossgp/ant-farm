@@ -25,6 +25,8 @@ by `test_kit.py` and `test_scene.py`.
   a nest, and the life of a leaf in the nest by parts: nobody comes or goes in sight, no piece is made or lost. No page.
 - `measure_window.py`: the same for the whole app, with 40 invented projects, or as many as it is told, and an invented GitHub. By hand too.
 - `look_at_parts.py`: opens a window with the nest by parts, an invented project, to look at. Nothing of the app, not one of the checks.
+- `look_at_structure.py`: the same for the three ways to see how a project is built (issue 44), with a bar to choose one. It reads this repository
+  from git; the project of 5,000 files is invented. `structure.test.ts`: that no file is lost on the way, and that grains lie well.
 - `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.

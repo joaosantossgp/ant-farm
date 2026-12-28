@@ -9,6 +9,7 @@ The page of the window: React, Tailwind and Vite, built into `ui/dist`, which gi
   radius; `src/index.css` holds the few rules a class cannot say.
 - Then by job: `ui/src/screens/AGENTS.md`, `ui/src/components/AGENTS.md`,
   `ui/src/lib/AGENTS.md`, `ui/src/dev/AGENTS.md` and `ui/src/scene/AGENTS.md`, the drawing.
+- `structure.html` and `ui/src/structure/AGENTS.md`: three looks to choose from, not in the app.
 - `scene.html` shows that drawing alone, with invented projects; the build leaves it out.
 
 ## What breaks silently

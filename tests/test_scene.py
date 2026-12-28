@@ -11,7 +11,7 @@ class Scene(unittest.TestCase):
     def test_in_node(self):
         node = shutil.which("node")
         self.assertIsNotNone(node, "install Node 22.18 or later: README.md, Set up")
-        for name in ("places.test.ts", "scene.test.ts"):
+        for name in ("places.test.ts", "scene.test.ts", "structure.test.ts"):
             with self.subTest(name):
                 run = subprocess.run([node, HERE / name], capture_output=True, encoding="utf-8", timeout=120)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
