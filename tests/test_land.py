@@ -31,7 +31,10 @@ LAND = {
                                                 "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}],
                "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "why": TEXT}],
-    "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
+    "queued": MAYBE_COUNT,
+    "queue": ({"on": bool, "at_once": COUNT, "until": {"stopped", "limit"}, "broken": bool, "most": COUNT, "since": MAYBE_TEXT, "again": MAYBE_TEXT, "why": MAYBE_TEXT,
+               "is": {"works", "nothing_ready", "limit", "machine", "opening", "none", "unreadable"}, "ended": ({"at": TEXT, "why": TEXT}, None)}, None),
+    "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
     "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
     "usual": {"minutes": USUAL, "week_share": USUAL},
@@ -571,7 +574,8 @@ class Land(Demo):
         (self.records / "runs/7").mkdir()
         (self.records / "runs/7/run.log").write_text(LOG, encoding="utf-8")
         config = self.root / "demo.json"
-        config.write_text(json.dumps({"projects": [self.project.config, self.project.config | {"records": "gone"}]}), encoding="utf-8")
+        queued = self.project.config | {"queue": ["C:/none/none.exe"]}
+        config.write_text(json.dumps({"projects": [queued, queued | {"records": "gone"}]}), encoding="utf-8")
         api = window.Api(config)
         with mock.patch.object(Project, "look_at_github") as look:
             answer = api.land({"stamp": None})
@@ -646,7 +650,10 @@ class Example(unittest.TestCase):
         self.assertEqual({item["kind"] for item in waits}, {"question", "green", "stopped", "label"})
         self.assertTrue(all((item["kind"] == "question") == bool(item["questions"]) for item in waits))
         self.assertEqual({(len(item["questions"]) > 1, item["conversation"] is None) for item in waits if item["questions"]}, {(True, True), (False, False)})
-        for key in ("limited", "problem", "cut", "failed", "about", "queued", "next", "last"):
+        queues = [project["queue"] for project in projects if project["queue"]]
+        self.assertEqual({queue["is"] for queue in queues}, LAND["queue"][0]["is"])
+        self.assertTrue(any(queue["broken"] for queue in queues) and {(True, "none"), (False, "works")} <= {(queue["on"], queue["is"]) for queue in queues})
+        for key in ("limited", "problem", "cut", "failed", "about", "queued", "queue", "next", "last"):
             self.assertEqual({bool(project[key]) for project in projects}, {True, False}, key)
         self.assertTrue({None, 0} <= {project["queued"] for project in projects})
         self.assertTrue(any(None in project["week"] for project in projects) and any(project["github"]["failed"] for project in projects))

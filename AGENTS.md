@@ -37,13 +37,13 @@ From the root. Setup and how to open the window: `README.md`.
    file git does not ignore, tests and docs included. What is specific goes in `config.local.json`. Examples and
    fixtures are invented and say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
    private too and only in the main checkout: add a new project's names there, never quote it.
-2. **In a followed project the window does what the person clicks, and nothing else.** One click, one task, on the projects,
-   labels and driver of the config. It may: open the driver for the task; leave the driver a stop or an answer as a file; to a
-   task with no run, comment the answer and take off the label that waits; file one next step of a research as one issue, once,
-   in the words of the research and nothing else, never with the label that lets it start.
-   It opens the driver for work that is ready to be let in only after an OK in a dialog of Windows, for the commit shown there;
-   it never merges. **Two limits:** what the window cannot do at the click waits in a line, and is done up to a day later, also
-   when the window was closed and opens again; and the driver keeps that yes, so when it stopped before the merge, a later start
+2. **In a followed project the window does what the person clicks, and nothing else.** One click, one task, but for the queue below, on the projects,
+   labels and driver of the config. It may: open the driver for the task; leave the driver a stop or an answer as a file; to a task with no run, comment the answer
+   and take off the label that waits; file one next step of a research as one issue, once, in the words of the research and nothing else, never with the
+   label that lets it start; turn the queue of a project on or off, with how many at once and until when: while it is on, the driver starts its ready
+   tasks one after the other, also with the window closed. It opens the driver for work that is ready to be let in only after an OK
+   in a dialog of Windows, for the commit shown there; it never merges. **Two limits:** what the window cannot do at the click waits in a line, and is
+   done up to a day later, also when the window was closed and opens again; and the driver keeps that yes, so when it stopped before the merge, a later start
    goes on to it with no new dialog, whatever the commit is by then. All else is read-only: no other write, lock or `gh` call
    that changes something, and no read in the driver's way. Only `ant_farm/acts.py` acts. **An agent never makes such a
    click**, nor calls that file on a real project.

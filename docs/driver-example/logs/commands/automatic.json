@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "queue": {
+    "on": true,
+    "at_once": 2,
+    "until": "stopped"
+  },
+  "at": "2030-01-08T08:00:00+00:00"
+}

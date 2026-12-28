@@ -15,7 +15,8 @@ that it and the window agree on, the same for every project. This is **version 1
 
 - **Its entry in the config**, each key as in `docs/data-sources.md`. With a driver: `records`, `worktrees`, `stages`, and `driver`,
   the command that opens it: the whole path of an `.exe`, then its arguments, with `{issue}` where the number goes. It runs in
-  the `root` of the project. The number is all that the window puts in.
+  the `root` of the project. The number is all that the window puts in. Optional: `queue`, the command that opens "The queue that goes on by itself",
+  below, a list like `driver` with nothing to fill in. Without it the project has no switch.
 - **Its labels**: which one waits for the person, which one may start, which prefix an issue has exactly once, which says priority.
 - **Records that git ignores**, in a folder of their own. The folder must exist before the first start: without it the window
   cannot know that no run waits, and starts nothing. They hold titles, prompts and paths, and never go to GitHub.
@@ -43,13 +44,14 @@ window never holds one open against the driver.
 
 | File | What is in it | What may be missing |
 |---|---|---|
-| `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
+| `<records>/standard.json` | `{"version": 1}`, written at each start. With a queue, also `at_once`: the most tasks that it runs at the same time | The whole file, until the first start: it counts as 1. `at_once`: 1 |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
 | `run-<number>.lock` | The same, by the same rules, of each further run at the same time, as `run-2.lock`. It can be there alone, after the run of `run.lock` ended. The window shows every one, whatever the number, and a task that two files name once. Part of version 1 on purpose, though a window from before 2026-12-28 misreads it: update the window first (`docs/decisions.md`) | All of them: a driver with one run at a time never writes one |
 | `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task. Stage 3 makes its branch and its work folder, once for each run: with it the window forgets what the log says of a run that was discarded | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
 | `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
+| `<records>/queue.json` | What the queue that goes on by itself does now: below | The whole file: no such queue is there |
 
 **What the agent does, says and thinks** goes in `run.log` as it happens, each on one line. All of it is optional:
 
@@ -146,7 +148,7 @@ The window does not use either yet. In `run.log`,
 
 ## What the window may ask
 
-Only after a click of the person, for one task. There are two ways to ask the driver, and no other.
+Only after a click of the person, for one task. There are two ways to ask the driver, and no other but the queue, below.
 
 **It opens the driver for a task.** That means: start it, or go on with its saved run. **For a run that is held, it is the yes for the
 merge**, unless an answer waits for that run. So the window opens it for a held run only after the person said yes in a dialog of
@@ -194,6 +196,30 @@ the label to be put on again: after an answer it is gone.
 | Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |
 
 What is not known is looked for again, and is never sent twice. After a refusal a new click is a new act.
+
+## The queue that goes on by itself
+
+Optional. The person turns it on once, and the driver starts the ready tasks one after the other, also with the window closed, until it is turned off or
+until the limit. Which task comes next is a rule of the driver, and no AI is asked. It lets nothing in that the driver would not let in alone.
+
+**What the person wants:** `<records>/commands/automatic.json`, as in the [example](driver-example/logs/commands/automatic.json). Only the window writes it, whole and
+only at a click; the driver reads it before each task it picks. A file that is broken, or of another `version`, counts as off.
+
+- `on`: when it is false nothing more starts. What runs goes on to its end: to stop a task there is `stop`.
+- `at_once`: how many tasks at the same time, at most the `at_once` of `<records>/standard.json`.
+- `until`: with `stopped`, when nothing can start or the limit is used, the queue waits and looks again. With `limit`, it ends when the limit refuses a start.
+
+**What it does:** `<records>/queue.json`, which only the driver writes, and takes away at the end. Why it ended goes in `queue.log`.
+
+- `pid`, and `since`, the instant when it began. A process that began later than that is another one with the same number: the computer restarted.
+- `doing`: `works`, `nothing_ready`, `limit`, or `machine` when something of the computer failed (no memory, no login, no network).
+- `again`: the instant when it looks again, or null. `why`: one sentence, or null.
+
+**One queue for each project:** a second one that finds the first alive ends at once. While it waits it holds no `run.lock`, which would keep the clicks of the person in the line.
+
+At "on" the window writes the file and then opens the `queue` of the config, as it opens the driver, unless one is there or was just opened. Off, and a change
+of number, only write the file. When it is on and nobody works (the computer restarted, it failed, the limit ended it) the window says so, with the last
+reason of `queue.log`, and opens nothing by itself: that takes a click.
 
 ## What nobody may assume
 

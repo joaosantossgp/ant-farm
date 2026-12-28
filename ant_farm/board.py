@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from ant_farm import failures, github, records
+from ant_farm import failures, github, kept, records, shared
 from ant_farm.parts import Parts
 
 GITHUB_EVERY_S = 5 * 60
@@ -312,6 +312,32 @@ class Project:
         except OSError:
             return None
 
+    def queue(self) -> dict | None:
+        """What the person wants of the queue that goes on by itself, and in `is` what it does: "opening" until it says so, "none" when nobody
+        works, "unreadable" when that is not known. None: the config does not say how to open one."""
+        if "queue" not in self.config:
+            return None
+        found = records.read_queue(self.folder) if self.folder.is_dir() else {"state": "unreadable"}
+        said = {"since": None, "again": None, "why": None, "ended": None}
+        if found["state"] == "alive":
+            said |= {"is": found["doing"]} | {key: found[key] for key in ("since", "again", "why")}
+        elif found["state"] == "unreadable":
+            said["is"] = "unreadable"
+        elif opened := self._opened_queue():
+            said |= {"is": "opening", "since": opened}
+        else:
+            said |= {"is": "none", "ended": self._queue_end()}
+        return records.read_automatic(self.folder) | {"most": records.queue_at_once(self.folder)} | said
+
+    def _opened_queue(self) -> datetime | None:
+        """When a window opened the queue, while that process is there."""
+        try:
+            opened = opened_queues().get(str(self.folder))
+            at = opened and records.instant(opened["at"])
+            return at if at and records.still_there(opened["pid"], at) else None
+        except (OSError, ValueError):
+            return None  # a click says that the file is broken
+
     def _view(self, folder: Path, issue: int, now: datetime | None) -> dict:
         return records.run_view(self._log(folder, issue), now, self.config["root"], self.config["worktrees"])
 
@@ -448,6 +474,16 @@ class Project:
             if pr and pr["mergedAt"]:
                 item["at"] = records.instant(pr["mergedAt"])
         return sorted(merged.values(), key=lambda item: item["at"], reverse=True)
+
+
+def opened_queues() -> dict:
+    """The last process that a window opened for the queue of each folder of records: {folder: {"pid", "at"}}."""
+    def checked(found) -> dict:
+        if not isinstance(found, dict) or not all(isinstance(one, dict) and type(one.get("pid")) is int and isinstance(one.get("at"), str) for one in found.values()):
+            raise ValueError("it is not a list of queues")
+        return found
+
+    return kept.read(shared() / "queues.json", {}, checked)
 
 
 def _take_turns() -> None:

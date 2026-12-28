@@ -47,7 +47,7 @@ class Example(Demo):
 
     def shop(self, without: tuple = (), **more) -> Project:
         """The project of the example, put in a folder of this test."""
-        config = self.given | {"root": str(self.place), "driver": [self.program, *self.given["driver"][1:]]} | more
+        config = self.given | {"root": str(self.place)} | {key: [self.program, *self.given[key][1:]] for key in ("driver", "queue")} | more
         file = self.root / "shop.local.json"
         file.write_text(json.dumps({"projects": [{key: value for key, value in config.items() if key not in without}]}), encoding="utf-8")
         api = window.Api(file)
@@ -56,10 +56,15 @@ class Example(Demo):
 
     def test_the_example_is_what_the_window_reads(self):
         project, now = self.shop(), datetime(2030, 1, 8, 12).astimezone()
-        with mock.patch.object(records, "pid_alive", return_value=True):
+        with mock.patch.object(records, "pid_alive", return_value=True), mock.patch.object(records, "still_there", return_value=True):
             board, short = project.board(), land.land(project, 0, now, {"five_hour": None, "seven_day": None})
         self.assertEqual((board["error"], short["problem"], [notice["title"] for notice in board["notices"]]), (None, None, []))
         self.assertEqual((board["running"][0]["issue"], short["driver"], board["queue_end"]["why"]), (9, "running", "nothing can start: 2 issues wait for the owner"))
+        self.assertEqual(short["queue"], {
+            "on": True, "at_once": 2, "until": "stopped", "broken": False, "most": 2, "is": "limit", "since": records.instant("2030-01-08T08:00:01+00:00"),
+            "again": records.instant("2030-01-08T13:00:00+00:00"), "why": "84% of the 5-hour Claude quota is used (cap 80%)", "ended": None})
+        with mock.patch.object(records, "still_there", return_value=False):
+            self.assertEqual([project.queue()[key] for key in ("on", "is", "ended")], [True, "none", board["queue_end"]])
         asks, green = short["waits"]
         self.assertEqual((asks["issue"], asks["kind"], asks["questions"][0]["recommended"], asks["conversation"][-1]), (7, "question", "Blue", "7"))
         self.assertEqual((green["issue"], green["kind"], green["pr"]), (8, "green", 18))
@@ -76,6 +81,13 @@ class Example(Demo):
         acts._tell(entry | {"id": given["id"]}, text)
         self.assertEqual(json.loads((self.place / "logs/commands/inbox" / written.name).read_text(encoding="utf-8")), given)
         self.assertEqual(written.stem, given["id"])
+        wanted = self.place / "logs/commands/automatic.json"
+        before = json.loads(wanted.read_text(encoding="utf-8"))
+        wanted.unlink()
+        with mock.patch.object(records, "still_there", return_value=True):
+            self.assertIsNone(acts.turn_queue([self.shop()], {"project": 0, "kind": "on", "at_once": 2, "until": "stopped"}))
+        after = json.loads(wanted.read_text(encoding="utf-8"))
+        self.assertEqual(after | {"at": before["at"]}, before)
         receipt, = (EXAMPLE / "logs/commands/receipts").glob("*.json")
         answered = {"id": receipt.stem, "folder": str(self.place / "logs"), "step": "told", "moved": entry["moved"]}
         acts._receive(answered, acts._command(answered))
@@ -93,10 +105,11 @@ class Example(Demo):
 
         says("does not say how to open its driver", self.shop(without=("driver",)))
         says("the program of its driver does not exist", self.shop(driver=["C:/none/none.exe", "{issue}"]))
+        says("the program of its queue does not exist", self.shop(queue=["C:/none/none.exe"]))
         says("no words for what a merge publishes", self.shop(without=("publishes",)))
         says("its folder is not on this computer", self.shop(root="C:/none/none"))
         says("its driver has never run", self.shop(records="other"))
-        says("it has no driver", self.shop(without=("driver", "records", "worktrees", "stages")))
+        says("it has no driver", self.shop(without=("driver", "queue", "records", "worktrees", "stages")))
         says("GitHub has no label blocked, which the config calls waits", self.shop(labels=self.given["labels"] | {"waits": "blocked"}))
         says("GitHub has no label unseen, which the config calls new", self.shop(labels=self.given["labels"] | {"new": "unseen"}))
         says("GitHub has no label that begins with rank:", self.shop(labels=self.given["labels"] | {"priority": "rank:"}))
@@ -107,6 +120,7 @@ class Example(Demo):
             says("its GitHub cannot be read")
         for name, text, words in (
                 ("standard.json", '{"version": 2}', "follows version 2 of the standard"), ("standard.json", "{", "follows version unreadable"),
+                ("commands/automatic.json", "{", "its queue counts as off"), ("queue.json", "{", "nobody knows whether its queue works"),
                 ("run.lock", "{", "its run.lock cannot be read"), ("ledger.jsonl", "{\n", "its ledger has lines that cannot be read: 1"),
                 ("runs/7/state.json", "{", "the saved run of #7 cannot be read"), ("runs/8/run.log", "10:00:00 hello\n", "the log of #8 names no stage")):
             before = (logs / name).read_text(encoding="utf-8")

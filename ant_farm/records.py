@@ -12,6 +12,8 @@ The records folder of a project holds:
   run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
   run-<number>.lock       the same, of each further run at the same time
   queue.log               "--- <instant>" and then how that queue ended, a line each
+  queue.json              {"pid", "since", "doing", "again", "why"} while the queue that goes on by itself is there
+  commands/automatic.json {"version", "queue": {"on", "at_once", "until"}, "at"}: what the person wants of it. Only the window writes this one
 """
 from __future__ import annotations
 
@@ -32,9 +34,12 @@ _kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD
                                 wintypes.DWORD, wintypes.HANDLE]
 _kernel.OpenProcess.restype = wintypes.HANDLE
 _kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+_kernel.GetProcessTimes.argtypes = [wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4]
 _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 
 VERSION = 1  # of the standard in docs/driver.md
+UNTIL = ("stopped", "limit")  # until when a queue goes on
+DOING = ("works", "nothing_ready", "limit", "machine")  # what a queue says that it does
 QUESTIONS = 8  # the most that one comment can ask
 ASKED_LIMIT = 8_000  # characters of their texts together: the answer quotes them, and must fit in TEXT_LIMIT of acts.py
 DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
@@ -94,6 +99,18 @@ def pid_alive(pid: int) -> bool:
     return code.value == 259  # still active; an exited process opens while someone holds a handle to it
 
 
+def still_there(pid: int, at: datetime) -> bool:
+    """Whether the process that had this number at `at` still runs. After the computer restarts, the number can be of any other."""
+    handle = _kernel.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return False  # gone, or of another user: what the person opened can be asked
+    times = [wintypes.FILETIME() for _ in range(4)]
+    known = _kernel.GetProcessTimes(handle, *map(ctypes.byref, times))
+    _kernel.CloseHandle(handle)
+    born = (times[0].dwHighDateTime << 32 | times[0].dwLowDateTime) / 1e7 - 11_644_473_600  # Windows counts from 1601
+    return bool(known) and born <= at.timestamp() + 60 and pid_alive(pid)  # a minute: the clock can have been set meanwhile
+
+
 def read_lock(folder: Path, name: str = "run.lock") -> dict:
     """{"state": "none" | "alive" | "dead" | "unreadable", "issue", "pid"}"""
     try:
@@ -132,6 +149,45 @@ def version(folder: Path) -> int | str | None:
         return None
     except (OSError, ValueError, KeyError, TypeError):
         return "unreadable"
+
+
+def queue_at_once(folder: Path) -> int:
+    """How many tasks at once the queue of this driver takes. 1: it does not say."""
+    try:
+        found = json.loads(read_text(folder / "standard.json"))["at_once"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return 1
+    return found if type(found) is int and found > 1 else 1
+
+
+def read_automatic(folder: Path) -> dict:
+    """What the person wants of the queue. A file that is `broken` counts as off."""
+    off = {"on": False, "at_once": 1, "until": "stopped", "broken": False}
+    try:
+        found = json.loads(read_text(folder / "commands/automatic.json"))
+        wanted = {key: found["queue"][key] for key in ("on", "at_once", "until")}
+        good = (found["version"] == VERSION and type(wanted["on"]) is bool and type(wanted["at_once"]) is int and wanted["at_once"] > 0
+                and wanted["until"] in UNTIL)
+    except FileNotFoundError:
+        return off
+    except (OSError, ValueError, KeyError, TypeError):
+        good = False
+    return wanted | {"broken": False} if good else off | {"broken": True}
+
+
+def read_queue(folder: Path) -> dict:
+    """{"state": "none" | "alive" | "dead" | "unreadable", "doing", "since", "again", "why"}, as the queue itself says it."""
+    try:
+        found = json.loads(read_text(folder / "queue.json"))
+        pid, since, again, why = int(found["pid"]), instant(found["since"]), found.get("again"), found.get("why")
+        if found["doing"] not in DOING or not isinstance(why, str | None):
+            raise ValueError("it is not in the form")
+        again = None if again is None else instant(again)
+    except FileNotFoundError:
+        return {"state": "none"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"state": "unreadable"}
+    return {"state": "alive" if still_there(pid, since) else "dead", "doing": found["doing"], "since": since, "again": again, "why": why}
 
 
 def instant(text: str) -> datetime:
