@@ -212,6 +212,15 @@ test("the ideas of a project: what became of each, and what was written stays wh
   for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));
 });
 
+test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
+  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none })));
+  const asks = wait({ kind: "question", question: { text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null } }), lost = land(2, { problem: "x" });
+  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você cerca de 4 min Blue or red? há 5 h P1 Parou: Paint sem data P0 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+  assert.equal(panel(land(0)), "O que espera você Nada espera você agora");
+  assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
+  assert.equal(panel(lost), "O que espera você Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+});
+
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
   const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
   const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");

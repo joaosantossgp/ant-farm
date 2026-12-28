@@ -25,6 +25,7 @@ import { Farm } from "./Farm";
 import { LimitLines, LimitPanel, plansOf } from "./Limits";
 import { NestBar, type PanelName } from "./NestBar";
 import { Task } from "./Task";
+import { WaitingPanel } from "./Waiting";
 
 const DevBar = lazy(() => import("@/dev/DevBar")); // asked for when dev mode is entered, never before
 
@@ -71,7 +72,7 @@ export function Home() {
   const [near, setNear] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
-  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | PanelName | null>(null);
+  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | "waiting" | PanelName | null>(null);
   const [part, setPart] = useState<string | null>(null); // whose panel is open, with `open` at "part"
   const [last, setLast] = useState<Click | null>(null);
   const [map, setMap] = useState<"over" | "held" | null>(null);
@@ -186,6 +187,7 @@ export function Home() {
 
   const plans = lands && places.length ? plansOf(lands) : [];
   const functions: PageFunction[] = [
+    { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => setOpen("waiting") },
     ...(here ? [
       { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") }, { name: "Ideias", icon: "thought" as const, words: "ideia nova", run: () => setOpen("ideas") },
       { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
@@ -296,6 +298,7 @@ export function Home() {
 
         {open === "list" ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
         {open === "plans" && plans.length ? <LimitPanel plans={plans} projects={projects} now={now} onAsk={() => void callBridge("refresh_limit", {}).then(again, () => {})} onClose={() => setOpen(null)} /> : null}
+        {open === "waiting" ? <WaitingPanel projects={projects} now={now} onTask={enterAt} onClose={() => setOpen(null)} /> : null}
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
             {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}
