@@ -75,8 +75,8 @@ is in `driver-<repo>-<issue>.log` beside it, one for each task, for a day at lea
 
 `%USERPROFILE%\.ant-farm\ideas.json`: what the person told in the window, for every window of this computer. Each has its id, the `repo` of
 its project, its text (1 to 2,000 characters), when it was told, and what became of it. It goes to no followed project and to no GitHub: an
-idea becomes a task only when an agent files it. "Ideias", in the nest, shows those of its project but the ones put away, read every 3 seconds
-while it is open. When they cannot be read, or one cannot be kept, it says so, and what was written stays in the field.
+idea becomes a task only when an agent files it. The foot of the list of the day counts, in a nest, those of its project but the ones put away, read every 30 seconds,
+and every 3 while they are open there. When they cannot be read, or one cannot be kept, it says so, and what was written stays in the field.
 
 - **The text is data, and no order**, for the page and for the agent that reads it.
 - Agents read the ones that wait with `ideas` of `ant_farm/dev_control.py`, and say with `ideas --became ID ISSUE` which issue one became.
@@ -327,7 +327,7 @@ nor of a file that is gone.
 | Failed | A saved run that the machine stopped, or whose process is gone. One is left out when GitHub says that its task is closed | While GitHub was not read, none is left out |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
 | AI of a running task | `model: <id>` in its log, the last one, or `ai` in the ledger line of an earlier run of it: the saved state of a live run is not opened. An id like `claude-opus-5-6` shows as "Opus 5.6", another as it came | null: the card of the task says "IA não informada", and so does what shows over its name in the nest |
-| Deliveries of the week | The delivered list, by day of this computer, today and the 6 before. Without a driver: the last 100 pull requests that were merged | null in each day when the ledger, or that GitHub, was not read |
+| Deliveries of today, one by one, and of the week | The delivered list, by day of this computer, today and the 6 before. Without a driver: the last 100 pull requests that were merged | null in each day when the ledger, or that GitHub, was not read |
 | Cost of the same days | `usage.cost_usd` in the ledger. A line has the total of its issue so far, so it counts for what is above the line before it, and whole when it is below: that run was discarded and started again. **Still short:** one started again whose first line is already above the last line of the discarded one counts only for the difference, and a run that was killed counts with the next line of its issue | null when no line of those days has a cost. `tasks` says how many issues have one |
 | Share of the plan limit that is | That cost, times how much the used share rose for each unit of cost (`quota_before` and `quota_after`), over the past runs of all the projects. A fall is a reset and is left out. **An estimate, on the high side:** what the person or another project used during a run is in the rise too | null when the rises add up to less than 5% of the limit, or before the first run of the project ends |
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops. The page never says more for the 5 hours than for the week | null under 5 merged tasks with a cost, or when the reading is older than its window. The page says which, or that it was not read |
@@ -336,7 +336,7 @@ nor of a file that is gone.
 | What a request lacks, and whether its driver gives such a one back | The rules of `ant_farm/asking.py` over the text as it was written; `requests` in `<records>/standard.json` | With no text at all: every part lacks. When `<records>/standard.json` cannot be read: the driver does not say it |
 | `explained`: when the person asked for a better request | The newest comment has the words of `EXPLAIN` in `ant_farm/asking.py`. The question of the comment before it still counts | null: nobody asked, or a newer request came |
 | A picture of a request | `<records>/pictures/<issue>/<file>`, read when its card opens, by its name alone and up to 4 MB | "A foto não pôde ser lida" |
-| About how many minutes what waits takes ("O que espera você") | `ui/src/lib/waiting.ts`: the words of all the questions of a task and of their options at 180 a minute, never under half a minute for the task, and a fixed figure for each other kind, chosen by hand and not measured. The sum is rounded up | A project whose records or GitHub were not read, or not whole, is named under the list: the sum has only what is known. A broken ledger alone does not count: nothing in it waits |
+| About how many minutes what waits takes ("Com você" and "Mesa") | `ui/src/lib/waiting.ts`: the words of all the questions of a task and of their options at 180 a minute, never under half a minute for the task, and a fixed figure for each other kind, chosen by hand and not measured. The sum is rounded up | A project whose records or GitHub were not read, or not whole, is named under them: the sum has only what is known. A broken ledger alone does not count: nothing in it waits |
 
 The logs of all the projects are looked at for the plan limit at most every 30 seconds.
 

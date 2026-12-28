@@ -1,9 +1,9 @@
 /** The other end of `helper.ts`: heavy pictures, away from the page's own time. */
 import { paintView, raise, type Heights, type View } from "./ground.ts";
-import { placeNest, smaller, type NestPlan } from "./nestPlaces.ts";
+import { placeNest, shift, smaller, type NestPlan } from "./nestPlaces.ts";
 import { paintNest, type NestOrder } from "./nestGround.ts";
 
-export type NestAsk = Omit<NestOrder, "plan"> & { planWidth: number; planHeight: number; before?: NestPlan;
+export type NestAsk = Omit<NestOrder, "plan"> & { planLeft: number; planWidth: number; planHeight: number; before?: NestPlan;
   /** `share`: of the largest chamber. 0 keeps its place and digs nothing. */
   rooms: { id: number; share: number }[];
 };
@@ -16,8 +16,8 @@ export type Jobs = {
 const work: { [K in keyof Jobs]: (ask: Jobs[K][0]) => Jobs[K][1] } = {
   raise,
   view: paintView,
-  nest: ({ rooms, planWidth, planHeight, before, ...order }) => {
-    const plan = placeNest(rooms, planWidth, planHeight, order.height - planHeight + 90, before), shares = new Map(rooms.map(({ id, share }) => [id, share]));
+  nest: ({ rooms, planLeft, planWidth, planHeight, before, ...order }) => {
+    const plan = shift(placeNest(rooms, planWidth, planHeight, order.height - planHeight + 90, before && shift(before, 0)), planLeft), shares = new Map(rooms.map(({ id, share }) => [id, share]));
     plan.rooms = plan.rooms.filter(({ id }) => shares.get(id)).map((room) => (shares.get(room.id) === 1 ? room : smaller(room, shares.get(room.id)!)));
     return { plan, picture: paintNest({ ...order, plan }) };
   },

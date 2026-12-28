@@ -87,7 +87,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     unknown = {
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
         "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "limited": None, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
-        "queued": None, "next": None, "last": None, "week": [None] * DAYS,
+        "queued": None, "next": None, "last": None, "today": None, "week": [None] * DAYS,
         "spent": {"week": None, "week_share": None, "tasks": 0}, "usual": {"minutes": None, "week_share": None}, "github": project.github_look()}
     try:
         return unknown | _read(project, now, rates)
@@ -145,7 +145,8 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
 def _delivered(project: Project, merged: list[dict], now: datetime) -> dict:
     """`merged`: the newest first."""
     days = [item["at"].date() for item in merged]
-    return {"last": project.titled({key: merged[0][key] for key in ("issue", "title", "at")}) if merged else None,
+    named = lambda item: project.titled({key: item[key] for key in ("issue", "title", "at")})  # noqa: E731
+    return {"last": named(merged[0]) if merged else None, "today": [named(item) for item, day in zip(merged, days) if day == now.date()],
             "week": [days.count(now.date() - timedelta(days=DAYS - 1 - day)) for day in range(DAYS)]}
 
 

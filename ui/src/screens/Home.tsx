@@ -11,6 +11,7 @@ import { useFocusKept } from "@/components/useFocusBack";
 import { WhoIsWho } from "@/components/WhoIsWho";
 import { actOf, askedOf, oneClick, unsaidOf, type Asked } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
+import { callsOf } from "@/lib/day";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
 import { keyOf, type Waiting } from "@/lib/waiting";
@@ -21,7 +22,9 @@ import { SOILS } from "@/scene/soils";
 import { drawFigure } from "@/scene/whoIsWho";
 
 import { AllTasks } from "./AllTasks";
+import { Day } from "./Day";
 import { Ended } from "./Deeds";
+import { Desk, Where } from "./Desk";
 import { Farm } from "./Farm";
 import { KeptFailures } from "./KeptFailures";
 import { LimitLines, LimitPanel, plansOf } from "./Limits";
@@ -30,7 +33,6 @@ import { NestBar, type PanelName } from "./NestBar";
 import { Opening } from "./Opening";
 import { Reports } from "./Reports";
 import { Task } from "./Task";
-import { WaitingPanel } from "./Waiting";
 
 const DevBar = lazy(() => import("@/dev/DevBar")); // asked for when dev mode is entered, never before
 
@@ -82,7 +84,7 @@ export function Home() {
   const [near, setNear] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
-  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | "waiting" | "reports" | "management" | PanelName | null>(null);
+  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | "day" | "waiting" | "reports" | "management" | PanelName | null>(null);
   const [later, setLater] = useState<ReadonlySet<string>>(new Set()); // shortcut: until the window closes. To keep it is for when somebody misses it
   const [first, setFirst] = useState<{ project: number; issue: number } | null>(null); // what the "Mesa" opens on. null: the first of its list
   const [report, setReport] = useState<string | null>(null); // the research that is open, with `open` at "reports". null: the list of them
@@ -94,7 +96,7 @@ export function Home() {
   const [used, setUsed] = useState(false); // the hint is for who has not done anything yet
   const [broken, setBroken] = useState<string | null>(null);
   const [dev, setDev] = useState(false);
-  const scene = useRef<Scene | null>(null), page = useRef<HTMLElement>(null), aside = useRef<HTMLElement>(null), waiting = useRef(0);
+  const scene = useRef<Scene | null>(null), page = useRef<HTMLElement>(null), aside = useRef<HTMLElement>(null), day = useRef<HTMLElement>(null), waiting = useRef(0);
   const now = new Date();
   useFocusKept(aside);
 
@@ -170,7 +172,7 @@ export function Home() {
       if (event.ctrlKey && event.altKey && event.code === "KeyD") { event.preventDefault(); return dev ? leaveDev() : setDev(true); }
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (event.target instanceof HTMLElement && event.target.matches("input, select, textarea"))) return;
       const act = {
-        l: () => toggle("list"), m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": () => toggle("search"), "0": () => { if (!here) scene.current?.land.whole(); },
+        l: () => toggle("list"), d: () => toDay(), m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": () => toggle("search"), "0": () => { if (!here) scene.current?.land.whole(); },
         Escape: () => (open === "reports" && report !== null ? setReport(null) : open ? setOpen(null) : map ? setMap(null) : picked !== null ? setPicked(null) : leave()),
       }[event.key.toLowerCase() === "escape" ? "Escape" : event.key.toLowerCase()];
       if (!act) return;
@@ -206,19 +208,25 @@ export function Home() {
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
-  const apart = size - 48 - 32 * look.letter, both = apart >= 34 * look.letter; // the tasks and one of them fit beside each other
-  const wide = Math.min(both ? apart : size - 36, 56 * look.letter); // of the tasks, of the researches and of "Gestão"
-  const hint = !used && !open && !here, tight = hint && size < 98 * look.letter, raised = hint && size < 67 * look.letter; // no room beside the legend, nor beside the buttons
+  // The list of the day is narrow, and at a width that no card changes, or the chambers would jump. Where a nest and its card would have no room beside it, only its counts show.
+  const dayWide = Math.round(Math.min(22 * look.letter, 0.26 * size)), dayRoom = dayWide + 14, dayFolds = here !== null && size - dayRoom - 36 - 32 * look.letter < Math.max(28 * look.letter, 440), dayShut = dayFolds && open !== "day";
+  /** The keys go to the first line of the list of the day, or to its field, when what is open went away. With no line, to the list itself. */
+  const toDay = (to = "[data-lines] button") => { setUsed(true); setMap(null); setOpen(dayFolds ? "day" : null); window.setTimeout(() => (day.current?.querySelector<HTMLElement>(to) ?? day.current)?.focus()); };
+  const past = dayFolds || size - 48 - 32 * look.letter - dayRoom < 34 * look.letter ? 0 : dayRoom; // over it where there is no room beside it
+  const apart = size - 48 - 32 * look.letter - past, both = apart >= 34 * look.letter; // the tasks and one of them fit beside each other
+  const wide = Math.min(both ? apart : size - 36, 56 * look.letter), beyond = { left: 18 + past, width: wide }; // of the tasks, of the researches and of "Gestão"
+  const hint = !used && !open && !here, tight = hint && size - dayRoom < 98 * look.letter, raised = hint && size - dayRoom < 67 * look.letter; // no room beside the legend, nor beside the buttons
   const margins = {
-    land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
-    nest: { left: 0, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
+    land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18 + dayRoom + 3 * look.letter, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
+    nest: { left: dayFolds ? 0 : 18 + dayRoom, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
   };
 
   const plans = lands && places.length ? plansOf(lands) : [];
   const functions: PageFunction[] = [
-    { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => { setFirst(null); setOpen("waiting"); } },
+    { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => { if (!desk) return toDay(); setFirst(null); setOpen("waiting"); } },
+    { name: "Guardar uma ideia", icon: "thought", words: "ideias nova", run: () => toDay("textarea") },
     ...(here ? [
-      { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") }, { name: "Ideias", icon: "thought" as const, words: "ideia nova", run: () => setOpen("ideas") },
+      { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas entregas feitas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") },
       { name: "Pesquisas", icon: "search" as const, words: "estudos perguntas responder", run: () => { setReport(null); setOpen("reports"); } },
       ...(here.land.driver === "none" ? [] : [{ name: "Gestão", icon: "history" as const, words: "tempo custo medidas", run: () => setOpen("management") }]),
       { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
@@ -230,9 +238,9 @@ export function Home() {
     { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho(true) },
     { name: "Ler o GitHub de novo", icon: "history", words: "atualizar agora", run: () => refresh(projects.map(({ index }) => index)) },
   ];
-  const waits = projects.filter((land) => stateOf(land) === "waits").length, silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
+  const calls = callsOf(projects), silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
   const onAway = () => { if (here) away.current = { project: here.land.index, at: Date.now() }; };
-  const facts = here ? [here.land.running.length && !replay ? `${here.land.running.length} rodando` : "", here.land.queued ? `${here.land.queued} na fila` : "", here.land.spent.week_share ? shareWords(here.land) : ""].filter(Boolean) : [];
+  const facts = here ? [dayShut && here.land.queued ? `${here.land.queued} na fila` : "", here.land.spent.week_share ? shareWords(here.land) : ""].filter(Boolean) : [];
   const deaf = failed && lands ? { why: failed, at } : here && unheard ? { why: unheard, at: readAt ?? at } : null;
   const said = [
     replay ? <Said key="replay" icon="history" bad>{`Repetição de uma tarefa passada, não é agora: ${replay.speed} vezes mais rápido`}</Said> : null,
@@ -260,7 +268,7 @@ export function Home() {
 
         <header className={`pointer-events-none absolute inset-x-screen top-[14px] z-20 flex items-start gap-[0.6rem] *:pointer-events-auto ${size < 70 * look.letter ? "[&_kbd]:hidden" : ""}`}>
           {here ? <OutlineButton icon="arrow-left" hotkey="Esc" onClick={leave}>Terreno</OutlineButton> : null}
-          {places.length ? <OutlineButton icon="list" hotkey="L" aria-expanded={open === "list"} onClick={() => toggle("list")}>Lista</OutlineButton> : null}
+          {places.length ? <OutlineButton icon="list" hotkey="L" aria-expanded={open === "list"} onClick={() => toggle("list")}>Projetos</OutlineButton> : null}
           {here && state ? (
             <div className={`flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap ${COMES}`}>
               <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
@@ -272,14 +280,22 @@ export function Home() {
           <div className={`pointer-events-none! flex flex-1 justify-center ${!said.length ? "min-w-0" : size < 56 * look.letter ? "min-w-[9rem]" : "min-w-[13rem]"} gap-[0.6rem] *:pointer-events-auto`}>
             {said}
           </div>
-          {!plans.length ? null : <LimitLines plans={plans} now={now} tight={size < (here ? 92 : 66) * look.letter} open={open === "plans"} onOpen={() => toggle("plans")} />}
+          {!plans.length ? null : <LimitLines plans={plans} now={now} tight={size < (here ? 92 : said.length ? 78 : 66) * look.letter} open={open === "plans"} onOpen={() => toggle("plans")} />}
           {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
           <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho(true)} />
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
-          {places.length ? <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} waits={waits}>
+          {places.length ? <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} {...calls}>
             <canvas ref={drawMap} />
           </SmallMap> : null}
         </header>
+
+        {!places.length || (open === "list" && !here) || (!past && (open === "tasks" || open === "reports" || open === "management")) ? null : (
+          <Day
+            holder={day} width={dayWide} onUnfold={dayShut ? () => toDay() : null} onClose={dayFolds ? () => setOpen(null) : null}
+            lands={projects} inside={here?.land ?? null} now={now} old={failed !== null} most={window.innerHeight < 780 ? [3, 4, 2] : window.innerHeight < 960 ? [4, 5, 3] : [6, 7, 6]} picked={picked ?? wait?.issue ?? null}
+            onTask={enterAt} onQueue={() => setOpen(here ? "queue" : "list")} onAll={() => setOpen("tasks")} onLand={leave}
+          />
+        )}
 
         {here ? (
           <>
@@ -308,20 +324,20 @@ export function Home() {
                 {picked === null && here.land.driver === "none" ? <p className="part flex items-center gap-[0.55rem] rounded-panel border border-frame bg-cave px-panel py-[0.6rem] text-soft"><Icon name="nest" />Ninguém trabalha aqui sozinho ainda</p> : null}
               </aside>
             ) : null}
-            {open === "reports" ? <Reports key={here.id} land={here.land} name={report} behind={board?.parts.behind ?? null} now={now} style={{ width: wide }} acts={requests} unread={unasked} onAct={act} onTask={(issue) => { setPicked(issue); if (!both) setOpen(null); }} onOpen={setReport} onBack={() => setReport(null)} onClose={() => setOpen(null)} /> : null}
-            {open === "management" && here.land.driver !== "none" ? <Management key={here.id} land={here.land} now={now} style={{ width: wide }} onClose={() => setOpen(null)} /> : null}
-            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: wide }} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
-            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "delivered" || open === "ideas" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
+            {open === "reports" ? <Reports key={here.id} land={here.land} name={report} behind={board?.parts.behind ?? null} now={now} style={beyond} acts={requests} unread={unasked} onAct={act} onTask={(issue) => { setPicked(issue); if (!both) setOpen(null); }} onOpen={setReport} onBack={() => setReport(null)} onClose={() => setOpen(null)} /> : null}
+            {open === "management" && here.land.driver !== "none" ? <Management key={here.id} land={here.land} now={now} style={beyond} onClose={() => setOpen(null)} /> : null}
+            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={beyond} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
+            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} left={dayFolds ? 18 + 16 * look.letter : margins.nest.left} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
           </>
         ) : places.length ? (
           <>
             {open === "list" || tight ? null : (
-              <p aria-hidden="true" className="pointer-events-none absolute bottom-[12px] left-screen z-10 flex h-[max(32px,2.7rem)] items-center gap-[1.3rem] rounded-control bg-cave px-[0.9rem] text-soft *:flex *:items-center *:gap-[0.5rem]">
+              <p aria-hidden="true" style={{ left: 18 + dayRoom }} className="pointer-events-none absolute bottom-[12px] z-10 flex h-[max(32px,2.7rem)] items-center gap-[1.3rem] rounded-control bg-cave px-[0.9rem] text-soft *:flex *:items-center *:gap-[0.5rem]">
                 {close ? <><span><Icon name="ant" />rodando</span><span><Icon name="leaf" />na fila</span><span><i className="h-[8px] w-[8px] rounded-full bg-soft" />entregas de cada dia</span></>
                   : <><span><i className="h-[6px] w-[7px] rounded-[50%] bg-hot" /><i className="h-[9px] w-[12px] rounded-[50%] bg-hot" /><i className="h-[14px] w-[18px] rounded-[50%] bg-hot" />mais tarefas rodando, maior</span><span><i className="h-[10px] w-[13px] rounded-[50%] bg-need" />espera você</span></>}
               </p>
             )}
-            {hint ? <p className={`pointer-events-none absolute left-1/2 z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap ${raised ? "bottom-[calc(24px+2.9rem)]" : "bottom-[12px]"}`}>Roda do mouse aproxima, um clique entra, L abre a lista, M abre o mapa</p> : null}
+            {hint ? <p style={{ left: `calc(50% + ${dayRoom / 2}px)` }} className={`pointer-events-none absolute z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap ${raised ? "bottom-[calc(24px+2.9rem)]" : "bottom-[12px]"}`}>Roda do mouse aproxima, um clique entra, L abre os projetos, M abre o mapa</p> : null}
             <Bar label="Tamanho do terreno" className="absolute! bottom-[12px] right-screen z-10">
               <BarButton icon="minus" aria-label="Afastar" onClick={() => scene.current?.land.zoom(1 / 1.5)} /><BarButton icon="plus" aria-label="Aproximar" onClick={() => scene.current?.land.zoom(1.5)} /><BarButton hotkey="0" onClick={() => scene.current?.land.whole()}>Ver tudo</BarButton>
             </Bar>
@@ -330,9 +346,10 @@ export function Home() {
 
         {open === "list" ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
         {open === "plans" && plans.length ? <LimitPanel plans={plans} projects={projects} now={now} onAsk={() => void callBridge("refresh_limit", {}).then(again, () => {})} onClose={() => setOpen(null)} /> : null}
-        {open === "waiting" ? <WaitingPanel projects={projects} now={now} onTask={enterAt} onClose={() => setOpen(null)} desk={desk} first={first} onDesk={() => { setFirst(null); change({ desk: true }); }} onPlace={(one) => { const place = one && places.find(({ land }) => land.index === one.land.index); change({ desk: false }); if (place) enter(place.id, one.wait.issue); }} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
+        {open === "waiting" ? <Desk lands={projects} now={now} onClose={() => setOpen(null)} first={first} onPlace={(one) => { const place = one && places.find(({ land }) => land.index === one.land.index); change({ desk: false }); setOpen(null); if (place) enter(place.id, one.wait.issue); }} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
+            <Setting name="Pedidos"><Where desk={desk} onChange={(desk) => change({ desk })} /></Setting>
             {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}
             <KeptFailures keeps={chosen?.failures !== false} onChange={(failures) => change({ failures })} />
           </Settings>

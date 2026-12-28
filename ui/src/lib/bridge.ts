@@ -193,6 +193,8 @@ export type Land = {
   queued: number | null;
   next: (Titled & { issue: number }) | null;
   last: (Titled & { issue: number; at: string }) | null;
+  /** What came in today, by the clock of this computer, the newest first. null: not read. */
+  today: (Titled & { issue: number; at: string })[] | null;
   /** Deliveries of the last 7 days of this computer, today last. */
   week: (number | null)[];
   /** Of the same 7 days. `week`: nominal cost. `week_share`: about how much of the plan limit of 7 days that is, 1 being

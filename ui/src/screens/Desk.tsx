@@ -1,31 +1,36 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/Icon";
 import { Key, OutlineButton } from "@/components/OutlineButton";
+import { Segments } from "@/components/Segments";
 import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
 import type { Act, Deed, Land } from "@/lib/bridge";
 import { agoOf, fromOf, waitOf } from "@/lib/projects";
 import { isReady, KINDS } from "@/lib/request";
 import { useBoard } from "@/lib/usePoll";
-import { aboutOf, keyOf, type Waiting } from "@/lib/waiting";
+import { lostOf } from "@/lib/day";
+import { aboutOf, keyOf, unknownOf, waitingOf, type Waiting } from "@/lib/waiting";
 
 import { Task } from "./Task";
 
+/** Where a request opens: beside its nest, or on the "Mesa". */
+export const Where = ({ desk, onChange }: { desk: boolean; onChange: (desk: boolean) => void }) => <Segments label="Onde abrir os pedidos" value={desk ? "desk" : "place"} onChange={(to) => { if ((to === "desk") !== desk) onChange(!desk); }} options={[{ value: "place", label: "No lugar" }, { value: "desk", label: "Mesa" }]} />;
+
 type Props = {
-  all: Waiting[]; lands: Land[]; now: Date;
+  lands: Land[]; now: Date;
   /** The ones left for later, by `keyOf`. */
   later: ReadonlySet<string>; onLater: (one: Waiting) => void;
   acts: Act[]; unread: string | null; onAct: (project: number, issue: number, deed: Deed) => Promise<Act>; onAway: (project: number) => void;
   onClose: () => void;
-  /** The one it opens on. */
-  first: Waiting | undefined;
-  /** What nobody knows, and the choice of where requests open, for the one that is open. */
-  unknown: ReactNode; where: (one: Waiting | undefined) => ReactNode;
+  /** Which one it opens on. null: the first of its list. */
+  first: { project: number; issue: number } | null;
+  /** Back to requests in their place, with this one open there. */
+  onPlace: (one: Waiting | undefined) => void;
 };
 
 /** "Mesa": everything that waits on one side, and the open one large beside it. The same card as beside the nest. */
-export function Desk({ all, lands, now, later, onLater, acts, unread, onAct, onAway, onClose, first, unknown, where }: Props) {
-  const ref = useRef<HTMLElement>(null), [chosen, setChosen] = useState<Waiting | null>(first ?? null); // as it was when a click brought it: what waits can change, and it stays
+export function Desk({ lands, now, later, onLater, acts, unread, onAct, onAway, onClose, first, onPlace }: Props) {
+  const all = waitingOf(lands), ref = useRef<HTMLElement>(null), [chosen, setChosen] = useState<Waiting | null>(all.find(({ land, wait }) => land.index === first?.project && wait.issue === first.issue) ?? null); // as it was when a click brought it: what waits can change, and it stays
   useFocusBack(ref);
   useFocusKept(ref); // one that was answered goes away with its buttons, and the keys go on
   const groups = [
@@ -56,7 +61,7 @@ export function Desk({ all, lands, now, later, onLater, acts, unread, onAct, onA
       <header className="col-span-2 flex items-center gap-[1rem] border-b border-rule px-screen py-[0.5rem]">
         <OutlineButton icon="arrow-left" hotkey="Esc" onClick={onClose}>Voltar</OutlineButton>
         <h2 className="text-lead font-semibold">O que espera você</h2>
-        <p className="min-w-0 flex-1 truncate text-soft">{unknown}</p>{where(one)}
+        <p className="min-w-0 flex-1 truncate text-soft">{lostOf(unknownOf(lands))}</p><Where desk onChange={() => onPlace(one)} />
       </header>
       <nav aria-label="Pedidos" className="scroll-thin flex min-h-0 flex-col gap-[0.15rem] overflow-y-auto border-r border-rule bg-sky p-[0.6rem]">
         {groups.map(({ name, list }) => (
