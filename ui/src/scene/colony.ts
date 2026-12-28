@@ -165,7 +165,7 @@ export class Ant extends Goer {
     if (duty === "caller") return { to: this.#beside(), pace: CLIMBS, rest: Infinity, bow: -0.4 };
     if (job.leaf.state !== "done") return { to: this.#beside() + (next() - 0.5) * 7, pace: this.#errand ? SLOW : CLIMBS, rest: 3 + next() * 4, bow: 1.3 };
     // let in: it takes the ball to the garden, and there it is a grain
-    if (!this.load) return { to: this.#beside(), pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = 0.9; job.pile = 0; } } };
+    if (!this.load) return { to: this.#beside(), pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = 1.3; job.pile = 0; } } };
     const middle = this.road.onFloor(0), side = Math.sign(this.#pile() - middle);
     return { to: middle + side * (home.garden.half * 0.92 + this.#arm * 0.6), pace: SLOW * 1.6, rest: 0.8, bow: 0.8, done: () => { this.load = 0; job.laid = true; this.#colony.lay(job); } };
   }
@@ -201,7 +201,7 @@ export class Ant extends Goer {
     if (this.greets > 0) { this.greets -= dt; this.hold(dt); return; }
     if (!this.go(errand.to, errand.pace * Math.max(1, 1 / Math.sqrt(this.own)), this.size, this.own, dt)) { this.#rested = 0; return; }
     const before = this.#rested, r = (this.#rested += dt);
-    if (this.duty === "gardener" || this.duty === "caller") if (!this.turn(this.#pile() > this.d ? INWARD : OUTWARD, this.own, dt)) { this.#rested = before; return; }
+    if (this.duty === "gardener" || this.duty === "caller") if (!this.turn((this.load ? this.road.onFloor(0) : this.#pile()) > this.d ? INWARD : OUTWARD, this.own, dt)) { this.#rested = before; return; }
     this.bow = errand.bow * soft(r, 0, 0.5) * soft(errand.rest - r, 0, 0.5);
     // what is done with the jaws is done at the lowest of the bow
     if (before <= errand.rest * 0.6 && r > errand.rest * 0.6) { errand.done?.(); errand.done = undefined; }

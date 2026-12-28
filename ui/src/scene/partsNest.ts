@@ -215,7 +215,7 @@ export class PartsNest {
       c.drawImage(image, room.x - image.width / k / 2, foot + 8 - image.height / k, image.width / k, image.height / k);
       for (const { home: h, n, age } of this.colony.glows) if (h === home) {
         const [x, y] = grainAt(home.garden, home.seed, n), glow = soft(age, 0, 0.3) * (1 - soft(age, 0.8, GLOWS));
-        shine(c, this.#lamp, room.x + x, foot + y, 20 + 44 * glow, glow, light);
+        shine(c, this.#lamp, room.x + x, foot + y, 16 + 26 * glow, glow, light);
         drawGrain(c, room.x + x, foot + y, 1, glow);
       }
       const { walker: w, path } = tends, [x, y, angle] = path.at(w.at, 5);
