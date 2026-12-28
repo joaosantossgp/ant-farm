@@ -545,15 +545,17 @@ class Limit(Acts):
         self.assertEqual(self.driver_opened.call_count, 2)
 
     def test_without_a_known_hour_it_is_tried_again_and_a_second_refusal_keeps_it_waiting(self):
-        for resets in (None, self.renewal + timedelta(hours=5)):  # the second is the end of the next window
+        for issue, resets in ((1, None), (2, self.renewal + timedelta(hours=5))):  # the second is the end of the next window
             self.said(resets)
             with self.subTest(resets):
-                self.assertEqual((self.act("start"), self.last["why"]["until"]), (("sent", "waits_limit"), None))
-        self.assertEqual(self.later(seconds=acts.AGAIN_S - 1), [("start", 1, "sent", "waits_limit")])
-        self.driver_opened.assert_called_once()
+                self.assertEqual((self.act("start", issue), self.last["why"]["until"]), (("sent", "waits_limit"), None))
+        both = [("start", issue, "sent", "waits_limit") for issue in (1, 2)]
+        self.assertCountEqual(self.later(seconds=acts.AGAIN_S - 1), both)
+        self.assertEqual(self.driver_opened.call_count, 2)
         self.said(self.renewal)
-        self.assertEqual(self.later(seconds=1), [("start", 1, "sent", "waits_limit")])
-        self.assertEqual((self.driver_opened.call_count, datetime.fromisoformat(self.api.acts({})[0]["why"]["until"])), (2, self.renewal))
+        self.assertCountEqual(self.later(seconds=1), both)
+        self.assertEqual(self.driver_opened.call_count, 4)
+        self.assertEqual([datetime.fromisoformat(act["why"]["until"]) for act in self.api.acts({})], [self.renewal] * 2)
 
     def test_any_other_refusal_ends_it(self):
         self.said(self.renewal)

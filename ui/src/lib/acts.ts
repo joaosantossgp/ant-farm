@@ -53,12 +53,12 @@ export function actOf(act: Act, lands: Land[], here: number): Told {
   return { tone: "soft", text: { first: "É a próxima", start: "Começou", stop: "Parou, e o trabalho está guardado", answer: "Resposta entregue", let_in: "Entrando, o executor confere e termina" }[act.kind] };
 }
 
-/** What a start would do while the limit is above what the driver accepts: `when` goes after the word of its button, `says` over it. */
+/** What a start would do while the limit is above what the driver accepted when it last refused one: `when` goes after the word of its button, `says` over it. */
 export function limitedOf({ limited }: Land, now: Date): { when: string; says: string } | null {
   if (!limited) return null;
   const { until } = limited;
-  if (until && Date.parse(until) - now.getTime() > 86_400_000) return { when: "", says: `O limite passou do que o executor aceita e só renova ${formatNext(until, now)}. Antes disso não começa` };
-  return { when: until ? ` às ${formatTime(until)}` : " quando renovar", says: "O limite passou do que o executor aceita. Fica na vez e começa quando ele renovar" };
+  if (until && Date.parse(until) - now.getTime() > 86_400_000) return { when: "", says: `O limite passou do que o executor aceitava na última recusa e só renova ${formatNext(until, now)}. Se isso não mudou, antes disso não começa` };
+  return { when: until ? ` às ${formatTime(until)}` : " quando renovar", says: "O limite passou do que o executor aceitava na última recusa. Se isso não mudou, fica na vez e começa quando ele renovar" };
 }
 
 export const isOpen =({ state }: Act) => state === "sent" || state === "unknown";

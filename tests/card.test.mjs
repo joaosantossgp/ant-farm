@@ -72,8 +72,8 @@ test("before the click the button says that the start would wait for the limit",
   const queue = board({ next: [{ issue: 5, title: "Paint", kept: false, why: null }] }), at = (limited, more) => card(land(7, { queued: 1, limited, ...more }), { board: queue });
   const soon = { until: new Date(2030, 0, 9, 1, 10).toISOString() }, far = { until: new Date(2030, 0, 12, 16, 0).toISOString() };
   assert.deepEqual([null, soon, { until: null }, far].map((limited) => buttons(at(limited))[0]), ["Começar", "Começar às 01:10", "Começar quando renovar", "Começar"]);
-  assert.match(at(soon), /Fica na vez e começa quando ele renovar/);
-  assert.match(at(far), /só renova sábado, 16:00\. Antes disso não começa/);
+  assert.match(at(soon), /aceitava na última recusa\. Se isso não mudou, fica na vez e começa quando ele renovar/);
+  assert.match(at(far), /só renova sábado, 16:00\. Se isso não mudou, antes disso não começa/);
   assert.doesNotMatch(at(null), /O limite passou/);
   assert.ok(buttons(at(soon, { failed: [{ issue: 5, title: "Paint", why: "the disk is full" }] })).includes("Tentar de novo às 01:10"));
 });
