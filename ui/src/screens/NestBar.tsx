@@ -75,7 +75,9 @@ function Delivered({ board, now, onTask }: { board: Board | null; now: Date; onT
 
 function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: Date }) {
   const { five_hour: short, seven_day: week } = limit, own = land.spent.week_share;
-  const beside = week ? `lido ${agoOf(week.at, now)}` : "";
+  // Each window can be read apart: the age is of the oldest figure shown, as in the header
+  const live = [short, week].flatMap((fit) => (fit && !fit.over ? fit.at : [])).sort((a, b) => Date.parse(a) - Date.parse(b));
+  const at = live[0] ?? week?.at ?? short?.at, beside = at ? `lido ${agoOf(at, now)}` : "";
   const foot = <><Room limit={limit} />{short && !short.over ? <p className="mt-[0.6rem] text-soft">{`Do limite de 5 horas, ${percentOf(short.share)} usado, ${renewsOf(short, now)}`}</p> : null}</>;
   if (!week || week.over) return <Panel title="Limite da semana" beside={beside}>{foot}</Panel>;
   const mine = own === null ? null : Math.min(own, week.share), rest = week.share - (mine ?? 0);
