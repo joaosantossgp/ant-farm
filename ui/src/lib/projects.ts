@@ -9,8 +9,11 @@ import { formatTime } from "./format.ts";
 /** "failed" is also what cannot be read: it needs a look, and must not seem calm. */
 export type State = "waits" | "failed" | "runs" | "quiet";
 
+/** Its driver gives a request that lacks a part back to its agent, so it is not the person's turn. Its card still opens and takes an answer. */
+export const sentBack = ({ returns, lacks, conversation }: Land["waits"][number]) => returns && lacks.length > 0 && conversation !== null;
+
 export function stateOf(land: Land): State {
-  if (land.waits.length) return "waits";
+  if (land.waits.some((wait) => !sentBack(wait))) return "waits";
   if (land.failed.length || land.problem !== null || land.driver === "unreadable" || land.driver === "dead") return "failed";
   return land.driver === "running" || land.running.length ? "runs" : "quiet";
 }
@@ -40,10 +43,15 @@ export function minutesOf(minutes: number | null): string {
   return minutes < 1 ? "agora" : whole < 60 ? `${whole} min` : `${Math.floor(whole / 60)} h ${String(whole % 60).padStart(2, "0")}`;
 }
 
+/** What waits, when nobody wrote it in Portuguese. The title in English is never the first thing one reads: it is under the pointer and in the details. */
+export const WAITS = { question: "Um agente fez uma pergunta", green: "Um trabalho ficou pronto. Pode entrar no projeto?", stopped: "Uma tarefa parou no meio. E agora?", label: "Uma tarefa espera uma decisão sua" };
+/** The name of what waits, in a list. */
 export function waitOf(wait: Land["waits"][number]): string {
-  if (wait.questions.length) return wait.questions[0].text;
-  return { question: "Pergunta sem texto: ", green: "Pronta: ", stopped: "Parou: ", label: "" }[wait.kind] + titleOf(wait);
+  const [question] = wait.questions;
+  return (wait.original ? wait.title : null) ?? (question && !wait.lacks.includes("text") ? question.text : (question ?? wait.request)?.what) ?? WAITS[question ? "question" : wait.kind];
 }
+/** The project of what waits, and its number when nothing else tells it from another one. */
+export const fromOf = (land: Land, wait: Land["waits"][number]) => land.name + (Object.values(WAITS).includes(waitOf(wait)) ? `, tarefa ${wait.issue}` : "");
 
 /** What cannot be read of this project, or null. */
 export function unreadOf(land: Land): string | null {
@@ -78,7 +86,7 @@ export function staleOf(land: Land, now: Date): string | null {
 
 /** The one line that says how the project is now. */
 export function nowOf(land: Land): string {
-  const { waits: [wait], failed: [failure], running, driver, queued, last } = land;
+  const wait = land.waits.find((one) => !sentBack(one)), { failed: [failure], running, driver, queued, last } = land;
   if (wait) return waitOf(wait);
   if (failure) return `${titleOf(failure)} falhou`;
   const unread = unreadOf(land);
@@ -91,7 +99,7 @@ export function nowOf(land: Land): string {
 }
 
 /** The title of the issue that `nowOf` names. */
-export const originalOf = (land: Land) => (land.waits[0] ?? land.failed[0] ?? (unreadOf(land) ? undefined : land.running[0]))?.original;
+export const originalOf = (land: Land) => (land.waits.find((one) => !sentBack(one)) ?? land.failed[0] ?? (unreadOf(land) ? undefined : land.running[0]))?.original;
 
 /** What an issue or a comment says, line by line, without the marks of GitHub. `head`: a heading, which alone says nothing. */
 export function linesOf(markdown: string): { text: string; head: boolean }[] {

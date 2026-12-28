@@ -4,6 +4,7 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -60,9 +61,32 @@ class Asking(unittest.TestCase):
             self.assertEqual(part, "what")
             self.assertIn(name, why, text)
 
+    def test_a_part_that_says_nothing_or_is_short_english_is_refused(self):
+        for text in ("-", "...", "N/A", "TBD", "null"):
+            for part in asking.PARTS:
+                self.assertEqual(self.wrong(**{part: text}), [(part, "says nothing")], text)
+        self.assertEqual(self.wrong(changes="Remove old button now"), [("changes", "does not read as Portuguese")])
+        for text in ("Nothing changes today", "Add new page"):
+            self.assertEqual(self.wrong(changes=text), [("changes", "does not read as Portuguese")], text)
+
+    def test_a_short_sentence_in_portuguese_is_never_refused(self):
+        for text in ("Tudo continua igual hoje", "Clientes pagam menos frete", "Cada pessoa escolhe sozinha", "Nada muda.", "Loja abre mais cedo", "Botão azul bem maior",
+                     "Igual à cor antiga", "Tudo fica como antes", "Fotos aparecem primeiro", "Remove fotos antigas", "Site carrega mais rápido hoje", "Preço aparece antes",
+                     "Menos cliques", "Ninguém percebe diferença", "Porta azul combina melhor", "Pedidos novos chegam primeiro", "Caso for preciso", "Lista mostra menos coisas"):
+            self.assertEqual(self.wrong(changes=text), [], text)
+
+    def test_a_long_text_is_refused_at_once(self):
+        start = time.perf_counter()
+        self.assertEqual(len(self.wrong(what="x" * 5_000)), 1)
+        self.assertLess(time.perf_counter() - start, 1)
+
     def test_a_request_in_english_is_refused(self):
         for text in ("The door of the shop is blue.", "Paint the door and tell customers", "Turn on package prices, start test, Settings row, docs, and the rest"):
             self.assertEqual(self.wrong(text=text), [("text", "does not read as Portuguese")], text)
+
+    def test_only_the_question_asks(self):
+        for part in ("what", "changes", "otherwise", "why"):
+            self.assertEqual(self.wrong(**{part: "Por exemplo: qual cor fica na porta?"}), [(part, "asks something, and only `text` does")])
 
     def test_what_is_seen_has_a_picture_and_its_name_leads_nowhere(self):
         self.assertEqual(self.wrong(seen=True), [("pictures", "are missing, and it is about something that is seen")])
@@ -82,6 +106,7 @@ class Asking(unittest.TestCase):
 
             self.assertEqual(run([QUESTION, QUESTION]), (0, "whole"))
             self.assertEqual(run([QUESTION, QUESTION | {"why": None}]), (1, "question 2: why is missing"))
+            self.assertEqual(run([QUESTION] * 9), (1, "the questions are 9, and 8 is the most"))
             self.assertEqual(run([]), (1, "there is no question"))
             self.assertEqual(run("{")[0], 2)
 

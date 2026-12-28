@@ -80,7 +80,7 @@ for a shared file or a place, when no task runs there any more, a minute later.
 - `held`: it is green and only waits for the yes; `pr` is its pull request, from a branch of the repository itself. The window lets in none from a fork.
 - `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost one of these
   is not shown as a question. The other parts are in "A request", below.
-- `request`: the parts of "A request" for a run without a question, `held` or stopped with a doubt.
+- `request`: the parts of "A request" for a run without a question, `held` or stopped with a doubt. A `held` run is judged by it alone, whatever `question` still says.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
 - `branch`: the branch of the run. The window does not use it yet: "A research", below.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
@@ -111,9 +111,11 @@ line of at most 200 characters:
 **The driver checks it before it asks**, with no AI: `python -m ant_farm.asking FILE`, from the root of Ant Farm, on a file with the question, a list
 of them, or the `request`. It ends with 0 when it is whole, else with a line for each thing that is wrong: a part that is missing or too long, a number
 of a task, a commit, a path, an address, code, a word of the trade (`commit`, `branch`, `merge`, `pull request`, `driver`, `issue`, `label`,
-`checks`), a text that does not read as Portuguese. **It gives these lines back to the agent that wrote the request, and asks the person nothing**
+`checks`), a text that does not read as Portuguese, a part that says nothing (`-`, `TBD`, less than two words), more than 8 questions, a
+"?" outside `text`: an example must not read as one more question. **It gives these lines back to the agent that wrote the request, and asks the person nothing**
 until it is whole. The window makes the same check. One that lacks a part never counts as ready to decide: its card says what nobody explained, still opens
 and still takes an answer, and offers first to ask for a better one.
+The person reads its question all the same, as it was written.
 
 **A line of the ledger:** `issue`, `started`, `ended`, and `result`, which is `merged` when the driver merged it itself and begins so
 when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`
@@ -198,6 +200,10 @@ The driver takes a command by moving it to `commands/taken/<id>.json`, each id o
 that came too late, and may delete what is older than 30 days. `version` is the one of the standard: another is refused.
 
 A task without a run has no driver to answer to: the answer is a comment on its issue, and then the label that waits goes away.
+When the person asked for a better request, the comment says so and the label stays: write the request again, in a new comment.
+
+An answer goes 10 seconds after its click, or when the window closes, which takes 10 seconds more at most: until then the person can call it back. To a run that is a command that lies
+in `inbox` and may be gone again, and no driver is opened for it before.
 
 **Such a task can ask with options too**, in a comment with this block, whose fields are those of `question` in the state of a run, with the parts of
 "A request", which are left out here:

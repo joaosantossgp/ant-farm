@@ -18,7 +18,7 @@ const land = (index, more) => ({
   index, name: `P${index}`, repo: `example-org/p${index}`, about: null, driver: "idle", can_start: true, problem: null, cut: [], running: [], waits: [], failed: [], queued: 0, next: null, last: null, week: [], spent: { week: 0, week_share: 0, tasks: 0 }, usual: { minutes: null, week_share: null },
   github: { at: now.toISOString(), failed: null, why: null, reading: false }, ...more,
 });
-const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], conversation: "c1", commit: null, ...more });
+const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], request: null, lacks: [], returns: false, why: null, conversation: "c1", commit: null, ...more });
 const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
 const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
 const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, ...more });
@@ -37,7 +37,7 @@ test("what Python said after the card closed is there when it opens again", { sk
   const at = land(2, { waits: [wait()] });
   assert.doesNotMatch(card(at), /GitHub não respondeu/);
   keep(idOf(at, 5), { busy: "start" });
-  assert.match(card(at), /disabled=""[^>]*>Só continuar/); // and meanwhile it cannot be asked twice
+  assert.match(card(at), /disabled=""[^>]*>(?:(?!<button).)*Tentar de novo/s); // and meanwhile it cannot be asked twice
   keep(idOf(at, 5), { busy: null, mine: { act: act({ project: 2, state: "refused", why: { code: "github" } }), listed: false, moment: null } });
   assert.match(card(at), /O GitHub não respondeu, nada foi feito/);
 });
@@ -105,8 +105,8 @@ test("what was written for one question is not sent to the next without a word",
 test("a question of a task without a run has its options", { skip }, () => {
   const question = { text: "Keep the idea?\n\nIt is a blue door.", options: [{ name: "Aceitar", meaning: "It is made" }, { name: "Recusar", meaning: "It is closed" }], recommended: "Aceitar", why: null };
   const asks = wait({ kind: "question", questions: [question], conversation: null }), html = card(land(11, { can_start: false, driver: "none", waits: [asks] }));
-  assert.match(html, /Keep the idea\?.*Aceitar.*recomendada.*Recusar.*Responder/s);
-  assert.doesNotMatch(html, /Marcada para você|Pergunta 1 de|Próxima|Decidir o resto/);
+  assert.match(html, /Keep the idea\?.*Aceitar.*It is made.*Recomendada.*Recusar.*It is closed.*Outra resposta/s);
+  assert.doesNotMatch(html, /Marcada para você|Pergunta 1 de|Próxima|Decidir o resto|Responder/); // a click on an option is the answer
 });
 
 test("of several questions the card has one, and only the last one sends", { skip }, () => {
@@ -116,12 +116,10 @@ test("of several questions the card has one, and only the last one sends", { ski
   const first = show(EMPTY), one = pick(EMPTY, asks, "Verde"), second = show(one), third = show(pick(one, asks, "Azul")), full = pick(pick(one, asks, "Azul"), asks, "Verde");
   assert.match(first, /Pergunta 1 de 3.*Door\?/s);
   assert.doesNotMatch(first, /Wall\?|Roof\?/);
-  assert.deepEqual(acts(first), ["Próxima", "Decidir o resto"]);
-  assert.match(first, /disabled=""[^>]*>(<svg.*?<\/svg>)?Próxima/s); // nothing was said yet
+  assert.deepEqual(acts(first), ["Decidir o resto"]); // nothing was said yet, and a click on an option brings the next one
   assert.match(second, /Pergunta 2 de 3.*Wall\?/s);
-  assert.deepEqual(acts(second), ["Anterior", "Próxima", "Decidir o resto"]);
-  assert.deepEqual(acts(third), ["Anterior", "Responder", "Decidir o resto"]);
-  assert.match(third, /disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s);
+  assert.deepEqual(acts(second), ["Anterior", "Decidir o resto"]);
+  assert.deepEqual(acts(third), ["Anterior", "Decidir o resto"]);
   assert.deepEqual(acts(show(full)), ["Anterior", "Responder"]);
   assert.doesNotMatch(card(at), /disabled=""/);
   // on its way: nothing of it changes, by the click alone or by the list of acts
@@ -235,13 +233,11 @@ test("the list goes on to its end only after a click, with the end in sight and 
   assert.equal(goesOn(list(false, 40), true), false); // the end is not in sight
 });
 
-test("the card of a task with a name in Portuguese: its sentence, and the title of the issue under the pointer", { skip }, () => {
+test("the card of a task with a name in Portuguese: its sentence, and the title of the issue only in the details", { skip }, () => {
   const named = { title: "Cor da porta", original: "Pick a color" }, at = land(20, { waits: [wait({ ...named, kind: "label", conversation: null })] });
   const html = (more) => card(at, { board: board({ needs: [{ issue: 5, ...named, kind: "label", why: null, comment: null, outsider: null, change: null, says: null, body: "### Em português\n\nCor da porta\n\n### Outcome\n\nIt is blue.", ...more }] }) });
-  assert.match(html({ says: "Você escolhe a cor." }), /title="Cor da porta\nPick a color">Cor da porta<\/h2>.*Você escolhe a cor\./s);
-  assert.doesNotMatch(html({ says: "Você escolhe a cor." }), /It is blue/);
-  assert.match(html(), /It is blue/); // only the name: the first words of the outcome, as before
-  assert.match(html({ body: "### Outcome\n\nThe Cor da porta is blue.\n\n### Em português\n\nCor da porta" }), /The Cor da porta is blue\./); // the name inside a sentence stays
+  assert.match(html({ says: "Você escolhe a cor." }), /Cor da porta<\/h2>.*Você escolhe a cor\./s);
+  for (const says of ["Você escolhe a cor.", null]) assert.doesNotMatch(html({ says }), /It is blue|Pick a color/);
   assert.match(html({ says: "<b>x</b>" }), /&lt;b&gt;x&lt;\/b&gt;/);
 });
 
@@ -286,12 +282,48 @@ test("the ideas of a project: what became of each, and what was written stays wh
 });
 
 test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
-  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none })));
+  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none, desk: false, onDesk: none, onPlace: none, first: null, later: new Set(), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
   const asks = wait({ kind: "question", questions: [{ text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null }] }), lost = land(2, { problem: "x" });
-  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você cerca de 4 min Blue or red? há 5 h P1 Parou: Paint sem data P0 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
-  assert.equal(panel(land(0)), "O que espera você Nada espera você agora");
-  assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
-  assert.equal(panel(lost), "O que espera você Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você No lugar Mesa 2 para decidir, cerca de 4 min Blue or red? há 5 h P1 Uma tarefa parou no meio. E agora? sem data P0, tarefa 5 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+  assert.equal(panel(land(0)), "O que espera você No lugar Mesa Nada espera você agora");
+  assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você No lugar Mesa Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
+  assert.equal(panel(lost), "O que espera você No lugar Mesa Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+});
+
+test("a request that went back to its agent says so, and asks nothing for it", { skip }, () => {
+  const html = said(card(land(41, { waits: [wait({ returns: true, lacks: ["what", "changes"] })] })));
+  assert.match(html, /O pedido veio incompleto e voltou para o agente\. Não diz o que é isto, nem o que muda para você\. Você não precisa fazer nada\. Tentar de novo/);
+  assert.doesNotMatch(html, /Pedir para explicar/);
+});
+
+test("a question that is not fit to be shown whole is still read by the person, with its options, also where nobody can start its agent", { skip }, () => {
+  const asked = { what: null, changes: null, otherwise: null, seen: null, pictures: [], kind: null, text: "Which color?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }], recommended: "Azul", why: null, lacks: ["text", "what"] };
+  const waits = [wait({ kind: "question", questions: [asked], lacks: ["text", "what"] })];
+  assert.match(said(card(land(41, { waits }))), /Um agente fez uma pergunta Which color\?.*Falta explicação.*Azul Como a casa/);
+  const html = card(land(42, { can_start: false, waits }));
+  assert.match(html, /<button(?=[^>]*data-choice)(?=[^>]*disabled=""[^>]*>)/);
+  assert.match(said(html), /Azul Como a casa.*A resposta é dada lá/);
+});
+
+test("an answer can be called back while it did not go, and a request asked for says since when", { skip }, () => {
+  const at = land(43, { waits: [wait({ kind: "label", conversation: null, lacks: ["text", "what"], explained: "2030-01-08T14:00:00Z" })] }), sent = (why, state = "sent") => card(at, { acts: [act({ project: 43, kind: "answer", state, why })] });
+  assert.match(said(card(at)), /Falta explicação.*Você pediu há 1 h/);
+  assert.match(said(sent({ code: "held" })), /Resposta dada, vai em instantes.*Desfazer/);
+  assert.doesNotMatch(said(sent({ code: "sending" })), /Desfazer/);
+  keep(idOf(at, 5), { mine: { act: act({ project: 43, kind: "answer", state: "refused", why: { code: "taken_back" } }), listed: false, moment: null } });
+  assert.match(said(card(at)), /Resposta desfeita, nada foi enviado/);
+});
+
+test("the Mesa: what is ready first, what lacks words apart, what was left for later last, and the one it was asked for open", { skip }, async () => {
+  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), { keyOf } = await vite.ssrLoadModule("/src/lib/waiting.ts"), parts = { what: "A porta.", changes: "Fica azul.", otherwise: "Fica como está.", seen: false, pictures: [], kind: null };
+  const asks = wait({ issue: 6, kind: "question", title: "Cor da porta", original: "Door color", questions: [{ ...parts, text: "Qual cor?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }, { name: "Verde", meaning: "Chama atenção", picture: null }], recommended: "Azul", why: "Já é a cor da casa." }] });
+  const at = land(40, { waits: [wait({ issue: 5, lacks: ["what"] }), asks, wait({ issue: 7, kind: "label", title: "Nome", original: "Name" })] });
+  const desk = (first) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects: [at], now, onTask: none, onClose: none, desk: true, onDesk: none, onPlace: none, first, later: new Set([keyOf({ land: at, wait: at.waits[2] })]), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
+  const html = desk(null);
+  assert.match(html, /Prontos para decidir: 1 cerca de 1 min Cor da porta P40, há 5 h Falta explicação: 1 .*Ficaram para depois: 1 Nome/);
+  assert.match(html, /Um agente pergunta P40 · há 5 h · menos de 1 min Qual cor\? O que é A porta\. O que muda para você Fica azul\. Se você não fizer nada Fica como está\. Azul 1 Como a casa Recomendada\. Já é a cor da casa\. Verde 2 Chama atenção Deixar para depois Detalhes$/);
+  assert.doesNotMatch(html, /Door color|Ver na mesa/); // the title in English is a detail, and it is there already
+  assert.match(desk({ project: 40, issue: 5 }), /Parou no meio.*Falta explicação\. Ninguém disse o que é isto\. Pedir para explicar melhor/);
 });
 
 test("the panel of the work of a project: six lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {
@@ -331,14 +363,13 @@ test("the researches of a project: which one waits for the person, and why there
 
 test("a research shows first what is needed to decide, as text, and its answer can be changed", { skip }, () => {
   const one = (more, picks = kept({}), heard) => renderToStaticMarkup(createElement(One, { ...here, kept: picks, onBack: none, onAnswer: none, heard: { why: null, said: null, research: research({ part: "Two doors.", next: "- Paint it: it is seen", rest: "## Sources\n\n[A guide](https://example.com/a) and https://example.com/b <b>x</b>", ...more }), ...heard } }));
-  const html = one(), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);
-  assert.match(said(html), /^Pesquisas Esc Doors há 2 dias Two doors\. Which door\? Blue It is cold Red · recomendada It is warm It is seen\. Responder Fica neste computador, para um agente ler\. Não vai ao GitHub e não aprova nada\. Próximos passos • Paint it: it is seen Sources A guide and https:\/\/example\.com\/b &lt;b&gt;x&lt;\/b&gt;$/);
+  const html = one();
+  assert.match(said(html), /^Pesquisas Esc Doors há 2 dias Two doors\. Which door\? Blue It is cold Red It is warm Recomendada\. It is seen\. Um clique responde, e dá para trocar\. Fica neste computador, para um agente ler\. Não vai ao GitHub e não aprova nada\. Próximos passos • Paint it: it is seen Sources A guide and https:\/\/example\.com\/b &lt;b&gt;x&lt;\/b&gt;$/);
   assert.doesNotMatch(html, /<a |href/);
-  assert.ok(!lit(html) && !/aria-pressed="true"/.test(html)); // nothing is chosen for the person
+  assert.doesNotMatch(html, /aria-pressed="true"/); // nothing is chosen for the person
   const answered = one({}, kept(noted("Blue")));
   assert.match(said(answered), /Você respondeu: Blue , há 1 h/);
   assert.match(answered, /aria-pressed="true"(?:(?!<\/button>).)*Blue/s);
-  assert.ok(buttons(answered).includes("Responder") && !lit(answered)); // it is lit when another option is clicked
   assert.match(said(one({}, kept(noted("Blue", "agent")))), /Um agente anotou: Blue/);
   assert.match(said(one({ question: { text: "Which?\n\n- A: one", options: [], recommended: null, why: null } })), /Which\? • A: one A pergunta veio sem opções para clicar/);
   assert.match(said(one({ part: "", question: null, next: "" })), /não tem a parte em português, para decidir\. Sources/);

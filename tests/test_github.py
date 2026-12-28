@@ -70,7 +70,8 @@ class Answers(unittest.TestCase):
 class Look(Answers):
     def answer(self, state: str | None, commit: str = HEAD) -> dict:
         closer = {"state": "MERGED", "repository": {"nameWithOwner": "demo/doors"}}
-        return {"nameWithOwner": "demo/doors", "issue": issue(7, n3="OPEN") | SINCE | {"state": "CLOSED", "closers": {"nodes": [closer]}},
+        return {"nameWithOwner": "demo/doors", "issue": issue(7, n3="OPEN") | SINCE | {"state": "CLOSED", "closers": {"nodes": [closer]},
+                "comments": {"nodes": [{"createdAt": "2030-01-08T10:00:00Z", "authorAssociation": "OWNER", "author": None, "body": "Which door?"}]}},
                 "pr": {"title": "Doors are blue", "state": "OPEN", "isCrossRepository": False, "headRefOid": HEAD,
                        "commits": {"nodes": [{"commit": {"oid": commit, "statusCheckRollup": state and {"state": state}}}]}}}
 

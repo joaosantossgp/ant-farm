@@ -17,6 +17,7 @@ function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: numbe
   if (why.code === "waits_limit") return { tone: "soft", line: true, text: why.until ? `Começa às ${formatTime(why.until)}, quando o limite renovar` : "Começa quando o limite renovar" };
   if (why.code === "waits_driver") return why.because ? { tone: "bad", text: `Resposta guardada, ainda não foi. ${REFUSED[why.because]}` } : { tone: "soft", text: "Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia" };
   if (why.code !== "in_line") return {
+    held: { tone: "soft" as const, text: "Resposta dada, vai em instantes" },
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
     sending: { tone: "soft" as const, text: kind === "file" ? "Criando a tarefa no GitHub" : "Enviando a resposta ao GitHub" },
     waits_github: { tone: "soft" as const, text: "Chegou a vez, falta o GitHub responder", line: true },
@@ -34,7 +35,7 @@ const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too
   no_driver: "Este projeto não tem executor aqui", other_version: "O executor deste projeto é de outra versão", replay: "Isto é uma repetição, nada começa daqui", github: "O GitHub não respondeu, nada foi feito", disk: "Não deu para gravar neste computador",
   not_open: "A tarefa já foi fechada, sem entrega", too_old: "Ficou um dia na vez e saiu dela", running: "Já está rodando", not_running: "Já não está rodando", opening: "O executor ainda está abrindo, tente em um instante",
   held: "Está pronta e espera o seu “pode entrar”", asks: "O agente fez uma pergunta, responda primeiro", run_unreadable: "O que ficou guardado dela não pôde ser lido", waits_for_you: "Ela espera você, responda primeiro", not_ready: "Ainda não está marcada como pronta para começar",
-  not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Mudou desde que você viu. Confira de novo", no_text: "Falta escrever a resposta",
+  not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Entrou algo novo neste trabalho depois que você abriu, e nada foi feito. Olhe de novo e escolha", no_text: "Falta escrever a resposta",
   not_waiting: "Ela já não espera resposta", not_held: "Ela já não espera o seu sim", pr_closed: "A entrega dela já foi fechada", said_no: "Você cancelou, nada entrou", asking: "A pergunta do Windows já está aberta", driver_refused: "O executor não aceitou",
   driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
   limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso", no_git: "A pesquisa não pôde ser lida, nada foi feito",
@@ -46,7 +47,7 @@ const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As
 
 function refusedOf(why: Code<"refused">, kind: Act["kind"]): Told {
   const text = why.code === "cannot_start" ? `Não pode começar: ${shortWhyOf(why.reason)}` : why.code === "too_long" ? `O texto passa de ${why.limit.toLocaleString("pt-BR")} letras` : why.code === "not_green" ? CHECKS[why.checks]
-    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "let_in" ? "Já entrou, não precisa mais do seu sim" : (kind === "file" && NOT_FILED[why.code]) || REFUSED[why.code];
+    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "let_in" ? "Já entrou, não precisa mais do seu sim" : why.code === "taken_back" && kind === "answer" ? "Resposta desfeita, nada foi enviado" : (kind === "file" && NOT_FILED[why.code]) || REFUSED[why.code];
   return { tone: ["said_no", "taken_back", "over", "merged", "limit_far"].includes(why.code) ? "soft" : "bad", text };
 }
 

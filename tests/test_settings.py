@@ -27,9 +27,9 @@ class Settings(Shared):
         self.assertEqual(self.api.settings({}), {})
         self.api.save_settings(LOOK)
         self.api.save_settings({"stars": {"example-org/shop": True}, "soils": {"example-org/shop": "massape"}})
-        self.api.save_settings({"mode": "dark"})  # the others stay
+        self.api.save_settings({"mode": "dark", "desk": True})  # the others stay
         self.assertEqual(window.Api(self.folder / "demo.local.json").settings({}), LOOK | {
-            "mode": "dark", "stars": {"example-org/shop": True}, "soils": {"example-org/shop": "massape"}})
+            "mode": "dark", "desk": True, "stars": {"example-org/shop": True}, "soils": {"example-org/shop": "massape"}})
         self.api.save_settings({"stars": {"example-org/blog": False}})  # the other projects stay too
         self.assertEqual(self.api.settings({})["stars"], {"example-org/shop": True, "example-org/blog": False})
 
@@ -38,7 +38,7 @@ class Settings(Shared):
         before = self.path.read_bytes()
         for wrong in ({"color": "blue"}, {"mode": "blue"}, {"mode": None}, {"mode": ["dark"]}, {"letter": 40}, {"letter": "12.8"},
                       {"spacing": "none"}, {"stars": []}, {"stars": {"example-org/shop": 1}}, {"stars": {"example-org/shop": None}},
-                      {"stars": {"": True}}, {"soils": {"example-org/shop": "moon"}}, {"soils": {"x" * 201: "areia"}}, {"failures": 1}, {"failures": None}, [], None):
+                      {"stars": {"": True}}, {"soils": {"example-org/shop": "moon"}}, {"soils": {"x" * 201: "areia"}}, {"failures": 1}, {"failures": None}, {"desk": "yes"}, [], None):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.api.save_settings(wrong)
         self.assertEqual(self.path.read_bytes(), before)

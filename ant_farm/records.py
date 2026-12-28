@@ -40,7 +40,6 @@ _kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.
 _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 
 VERSION = 1  # of the standard in docs/driver.md
-QUESTIONS = 8  # the most that one comment can ask
 ASKED_LIMIT = 8_000  # characters of their texts together: the answer quotes them, and must fit in TEXT_LIMIT of acts.py
 PICTURE_LIMIT = 4_000_000  # bytes: the page holds it whole
 DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
@@ -61,14 +60,18 @@ _REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
 _NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}
 
 
-def read_text(path: Path | str) -> str:
-    """The text of a file, without getting in the driver's way: a plain `open` makes a deletion by another process
+def read_bytes(path: Path | str) -> bytes:
+    """What a file holds, without getting in the driver's way: a plain `open` makes a deletion by another process
     fail while it lasts."""
     handle = _kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x80, None)  # read; share read, write and delete
     if handle == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), "rb") as file:
-        return file.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+        return file.read()
+
+
+def read_text(path: Path | str) -> str:
+    return read_bytes(path).decode("utf-8", errors="replace").replace("\r\n", "\n")
 
 
 def reason(exc: OSError) -> str:
@@ -157,7 +160,7 @@ def picture(folder: Path, issue: int, name: str) -> str | None:
         if path.stat().st_size > PICTURE_LIMIT:
             return None
         kind = {"jpg": "jpeg"}.get(end := path.suffix[1:].lower(), end)
-        return f"data:image/{kind};base64,{base64.b64encode(path.read_bytes()).decode()}"
+        return f"data:image/{kind};base64,{base64.b64encode(read_bytes(path)).decode()}"
     except OSError:
         return None
 
@@ -507,7 +510,7 @@ def _question(asked: object) -> dict | None:
         return None
     if found["recommended"] not in (None, *(option["name"] for option in options)) or not isinstance(found["why"], str | None):
         return None
-    return found | _parts(asked) | {"options": [{"name": option["name"], "meaning": option["meaning"], "picture": _picture(option)} for option in options]}
+    return found | _parts(asked) | {"lacks": asking.lacks(asked), "options": [{"name": option["name"], "meaning": option["meaning"], "picture": _picture(option)} for option in options]}
 
 
 def _picture(option: dict) -> str | None:
@@ -530,12 +533,19 @@ def _written(comment: str) -> list | None:
 def written_questions(comment: str) -> list[dict]:
     """The questions in a comment, as docs/driver.md writes them, when their block is there once, each one is whole and an answer can quote them."""
     found = [_question(one) for one in _written(comment) or ()]
-    return found if len(found) <= QUESTIONS and all(found) and sum(len(one["text"]) for one in found) <= ASKED_LIMIT else []
+    return found if len(found) <= asking.MOST and all(found) and sum(len(one["text"]) for one in found) <= ASKED_LIMIT else []
 
 
 def written_lacks(comment: str) -> list[str]:
     """What the questions in a comment lack, by `ant_farm/asking.py`. Every part, when there are none."""
-    return asking.lacks(_written(comment) or None)
+    asked = _written(comment) or None
+    return _lacks(asked, bool(written_questions(comment)))
+
+
+def _lacks(asked: object, shown: bool) -> list[str]:
+    """The same, and the question itself when it was written and cannot be shown."""
+    found = asking.lacks(asked)
+    return found if shown or not asked or "text" in found else ["text", *found]
 
 
 def run_folders(folder: Path) -> dict[int, str]:
@@ -557,10 +567,12 @@ def kept_runs(folder: Path, files: Files, running: Iterable[int]) -> tuple[list[
         path = f"{run}/state.json"
         try:
             state = files.get(path, json.loads)
+            question, held = _question(state.get("question")), state.get("held")  # a held one shows its request, whatever it asked before
+            asked = None if held else state.get("question")
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
                                                           "owner_asked", "worktree", "conversation")}
-                         | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": _question(state.get("question")),
-                            "request": _request(state.get("request")), "lacks": asking.lacks(state.get("question") or state.get("request"))})
+                         | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": question,
+                            "request": _request(state.get("request")), "lacks": _lacks(asked, question is not None) if asked else asking.lacks(state.get("request"))})
         except FileNotFoundError:
             continue  # this run is over
         except (OSError, ValueError, KeyError, TypeError, AttributeError):

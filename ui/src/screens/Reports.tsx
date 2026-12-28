@@ -7,9 +7,10 @@ import { actOf, follow } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land, type OneResearch, type Picks, type Research, type Researches } from "@/lib/bridge";
 import { agoOf, WORKS } from "@/lib/projects";
 
-import { Came, Main, Quiet } from "./Deeds";
+import { Came, Quiet } from "./Deeds";
 import { Empty, Item } from "./NestBar";
-import { Options, Said, Whole } from "./Task";
+import { Choices } from "./Request";
+import { Said, Whole } from "./Task";
 
 /** `all` null: not read yet, or `failed` says why. */
 type Kept = { all: Picks | null; failed: string | null };
@@ -101,26 +102,23 @@ export function List({ heard, kept, behind, now, onOpen, ...sheet }: ListProps) 
 
 /** The question, and the answer that is kept on this computer for an agent to read. */
 function Question({ research, question, kept, now, onAnswer }: { research: Research; question: NonNullable<Research["question"]>; kept: Kept; now: Date; onAnswer: (variant: string) => Promise<void> }) {
-  const [picked, setPicked] = useState<string | null>(null), [busy, setBusy] = useState(false), [failed, setFailed] = useState<string | null>(null);
-  const answer = answerOf(research, kept.all), chosen = picked ?? answer?.variant ?? null;
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState<string | null>(null);
+  const answer = answerOf(research, kept.all);
   if (!question.options.length) return <><Whole text={question.text} /><p className="text-note text-soft">A pergunta veio sem opções para clicar. Responda na conversa com o agente.</p></>;
   const send = (variant: string) => {
     setBusy(true);
     setFailed(null);
-    onAnswer(variant).then(() => setPicked((now) => (now === variant ? null : now)), (error: unknown) => setFailed(whyOf(error))).finally(() => setBusy(false));
+    onAnswer(variant).catch((error: unknown) => setFailed(whyOf(error))).finally(() => setBusy(false));
   };
   return (
     <>
       <h3 className="select-text whitespace-pre-line text-[1.5rem]/[1.25] font-semibold wrap-anywhere">{question.text}</h3>
-      <Options question={question} picked={chosen} whole onPick={(name) => setPicked(name === chosen ? null : name)} />
-      {question.why ? <Said>{question.why}</Said> : null}
+      <Choices ask={{ why: question.why, choices: question.options.map(({ name, meaning }) => ({ does: "option", name, then: meaning, picture: null, recommended: name === question.recommended })) }} picked={answer?.variant ?? null} held={busy} onPick={({ name }) => { if (name !== answer?.variant) send(name); }} />
+      {question.why && question.recommended === null ? <Said>{question.why}</Said> : null}
       {answer ? <p role="status" className="flex items-start gap-[0.5rem] wrap-anywhere"><Icon name="check" className="mt-[0.05em] shrink-0" /><span>{answer.by === "agent" ? "Um agente anotou" : "Você respondeu"}: {answer.variant}<span className="text-soft">, {agoOf(answer.picked_at, now)}</span></span></p> : null}
       {kept.failed ? <Failed says="O que você já respondeu não pôde ser lido" why={kept.failed} /> : null}
       {failed ? <Failed says="Não deu para guardar" why={failed} /> : null}
-      <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
-        <Main icon="arrow-right" disabled={busy || !chosen || chosen === answer?.variant} onClick={() => send(chosen!)}>Responder</Main>
-        <p className="text-note text-soft">Fica neste computador, para um agente ler. Não vai ao GitHub e não aprova nada.</p>
-      </div>
+      <p className="text-note text-soft">Um clique responde, e dá para trocar. Fica neste computador, para um agente ler. Não vai ao GitHub e não aprova nada.</p>
     </>
   );
 }
