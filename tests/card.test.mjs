@@ -248,7 +248,21 @@ test("what waits in all the projects: a row each, and an empty list never stands
   assert.equal(panel(lost), "O que espera você Nem tudo foi lido em P2: não se sabe o que mais espera lá");
 });
 
-const question = { text: "Which door?", options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };
+test("the panel of the work of a project: six lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {
+  const { Figures } = await vite.ssrLoadModule("/src/screens/Management.tsx"), draw = (more) => renderToStaticMarkup(createElement(Figures, { land: land(0), now, onClose: none, onAgain: none, heard: null, reading: false, failed: null, ...more }));
+  const some = (median) => ({ tasks: 6, p25: median, median, p75: median }), few = { tasks: 0, enough: false, days: {} };
+  const last = { tasks: 6, enough: true, days: { "2030-01-08": 6 }, minutes: some(20), points_five_hour: { ...some(3), per_task: 3 }, beside: 0, input: some(1), cache_read: some(1), cache_write: some(1), output: some(1),
+    stages: { tasks: 6, parts: { 4: 0.7, 9: 0.3 }, minutes: 20 }, corrected: { tasks: 1, of: 6 }, started_again: { tasks: 0, of: 6 }, waited: { ...some(30), of: 6 } };
+  const heard = { at: now.toISOString(), last, before: few, stages: { 4: "Author session", 9: "Merge" }, problems: [], others: [] }, html = draw({ heard });
+  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar"]);
+  assert.match(said(html), /Construindo, cerca de 70% Juntando ao projeto, cerca de 30%/);
+  assert.doesNotMatch(html, /bg-(hot|need|bad)|text-(need|bad)|Nos 30 dias antes/);
+  assert.match(draw({ heard: { ...heard, problems: ["its records could not be read: denied"] } }), /border-dashed.*>\?<.*text-bad.*O histórico não foi lido: denied/s);
+  assert.match(said(draw({ heard, failed: "broken" })), /A última leitura falhou, estas são as medidas de antes broken Prontas/);
+  assert.match(said(draw({ failed: "broken" })), /As medidas não foram lidas broken$/);
+});
+
+const question = { text: "Which door?",options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };
 const research = (more) => ({ name: "2030-01-06-door.md", date: "2030-01-06", title: "Doors", question, steps: [], why: null, ...more }), noted = (variant, by = "owner") => ({ "research/2030-01-06-door.md": { variant, comment: "", picked_at: "2030-01-08T14:00:00Z", by, branch: null } });
 const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false };
 

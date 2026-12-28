@@ -8,6 +8,7 @@ The one screen: the land with every project, and the nest of the one the person 
 - `Waiting.tsx`: what waits for the person in all the projects. Only the search opens it; its order and minutes are in `ui/src/lib/waiting.ts`.
 - `Ideas.tsx`: the panel of `NestBar.tsx` where the person writes an idea and sees the ones told before. What is written is kept by project.
 - `Reports.tsx`: the researches of a project, over the nest, opened by the search. One that is open is `report` in `Home.tsx`, for Esc to go back first.
+- `Management.tsx`: "Gestão", how the work of a project goes, over the nest, opened by the search. Its words are in `ui/src/lib/management.ts`.
 - `NestBar.tsx`: the queue, the deliveries and the limit of a project, and what is in one of its parts. `Task.tsx`: one task, whole, beside the
   nest. `Deeds.tsx`: what a click does to it, and what became of the last one. **What is written and what came
   back are kept by project and task, not by card:** a card closes, and two projects have a task 5. `Steps.tsx`: its run, stage by stage.

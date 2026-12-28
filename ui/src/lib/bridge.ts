@@ -283,6 +283,27 @@ export type OneResearch = { why: "no_branch" | "no_folder" | "no_such" | "large"
 /** By the name of what was asked. A preference, never an approval. `by` "agent": an agent wrote down what the person said. */
 export type Picks = Record<string, { variant: string; comment: string; picked_at: string; by: "owner" | "agent"; branch: string | null }>;
 
+/** Of `tasks` finished ones: the middle one, and the 25th and the 75th percentile. null under 5 tasks. */
+export type Spread = { tasks: number; p25: number | null; median: number | null; p75: number | null };
+/** The finished tasks of some days. `days`: how many in each day that had any, as "2030-01-08". Under 5 tasks (`enough` false) nothing else is there. */
+export type Measured = { tasks: number; days: Record<string, number> } & ({ enough: false } | {
+  enough: true;
+  minutes: Spread; input: Spread; cache_read: Spread; cache_write: Spread; output: Spread;
+  /** In points of 100, only of the tasks that ran alone. They come as whole points, so a middle of 0 is not free: `per_task` is the mean. */
+  points_five_hour: Spread & { per_task: number | null };
+  /** How many ran beside another task. */
+  beside: number;
+  /** By the number of the stage: its part of all the time, 1 being all. `minutes`: what a task took in all of them, in the mean. Both null under 5. */
+  stages: { tasks: number; parts: Record<string, number> | null; minutes: number | null };
+  corrected: { tasks: number; of: number };
+  started_again: { tasks: number; of: number };
+  /** Minutes from ready to in, of the ones that waited for the person, among the `of` that say whether they did. */
+  waited: Spread & { of: number };
+});
+/** `last`: the last 30 days, up to `at`; `before`: the 30 before them. `stages`: the name of each, by its number, as the driver wrote it. `problems`: what
+ * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside. */
+export type Management = { at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[] };
+
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
   act(asked: { project: number; issue: number } & Deed): Act;
@@ -307,6 +328,8 @@ export type Bridge = {
   dev_picks(asked: Record<string, never>): Picks;
   /** The person clicked. In place of the pick of before; `variant` null takes it back. All the picks. */
   dev_pick(asked: { prototype: string; variant: string | null; comment?: string }): Picks;
+  /** Reads every log again, so only when the person opens the panel or asks. Fails when the kept table is broken: it is never written over. */
+  management(asked: { project: number }): Management;
   /** Asks the AI how much of the plan is used. The answer comes in `land`. */
   refresh_limit(asked: Record<string, never>): null;
   /** Fails when the file is broken, and then the other fails too: it is never written over. */

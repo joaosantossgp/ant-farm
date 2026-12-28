@@ -106,6 +106,14 @@ class Api:
         """The one that the list calls `name`, whole."""
         return reports.whole(self._projects[asked["project"]].config["root"], asked["name"])
 
+    def management(self, asked: dict) -> dict:
+        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it. The page asks when the person opens it. Raises when the kept
+        table is broken."""
+        from ant_farm import measures  # its memory is paid only by who opens the panel, or has kept rows
+
+        projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
+        return measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+
     def refresh_limit(self, _: dict) -> None:
         """Ask the AI again how much of the plan is used."""
         self._usage.ask()
