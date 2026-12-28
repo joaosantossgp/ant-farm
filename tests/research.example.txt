@@ -1,0 +1,48 @@
+# Where a small program keeps its settings
+
+## Em português, para decidir
+
+O programa guarda hoje as preferências em um arquivo que a pessoa não abre. Um arquivo simples, na pasta do projeto,
+resolve o mesmo e dá para corrigir à mão. Um banco só compensa quando dois programas escrevem ao mesmo tempo.
+
+### Pergunta
+
+Onde ficam as preferências do programa?
+
+- **Arquivo simples**: um arquivo que dá para abrir e corrigir; dois programas não podem escrever juntos
+- **Banco pequeno**: aguenta dois programas ao mesmo tempo; para corrigir é preciso outra ferramenta
+
+Recomendada: Arquivo simples. Só um programa escreve hoje, e quem usa consegue corrigir sozinho.
+
+### Próximos passos
+
+- Passar as preferências para o arquivo: a pessoa abre e corrige sem ajuda
+- Avisar quando o arquivo está errado: um erro de digitação aparece com a linha, e o programa abre assim mesmo
+
+## Question
+
+Where should a program that one person uses keep its settings: a text file or a small database?
+
+## Options compared
+
+| Option | Gives | Costs |
+|---|---|---|
+| Text file | Read and corrected by hand [1] | Two writers can lose a change |
+| Small database | Safe with several writers [2] | A tool to look inside |
+
+## Recommendation
+
+The text file. `src/settings.py` is the only writer today. A second writer would change the answer [2].
+
+## What was tried
+
+A search for how often such files break found only opinions, and none is used here. One page did not open.
+
+## Not proven
+
+How long the reading takes with a very large file: nothing was measured.
+
+## Sources
+
+1. [A guide to settings files](https://example.com/guides/settings), 2026-03-14, read 2026-12-28
+2. [When to use a small database](https://example.org/small-database.html), no date, read 2026-12-28
