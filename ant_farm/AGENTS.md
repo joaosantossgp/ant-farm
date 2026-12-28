@@ -85,6 +85,6 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 
 ## Check
 
-`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit,
+`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
 `tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.
