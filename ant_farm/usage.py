@@ -1,5 +1,5 @@
 """How much of the plan is used, as the AI itself says it: one local command of Claude Code, while the window
-is open and seen, or when the person asks.
+is open and seen and no driver just wrote it, or when the person asks.
 
 `/usage` is answered by the command and not by a model: it takes no turn and spends nothing. It uses the login Claude Code
 already has, which nothing here reads. See `SDKUsageReport` at code.claude.com/docs/en/agent-sdk/typescript.
@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime
 
-from ant_farm import failures, kept, shared
+from ant_farm import failures, kept, records, shared
 from ant_farm.github import run
 
 ASKED = ("-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode", "--tools", "", "--no-session-persistence")
@@ -36,10 +36,21 @@ class Usage:
         self._due = float("-inf")
         self._opened = True  # nothing was looked at since the window opened
 
-    def look(self) -> None:
-        """Ask again when it is time. Called while the person sees the window."""
-        if time.monotonic() >= self._due:
+    def look(self, limit: dict) -> None:
+        """Ask again when it is time, unless a driver just said it. Called while the person sees the window. `limit`: as `land.every` has it."""
+        if time.monotonic() >= self._due and not self._told(limit):
             self.ask(clicked=False)
+
+    def _told(self, limit: dict) -> bool:
+        """Whether a driver wrote how much of every window is used, after the last answer and in the last EVERY_S."""
+        now, last = datetime.now().astimezone(), self.last
+        for window, read in limit.items():
+            if not read or read["over"] or last and read["at"] <= last["at"] or not 0 <= (now - read["at"]).total_seconds() < EVERY_S:
+                return False
+            resets = last and last["windows"].get(window, {}).get("resets")
+            if resets and now >= resets + records.WINDOWS[window]:
+                return False  # it may have renewed again since, during that run, and only an answer says when
+        return True
 
     def ask(self, clicked: bool = True) -> None:
         """Ask again, in the background."""

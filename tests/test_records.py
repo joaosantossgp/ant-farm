@@ -95,7 +95,7 @@ class Reading(unittest.TestCase):
         self.assertEqual((found["five_hour"]["share"], found["five_hour"]["over"]), (0.88, True))
         self.assertEqual((found["seven_day"]["share"], found["seven_day"]["over"]), (0.2, False))
         rows[0]["quota"] = json.loads('{"five_hour": NaN, "seven_day": Infinity}')
-        self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1})]], last), {"five_hour": None, "seven_day": None})
+        self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1}, last)]], last), {"five_hour": None, "seven_day": None})
         self.assertEqual(records.quota([], [], last), {"five_hour": None, "seven_day": None})
 
     def test_no_folder_leaves_the_text_as_it_is(self):

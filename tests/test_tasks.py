@@ -150,6 +150,9 @@ REPORT = {"type": "assistant", "usage_report": {"session": {}, "rate_limits": {"
     {"kind": "weekly_scoped", "percent": 90, "resets_at": None}]}}}
 
 
+NOBODY = {"five_hour": None, "seven_day": None}  # no driver said how much is used
+
+
 class Plan(Shared):
     def asked(self, **run) -> usage.Usage:
         one = usage.Usage()
@@ -175,7 +178,7 @@ class Plan(Shared):
         """`one` looks, and asked the AI that many times."""
         one.command, one._due = "claude", float("-inf")
         with mock.patch.object(usage, "run", **(run or {"return_value": json.dumps(REPORT)})) as asked:
-            one.look()
+            one.look(NOBODY)
             for _ in range(1000):
                 if not one.reading:
                     break
@@ -201,7 +204,7 @@ class Plan(Shared):
         self.keep(11, 11)
         self.times(one, 1)
         with mock.patch.object(usage, "run") as run:
-            one.look()  # it is not time yet
+            one.look(NOBODY)  # it is not time yet
         self.assertFalse(run.called or one.reading)
 
     def test_after_a_failure_nobody_asks_again_for_a_while_but_a_click_does(self):
@@ -220,7 +223,7 @@ class Plan(Shared):
         config = self.write("demo.json", json.dumps({"projects": [{"name": "Doors", "repo": "demo/doors", "root": str(self.folder), "labels": {
             "waits": "mine", "ready": "ready", "goal": "epic", "exactly_one": "size:", "priority": "p"}}]}))
         api = window.Api(config)
-        with mock.patch.object(board.Project, "look_at_github"), mock.patch.object(usage.Usage, "look") as look, mock.patch.object(window.land, "every", return_value={}):
+        with mock.patch.object(board.Project, "look_at_github"), mock.patch.object(usage.Usage, "look") as look, mock.patch.object(window.land, "every", return_value={"limit": NOBODY}):
             asked = []
             for asks, replay in ((False, None), (True, mock.Mock()), (True, None)):
                 api._asks, api._replay = asks, replay

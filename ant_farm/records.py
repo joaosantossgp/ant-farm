@@ -347,9 +347,11 @@ def readings(lines: list[dict]) -> list[tuple[datetime, dict]]:
     return found
 
 
-def log_quota(text: str) -> list[tuple[datetime, dict]]:
-    """The newest reading of each window that a run log has: {window: share}, each with its instant."""
-    return [(at, {window: share}) for window, (at, share) in _newest(readings(parse_log(text))).items()]
+def log_quota(text: str) -> list[tuple[datetime, dict, datetime]]:
+    """The newest reading of each window that a run log has: {window: share}, each with its instant and when its run began."""
+    lines = parse_log(text)
+    starts = [line["at"] for line in lines if START.match(line["text"])]
+    return [(at, {window: share}, max(start for start in starts if start <= at)) for window, (at, share) in _newest(readings(lines)).items()]
 
 
 def log_caps(text: str) -> list[tuple[datetime, dict]]:
@@ -365,10 +367,14 @@ def caps(logs: list[list[tuple[datetime, dict]]]) -> dict[str, float]:
     return {window: cap for window, (_, cap) in _newest(said for log in logs for said in log).items()}
 
 
-def quota(rows: list[dict], logs: list[list[tuple[datetime, dict]]], now: datetime) -> dict:
+def quota(rows: list[dict], logs: list[list[tuple[datetime, dict, datetime]]], now: datetime, renewed: dict[str, datetime] | None = None) -> dict:
     """The newest reading of each window, `logs` as `log_quota` gives them. No record holds a reset time: a reading older
-    than its window is over."""
-    newest = _newest((*((row["started"], row["quota"]) for row in rows), *(reading for log in logs for reading in log)))
+    than its window is over. `renewed`: when a window last did, if known. A run that began before that says nothing of it."""
+    renewed = renewed or {}
+    # `quota_after` is left out: the ledger does not say its hour. The log has each reading with it.
+    found = (*((row["started"], row["quota"], row["started"]) for row in rows), *(reading for log in logs for reading in log))
+    newest = _newest((at, {window: share for window, share in shares.items() if window not in renewed or began >= renewed[window]})
+                     for at, shares, began in found)
     return {window: {"share": newest[window][1], "at": newest[window][0], "over": now - newest[window][0] >= length}
             if window in newest else None for window, length in WINDOWS.items()}
 

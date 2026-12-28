@@ -23,7 +23,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
-- **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
+- **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land and no driver just wrote it, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
 - **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window reads the kept rows
