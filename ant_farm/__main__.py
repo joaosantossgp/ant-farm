@@ -1,4 +1,5 @@
-"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]], or only looks: --check-projects"""
+"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]], or only looks: --check-projects, or puts
+the icon that opens it on the desktop: --make-icon"""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +14,11 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from ant_farm import desktop_icon
+
+if __name__ == "__main__":
+    sys.excepthook = desktop_icon.failed  # before the other imports: one that fails is said too
 
 from ant_farm import acts, failures, github, ideas, land, reports, settings, shared
 from ant_farm.board import Project
@@ -292,8 +298,9 @@ def guard(window) -> None:
     window.events.maximized += lambda: look(True)
 
 
-def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
-    """Let the agents' command find this window in `folder`, and hand on what it leaves there."""
+def listen(window, folder: Path, config: Path, closed: threading.Event, bell: int | None = None) -> None:
+    """Let the agents' command find this window in `folder`, and hand on what it leaves there. Come to the front when a second
+    double click on the icon rings the `bell`."""
     window.events.loaded.wait()
     shutil.rmtree(folder, ignore_errors=True)  # of a killed window that had the same process id
     folder.mkdir(parents=True, exist_ok=True)
@@ -307,6 +314,12 @@ def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
                 dev.take(folder, window)
         except Exception as exc:  # the next command must still be heard
             print(f"A command of an agent failed: {exc!r}", file=sys.stderr)
+            failures.caught(exc)
+        try:
+            if bell and desktop_icon.rung(bell):
+                desktop_icon.to_front(window)
+        except Exception as exc:  # and the next double click
+            print(f"The window could not come to the front: {exc!r}", file=sys.stderr)
             failures.caught(exc)
 
 
@@ -332,36 +345,60 @@ def main() -> None:
     parser.add_argument("--replay", type=int, metavar="ISSUE", help="open in dev mode and replay this past run")
     parser.add_argument("--speed", type=float, default=20, help="how many times faster the replay goes (default 20)")
     parser.add_argument("--check-projects", action="store_true", help="open nothing, and say what each project lacks of docs/driver.md")
+    parser.add_argument("--make-icon", action="store_true", help="open nothing, and put on the desktop the icon that opens the window with no terminal")
     args = parser.parse_args()
+    config = args.config.resolve()
+    if args.make_icon:
+        print(desktop_icon.make(desktop_icon.desktop()))
+        return
     if args.check_projects:
-        sys.exit(check_projects(args.config.resolve()))
-    if not PAGE.exists():
-        parser.error("the page is not built: npm --prefix ui install, then npm --prefix ui run build")
+        sys.exit(check_projects(config))
     if args.speed <= 0:
         parser.error("--speed must be above 0")
-    failures.start(args.config.resolve())
-    api = Api(args.config.resolve())
+    failures.start(config)
+    if not PAGE.exists():
+        raise desktop_icon.CannotOpen(f"A página do Ant Farm ainda não foi montada.\n\nNa pasta {HOME}, rode:\n"
+                                      "npm --prefix ui ci\nnpm --prefix ui run build")
+    if not desktop_icon.has_webview2():
+        raise desktop_icon.CannotOpen("Falta o WebView2, a parte do Windows que mostra a janela.\n\nInstale o \"Evergreen Runtime\" da Microsoft "
+                                      "e abra de novo:\nhttps://developer.microsoft.com/microsoft-edge/webview2")
+    api = Api(config)
     api._asks = True
+    if api._problem:
+        if desktop_icon.no_terminal():
+            raise desktop_icon.CannotOpen(f"A configuração está quebrada. Corrija o arquivo {config}\n\n{api._problem}" if config.exists() else
+                                          f"Falta a configuração. Copie config.example.json, da pasta {HOME}, para este arquivo e preencha:\n{config}")
+        print(api._problem, file=sys.stderr)  # and the page says it
     if args.replay is not None:
         try:
             api.replay_start({"issue": args.replay, "speed": args.speed})
         except (OSError, ValueError, IndexError) as exc:
             parser.error(f"#{args.replay} cannot be replayed: {exc}")
 
+    bell = None  # a replay is not the window that a double click looks for
+    if args.replay is None:
+        bell, is_open = desktop_icon.bell(config)
+        if is_open and desktop_icon.no_terminal():  # a command still opens another one: an agent may need its own
+            desktop_icon.ring(bell)
+            desktop_icon.let_go(bell)
+            return
+    desktop_icon.own_identity()
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = BROWSER  # read when the window is created
     import webview  # noqa: PLC0415 - after the arguments, so a wrong one answers at once
 
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False  # a new window is a navigation, which `guard` cancels
     webview.settings["ALLOW_FILE_URLS"] = False
-    page, background = address(args.config.resolve())
+    page, background = address(config)
     window = webview.create_window("Ant Farm", url=page, js_api=api, width=1366, height=768, maximized=True,
                                    min_size=(900, 600), background_color=background)
     window.events.before_show += guard
     folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
-    threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()
+    threading.Thread(target=listen, args=(window, folder, config, closed, bell), daemon=True).start()
     threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True).start()
-    webview.start()
+    webview.start(icon=str(desktop_icon.ICON))
     closed.set()
+    if bell:
+        desktop_icon.let_go(bell)  # what is left to do may take a while, and a double click must open a new window by now
     shutil.rmtree(folder, ignore_errors=True)
     api.replay_stop({})
 

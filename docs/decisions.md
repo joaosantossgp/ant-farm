@@ -341,3 +341,18 @@ of `AGENTS.md`: one issue, in the `repo` of the config.
 - **What the window still may not:** write words of its own or of an AI in an issue, file more than one with a click, change or close one, or file
   without a click.
 - **The last 100 steps that were filed are remembered on this computer.** An older one shows its button again, and a click finds its task and files nothing.
+
+## 2026-12-28: an icon on the desktop, and one window for each config opened from it
+
+`--make-icon` writes a shortcut to `pythonw.exe` of the environment that runs it (#198). No installer, and nothing to keep running.
+
+- **PowerShell writes the shortcut**, with an object that Windows has. The price: it knows only the letters of the language of the computer.
+- **With no terminal, an error at the start is a message box** in Portuguese, and is kept with the other failures of the app. By a command it is
+  printed. A config that is missing or broken stops only the window of the icon: by a command it opens as before, and the page says it too.
+- **WebView2 is looked for before the window is made**, in the registry, where Microsoft says to. Without it pywebview would take the old engine of Internet
+  Explorer, which knows neither the private address nor the lock on the page.
+- **A second double click rings the first window**, through an event of Windows named after the config, and ends. It exists from before the window is
+  on screen, so an impatient second click finds it too, and Windows takes it away with the process. A command still opens another window, because an
+  agent may need its own, and a replay is not the window that a double click brings.
+- **The picture is the carrier of the nest without its leaf**, on a tile of the ground of the dark mode, so that it is read over any taskbar.
+  `tests/draw_icon.mjs` draws it with the code of the page, each size at that size.
