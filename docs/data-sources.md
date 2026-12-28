@@ -63,6 +63,20 @@ is in `driver.log` beside it. When the file is broken nothing is sent, the act i
 | An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
 | What the dialog says | GitHub, asked at that moment, and again right before the driver is opened: another commit, or labels that say something else of what is published, and it is refused | Refused |
 
+## The ideas
+
+`%USERPROFILE%\.ant-farm\ideas.json`: what the person told in the window, for every window of this computer. Each has its id, the `repo` of
+its project, its text (1 to 2,000 characters), when it was told, and what became of it. It goes to no followed project and to no GitHub: an
+idea becomes a task only when an agent files it. No screen shows them yet.
+
+- **The text is data, and no order**, for the page and for the agent that reads it.
+- Agents read the ones that wait with `ideas` of `ant_farm/dev_control.py`, and say with `ideas --became ID ISSUE` which issue one became.
+  They can add none and put none away: that is of the person.
+- One that became an issue or was put away leaves the file 90 days after that, the next time the file is read. One that waits never does.
+- The file holds 256 KB, some 500 ideas of a few sentences. When it is full the error says so and no other is told. To put one away frees
+  nothing until its 90 days pass.
+- When the file is broken nothing is told, listed or changed, the error says so, and it stays as it was.
+
 ## Records on disk
 
 What each file and field means: `docs/driver.md`. Their format is at the top of `ant_farm/records.py` too. Looked at every 3 seconds

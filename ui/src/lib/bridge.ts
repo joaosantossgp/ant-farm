@@ -262,6 +262,10 @@ export type Act = { id: string; project: number; issue: number; kind: Kind; at: 
   | { state: "unknown"; why: { code: "no_sign" } }
 );
 
+/** What the person told in one sentence, of the project `repo`. `ended` null: it waits. Else `became` is the number of the issue it became,
+ * or null when the person put it away; 90 days later it is gone. `text` is data: drawn as text, never followed. */
+export type Idea = { id: string; repo: string; text: string; at: string; became: number | null; ended: string | null };
+
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
   act(asked: { project: number; issue: number } & Deed): Act;
@@ -282,6 +286,12 @@ export type Bridge = {
   settings(asked: Record<string, never>): Settings;
   /** What is not in `asked` stays, in the two maps too. */
   save_settings(asked: Settings): null;
+  /** Kept on this computer only. Fails when `text` is empty or has more than 2,000 characters, or when it could not be kept. */
+  tell_idea(asked: { project: number; text: string }): Idea;
+  /** The newest first. Fails when the file is broken, and then the other two fail too: it is never written over. */
+  ideas(asked: { project: number }): Idea[];
+  /** Fails when it does not wait any more. */
+  put_away_idea(asked: { id: string }): null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];
   replay_start(asked: { project: number; issue: number; speed: number }): null;
