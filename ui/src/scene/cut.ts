@@ -155,14 +155,15 @@ export class Cut {
       edge(dy); c.strokeStyle = `rgba(${line},${0.85 * Math.min(1, e * 6)})`; c.lineWidth = 1.2; c.stroke();
     }
   }
-  /** From the hills into the nest of one of them: both are the same drawing, so it only comes closer. */
+  /** From the hills into the nest of one of them: it comes closer until the mouths are one over the other, and only then the
+   * nest shows, whole: smaller than the window, its edges would be seen. */
   #closer(c: CanvasRenderingContext2D, e: number, X: number, Y: number, mouthY: number, k: number): void {
-    const { width: W, height: H } = this.#land.camera, mouth = this.#nest.ground!.mouth, x = X + (mouth - X) * e, y = Y + (mouthY - Y) * e, near = 5.5 ** e, inner = near / 5.5;
+    const { width: W, height: H } = this.#land.camera, mouth = this.#nest.ground!.mouth, there = clamp(e / 0.55, 0, 1), x = X + (mouth - X) * there, y = Y + (mouthY - Y) * there, near = 5.5 ** e;
     c.setTransform(k, 0, 0, k, 0, 0);
     c.fillStyle = tones(this.look!.mode).sky; c.fillRect(0, 0, W, H);
     c.drawImage(this.#photo, x - X * near, y - Y * near, W * near, H * near);
-    c.globalAlpha = clamp((e - 0.3) / 0.45, 0, 1);
-    c.drawImage(this.#nest.canvas, x - mouth * inner, y - mouthY * inner, W * inner, H * inner);
+    c.globalAlpha = clamp((e - 0.55) / 0.35, 0, 1);
+    if (e > 0.55) c.drawImage(this.#nest.canvas, 0, 0, W, H);
     c.globalAlpha = 1;
   }
 }
