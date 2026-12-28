@@ -26,6 +26,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
 - **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window only reads the kept rows,
   in `land.py`, for what a task usually takes.
+- **Where each open issue stands, and why:** `triage.py`, a command of its own that only reads. The window does not load it.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
