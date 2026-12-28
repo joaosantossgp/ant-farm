@@ -14,6 +14,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Every project at once:** `every` in `land.py`, asked by `Api.land`: each project in a short form,
   made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
+- **What a request to the person must say:** `asking.py`, by rules and with no AI. A driver runs it as a command, and `records.py` makes the same
+  check of what waits.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
   thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
   read beside it.

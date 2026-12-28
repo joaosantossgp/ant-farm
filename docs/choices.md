@@ -93,6 +93,8 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | What the agent says | It comes before its commands: the newest sentence the largest, a thought lighter and in italics, the commands in one folded line | | 2026-12-28 | design, "Everywhere" |
 | No scroll | From 900 px up the page never scrolls; lists and panels scroll by themselves | | 2026-12-27 | design, "Everywhere" |
 | Replay | A strip over the full width says that it is a replay | | 2026-12-27 | design, "Everywhere" |
+| The day in one list | One narrow column, always open at the left: "Com você", "Andando", "Entregue hoje", and "Guardar uma ideia" at its foot. Read with no click, on the land and in a nest | A panel for each of them: too many places to click | 2026-12-28 | #232 |
+| Something new | It goes in a place that exists, or takes the place of something | One more card, screen or button for each new thing | 2026-12-28 | #225 |
 
 ## Movement
 
@@ -110,11 +112,13 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | Name | Chosen | Turned down, and why | Date | Told |
 |---|---|---|---|---|
 | Questions | Cards to click, one question at a time | | 2026-12-28 | #46 |
+| Where a request opens | "No lugar", in the nest, beside its chamber. "Mesa", the list at the left and one open, is an option one click away, and it stays | "Uma de cada vez", the whole window for one request | 2026-12-28 | #206 |
+| A request to the person | One single pattern for each kind of choice. An example never looks like a question. Little text, with the details on demand, and no new place to click | | 2026-12-28 | #206 |
 | Answer | A tap on an answer goes at once, with 10 seconds to call it back | | 2026-12-27 | #3 |
 | What stops | Only what weighs stops for the person. Letting work in asks in a dialog of Windows, with OK and Cancel; no other button asks twice (decisions, "the window acts") | | 2026-12-27 | #3 |
 | Before a "go" | The plan and a preview are shown first | | 2026-12-28 | issue #111 |
 | Back after hours | A short summary first, as one quiet notice | | 2026-12-27 | #3 |
-| While they wait | Nothing on screen says "delivered today" while something waits for the person | Anything that says it then | 2026-12-28 | #77 |
+| While they wait | Newer: "Entregue hoje" is always there, under what waits for the person | Nothing on screen says "delivered today" while something waits for the person (#77) | 2026-12-28 | #232 |
 | Urgent | One tap on its leaf. The tap puts the task first and opens it, and starts nothing (decisions, "the window acts") | | 2026-12-27 | #3 |
 | Pause | "Closed until" an hour | | 2026-12-27 | #3 |
-| New idea | A seed at the level of the ground, told in one line | | 2026-12-27 | #3 |
+| New idea | Newer: the field "Guardar uma ideia", always at the foot of the list of the day, told in one line. On the land a click says of which project it is | A seed at the level of the ground (#3) | 2026-12-28 | #232 |

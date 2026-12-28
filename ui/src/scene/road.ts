@@ -50,6 +50,8 @@ export function waysOf(plan: NestPlan, room: Room, out: Out, bed: Bed = { mound:
 export const deepOf = (plan: NestPlan, out: Out): Road => new Road(plan, null, out, depths(plan), { mound: null });
 /** The way begins `far` out on the ground, at the right (1) or the left (-1) of the mouth. */
 export type Out = { dir: 1 | -1; far: number };
+/** The leaves lie where there is more room. */
+export const dirOf = ({ left, width, mouth }: NestPlan): Out["dir"] => (mouth < left + width / 2 ? 1 : -1);
 
 /** The same line with a point at each RIB of it. */
 function evenly(points: Mid[]): Mid[] {

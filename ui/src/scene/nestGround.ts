@@ -57,7 +57,7 @@ export function around(r: Room, more: number): Path2D {
 /** The soil on a sheet, and the line round all that was dug, in points of the plan. `dug`: the shapes of it, each one closed. */
 export function paintGround({ plan, width, height, scale, view, soil, light }: NestOrder, dug: Point[][]): { front: OffscreenCanvas; edge: Ring[] } {
   const [out, c] = sheet(width * scale, height * scale), { base } = plan, { k, x: X0, y: Y0 } = view, top = (x: number) => surface(plan, x);
-  const left = -X0 / k, right = (width - X0) / k, upper = -Y0 / k, bottom = (height - Y0) / k, deepest = Math.max(plan.height, height), px = 1 / k;
+  const left = -X0 / k, right = (width - X0) / k, upper = -Y0 / k, bottom = (height - Y0) / k, deepest = Math.max(plan.height, height), px = 1 / k, wide = width / 1.3; // what lies in the soil goes over all of the window, also where nothing is dug
   const depthAt = (y: number) => soilAt(soil, light, clamp((y - base) / (deepest - base), 0, 1)), ink = triple(inkOn(depthAt(base))), tone = tones(light ? "light" : "dark"), next = chance(5);
   c.setTransform(k * scale, 0, 0, k * scale, X0 * scale, Y0 * scale); c.lineCap = c.lineJoin = "round";
   const deep = c.createLinearGradient(0, base, 0, deepest);
@@ -96,9 +96,9 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
   c.save(); c.beginPath(); for (let x = left - 6; x <= right + 6; x += 4) c.lineTo(x, top(x)); c.lineTo(right + 6, bottom); c.lineTo(left - 6, bottom); c.clip();
   c.drawImage(low, x0 - g / 2, y0 - g / 2, w * g, h * g);
   low.width = low.height = 0;
-  const some = (k2: number) => Math.round((plan.width * (deepest - base) * k2) / 1000);
+  const some = (k2: number) => Math.round((wide * (deepest - base) * k2) / 1000);
   for (let i = some(0.75); i > 0; i--) {
-    const x = next() * plan.width * 1.4, y = base + 6 + next() * (deepest - base), z = 0.5 + next() * 1.3;
+    const x = next() * wide * 1.4, y = base + 6 + next() * (deepest - base), z = 0.5 + next() * 1.3;
     c.fillStyle = next() < 0.5 ? "rgba(255,240,215,.15)" : "rgba(20,8,0,.2)";
     c.beginPath(); c.ellipse(x, y, z * 1.5, z, next() * 3, 0, TAU); c.fill();
   }
@@ -115,14 +115,14 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
   // stones in the cut, lit at the upper left, and small roots under the grass
   const farAt = (x: number, y: number) => { const i = Math.floor((x - x0) / g), j = Math.floor((y - y0) / g); return i < 0 || j < 0 || i >= w || j >= h ? 0 : far[j * w + i]; };
   for (let i = some(0.07); i > 0; i--) {
-    const x = next() * plan.width * 1.3, y = base + 20 + next() * (deepest - base - 30), r = 1.8 + next() ** 2 * 9, t = next() * 3;
+    const x = next() * width, y = base + 20 + next() * (deepest - base - 30), r = 1.8 + next() ** 2 * 9, t = next() * 3;
     if (farAt(x, y) < r + 9) continue;
     c.fillStyle = "rgba(14,6,2,.4)"; c.beginPath(); c.ellipse(x + r * 0.2, y + r * 0.28, r * 1.3, r * 0.9, t, 0, TAU); c.fill();
     c.fillStyle = depthAt(y); c.beginPath(); c.ellipse(x, y, r * 1.3, r * 0.9, t, 0, TAU); c.fill(); c.fillStyle = "rgba(205,190,170,.26)"; c.fill(); c.strokeStyle = `rgba(${ink},.5)`; c.lineWidth = 0.9 * px; c.stroke();
     c.fillStyle = "rgba(255,244,222,.16)"; c.beginPath(); c.ellipse(x - r * 0.36, y - r * 0.3, r * 0.66, r * 0.4, t, 0, TAU); c.fill();
   }
-  for (let i = Math.round(plan.width / 40); i > 0; i--) {
-    let x = next() * plan.width * 1.3, y = top(x), a = Math.PI / 2 + (next() - 0.5) * 0.7, r = 0.8 + next() * 1.3;
+  for (let i = Math.round(wide / 40); i > 0; i--) {
+    let x = next() * width, y = top(x), a = Math.PI / 2 + (next() - 0.5) * 0.7, r = 0.8 + next() * 1.3;
     for (let n = 3 + next() * 7; n > 0; n--) {
       const A = x + Math.cos(a) * 8, B = y + Math.sin(a) * 8, twig = next(), [u, v] = [(next() - 0.5) * 15, 5 + next() * 7];
       c.strokeStyle = "rgba(18,8,3,.45)"; c.lineWidth = r + px; c.beginPath(); c.moveTo(x + 0.7, y + 0.7); c.lineTo(A + 0.7, B + 0.7); c.stroke();
@@ -152,15 +152,15 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
   const line = c.createLinearGradient(0, base, 0, deepest);
   for (let i = 0; i <= 10; i++) line.addColorStop(i / 10, inkOn(soilAt(soil, light, i / 10)));
   c.strokeStyle = line; c.lineWidth = 1.3 * px; c.stroke(hole);
-  grass(c, plan, 0, 0, Math.round(plan.width / 46), `rgba(${triple(tone.edge)},.55)`, 12, px);
+  grass(c, plan, width, 0, 0, Math.round(wide / 46), `rgba(${triple(tone.edge)},.55)`, 12, px);
   return { front: out, edge };
 }
 
-/** Blades of grass, `back` pixels behind the glass, which are `up` pixels higher. */
-export function grass(c: Pen, plan: NestPlan, back: number, up: number, many: number, ink: string, seed: number, px: number): void {
+/** Blades of grass on `width` of ground, `back` pixels behind the glass, which are `up` pixels higher. */
+export function grass(c: Pen, plan: NestPlan, width: number, back: number, up: number, many: number, ink: string, seed: number, px: number): void {
   const next = chance(seed); c.strokeStyle = ink; c.lineWidth = px; c.beginPath();
   for (let i = 0; i < many; i++) {
-    const x = next() * plan.width * 1.3, y = surface(plan, x) - up - next() * back, k = 0.7 + next() * 0.5;
+    const x = next() * width, y = surface(plan, x) - up - next() * back, k = 0.7 + next() * 0.5;
     if (Math.abs(x - plan.mouth) < 52) continue;
     for (let j = 0; j < 4; j++) { c.moveTo(x + j * 2, y); c.quadraticCurveTo(x + j * 2 + (next() - 0.5) * 3, y - 7 * k, x + j * 2 + (j - 1.5) * 4 + (next() - 0.5) * 4, y - (9 + next() * 8) * k); }
   }

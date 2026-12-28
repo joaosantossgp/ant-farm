@@ -149,7 +149,7 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
 
 // ---------------------------------------------------------------- who lives in a nest
 (globalThis as { Path2D: unknown }).Path2D = class {}; // the bodies are made of them, and nothing is drawn here
-const { placeNest } = await import("../ui/src/scene/nestPlaces.ts");
+const { placeNest, shift } = await import("../ui/src/scene/nestPlaces.ts");
 const { Colony, FIRST, PITCH, sizeIn } = await import("../ui/src/scene/colony.ts");
 const { waysOf } = await import("../ui/src/scene/road.ts");
 const { long, RIB, seen, sub } = await import("../ui/src/scene/cave.ts");
@@ -492,7 +492,7 @@ const nested = async (motion: "normal" | "little") => {
   Object.assign(globalThis, { Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} ellipse() {} rect() {} }, OffscreenCanvas: Box, document: { createElement: () => new Box(), activeElement: null }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const { Nest } = await import("../ui/src/scene/nest.ts"), canvas = new Box(), over: (number | null)[] = [], tags: number[][] = [], said: (string | null | undefined)[] = [];
   const picture = () => ({ width: 1366, height: 768, close() {} }), asked: { scale: number; k: number }[] = [];
-  const dig = { ask: (_: string, __: string, { rooms, planWidth, planHeight, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); done({ plan: plan ?? placeNest(rooms, planWidth, planHeight, 140), front: picture(), back: picture(), shines: [] }); } };
+  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); done({ plan: plan ?? shift(placeNest(rooms, planWidth, planHeight, 140), planLeft), front: picture(), back: picture(), shines: [] }); } };
   const nest = new Nest(canvas as never, new Box() as never, { onOver: (id) => over.push(id), onTags: ({ leaves }) => tags.push([...leaves.keys()]), onPart: (part) => said.push(part), onLeave: () => said.push("out") }, dig as never);
   nest.size(1366, 768, 1);
   const parts = ["a", "b"].map((id) => ({ id, name: id, size: 5, delivered: 3, recent: 0 }));
@@ -508,6 +508,17 @@ test("nest: the way out takes the name under the pointer with it", async () => {
   assert.equal(over.at(-1), 1);
   nest.close();
   assert.equal(over.at(-1), null);
+});
+
+test("nest: no leaf lies under the list at its left nor under the card at its right", async () => {
+  const { nest, show, over, hear } = await nested("little");
+  nest.margin = { left: 313, top: 64, right: 390, bottom: 54 };
+  show(Array(9).fill({}));
+  nest.open();
+  const found = new Set<number>();
+  for (let x = 4; x < 1366; x += 6) for (let y = 40; y < 200; y += 6) { hear("pointermove", x, y); if (over.at(-1) !== null && over.at(-1) !== undefined) found.add(x); }
+  assert.ok(found.size > 5 && Math.min(...found) > 313 - 27 && Math.max(...found) < 976 + 27, [...found].join()); // 27: how far from a leaf the pointer finds it
+  nest.close();
 });
 
 test("nest: a leaf in the queue keeps its button when its part is known", async () => {

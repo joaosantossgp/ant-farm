@@ -131,7 +131,7 @@ class Project:
             since = {issue["issue"]: issue["since"] for issue in gh["waiting"]} if gh else {}
             look = (gh or {"issues": {}, "prs": {}, "closing": {}, "branches": {}}) | {
                 "ready": [issue for issue in listed["open"] if labels["ready"] in issue["labels"]],
-                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "outsider": None}
+                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "version": None, "explained": None, "outsider": None}
                             for issue in listed["open"] if labels["waits"] in issue["labels"]]}
         for issue in active:
             add("runs", {"issue": issue, "title": _titles([], kept, look).get(issue)})
@@ -349,12 +349,12 @@ class Project:
             pr = gh["prs"].get(run["pr"], {}) if gh and run["held"] else {}
             found.append({"issue": run["issue"], "title": run["title"], "pr": run["pr"], "since": _saved(run),
                           "kind": "green" if run["held"] else "stopped",
-                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "says": None, "comment": None, "outsider": None,
+                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "says": None, "comment": None, "version": None, "explained": None, "outsider": None,
                           "change": {key: pr[key] for key in ("title", "body")} if pr.get("isCrossRepository") is False else None})
         seen = {item["issue"] for item in found} | set(active) | {run["issue"] for run in kept if _closed(run, gh)}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
                          "kind": "label", "why": None, "body": issue["body"], "says": github.called(issue["body"] or "")[1],
-                         "comment": issue["comment"], "outsider": issue["outsider"], "change": None}
+                         "comment": issue["comment"], "version": issue.get("version"), "explained": issue.get("explained"), "outsider": issue["outsider"], "change": None}
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
     def _next(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
@@ -394,11 +394,13 @@ class Project:
         issue = gh and gh["issues"].get(run["issue"])
         if not issue:
             return "waits for you" if _waits(run) else "?"
-        if (state := gh["prs"].get(run["pr"], {}).get("state", "OPEN")) != "OPEN":
+        pr = gh["prs"].get(run["pr"]) if isinstance(run["pr"], int) else None
+        state = pr.get("state") if pr else None
+        if state and state != "OPEN":
             return f"its pull request is {state.lower()}"
         if _waits(run) and not _released(run, gh, self.config["labels"]["waits"]) and not _closed(run, gh):
             return "waits for you"
-        return self._refusal(issue, gh, None)
+        return self._refusal(issue, gh, None) or ("?" if isinstance(run["pr"], int) and not state else None)
 
     def _trees(self) -> dict[int, str]:
         """The work folder of each issue that has one."""
@@ -513,7 +515,8 @@ def _released(run: dict, gh: dict | None, label: str) -> bool:
 def _closed(run: dict, gh: dict | None) -> bool:
     """GitHub says that its task is closed, or the pull request that waits for the yes: the driver only did not end the run yet."""
     issue = gh and gh["issues"].get(run["issue"])
-    return bool(issue and not issue["open"] or gh and run["held"] and gh["prs"].get(run["pr"], {}).get("state", "OPEN") != "OPEN")
+    pr = gh and gh["prs"].get(run["pr"])
+    return bool(issue and not issue["open"] or run["held"] and pr and pr.get("state") not in (None, "OPEN"))
 
 
 def _published(pr: dict | None, gh: dict | None) -> dict:

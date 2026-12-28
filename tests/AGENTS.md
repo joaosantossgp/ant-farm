@@ -5,6 +5,7 @@ by `test_kit.py` and `test_scene.py`.
 
 - `test_records.py`: reading, estimate, limit, what waits and what is next, and the lock
   of the window on its page. Fixtures are written in the test and every value is invented.
+- `test_asking.py`: each rule of what a request to the person must say, and its command.
 - `test_land.py`: projects without a driver, every project at once, and that the invented example of
   the page has the same shape as the real answer. `Demo` in `test_records.py` gives it a project folder.
 - `test_parts.py`: the parts of a project, what was delivered in each and the part of a task, and that the invented example of the page has the
@@ -36,7 +37,7 @@ by `test_kit.py` and `test_scene.py`.
   and it needs `ui/node_modules`.
 - `pictures.mjs`: pictures of the built page in Edge, for a pull request that changes `ui/`: `docs/workflow.md`. Not in `check.py`. Python is
   `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its `STATES` are what is seldom seen (empty, failed, old, waiting),
-  each a small change of the example, in the smallest window: one whose words do not show fails the run, so a change of those words on the page changes
+  each a small change of the example, some with clicks after it (`then`), in the smallest window: one whose words do not show fails the run, so a change of those words on the page changes
   them there too. Its test, `pictures.test.mjs`, opens no browser, and `test_kit.py` runs it.
 - `eye.mjs`: what `pictures.mjs` looks for in each view: words cut and not whole under the pointer, what is too small to click, parts that lie over
   each other or leave the window, a page that scrolls sideways. It fails nothing: the figure of each view is in the log of the run, the list in a

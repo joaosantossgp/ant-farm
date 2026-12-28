@@ -166,7 +166,7 @@ function behind(c: Pen, { plan, width, height, view: { k, x: X0, y: Y0 }, soil, 
   const line = (by: number, back = false) => { const at: Point[] = []; for (let x = left - 6; x <= right + 6; x += 6) at.push([x, surface(plan, x) - by]); if (back) at.reverse(); for (const p of at) c.lineTo(...p); };
   c.globalCompositeOperation = "destination-over";
   c.fillStyle = "rgba(20,8,0,.16)"; c.beginPath();
-  for (let i = 0; i < plan.width * 0.9; i++) { const x = next() * plan.width * 1.3, y = surface(plan, x) - next() * (high - 1), r = 0.5 + next() * 1; c.moveTo(x + r * 1.6, y); c.ellipse(x, y, r * 1.6, r * 0.7, 0, 0, TAU); }
+  for (let i = 0; i < width * 0.7; i++) { const x = next() * width, y = surface(plan, x) - next() * (high - 1), r = 0.5 + next() * 1; c.moveTo(x + r * 1.6, y); c.ellipse(x, y, r * 1.6, r * 0.7, 0, 0, TAU); }
   c.fill();
   const g = c.createLinearGradient(0, plan.base - high - 8, 0, plan.base), top = rgb(soilAt(soil, light, 0)), shade = (q: number) => `rgb(${top.map((v) => Math.round(clamp(v * q, 0, 255)))})`;
   g.addColorStop(0, shade(light ? 0.86 : 0.62)); g.addColorStop(1, shade(light ? 1.03 : 1.08));
@@ -174,8 +174,8 @@ function behind(c: Pen, { plan, width, height, view: { k, x: X0, y: Y0 }, soil, 
   c.fillStyle = INSIDE.cut; c.beginPath(); line(0); c.lineTo(right + 6, (height - Y0) / k); c.lineTo(left - 6, (height - Y0) / k); c.fill();
   c.fillStyle = tone.sky; c.fillRect(left, up, right - left, (height - Y0) / k - up);
   c.globalCompositeOperation = "source-over";
-  grass(c, plan, 7, high - 5, Math.round(plan.width / 15), `rgba(${triple(tone.edge)},.4)`, 3, 1 / k);
-  grass(c, plan, 10, high * 0.45, Math.round(plan.width / 80), `rgba(${triple(tone.edge)},.4)`, 21, 1 / k);
+  grass(c, plan, width, 7, high - 5, Math.round(width / 20), `rgba(${triple(tone.edge)},.4)`, 3, 1 / k);
+  grass(c, plan, width, 10, high * 0.45, Math.round(width / 104), `rgba(${triple(tone.edge)},.4)`, 21, 1 / k);
 }
 
 // ---------------------------------------------------------------- what lies there
