@@ -182,6 +182,23 @@ export function stopsOf(why: string, held = false): string {
   return held ? why.split("; ").map((part) => stopOf(part) || part).join(". ") : stopOf(why) || UNKNOWN_STOP;
 }
 
+/** The stages, by the words the drivers of today use for them. */
+const STAGES = new Map([
+  ["Check the machine", "Olhando o computador"],
+  ["Check the issue", "Lendo a tarefa"],
+  ["Create the worktree and the branch", "Preparando a pasta"],
+  ["Author session", "Construindo"],
+  ["Merge main in and run the local check", "Conferindo no computador"],
+  ["Push and open the pull request", "Enviando ao GitHub"],
+  ["Wait for CI and the review", "Esperando a revisão"],
+  ["Wait for the checks and the review", "Esperando a revisão"],
+  ["Act on the result", "Tratando o que voltou"],
+  ["Merge", "Juntando ao projeto"],
+  ["Clean up and record", "Arrumando e anotando"],
+]);
+/** One that is not known stays as it came. */
+export const stageOf = (name: string) => STAGES.get(name) ?? name.replace(/^Start (\d+)$/, "Início $1");
+
 /** What keeps a task from starting, in the few words that fit in a line of the list. */
 const SHORT: [RegExp, string][] = [
   [/^waits for you$/, "espera você"],
