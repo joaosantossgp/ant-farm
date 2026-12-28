@@ -32,6 +32,8 @@ the map sets the size of the canvas, a click on it calls `land.onEnter`, and the
 is there. A button of the page keeps Enter, and an open list keeps the arrows, when the key
 starts there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
 
+- **From near:** `nest.near(part)` goes to the chamber of a part, between the bars that `nest.margin` tells, and `nest.near()` back to all of it. The wheel only
+  says `onPart` and `onLeave`; the page decides.
 - **Eight leaves of the queue at most** lie outside a nest, and fewer in a small window. The page says how many there are.
 - **What changes is played only for who looks:** the same project, open, in the same window. Otherwise all of it stands as it is now, and a task
   that is let in is only one more grain. So call `nest.show` at each change, the first sign of a click too.
@@ -59,6 +61,8 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
   feet; on another way, find the same place (`Sheet.find`) and leave the feet alone.
 - **The clock stops by itself** (`Pace` 0). Who changes something outside a frame must call `loop.wake()`.
 - **Little motion** is `look.motion`. The scene does not ask Windows about it; the page decides.
+- **A nest is painted twice:** first with half of the points, to be there soon, then with all. `Nest` draws the one it has, larger or smaller, until the
+  other comes, so whatever is drawn over them goes by `#eye`, never by the size of a picture.
 - **Pictures of the helper are closed by hand.** One that is not holds some 8 MB until the page closes.
 - **No style in the HTML:** the policy of the page allows only `el.style` from code, and the worker as a file of its own.
 - **The signs** in `signs.ts` repeat a few of the icons of the page, because a canvas cannot show those.

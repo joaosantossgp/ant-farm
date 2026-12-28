@@ -29,6 +29,10 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 
 ## A nest: the parts of the project, and leaves
 
+- **One looks into it through a glass:** chambers and tunnels go back from the cut, with walls, roots, stones and a garden like a sponge. Day comes
+  in by the mouth and is soon gone; a chamber where somebody works has a lamp, and its light says what goes on there. The lines stay fine.
+- **From afar and from near.** All of the nest is seen at once. A click on a chamber or its name, or the wheel over it, goes near, with what the part has at the
+  left; the same click, Esc or the wheel goes back. In a window without room for both, only what the part has opens.
 - **A chamber is a part of the project**, there also when nothing runs, with its name. Its size is how big the part is. The garden in
   it is what was delivered: each task let in is a grain, counted one by one up to 24, and after that the garden grows. A click on the name
   shows who is there and what was let in: the figure is of pull requests, the rows are tasks, and a line says when the list is not all of them.
@@ -58,6 +62,10 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
   part: what waits for the person is often there. A task that nobody knows how much is built keeps its leaf whole, and its carriers go there and
   back with nothing.
 - **Who carries keeps its wall, and who comes the other way steps over to the opposite one**, as they do in nature.
+- **They walk as leafcutters do:** a foot on the ground stays there while the body goes on, three are always down, and more under a leaf. Who
+  carries is slower. Those who meet stop and touch feelers, and one alone sometimes stops to clean its own.
+- **The smallest ant lives in a chamber** whose deliveries are counted: it tends the garden, and now and then carries waste to the deep. It is nobody's task,
+  has the color of no AI, and says nothing of what runs.
 - **With little motion** each one stands in its place, a carrier in the tunnel with its piece.
 
 ## Everywhere

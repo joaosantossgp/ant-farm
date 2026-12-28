@@ -74,20 +74,20 @@ const NOTHING: Net = { corners: new Float32Array(0), faces: new Uint32Array(0), 
 
 // ---------------------------------------------------------------- point by point
 /** Twice as fine as the picture, in bands so that it takes little memory. */
-const FINE = 2, ROWS = 48;
+const FINE = 2, ROWS = 24;
 /** The pictures of a view: all behind the glass by day, and the light of each chamber. */
 export function paintCave(order: NestOrder, tubes: Tube[]): { back: ImageBitmap; shines: Shine[] } {
   const { width, height, scale, view, soil, light } = order, { k, x: X0, y: Y0 } = view, W = Math.round(width * scale), H = Math.round(height * scale), W2 = W * FINE, size = W2 * ROWS * FINE;
   const skin = skinOf(soil, clamp(k * 0.9, 1, 2)), hues = colorsOf(light), flesh = GARDEN.flesh.map(rgb);
   const boxes = tubes.map(({ room: r }) => { if (!r) return null; const at = (x: number, y: number): Point => [clamp(Math.round((x * k + X0) * scale), 0, W), clamp(Math.round((y * k + Y0) * scale), 0, H)], [x, y] = at(r.x - r.half * 1.9, r.y - r.tall * 1.9), [a, b] = at(r.x + r.half * 1.9, r.floor + r.half * 0.35); return a > x && b > y ? { x, y, w: a - x, h: b - y, data: new Uint8ClampedArray((a - x) * (b - y) * 4) } : null; });
-  const day = new Uint8ClampedArray(W * H * 4);
+  const [out, c] = sheet(W, H), day = new Uint8ClampedArray(W * ROWS * 4);
   // of the tube at hand, and of all of them
   const near = new Float32Array(size), mine = new Float32Array(size * 2), skins = new Uint8Array(size * 3), far = new Float32Array(size), lights = new Float32Array(size * 2), colors = new Uint8Array(size * 3), whose = new Uint8Array(size);
   const inside = ({ sheet: { ribs }, from }: Tube) => { const at = ribs.slice(Math.floor(from / RIB)).flatMap(({ a, b }) => [a, b]), xs = at.map(([x]) => x * k + X0), ys = at.map(([, y]) => y * k + Y0); return Math.max(...xs) > -9 && Math.min(...xs) < width + 9 && Math.max(...ys) > -9 && Math.min(...ys) < height + 40 * k; };
   const nets = tubes.map((tube) => (inside(tube) ? netOf(tube, order, scale) : NOTHING));
   for (let top = 0; top < H; top += ROWS) {
     const y0 = top * FINE, y1 = Math.min(H, top + ROWS) * FINE;
-    far.fill(1);
+    far.fill(1); day.fill(0);
     nets.forEach(({ corners: P, faces, nf, top: high, bottom: low }, n) => {
       if (low < y0 || high > y1) return;
       near.fill(-1e9);
@@ -129,22 +129,24 @@ export function paintCave(order: NestOrder, tubes: Tube[]): { back: ImageBitmap;
         count++; n = whose[i]; r += colors[o] * a; g += colors[o + 1] * a; b += colors[o + 2] * a; R += colors[o] * l; G += colors[o + 1] * l; B += colors[o + 2] * l;
       }
       if (!count) continue;
-      const o = (Y * W + X) * 4, box = boxes[n];
+      const o = ((Y - top) * W + X) * 4, box = boxes[n];
       day[o] = (r / count) * hues.day[0]; day[o + 1] = (g / count) * hues.day[1]; day[o + 2] = (b / count) * hues.day[2]; day[o + 3] = (255 * count) / (FINE * FINE);
       if (!box || X < box.x || Y < box.y || X >= box.x + box.w || Y >= box.y + box.h) continue;
       const l = ((Y - box.y) * box.w + X - box.x) * 4;
       box.data[l] = (R / count) * PEAK; box.data[l + 1] = (G / count) * PEAK; box.data[l + 2] = (B / count) * PEAK; box.data[l + 3] = day[o + 3];
     }
+    c.putImageData(new ImageData(day, W, ROWS), 0, top);
   }
   tidy();
 
-  const [out, c] = sheet(W, H), px = 1 / k, put = (pen: OffscreenCanvasRenderingContext2D, x: number, y: number) => { pen.setTransform(k * scale, 0, 0, k * scale, X0 * scale - x, Y0 * scale - y); pen.lineCap = pen.lineJoin = "round"; };
-  c.putImageData(new ImageData(day, W, H), 0, 0); put(c, 0, 0);
+  const px = 1 / k, put = (pen: OffscreenCanvasRenderingContext2D, x: number, y: number) => { pen.setTransform(k * scale, 0, 0, k * scale, X0 * scale - x, Y0 * scale - y); pen.lineCap = pen.lineJoin = "round"; };
+  put(c, 0, 0);
   behind(c, order);
   const things = tubes.map((tube) => { const parts = new Parts(); propsOf(tube, parts, px); return parts; });
   tubes.forEach(({ lamp }, n) => drawParts(c, things[n], (p, up) => { const q = dayAt(order.plan, p, up) * 0.9 + (lamp ? 0.05 : 0); return [q * hues.day[0], q * hues.day[1], q * hues.day[2]]; }, px));
   const shines = tubes.flatMap(({ room, lamp }, n): Shine[] => {
     const box = boxes[n];
+    boxes[n] = null;
     if (!room || !lamp || !box) return [];
     const [canvas, pen] = sheet(box.w, box.h);
     pen.putImageData(new ImageData(box.data, box.w, box.h), 0, 0); put(pen, box.x, box.y);
