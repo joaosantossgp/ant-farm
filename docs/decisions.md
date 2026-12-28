@@ -258,7 +258,7 @@ hard rule 2 of `AGENTS.md`. How, and why so:
   Cancel, and Enter is Cancel. Not Yes and No: a letter alone presses those, and the person may be typing when it opens. The yes is for the commit it names: the head on GitHub is looked at again right before the driver opens.
   **A limit:** between that and the merge the driver goes by its own checks. It may bring the main branch in, and a commit
   pushed in those minutes can go in with it.
-- **One run at a time on the computer**, because of its memory. The others stand in a line that lives in the shared folder, so two windows
+- **One run at a time on the computer**, because of its memory. Replaced on 2026-12-28 (#117): as many as `at_once` in the config says, and 1 without it. The others stand in a line that lives in the shared folder, so two windows
   have one. No program of ours stays behind to move it: the line stops while the window is closed.
 - **An act is written down before it is sent**, under one lock for all the windows. What nobody can say yet is "not known", is looked for,
   and is never sent again by itself. A comment has a mark in it for that.
