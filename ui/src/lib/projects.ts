@@ -1,4 +1,5 @@
-import type { Board, Land, Lands, Listed, Work } from "./bridge";
+import type { Board, Fit, Land, Lands, Listed, Work } from "./bridge";
+import { formatTime } from "./format.ts";
 
 /**
  * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
@@ -303,6 +304,21 @@ export function nearestOf(limit: Lands["limit"]): (typeof WINDOWS)[number][0] | 
 }
 /** A share of the limit, in short. */
 export const percentOf = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : `${Math.round(share * 100)}%`);
+function roomIn(name: string, until: string, fit: Fit | null, fits = fit?.fits): { says: string; known: boolean } {
+  if (!fit) return { says: `O limite ${name} não foi lido`, known: false };
+  if (fit.over) return { says: `O limite ${name} virou depois da última leitura`, known: false };
+  if (!fits) return { says: `${until} não dá para dizer quantas tarefas cabem: as passadas ainda não bastam`, known: false };
+  const [few, many] = fits, tasks = `${many} ${many === 1 ? "tarefa" : "tarefas"}`, verb = many === 1 ? "cabe" : "cabem";
+  return { says: `${until} ${many === 0 ? "não cabe mais nenhuma tarefa" : few === many ? `${verb} cerca de ${tasks}` : few === 0 ? `${verb} até ${tasks}` : `cabem de ${few} a ${tasks}`}`, known: true };
+}
+/** How many more tasks fit in the 5 hours, never more than in the week, and in the week: a line each. `basis`: what both rest on,
+ * null when neither is known. */
+export function roomOf({ five_hour: short, seven_day: week }: Lands["limit"]): { lines: { says: string; known: boolean }[]; basis: string | null } {
+  const most = week?.fits, fits = short?.fits && most ? short.fits.map((count, at) => Math.min(count, most[at])) as [number, number] : short?.fits;
+  const lines = [roomIn("de 5 horas", short?.resets ? `Até ${formatTime(short.resets)}` : "Até o limite renovar", short, fits), roomIn("da semana", "Nesta semana", week)];
+  const tasks = (short?.fits ? short : week?.fits ? week : null)?.tasks;
+  return { lines, basis: tasks === undefined ? null : `pela conta de ${tasks} ${tasks === 1 ? "passada" : "passadas"}, de todos os projetos` };
+}
 /** About how much of the limit of the week this project used, short. null: not enough is known. */
 export function shareOf({ spent: { week_share: share } }: Land): string | null {
   if (share === null) return null;
