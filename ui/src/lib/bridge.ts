@@ -149,6 +149,7 @@ export type Land = {
     /** Goes back in an `answer`, as it came. */
     since: string | null;
     pr: number | null;
+    /** Of the saved run, or, with no run, the one written in the last comment by somebody of the repository. */
     question: { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null } | null;
     /** Goes back in an `answer`: which conversation of the saved run asks. null: there is no run, and an answer goes to GitHub. */
     conversation: string | null;

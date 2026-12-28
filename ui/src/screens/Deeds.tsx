@@ -9,7 +9,7 @@ import { agoOf, type stateOfTask } from "@/lib/projects";
 
 type Wait = Land["waits"][number];
 /** What the person wrote and did not send. `of`: what waited on the screen when they began. */
-type Of = { conversation: string | null; since: string | null };
+type Of = Pick<Wait, "conversation" | "since" | "question">;
 type Draft = { picked: string | null; text: string; of: Of | null };
 const EMPTY: Draft = { picked: null, text: "", of: null };
 /** Of one task: what was written, the act that waits for Python to answer, what the last one got, the last that has nothing more to say, and
@@ -31,13 +31,14 @@ function useKept(id: string): Kept {
 /** The answers sent from here whose end was not seen yet, by the id of the act. */
 const answers = new Set<string>();
 
-const ofNow = ({ conversation, since }: Wait): Of => ({ conversation, since });
+/** What is sent. A comment on GitHub begins with the question, quoted: who reads it later sees to what the person said yes. */
+export const answerOf = ({ conversation, question }: Wait, text: string) => (conversation === null && question ? `${question.text.trim().replace(/^/gm, "> ")}\n\n${text}` : text);
 export type Writing = { draft: Draft; write: (part: Partial<Draft>) => void };
 export function useDraft(id: string, wait: Wait | undefined): Writing {
   const { draft } = useKept(id);
   const write = (part: Partial<Draft>) => {
     const next = { ...draft, ...part }, left = draft.text.trim() || wait?.question?.options.some(({ name }) => name === draft.picked); // of before, and on the screen
-    keep(id, { draft: { ...next, of: !next.picked && !next.text.trim() ? null : part.of ?? (left && draft.of ? draft.of : wait ? ofNow(wait) : null) } });
+    keep(id, { draft: { ...next, of: !next.picked && !next.text.trim() ? null : part.of ?? (left && draft.of ? draft.of : wait ?? null) } });
   };
   return { draft, write };
 }
@@ -115,8 +116,13 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
   const picked = wait?.question?.options.some(({ name }) => name === draft.picked) ? draft.picked : null, text = [picked, draft.text.trim()].filter(Boolean).join("\n\n");
   const green = wait?.kind === "green", canAnswer = wait && (wait.conversation === null || land.can_start), writes = canAnswer && !open && (!green || asks);
   // Written for what waited before: only a click that says so sends it to what waits now.
-  const older = Boolean(text && wait && draft.of && (draft.of.since !== wait.since || draft.of.conversation !== wait.conversation));
-  const answer = (of = draft.of) => { if (text && wait && !busy) send({ kind: "answer", text, ...(of ?? ofNow(wait)) }); };
+  // The question too: one in a comment can change while the label, and so `since`, stays.
+  const older = Boolean(text && wait && draft.of && (draft.of.since !== wait.since || draft.of.conversation !== wait.conversation || JSON.stringify(draft.of.question) !== JSON.stringify(wait.question)));
+  const answer = (of = draft.of) => {
+    if (!text || !wait || busy) return;
+    const { conversation, since } = of ?? wait;
+    send({ kind: "answer", text: answerOf(wait, text), conversation, since });
+  };
   const off = busy !== null, starts = !open && land.can_start && (state === "failed" || state === "queued" && ready || wait?.kind === "stopped" && !text), limited = starts ? limitedOf(land, now) : null;
   return (
     <div ref={holder} tabIndex={-1} className="flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] outline-none!">
@@ -137,7 +143,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
       <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem] empty:hidden">
         {writes ? <Main icon="arrow-right" disabled={off || !text || older} title="Ctrl+Enter" onClick={() => answer()}>Responder</Main> : null}
         {act?.state === "sent" && act.why.code === "waits_driver" && land.can_start ? <Quiet disabled={off} onClick={() => send({ kind: "again", act: act.id })}>Tentar agora</Quiet> : null}
-        {writes && older ? <Quiet disabled={off} onClick={() => { write({ of: ofNow(wait) }); answer(ofNow(wait)); }}>Mandar assim mesmo</Quiet> : null}
+        {writes && older ? <Quiet disabled={off} onClick={() => { write({ of: wait }); answer(wait); }}>Mandar assim mesmo</Quiet> : null}
         {open && told?.line && act.kind !== "answer" ? <Quiet disabled={off} onClick={() => send({ kind: "stop" }, act)}>Tirar da vez</Quiet> : null}
         {open || !land.can_start ? null : (
           <>

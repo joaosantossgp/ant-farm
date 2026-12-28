@@ -9,7 +9,7 @@ globalThis.window ??= new EventTarget(); // where Python will be
 const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire(ui + "package.json"), can = existsSync(ui + "node_modules");
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
-const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
+const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { answerOf, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
 const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
@@ -55,7 +55,8 @@ test("how a task ended stays said after it left the screen, until it waits again
 });
 
 test("what was written for one question is not sent to the next without a word", { skip }, () => {
-  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z` })), at = land(5, { waits: [wait({ ...two, kind: "question", question: { text: "Another?", options: [], recommended: null, why: null } })] });
+  const question = { text: "Another?", options: [], recommended: null, why: null };
+  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z`, question })), at = land(5, { waits: [wait({ ...two, kind: "question" })] });
   const no = act({ project: 5, kind: "answer", state: "refused", why: { code: "changed" } }), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);
   keep(idOf(at, 5), { draft: { picked: null, text: "For the first", of: one }, mine: { act: no, listed: false, moment: `waits ${one.since} false`, since: one.since } });
   const html = card(at);
@@ -63,6 +64,22 @@ test("what was written for one question is not sent to the next without a word",
   assert.ok(!lit(html) && buttons(html).includes("Mandar assim mesmo"));
   keep(idOf(at, 5), { draft: { picked: null, text: "For this one", of: two }, mine: null });
   assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
+  // in a comment: the label stays on, so only the question tells one from the other
+  const asks = (text, meaning = "It is made") => wait({ kind: "question", conversation: null, question: { ...question, text, options: [{ name: "Aceitar", meaning }] } }), on = land(12, { waits: [asks("Keep B?")] });
+  for (const [of, same] of [[asks("Keep A?"), false], [asks("Keep B?", "It is closed"), false], [asks("Keep B?"), true]]) {
+    keep(idOf(on, 5), { draft: { picked: "Aceitar", text: "", of } });
+    assert.deepEqual([lit(card(on)), /A pergunta agora é outra.*Mandar assim mesmo/s.test(card(on))], [same, !same]);
+  }
+});
+
+test("a question of a task without a run has its options, and its answer says what was asked", { skip }, () => {
+  const question = { text: "Keep the idea?\n\nIt is a blue door.", options: [{ name: "Aceitar", meaning: "It is made" }, { name: "Recusar", meaning: "It is closed" }], recommended: "Aceitar", why: null };
+  const asks = wait({ kind: "question", question, conversation: null }), html = card(land(11, { can_start: false, driver: "none", waits: [asks] }));
+  assert.match(html, /Keep the idea\?.*Aceitar.*recomendada.*Recusar.*Responder/s);
+  assert.doesNotMatch(html, /Marcada para você/);
+  assert.equal(answerOf(asks, "Aceitar\n\nIn blue"), "> Keep the idea?\n> \n> It is a blue door.\n\nAceitar\n\nIn blue");
+  assert.equal(answerOf({ ...asks, conversation: "c1" }, "Aceitar"), "Aceitar"); // the agent that asked knows the question
+  assert.equal(answerOf({ ...asks, question: null }, "Blue"), "Blue");
 });
 
 test("an answer that waits for the driver can be tried again without its text, and what keeps it there is said", { skip }, () => {
