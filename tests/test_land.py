@@ -165,6 +165,7 @@ class Land(Demo):
         for task, shown in ((found["last_run"], 2), (answer["last"], 2), (answer["next"], 5), (answer["failed"][0], 5)):
             self.assertEqual(shows(task), (shown, f"Porta {shown}", f"Paint door {shown}"))
         self.assertEqual(shows(answer["waits"][0]), (8, "Cor da porta", "Pick a color"))
+        self.assertEqual(shows(self.project.titled({"issue": 2, "title": "Porta 2"})), (2, "Porta 2", None))  # the same words are not said twice
 
     def test_the_names_of_many_deliveries_are_asked_for_a_few_at_a_time(self):
         self.ledger(*(self.delivery(issue, NOW) for issue in range(1, github.LIMIT + 6)))

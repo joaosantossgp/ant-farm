@@ -39,8 +39,9 @@ class Project:
 
     def look_at_github(self, now: bool = False) -> None:
         """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
-        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
-        and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
+        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each
+        (and one call more for each `github.ASKED` tasks and deliveries past the first), and two for a list.
+        The others wait as long for each one before them. Without a network each call fails at once."""
         with _asking:
             if now and self._fetch in _turns:
                 _turns.remove(self._fetch)
@@ -106,9 +107,9 @@ class Project:
             self.listing = False
 
     def titled(self, task: dict) -> dict:
-        """The task as the page shows it: its title is its name in Portuguese, when it has one, and then `original` is the title of the issue."""
+        """The task as the page shows it: its title is its name in Portuguese, when it has one that says something else, and then `original` is the title of the issue."""
         name = self.names.get(task["issue"])
-        return task | ({"title": name, "original": task["title"] or None} if name else {"original": None})
+        return task | ({"title": name, "original": task["title"] or None} if name and name != task["title"] else {"original": None})
 
     def tasks(self) -> dict:
         """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the

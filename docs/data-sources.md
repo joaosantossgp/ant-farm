@@ -254,13 +254,13 @@ missing, and one with three or more counts, because only one of them can be that
 For what is shown: two `gh` calls, read-only, and one local `git` for branches, in the background: on
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
 asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
-worst, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+worst, with one call and 20 seconds more for each 300 tasks and deliveries past the first 300, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
 
 | On screen | From |
 |---|---|
 | Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
 | Ready to be let in: what changed | The first sentence of the text of its pull request, which the agent wrote, with the commit of the same look at GitHub. Not shown, and no button, when it was not read or comes from another repository. Its pictures are only counted: the policy of the page loads none from outside |
-| The name of a task, wherever one is named | The section "Em português" of its issue (`docs/driver.md`). The title of the issue is then under the pointer and in "Ver o texto todo", and a search finds both. With no section, an empty one, or an issue that was not read: the title, as GitHub, the ledger or the saved run has it. The dialog of Windows always says the title |
+| The name of a task, wherever one is named | The section "Em português" of its issue (`docs/driver.md`). The title of the issue is then under the pointer and in "Ver o texto todo", and a search finds both; a name equal to the title is said once. With no section, an empty one, or an issue that was not read: the title, as GitHub, the ledger or the saved run has it. The dialog of Windows always says the title |
 | What a task with only the label changes for the person | The sentence of the same section. Without it, the first words of the issue |
 | The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts. A saved run whose issue or pull request was not in the last look is shown as not known until the next one, and its pull request is never taken for open. When nothing else can start, the whole queue then says that it was not read, and not 0 |
@@ -269,7 +269,7 @@ worst, and waits for what is read before it. When a look fails, the one before s
 Up to 100 issues of each label are read. Past that, a warning says the list was cut.
 
 **What the names ask of GitHub:** nothing more for what waits, runs or is ready, whose text came already. For a delivery, the text of the issue that its pull request
-closes comes in the same call, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
+closes comes with its state, in no call of its own, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
 none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Todas as tarefas" reads it. A delivery without a pull request,
 or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
 not a task, and to know its issue would ask for up to 100 more texts at each look.

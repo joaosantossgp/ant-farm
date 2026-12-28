@@ -457,6 +457,8 @@ test("the queue: its order, what cannot begin and why, and nothing apart from no
   assert.match(queue(land(0, { queued: 2 }), board({ next: [door(1), door(2), door(3, "blocked by #9")] })), /^Fila 2 podem começar Door 1 é a próxima Door 2 Não podem começar ainda Door 3 /);
   assert.match(queue(land(0), board()), /^Fila Nada na fila /);
   for (const [at, of] of [[land(0, { queued: null }), board()], [land(0), null]]) assert.match(queue(at, of), /^Fila A fila ainda não foi lida/);
+  const last_run = { issue: 5, title: "Porta azul", original: "Blue door", result: "merged", ended: now.toISOString(), minutes: 40 };
+  assert.match(renderToStaticMarkup(createElement(Queue, { land: land(0), board: board({ last_run }), now, onTask: none, onFirst: none })), /title="A última tarefa, “Porta azul”[^"]*\nBlue door"/);
 });
 
 test("the limit: what still fits comes first, and the project of the person is the first of who used it, also when not measured", { skip }, async () => {
