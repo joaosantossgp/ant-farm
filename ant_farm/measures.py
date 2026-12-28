@@ -25,8 +25,9 @@ SLACK = timedelta(minutes=5)  # how long before the end of its run a whole log c
 AUTHOR = "Author session"
 TOKENS = ("input", "cache_read", "cache_write", "output")
 POINTS = {window: f"points_{window}" for window in records.WINDOWS}
-FIGURES = ("minutes", *TOKENS, *POINTS.values())  # what a summary has the median and the percentiles of
-OF_LOG = ("stages", "ai_minutes", "github_minutes", "sessions", "corrections", "rounds", "refused", *TOKENS, "turns")
+COST = "nominal_cost_usd"  # what the tokens would cost by the list price. Nobody pays it: it only weighs one task against another
+FIGURES = ("minutes", "weight", *TOKENS, *POINTS.values())  # what a summary has the median and the percentiles of
+OF_LOG = ("stages", "ai_minutes", "github_minutes", "sessions", "corrections", "rounds", "reviews", "refused", *TOKENS, "turns", COST)
 
 
 def _by_other(row: dict) -> bool:
@@ -70,6 +71,7 @@ def _of_log(starts: list[list[dict]]) -> dict:
     worked: list[float | None] = []  # minutes of the AI
     waited: list[float] = []
     ended: list[str] = []  # the lines of the sessions that ended
+    reviews: list[str] = []
     kinds: Counter = Counter()
     rounds, fresh = 0, True  # work that no review has seen
     for start in starts:
@@ -78,6 +80,7 @@ def _of_log(starts: list[list[dict]]) -> dict:
             texts = [start[int(step["id"])]["text"] for step in stage["steps"]]
             sessions = [found for text in texts if (found := records._SESSION.match(text))]
             ended += [found.string for found in sessions]
+            reviews += [text for text in texts if re.match(r"review: \d+ turns", text)]
             kinds.update(step["kind"] for step in stage["steps"])
             if stage["name"] == AUTHOR:
                 worked.append(minutes)
@@ -89,18 +92,23 @@ def _of_log(starts: list[list[dict]]) -> dict:
                     rounds, fresh = rounds + fresh, False
             fresh |= stage["name"] == AUTHOR or bool(sessions)
 
-    def total(word: str) -> int | None:
+    def total(word: str, texts: list[str] = ended) -> float | None:
         """Of all the sessions, or None: without one of them the sum would be short."""
-        found = [re.search(rf"[,:] {word} (\d+)(?=, |\s*$)", text.partition("quota used")[0]) for text in ended]
-        return sum(int(one[1]) for one in found) if found and len(found) == view["sessions"] and all(found) else None
+        found = [re.search(rf"[,:] {word} (\d+(?:\.\d+)?(?:e-?\d+)?)(?=, |\s*$)", text.partition("quota used")[0]) for text in texts]
+        if not ended or len(ended) != view["sessions"] or not all(found):
+            return None
+        value = sum(float(one[1]) for one in found)
+        return int(value) if value.is_integer() else value
+
+    cost = total("cost_usd", ended + reviews)
 
     return {"stages": {number: round(minutes, 2) for number, minutes in sorted(stages.items(), key=lambda one: int(one[0]))},
             "ai_minutes": round(sum(worked), 2) if worked and None not in worked else None,
             "github_minutes": round(sum(waited), 2) if waited else None,
             "sessions": view["sessions"] or None, "corrections": view["repairs"] if view["sessions"] else None,
-            "rounds": rounds or None,
+            "rounds": rounds or None, "reviews": len(reviews) or None,
             "refused": kinds["refused"] if kinds["refused"] or kinds["tool"] else None,  # some drivers write no commands
-            **{kind: total(kind.replace("_", " ")) for kind in TOKENS}, "turns": total("turns")}
+            **{kind: total(kind) for kind in TOKENS}, "turns": total("turns"), COST: None if cost is None else round(cost, 4)}
 
 
 def _points(window: str, runs: list[tuple[datetime, datetime]], found: list[tuple[datetime, dict]]) -> float | None:
@@ -120,8 +128,9 @@ def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool
     last, runs = [row for row in rows if row["result"].startswith("merged")][-1], _runs(rows, starts)
     # Every run of the ledger must be in the log up to its end. Else its figures would be short, and none is given.
     whole = bool(starts) and all(any(start[0]["at"] < row["ended"] <= start[-1]["at"] + SLACK for start in starts) for row in own)
-    merged = None
-    if not _by_other(last):
+    if _by_other(last):  # when the driver saw it: the log has no other hour
+        merged = next((line["at"] for line in reversed(lines) if line["text"].startswith("merged: PR #")), None)
+    else:
         done = [stage["until"] for start in starts for stage, _ in _stages(start) if stage["name"] == "Merge" and stage["until"]]
         merged = min(done[-1], last["ended"]) if done else last["ended"]
     green = [line["at"] for line in lines if line["text"].startswith("green: ") and merged and line["at"] <= merged]
@@ -181,8 +190,8 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
 
 
 def _newer(old: dict | None, new: dict) -> dict:
-    """The row to keep. One that says less, with no later run, is of records that are gone: the old one stays."""
-    if old and old["ended"] == new["ended"] and set(new["missing"]) - set(old["missing"]):
+    """The row to keep. One that lost a figure, with no later run, is of records that are gone: the old one stays."""
+    if old and old["ended"] == new["ended"] and any(value is not None and new.get(name) is None for name, value in old.items()):
         return old
     return new | {"overlapped": True} if old and old["overlapped"] and not new["overlapped"] else new
 
@@ -224,8 +233,10 @@ def _group(rows: list[dict]) -> dict:
     if not found["enough"]:
         return found
     for name in FIGURES:
-        found[name] = _spread([row[name] for row in rows if row.get(name) is not None
-                               and (name not in POINTS.values() or row["overlapped"] is False)])
+        values = [row[name] for row in rows if row.get(name) is not None and (name not in POINTS.values() or row["overlapped"] is False)]
+        found[name] = _spread(values)
+        if name in POINTS.values():  # they come as whole points: the median of many small tasks is 0, and they are not free
+            found[name]["per_task"] = sum(values) / len(values) if len(values) >= FEW else None
     staged = [row["stages"] for row in rows if row.get("stages")]
     total: Counter = Counter()
     for stages in staged:
@@ -242,29 +253,42 @@ def _group(rows: list[dict]) -> dict:
 
 
 def summary(rows: list[dict]) -> dict:
-    """The figures of each project and of each month."""
+    """The figures of each project and of each month. The weight of a task is its nominal cost, with the median of its project as 1."""
+    costs: dict[str, list[float]] = {}
+    for row in rows:
+        if row.get(COST) is not None:
+            costs.setdefault(row["project"], []).append(row[COST])
+    middle = {project: _spread(those)["median"] for project, those in costs.items()}
+    rows = [row | {"weight": row[COST] / middle[row["project"]] if row.get(COST) is not None and middle[row["project"]] else None} for row in rows]
     return {name: {key: _group([row for row in rows if of(row) == key]) for key in sorted({of(row) for row in rows})}
             for name, of in (("projects", lambda row: row["project"]), ("months", lambda row: _day(row)[:7]))}
 
 
 def _short(value: float) -> str:
+    if value < 10:
+        return f"{value:.1f}".removesuffix(".0")
     return f"{value / 1e6:.1f}M" if value >= 1e6 else f"{value / 1e3:.0f}k" if value >= 1e4 else f"{value:.0f}"
+
+
+def _cell(one: dict) -> str:
+    if one["median"] is None:
+        return "not known"
+    text = f"{_short(one['median'])} ({_short(one['p25'])}-{_short(one['p75'])})"
+    return f"{text}, {one['per_task']:.2f} a task" if "per_task" in one else text
 
 
 def table(found: dict) -> str:
     """The summary for a person: the median, and in brackets the 25th and the 75th percentile."""
-    lines = [["", "tasks", "minutes", "input", "cache read", "cache write", "output", "% of 5 h", "% of week", "corrected", "started again", "either", "time by stage"]]
+    lines = [["", "tasks", "minutes", "weight", "input", "cache read", "cache write", "output", "% of 5 h", "% of week", "corrected", "started again", "either", "time by stage"]]
     for groups in found.values():
         for name, group in groups.items():
             if not group["enough"]:
                 lines.append([name, str(group["tasks"]), f"too few tasks to say: under {FEW}"])
                 continue
-            spreads = [group[figure] for figure in FIGURES]
             parts = group["stages"]["parts"]
-            lines.append([name, str(group["tasks"]), *(
-                "not known" if one["median"] is None else f"{_short(one['median'])} ({_short(one['p25'])}-{_short(one['p75'])})" for one in spreads),
-                *(f"{group[key]['tasks']} of {group[key]['of']}" for key in ("corrected", "started_again", "either")),
-                ", ".join(f"{number}: {part:.0%}" for number, part in parts.items()) if parts else "not known"])
+            lines.append([name, str(group["tasks"]), *(_cell(group[figure]) for figure in FIGURES),
+                          *(f"{group[key]['tasks']} of {group[key]['of']}" for key in ("corrected", "started_again", "either")),
+                          ", ".join(f"{number}: {part:.0%}" for number, part in parts.items()) if parts else "not known"])
     widths = [max(len(line[at]) for line in lines if len(line) > at and (len(line) > 3 or at < 2)) for at in range(len(lines[0]))]
     text = ["  ".join(cell.ljust(width) for cell, width in zip(line, widths)).rstrip() for line in lines]
     days = Counter()

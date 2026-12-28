@@ -42,7 +42,7 @@ _SESSION = re.compile(r"author session (\d+) \((\w+)\)(?:.*?effort (\w+))?(?:.*?
 _TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob|WebFetch|WebSearch|Task|Agent|Skill"
                    r"|TodoWrite|StructuredOutput|mcp__\S+)(?: (.*))?$", re.DOTALL)
 _SENTENCE = re.compile(r"(said|thought): (.*\S.*)", re.DOTALL)  # of the agent, in the language of the person
-_MODEL = re.compile(r"model: (\S+)")
+_MODEL = re.compile(r"model: (\S+)[ \t]*(?:\n.*)?", re.DOTALL)  # a line without a time can be under it
 _USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
 _REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
 _NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}

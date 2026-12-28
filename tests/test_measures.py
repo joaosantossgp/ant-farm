@@ -14,7 +14,8 @@ from ant_farm import measures
 from ant_farm.board import Project
 
 LABELS = {"waits": "mine", "ready": "ready", "goal": "epic", "exactly_one": "size:", "priority": "p"}
-SESSION = "author session {} ({}): effort high, {} s, turns {}, input 10, cache read 2000, cache write 300, output 40, quota used {{'five_hour': {}, 'seven_day': 0.21}}"
+SESSION = ("author session {} ({}): effort high, {} s, turns {}, input 10, cache_read 2000, cache_write 300, output 40, cost_usd 1.25, refusals 1, "
+           "quota used {{'five_hour': {}, 'seven_day': 0.21}}")
 # Two starts of the same task: one passes midnight, and the other goes on two days later.
 LOG = f"""23:30:00 --- 2030-01-01, issue #7
 23:30:00 stage 1 started: Check the machine
@@ -26,6 +27,7 @@ LOG = f"""23:30:00 --- 2030-01-01, issue #7
 00:10:00 {SESSION.format(1, "first", 2400, 12, 0.3)}
 00:10:00 stage 4 done
 00:10:00 stage 7 started: Wait for the checks and the review
+00:25:00 review: 14 turns, cost_usd 0.5000000000000001
 00:30:00 stage 7 done
 00:30:00 stage 8 started: Act on the result
 00:30:00 stage 8 done
@@ -90,8 +92,8 @@ class Measures(unittest.TestCase):
             "started": local("2030-01-01T23:30:00"), "merged": local("2030-01-04T09:12:00"), "ended": local("2030-01-04T09:12:00"),
             "minutes": 102, "green_minutes": 56 * 60 + 12, "starts": 2,
             "stages": {"1": 0, "4": 50, "7": 50, "8": 0, "9": 2}, "ai_minutes": 50, "github_minutes": 50,
-            "sessions": 2, "corrections": 1, "rounds": 2, "refused": 1,
-            "input": 20, "cache_read": 4000, "cache_write": 600, "output": 80, "turns": 17,
+            "sessions": 2, "corrections": 1, "rounds": 2, "reviews": 1, "refused": 1,
+            "input": 20, "cache_read": 4000, "cache_write": 600, "output": 80, "turns": 17, "nominal_cost_usd": 3,
             "points_five_hour": 30, "points_seven_day": 30, "overlapped": False, "missing": []})
 
     def test_a_task_with_no_log_says_so_and_has_no_zero(self):
@@ -112,8 +114,13 @@ class Measures(unittest.TestCase):
         row = self.only(self.project(one, {7: "10:00:00 --- 2030-01-01, issue #7\n10:00:00 stage 4 started: Author session\n"
                                               "10:20:00 author session 1 (first): 1200 s, input 1,234, output 5\n10:30:00 stage 4 done\n"}))
         self.assertEqual((row["sessions"], row["corrections"], row["output"], row["ai_minutes"]), (1, 0, 5, 30))
-        self.assertEqual(row["missing"], ["ai", "effort", "green_minutes", "github_minutes", "rounds", "refused", "input", "cache_read",
-                                          "cache_write", "turns", "points_five_hour", "points_seven_day"])
+        self.assertEqual(row["missing"], ["ai", "effort", "green_minutes", "github_minutes", "rounds", "reviews", "refused", "input", "cache_read",
+                                          "cache_write", "turns", "nominal_cost_usd", "points_five_hour", "points_seven_day"])
+
+    def test_the_ai_comes_from_the_log_when_the_ledger_says_nothing(self):
+        for model in ("model: demo-2", "model: demo-2 ", "model: demo-2\na line without a time"):
+            with self.subTest(model=model):
+                self.assertEqual(self.only(self.project(TWO, {7: LOG.replace("model: demo-1", model)}))["ai"], "demo-2")
 
     def test_a_killed_start_counts_and_leaves_no_sum_of_tokens(self):
         killed = "08:00:00 --- 2030-01-01, issue #7\n08:00:00 stage 4 started: Author session\n08:10:00 Bash dir\n"
@@ -128,10 +135,14 @@ class Measures(unittest.TestCase):
         row = self.only(self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00", before=0.9, after=0.1)]))
         self.assertIsNone(row["points_five_hour"])
 
-    def test_one_merged_by_somebody_else_has_no_hour_of_the_merge(self):
-        rows = [TWO[0], line(7, "2030-01-01T23:30:00", "2030-01-09T10:00:00", "merged outside: a secret reason")]
-        row = self.only(self.project(rows, {7: LOG[:LOG.index("09:00:00 ---")]}))
+    def test_one_merged_by_somebody_else_has_the_hour_the_driver_saw_it(self):
+        rows = [TWO[0], line(7, "2030-01-01T23:30:00", "2030-01-02T03:30:01", "merged outside: a secret reason")]
+        held = LOG[:LOG.index("09:00:00 ---")].replace("waits for the owner", "waits for the owner: it changes a screen")
+        row = self.only(self.project(rows, {7: held}))
         self.assertEqual((row["how"], row["merged"], row["green_minutes"], row["minutes"]), ("merged by somebody else", None, None, 90))
+        seen = "03:30:00 --- 2030-01-02, issue #7\n03:30:00 merged: PR #107. outside the driver\n"
+        row = self.only(self.project(rows, {7: held + seen}))
+        self.assertEqual((row["merged"], row["green_minutes"], row["minutes"], row["starts"]), (local("2030-01-02T03:30:00"), 150, 90, 1))
 
     def test_another_run_at_the_same_time_is_said_also_of_another_project(self):
         mine = self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00")])
@@ -168,6 +179,13 @@ class Measures(unittest.TestCase):
         self.assertEqual(measures.update([self.project([])])[0], rows)
         self.assertEqual(measures.update([])[0], rows)
 
+    def test_a_row_of_before_a_new_field_is_replaced(self):
+        project = self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00")])  # no log: the new field is null too
+        (row,), _ = measures.update([project])
+        old = {name: value for name, value in row.items() if name != "nominal_cost_usd"} | {"missing": [], "minutes": 1}
+        self.kept.write_text(json.dumps(old) + "\n", encoding="utf-8")
+        self.assertEqual(measures.update([project])[0], [row])
+
     def test_a_broken_table_is_left_as_it_is(self):
         self.kept.parent.mkdir()
         self.kept.write_text("{broken", encoding="utf-8")
@@ -185,8 +203,10 @@ class Measures(unittest.TestCase):
         self.assertEqual((group["points_five_hour"]["median"], group["output"]["median"], group["output"]["tasks"]), (3, None, 0))
         self.assertEqual((group["days"]["2030-01-03"], group["stages"]["parts"], group["started_again"]), (1, None, {"tasks": 0, "of": 5}))
         self.assertIn("30 (20-40)", measures.table(found))
+        self.assertIsNone(group["weight"]["median"])
         rows[0]["overlapped"] = True
-        self.assertEqual(measures.summary(rows)["months"]["2030-01"]["points_five_hour"], {"tasks": 4, "p25": None, "median": None, "p75": None})
+        self.assertEqual(measures.summary(rows)["months"]["2030-01"]["points_five_hour"],
+                         {"tasks": 4, "p25": None, "median": None, "p75": None, "per_task": None})
         few = measures.summary(rows[:4])
         self.assertEqual((few["months"]["2030-01"]["enough"], "minutes" in few["months"]["2030-01"]), (False, False))
         self.assertIn("too few tasks to say", measures.table(few))
@@ -197,6 +217,21 @@ class Measures(unittest.TestCase):
         self.assertAlmostEqual(group["stages"]["parts"]["4"], 50 / 102)
         self.assertEqual([group[name] for name in ("corrected", "started_again", "either")], [{"tasks": 5, "of": 5}] * 3)
         self.assertIn("4: 49%, 7: 49%", measures.table(measures.summary([row] * 5)))
+
+    def test_the_weight_is_against_the_middle_task_of_its_own_project(self):
+        row = self.only(self.project(TWO, {7: LOG}))
+        rows = [row | {"project": project, "nominal_cost_usd": cost * times} for project, times in (("demo/one", 1), ("demo/two", 100)) for cost in (1, 2, 4, 6, 8)]
+        found = measures.summary(rows)
+        for group in (*found["projects"].values(), *found["months"].values()):
+            self.assertEqual((group["weight"]["p25"], group["weight"]["median"], group["weight"]["p75"]), (0.5, 1, 1.5))
+        self.assertIn("1 (0.5-1.5)", measures.table(found))
+        self.assertNotIn("usd", measures.table(found))
+
+    def test_points_that_are_mostly_zero_are_not_read_as_free(self):
+        row = self.only(self.project(TWO, {7: LOG}))
+        found = measures.summary([row | {"points_seven_day": points} for points in (0, 0, 0, 1, 1)])
+        self.assertEqual((found["projects"]["demo/one"]["points_seven_day"]["median"], found["projects"]["demo/one"]["points_seven_day"]["per_task"]), (0, 0.4))
+        self.assertIn("0 (0-1), 0.40 a task", measures.table(found))
 
     def test_the_command_prints_a_table_or_all_of_it(self):
         self.project(TWO, {7: LOG})
