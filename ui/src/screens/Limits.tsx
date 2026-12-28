@@ -1,13 +1,22 @@
 import { Icon } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
-import type { Fit, Land, Lands } from "@/lib/bridge";
+import type { Fit, Land, Lands, Limit, Usage } from "@/lib/bridge";
 import { formatNext } from "@/lib/format";
 import { agoOf, nearestOf, percentOf, roomOf, WINDOWS } from "@/lib/projects";
 
-/** One AI whose plan has a limit: today only one. */
-export type Plan = { ai: string; limit: Lands["limit"]; usage: Lands["usage"] };
+type Account = { /** null: the plan has only this one. */ name: string | null; limit: Limit };
+/** One AI whose plan has a limit. `measured`: the runs say how much of it they used. */
+export type Plan = { id: "claude" | "google"; ai: string; accounts: Account[]; usage: Usage; measured: boolean };
 /** An AI that is not connected is not there: neither its program is on this computer nor a run ever said its limit. */
-export const plansOf = ({ limit, usage }: Lands): Plan[] => (usage.can || limit.five_hour || limit.seven_day ? [{ ai: "Claude", limit, usage }] : []);
+export const plansOf = ({ limit, usage, google }: Pick<Lands, "limit" | "usage" | "google">): Plan[] => [
+  ...(usage.can || limit.five_hour || limit.seven_day ? [{ id: "claude" as const, ai: "Claude", accounts: [{ name: null, limit }], usage, measured: true }] : []),
+  ...(google.usage.can ? [{ id: "google" as const, ai: "Google", accounts: [{ name: "Gemini", limit: google.gemini }, { name: "Outros modelos", limit: google.others }], usage: google.usage, measured: false }] : []),
+];
+/** The account with the window nearest its end: the first one when they are even or nothing was read. */
+const nearerOf = ({ accounts }: Plan) => {
+  const used = ({ limit }: Account) => { const near = nearestOf(limit); return near ? limit[near]!.share : -1; };
+  return accounts.reduce((most, one) => (used(one) > used(most) ? one : most));
+};
 
 /** From here on a reading says its age wherever it shows. */
 const OLD_MS = 15 * 60_000;
@@ -15,18 +24,18 @@ const OLD_MS = 15 * 60_000;
 /** How much is used, as a line that fills. */
 const Gauge = ({ share, className }: { share: number; className: string }) => <span aria-hidden="true" className={`block h-[6px] overflow-hidden rounded-full border border-edge ${className}`}><i className="block h-full bg-hot" style={{ width: `${Math.min(100, share * 100)}%` }} /></span>;
 
-/** The limits of each AI, one line each, always in sight. A click opens the rest. The one nearer its end has the bar, and is the only one there
- * when there is little room (`tight`). */
+/** The limits of each AI, one line each, always in sight: of its account that is nearer its end. A click opens the rest. The window nearer its end has the
+ * bar, and is the only one there when there is little room (`tight`). */
 export function LimitLines({ plans, now, open, tight, onOpen }: { plans: Plan[]; now: Date; open: boolean; tight: boolean; onOpen: () => void }) {
-  const about = plans.map(({ ai, limit }) => [`Limite do ${ai}`, ...WINDOWS.map(([window, name]) => `${name}: ${limit[window] ? `${renewsOf(limit[window], now)}, lido ${agoOf(limit[window].at, now)}` : "não lido"}`)].join("\n")).join("\n");
+  const about = plans.flatMap(({ ai, accounts }) => accounts.map(({ name: account, limit }) => [`Limite do ${ai}${account ? `, ${account}` : ""}`, ...WINDOWS.map(([window, name]) => `${name}: ${limit[window] ? `${renewsOf(limit[window], now)}, lido ${agoOf(limit[window].at, now)}` : "não lido"}`)].join("\n"))).join("\n");
   return (
     <button type="button" aria-expanded={open} title={about} onClick={onOpen} className="grid min-h-control shrink-0 content-center gap-y-[0.2rem] rounded-control border border-edge bg-cave px-control-side transition-colors hover:border-line aria-expanded:border-hot">
-      {plans.map(({ ai, limit }) => {
-        const near = nearestOf(limit), shown = near === null ? [] : WINDOWS.filter(([window]) => !tight || window === near);
+      {plans.map((plan) => {
+        const { ai, accounts } = plan, account = nearerOf(plan), { limit } = account, near = nearestOf(limit), shown = near === null ? [] : WINDOWS.filter(([window]) => !tight || window === near);
         const at = shown.flatMap(([window]) => limit[window] && !limit[window].over ? limit[window].at : []).sort((a, b) => Date.parse(a) - Date.parse(b))[0], ago = at && now.getTime() - Date.parse(at) >= OLD_MS ? agoOf(at, now) : null;
         return (
           <span key={ai} className="flex items-center gap-[0.55rem] whitespace-nowrap">
-            <Icon name="coins" className="text-soft" /><span className={tight && plans.length === 1 ? "sr-only" : ""}>{ai}</span>
+            <Icon name="coins" className="text-soft" /><span className={tight && plans.length === 1 ? "sr-only" : ""}>{account === accounts[0] ? ai : `${ai}, outros`}</span>
             {near === null ? <span className="text-soft">não lido</span> : shown.map(([window, name]) => {
               const fit = limit[window];
               return (
@@ -46,7 +55,7 @@ export function LimitLines({ plans, now, open, tight, onOpen }: { plans: Plan[];
 }
 
 /** How many more tasks fit in what is left of each window: what the person came to know, so the first one that is known is large. */
-function Room({ limit }: { limit: Lands["limit"] }) {
+function Room({ limit }: { limit: Limit }) {
   const { lines, basis } = roomOf(limit), large = lines.findIndex(({ known }) => known);
   return <div>{lines.map(({ says, known }, place) => <p key={says} className={place === large ? "mb-[0.2rem] text-lead/[1.3] font-semibold" : known ? "" : "text-soft"}>{says}</p>)}{basis ? <p className="text-note text-soft">{basis}</p> : null}</div>;
 }
@@ -88,26 +97,38 @@ function Users({ projects, inside, week }: { projects: Land[]; inside: Land | nu
   );
 }
 
-type Props = { plans: Plan[]; projects: Land[]; /** The project the person is in. */ inside: Land | null; now: Date; onAsk: () => void };
+type Props = { plans: Plan[]; projects: Land[]; /** The project the person is in. */ inside: Land | null; now: Date; onAsk: (ai: Plan["id"]) => void };
+
+/** The age of the oldest figure that shows: one that renewed since shows none. */
+function ageOf({ accounts }: Plan, now: Date): string {
+  const at = accounts.flatMap(({ limit }) => WINDOWS.flatMap(([window]) => limit[window] ?? [])).sort((a, b) => Number(a.over) - Number(b.over) || Date.parse(a.at) - Date.parse(b.at))[0]?.at;
+  return at ? `lido ${agoOf(at, now)}` : "ainda não lido";
+}
 
 /** All there is to know of each limit: how much still fits, how full each window is, and who used it. */
 export const LimitPanel = ({ plans, projects, inside, now, onAsk }: Props) => (
-  <Sheet
-    title="Limite" icon="coins" inner="grid gap-[1.4rem] p-panel"
-    // the age of the oldest figure that shows: one that renewed since shows none
-    beside={plans.map(({ ai, limit: { five_hour: short, seven_day: week } }) => { const at = [short, week].flatMap((fit) => fit ?? []).sort((a, b) => Number(a.over) - Number(b.over) || Date.parse(a.at) - Date.parse(b.at))[0]?.at; return `${ai}, ${at ? `lido ${agoOf(at, now)}` : "ainda não lido"}`; }).join("; ")}
-  >
-    {plans.map(({ ai, limit, usage }) => {
-      const { five_hour: short, seven_day: week } = limit;
+  <Sheet title="Limite" icon="coins" inner="grid gap-[1.4rem] p-panel" beside={plans.length === 1 ? `${plans[0].ai}, ${ageOf(plans[0], now)}` : undefined}>
+    {plans.map((plan) => {
+      const { id, ai, accounts, usage, measured } = plan;
       return (
-        <div key={ai} className="grid gap-[0.7rem]">
-          <Room limit={limit} />
-          <Window name="5 horas" fit={short} now={now} />
-          <Window name="Semana" fit={week} now={now} />
-          {week && !week.over ? <Users projects={projects} inside={inside} week={week} /> : null}
+        <section key={id} aria-label={`Limite do ${ai}`} className="grid gap-[0.7rem] not-first:border-t not-first:border-rule not-first:pt-[1.1rem]">
+          {plans.length === 1 ? null : <h3 className="flex items-baseline gap-[0.6rem] font-semibold">{ai}<small className="text-note font-normal text-soft">{ageOf(plan, now)}</small></h3>}
+          {measured ? null : <p className="text-soft">Ainda não se mediu quantas tarefas cabem nem quem usou a semana</p>}
+          {accounts.map(({ name, limit }) => {
+            const { five_hour: short, seven_day: week } = limit;
+            return (
+              <div key={name} className="grid gap-[0.7rem]">
+                {name ? <h4 className="text-note text-soft">{name}</h4> : null}
+                {measured ? <Room limit={limit} /> : null}
+                <Window name="5 horas" fit={short} now={now} />
+                <Window name="Semana" fit={week} now={now} />
+                {measured && week && !week.over ? <Users projects={projects} inside={inside} week={week} /> : null}
+              </div>
+            );
+          })}
           {usage.failed ? <p role="alert" title={usage.failed} className="flex items-center gap-[0.5rem] text-note text-bad"><Icon name="alert" />O {ai} não respondeu</p> : null}
-          {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : onAsk} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? "Lendo, leva uns 10 segundos" : "Ler agora"}</span></button> : null}
-        </div>
+          {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : () => onAsk(id)} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? (id === "claude" ? "Lendo, leva uns 10 segundos" : "Lendo") : "Ler agora"}</span></button> : null}
+        </section>
       );
     })}
   </Sheet>

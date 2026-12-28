@@ -10,7 +10,8 @@ const final = (text) => (land) => { const all = whole(land); return { ...all, pr
 const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
 
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state.
+ * `everySize`: a picture in the usual window too, and not only in the smallest. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -43,7 +44,11 @@ export const STATES = [
   { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "Pode entrar"] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
   { name: "list", find: "Projetos", words: ["Em ordem: Quem precisa de você", "Próxima: Trocar xícaras por gramas"] },
-  { name: "limit", find: "Limite", words: ["Quem usou a semana", "Livre"] },
+  { name: "limit", everySize: true, find: "Limite", words: ["Quem usou a semana", "Livre", "Outros modelos"] },
+  {
+    name: "limit-of-google-not-read", find: "Limite", words: ["Quem usou a semana", "O Google não respondeu"],
+    change: (land) => { const unread = { five_hour: null, seven_day: null }; return { ...land, google: { gemini: unread, others: unread, usage: { can: true, reading: false, failed: "Antigravity did not say how much of the plan is used" } } }; },
+  },
   { name: "who-is-who", find: "Quem é quem", words: ["Na natureza", "O jardim"] },
   { name: "queue", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "d", on: "Qual cor", words: ["Andando"] }, { click: "Guardar o carrinho", words: ["é a próxima"], gone: "Pergunta 1 de 3" }] },
   { name: "back-step-by-step", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [

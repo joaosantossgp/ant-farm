@@ -285,5 +285,16 @@
     "five_hour": {"share": 0.42, "at": "2030-01-08T09:12:00-03:00", "over": true, "fits": null, "tasks": 34, "resets": null},
     "seven_day": {"share": 0.37, "at": "2030-01-08T14:31:00-03:00", "over": false, "fits": [9, 21], "tasks": 34, "resets": "2030-01-11T16:00:00-03:00"}
   },
-  "usage": {"can": true, "reading": false, "failed": null}
+  "usage": {"can": true, "reading": false, "failed": null},
+  "google": {
+    "gemini": {
+      "five_hour": {"share": 0.64, "at": "2030-01-08T14:52:00-03:00", "over": false, "fits": null, "tasks": 0, "resets": "2030-01-08T17:20:00-03:00"},
+      "seven_day": {"share": 0.21, "at": "2030-01-08T14:52:00-03:00", "over": false, "fits": null, "tasks": 0, "resets": "2030-01-13T09:00:00-03:00"}
+    },
+    "others": {
+      "five_hour": {"share": 0, "at": "2030-01-08T14:52:00-03:00", "over": false, "fits": null, "tasks": 0, "resets": null},
+      "seven_day": null
+    },
+    "usage": {"can": true, "reading": false, "failed": null}
+  }
 }

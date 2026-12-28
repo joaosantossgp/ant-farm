@@ -213,11 +213,14 @@ export type Usual = { low: number; high: number; tasks: number };
  * reading is older than its window (`over`). `tasks`: how many past ones it rests on. `resets`: when the window renews, which
  * only the AI itself says; null: it did not say it of this window. */
 export type Fit = { share: number; at: string; over: boolean; fits: [number, number] | null; tasks: number; resets: string | null };
-/** `error`: the config cannot be read, and there are no projects. `usage`: asking the AI itself how much is used. `can` false:
- * its program is not on this computer. `failed`: why the last answer did not come. */
+/** null: that window was not read. */
+export type Limit = { five_hour: Fit | null; seven_day: Fit | null };
+/** Asking an AI itself how much is used. `can` false: its program is not on this computer. `failed`: why the last answer did not come. */
+export type Usage = { can: boolean; reading: boolean; failed: string | null };
+/** `error`: the config cannot be read, and there are no projects. `limit` and `usage` are of Claude. `google`: its plan has two accounts, Gemini and
+ * the models of `others`, and their `fits` are always null: no run says how much of it it used. */
 export type Lands = {
-  stamp: string; error: string | null; projects: Land[]; limit: { five_hour: Fit | null; seven_day: Fit | null };
-  usage: { can: boolean; reading: boolean; failed: string | null };
+  stamp: string; error: string | null; projects: Land[]; limit: Limit; usage: Usage; google: { gemini: Limit; others: Limit; usage: Usage };
 };
 
 /** One of all the tasks of a project. `at`: since when it waits, when it got ready, or when it was written; null: not known.
@@ -377,8 +380,8 @@ export type Bridge = {
   dev_pick(asked: { prototype: string; variant: string | null; comment?: string }): Picks;
   /** Reads every log again, so only when the person opens the panel or asks. Fails when the kept table is broken: it is never written over. */
   management(asked: { project: number }): Management;
-  /** Asks the AI how much of the plan is used. The answer comes in `land`. */
-  refresh_limit(asked: Record<string, never>): null;
+  /** Asks this AI how much of its plan is used. The answer comes in `land`. */
+  refresh_limit(asked: { ai: "claude" | "google" }): null;
   /** Fails when the file is broken, and then the other fails too: it is never written over. */
   settings(asked: Record<string, never>): Settings;
   /** What is not in `asked` stays, in the two maps too. */

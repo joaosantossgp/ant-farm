@@ -25,7 +25,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
-- **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land and no driver just wrote it, and by a click. Never in a test: `Api._asks`.
+- **What each AI says of its limit:** `usage.py`, asked by itself while the page asks for the land and no driver just wrote it, and by a click. Never in a test: `Api._asks`.
+  `Usage` is of Claude and `Google` of Google, whose two accounts `google` in `land.py` makes ready for the page.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
 - **The level of a project, and what its folder lacks for it:** `levels.py`, a command of its own that only reads. The questions and what each level
@@ -96,6 +97,6 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 
 ## Check
 
-`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
+`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_usage.py` for the limit of Google, `tests/test_github.py` for the answers of GitHub,
 `tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

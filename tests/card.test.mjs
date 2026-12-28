@@ -462,12 +462,28 @@ test("the queue: its order, what cannot begin and why, and nothing apart from no
 test("the limit: what still fits comes first, and the project of the person is the first of who used it, also when not measured", { skip }, async () => {
   const { LimitPanel, plansOf } = await vite.ssrLoadModule("/src/screens/Limits.tsx"), at = now.toISOString(), used = (index, week_share) => land(index, { spent: { week: 0, week_share, tasks: 3 } });
   const fit = (more) => ({ share: 0.5, at, resets: "2030-01-08T18:00:00Z", over: false, fits: [2, 4], tasks: 9, ...more }), projects = [used(0, 0.2), used(1, 0.1), used(2, null)];
-  const draw = (inside, limit) => said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ limit, usage: { can: true, reading: false, failed: null } }), projects, inside, now, onAsk: none }))), both = { five_hour: fit(), seven_day: fit({ fits: [8, 9] }) };
+  const usage = { can: true, reading: false, failed: null }, google = { usage: { ...usage, can: false } }; // no program of Google
+  const draw = (inside, limit) => said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ limit, usage, google }), projects, inside, now, onAsk: none }))), both = { five_hour: fit(), seven_day: fit({ fits: [8, 9] }) };
   assert.match(draw(null, both), /^Limite Claude, lido agora Esc Até .* cabem de 2 a 4 tarefas .*5 horas 50%.*Semana 50%.*Quem usou a semana P0 cerca de 20% P1 cerca de 10% O resto cerca de 20% Livre 50% 1 projeto ainda não medido Ler agora$/);
   assert.match(draw(projects[1], both), /Quem usou a semana P1 cerca de 10% P0 cerca de 20% O resto/);
   assert.match(draw(projects[2], both), /Quem usou a semana P2 não medido P0 cerca de 20%/);
-  assert.doesNotMatch(said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ limit: both, usage: { can: true, reading: false, failed: null } }), projects: [{ ...used(0, 0), driver: "none" }], inside: null, now, onAsk: none }))), /Quem usou|Livre/); // no agent works alone here
+  assert.doesNotMatch(said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ limit: both, usage, google }), projects: [{ ...used(0, 0), driver: "none" }], inside: null, now, onAsk: none }))), /Quem usou|Livre/); // no agent works alone here
   assert.match(draw(null, { five_hour: null, seven_day: null }), /ainda não lido Esc O limite de 5 horas não foi lido O limite da semana não foi lido 5 horas \? não lido Semana \? não lido Ler agora$/);
+});
+
+test("the limits of two AIs: a line each in the header, and one that fails does not hide the other", { skip }, async () => {
+  const { LimitLines, LimitPanel, plansOf } = await vite.ssrLoadModule("/src/screens/Limits.tsx"), usage = { can: true, reading: false, failed: null };
+  const fit = (share) => ({ share, at: now.toISOString(), resets: null, over: false, fits: null, tasks: 0 }), unread = { five_hour: null, seven_day: null }, claude = { limit: { five_hour: fit(0.3), seven_day: fit(0.4) }, usage };
+  const line = (google, tight = false, of = claude) => said(renderToStaticMarkup(createElement(LimitLines, { plans: plansOf({ ...of, google: { gemini: unread, others: unread, usage, ...google } }), now, open: false, tight, onOpen: none })));
+  const gemini = { five_hour: fit(0.6), seven_day: fit(0.2) };
+  assert.equal(line({ gemini }), "Claude 5 h 30% semana 40% Google 5 h 60% semana 20%");
+  assert.equal(line({ gemini }, true), "Claude semana 40% Google 5 h 60%");
+  assert.equal(line({ gemini, others: { five_hour: null, seven_day: fit(0.9) } }), "Claude 5 h 30% semana 40% Google, outros 5 h não lido semana 90%"); // the account nearer its end, by its name
+  assert.equal(line({}), "Claude 5 h 30% semana 40% Google não lido");
+  assert.equal(line({ gemini }, false, { limit: unread, usage: { ...usage, failed: "gone" } }), "Claude não lido Google 5 h 60% semana 20%");
+  assert.equal(line({ gemini, usage: { ...usage, can: false } }), "Claude 5 h 30% semana 40%");
+  const sheet = said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ ...claude, google: { gemini, others: unread, usage: { ...usage, failed: "gone" } } }), projects: [], inside: null, now, onAsk: none })));
+  assert.match(sheet, /^Limite Esc Claude lido agora .*5 horas 30% .*Semana 40% .*Ler agora Google lido agora Ainda não se mediu quantas tarefas cabem nem quem usou a semana Gemini 5 horas 60% .*Semana 20% .*Outros modelos 5 horas \? não lido Semana \? não lido O Google não respondeu Ler agora$/);
 });
 
 test("the head of a request says first how long it takes, or the end that is cut would be that", { skip }, () => {
