@@ -114,6 +114,7 @@ export function Folded({ day, onOpen }: { day: Held; onOpen: () => void }) {
     { icon: "bell" as const, count: signOf(waits, more), words: callWords(waits, more), look: waits ? "text-need" : "" },
     ...(stuck ? [{ icon: "alert" as const, count: stuck, words: [failed ? `${failed} ${failed === 1 ? "falhou" : "falharam"}` : "", ...day.broken.map(unreadOf)].filter(Boolean).join(", "), look: "text-bad" }] : []),
     { icon: "ant" as const, count: day.blind ? "?" : day.runs.length, words: day.blind ? "não se sabe o que roda" : `${day.runs.length} rodando`, look: day.runs.length ? "text-hot" : "" },
+    { icon: "leaf" as const, count: signOf(day.queued, day.queueLost), words: day.queued ? `${day.queued} na fila${day.queueLost ? ", do que foi lido" : ""}` : day.queueLost ? "a fila não foi lida" : "nada na fila", look: "" },
     { icon: "check" as const, count: signOf(day.today?.length ?? 0, day.todayLost), words: day.today ? `${day.today.length} hoje${day.todayLost ? ", do que foi lido" : ""}` : "entregas não lidas", look: "" },
   ], says = `O seu dia: ${parts.map(({ words }) => words).join(", ")}`;
   return <OutlineButton aria-expanded={false} aria-label={says} title={says} hotkey="D" onClick={onOpen}>{parts.map(({ icon, count, look }) => <span key={icon} className={`flex items-center gap-[0.3em] tabular-nums ${look}`}><Icon name={icon} />{count}</span>)}</OutlineButton>;

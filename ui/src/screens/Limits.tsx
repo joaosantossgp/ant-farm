@@ -74,6 +74,7 @@ function Users({ projects, inside, week }: { projects: Land[]; inside: Land | nu
   const all = projects.filter(({ driver }) => driver !== "none"), used = all.filter(({ spent }) => spent.week_share).sort((a, b) => b.spent.week_share! - a.spent.week_share!);
   const unknown = all.filter(({ spent }) => spent.week_share === null).length, rest = week.share - used.reduce((sum, { spent }) => sum + spent.week_share!, 0);
   const own = all.find((land) => land === inside), listed = used.filter((land) => land !== own), others = listed.slice(SHOWN).reduce((sum, { spent }) => sum + spent.week_share!, 0);
+  if (!all.length) return null;
   return (
     <div className="border-t border-rule pt-[0.4rem]">
       <h3 className="text-note text-soft">Quem usou a semana</h3>

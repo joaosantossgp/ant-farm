@@ -325,11 +325,12 @@ test("the day in a nest: its own, one line for the others, and what came in befo
   assert.deepEqual(parts([here, far], here), { "Com você": "Nada espera você agora mais 1 em P1", Andando: "Nada roda agora Paint the gate 3 na fila", "Entregue hoje": "Nada ainda As de antes" });
   assert.equal(parts([here, far, land(2, { today: [], waits: [wait()] })], here)["Com você"], "Nada espera você agora mais 2 em P1 e P2");
   const fold = (...lands) => labels(renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none })))[0];
-  assert.equal(fold(here, far), "O seu dia: 1 espera você, 0 rodando, 0 hoje");
-  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe o que espera você, 1 falhou, Os registros não foram lidos, não se sabe o que roda, entregas não lidas");
+  assert.equal(fold(here, far), "O seu dia: 1 espera você, 0 rodando, 3 na fila, 0 hoje");
+  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe o que espera você, 1 falhou, Os registros não foram lidos, não se sabe o que roda, nada na fila, entregas não lidas");
+  assert.match(fold(land(0, { today: [], queued: null })), /, a fila não foi lida, /);
   const first = land(5, { today: [], github: { at: null, failed: null, why: null, reading: true } }), html = (...lands) => renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none }));
-  assert.deepEqual([said(html(first)), fold(first)], ["? 0 ? D", "O seu dia: não se sabe o que espera você, 0 rodando, 0 hoje, do que foi lido"]); // still being read is not zero
-  assert.deepEqual([said(html(here, far, first)), fold(here, far, first)], ["1? 0 0 D", "O seu dia: 1 espera você, e pode haver mais, 0 rodando, 0 hoje"]);
+  assert.deepEqual([said(html(first)), fold(first)], ["? 0 0 ? D", "O seu dia: não se sabe o que espera você, 0 rodando, nada na fila, 0 hoje, do que foi lido"]); // still being read is not zero
+  assert.deepEqual([said(html(here, far, first)), fold(here, far, first)], ["1? 0 3 0 D", "O seu dia: 1 espera você, e pode haver mais, 0 rodando, 3 na fila, 0 hoje"]);
 });
 
 test("a request that went back to its agent says so, and asks nothing for it", { skip }, () => {
@@ -465,5 +466,10 @@ test("the limit: what still fits comes first, and the project of the person is t
   assert.match(draw(null, both), /^Limite Claude, lido agora Esc Até .* cabem de 2 a 4 tarefas .*5 horas 50%.*Semana 50%.*Quem usou a semana P0 cerca de 20% P1 cerca de 10% O resto cerca de 20% Livre 50% 1 projeto ainda não medido Ler agora$/);
   assert.match(draw(projects[1], both), /Quem usou a semana P1 cerca de 10% P0 cerca de 20% O resto/);
   assert.match(draw(projects[2], both), /Quem usou a semana P2 não medido P0 cerca de 20%/);
+  assert.doesNotMatch(said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ limit: both, usage: { can: true, reading: false, failed: null } }), projects: [{ ...used(0, 0), driver: "none" }], inside: null, now, onAsk: none }))), /Quem usou|Livre/); // no agent works alone here
   assert.match(draw(null, { five_hour: null, seven_day: null }), /ainda não lido Esc O limite de 5 horas não foi lido O limite da semana não foi lido 5 horas \? não lido Semana \? não lido Ler agora$/);
+});
+
+test("the head of a request says first how long it takes, or the end that is cut would be that", { skip }, () => {
+  assert.match(said(card(land(42, { waits: [wait(), wait({ issue: 6 })] }), { others: 1 })), /^Parou no meio cerca de 3 min · há 5 h · mais 1 aqui /);
 });
