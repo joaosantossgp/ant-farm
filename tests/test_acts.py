@@ -1187,11 +1187,12 @@ class Answer(Acts):
         self.assertEqual((self.answer(text, None), len(self.gh.comments)), (("done", None), 2))
 
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
-        script = ("import sys, threading, time; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
+        script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, github, shared\n"
                   "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
                   "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {'names': {}}, lambda *_, **__: time.sleep(0.5) or ''\n"
                   "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
-                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); time.sleep(0.3)")
+                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); until = time.monotonic() + 10\n"
+                  "while not (shared() / 'acts.json').exists() and time.monotonic() < until: time.sleep(0.02)")
         subprocess.run([sys.executable, "-c", script, str(self.config)], cwd=ROOT, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(self.states(), [("answer", 1, "done", None)])
 
