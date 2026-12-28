@@ -9,6 +9,8 @@ by `test_kit.py` and `test_scene.py`.
   the page has the same shape as the real answer. `Demo` in `test_records.py` gives it a project folder.
 - `test_parts.py`: the parts of a project, what was delivered in each and the part of a task, and that the invented example of the page has the
   shape of the real answer. `Repository` makes a small git by itself, with no file on the disk, and nothing is fetched.
+- `test_reports.py`: the researches of a project, from repositories it makes. `research.example.txt` is the example that the driver tests too: keep
+  the two the same. Its name does not end as a document, because the paths it names are invented.
 - `test_tasks.py`: every task of a project in its group, its text, and what the AI says of its own limit. GitHub and the
   program of the AI are stand-ins.
 - `test_dev.py`: picks, queue and the agents' command, with a stand-in for the window. Derive a
