@@ -136,6 +136,15 @@ class Run(Doubting):
     def test_a_run_that_the_ledger_says_is_over(self):
         self.assertEqual(self.notes("run", **self.ended("10:30:00")), [(None, None)])
 
+    def test_a_run_that_is_over_while_another_one_ended_after_it(self):
+        self.ended("10:30:00")
+        with (self.records / "ledger.jsonl").open("a", encoding="utf-8") as ledger:
+            ledger.write("\n" + ledger_line(9, "20:00", 5))
+        answers = {"land": self.land(), "board": self.board()}
+        self.assertEqual(self.notes("run", **answers), [(None, None)])
+        with mock.patch.object(Project, "_ledger", side_effect=PermissionError("the door is locked")):
+            self.assertEqual(self.notes("run", **answers), [])  # a missing reading
+
     def test_a_run_whose_program_is_gone(self):
         for lock in ("none", "dead"):
             self.assertEqual(self.notes("run", land=self.land(), board=self.board(lock=lock)), [(None, None)])

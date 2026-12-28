@@ -59,13 +59,16 @@ def _queue(projects: list[Project], _: datetime, land: dict, board: dict, deeds:
         yield index, len(free), 0
 
 
-def _run(_: list[Project], __: datetime, land: dict, board: dict) -> Found:
+def _run(projects: list[Project], _: datetime, land: dict, board: dict) -> Found:
     """A task is shown at work, while no program of the driver is there, or the ledger says that this run ended."""
     started = {run["issue"]: run["view"]["started"] for run in board["running"] if run["view"]}
-    last = board["last_run"]
+    try:
+        ended = {row["issue"]: row["ended"] for row in projects[board["index"]]._ledger()[0]}  # as the board has just read it. The last line of a task wins
+    except OSError:
+        ended = {}
     for run in land["projects"][board["index"]]["running"]:
-        began = started.get(run["issue"])
-        if board["lock"] in ("none", "dead") or last and began and last["issue"] == run["issue"] and began + SECOND < last["ended"]:
+        began, over = started.get(run["issue"]), ended.get(run["issue"])
+        if board["lock"] in ("none", "dead") or began and over and began + SECOND < over:
             yield (board["index"], run["issue"]), None, None
 
 
