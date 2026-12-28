@@ -21,9 +21,10 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 2. See that the hooks are on: `git config core.hooksPath` answers `.githooks`. If not: `README.md`, Set up.
    They live in the branch, so one older than them needs `main` merged in first. A new worktree needs
    `npm --prefix ui ci` before its first push.
-3. A commit runs the rules of the repository. A push runs every check, on a tree with nothing left to
-   commit, and looks for private names in each commit it would publish. Never skip a hook.
-4. The checks by hand, but for that look at the commits: `.\.venv\Scripts\python.exe tests/check.py`
+3. A commit runs the rules of the repository. A push looks for private names in each commit it would
+   publish; only this computer has the list, so nothing after it looks again. Never skip a hook.
+4. Every check runs on GitHub, for each push of a pull request (`checks`). Run here the tests of what you
+   change; all of them, when you want to know before the push: `.\.venv\Scripts\python.exe tests/check.py`
 5. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
 
 ## Merge
@@ -31,7 +32,7 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 - **A reader that did not write the change reviews it:** a new session, given the issue and the change
   and not the author's opinion. The findings go in the pull request, each one corrected or answered.
   A change of wording in documents that are not rules needs no separate reader.
-- **An agent merges by itself** when `main` has been merged in, every check passes on the last commit,
+- **An agent merges by itself** when `main` has been merged in, `checks` is green on the last commit,
   the findings are settled and nothing on screen changed.
 - **The owner decides the rest.** For a change of look, the owner picks. A change to the rules
   (the `AGENTS.md` of the root, this file), to the checks (`.githooks`, `.github`, `tests/check.py`,
@@ -53,9 +54,8 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 
 ## Dependencies
 
-Dependabot looks once a month (`.github/dependabot.yml`) and needs no issue. Its branch skips the hooks:
-take it, run `npm --prefix ui ci` or install `requirements.txt` again, then run every check. It merges by the same
-rules as any other, so one that changes what the window shows waits for the owner.
+Dependabot looks once a month (`.github/dependabot.yml`) and needs no issue. `checks` runs on its
+branch too. It merges by the same rules as any other, so one that changes what the window shows waits for the owner.
 
 - **assistant-ui** stays at an exact version and comes in a pull request of its own. A build does not
   show that the step list broke (`ui/src/screens/AGENTS.md`): open a task in a replay and look.

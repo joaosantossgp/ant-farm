@@ -18,7 +18,7 @@ by `test_kit.py` and `test_scene.py`.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
-  what is loaded on demand. The hooks in `.githooks` run it. Its test: `test_check.py`.
+  what is loaded on demand. GitHub runs all of it; the hooks in `.githooks`, a part. Its test: `test_check.py`.
 - `private_names.py`: finds the names of the list in a file, and in the commits a push would publish.
   Its test, `test_private_names.py`, makes its own repositories.
 

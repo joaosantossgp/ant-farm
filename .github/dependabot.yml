@@ -9,6 +9,10 @@ updates:
         # A major version comes alone. So does assistant-ui, pinned because the tests cannot see it break: docs/workflow.md.
         exclude-patterns: ["@assistant-ui/react"]
         update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
   - package-ecosystem: pip
     directory: /
     schedule:
