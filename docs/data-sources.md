@@ -123,7 +123,10 @@ The app starts Claude's own program with `/usage` and nothing else, without tool
 
 **It asks by itself while the window is open and seen**, and at once by "Ler agora": when the window opens, if the last answer is older
 than 5 minutes, and then every 10. A minimized window, a replay and the tests never do. All the windows of this computer share one
-answer and one turn, so two never ask at once, and after a failure nobody asks by itself for 10 minutes. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
+answer and one turn, so two never ask at once, and after a failure nobody asks by itself for 10 minutes. That program
+takes 257 to 263 MB reserved (some 180 in use) for about 5 seconds each time, outside the window. **Never give it
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`:** it saves 25 MB, but then the program does not fetch the figures, and answers without them or
+with those of a minute ago. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
 reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewals and time, nothing else.
 
 | On screen | When it is not known |
