@@ -17,6 +17,7 @@ function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: numbe
   if (why.code === "waits_limit") return { tone: "soft", line: true, text: why.until ? `Começa às ${formatTime(why.until)}, quando o limite renovar` : "Começa quando o limite renovar" };
   if (why.code === "waits_driver") return why.because ? { tone: "bad", text: `Resposta guardada, ainda não foi. ${REFUSED[why.because]}` } : { tone: "soft", text: "Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia" };
   if (why.code !== "in_line") return {
+    held: { tone: "soft" as const, text: "Resposta dada, vai em instantes" },
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
     sending: { tone: "soft" as const, text: kind === "file" ? "Criando a tarefa no GitHub" : "Enviando a resposta ao GitHub" },
     waits_github: { tone: "soft" as const, text: "Chegou a vez, falta o GitHub responder", line: true },
@@ -46,7 +47,7 @@ const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As
 
 function refusedOf(why: Code<"refused">, kind: Act["kind"]): Told {
   const text = why.code === "cannot_start" ? `Não pode começar: ${shortWhyOf(why.reason)}` : why.code === "too_long" ? `O texto passa de ${why.limit.toLocaleString("pt-BR")} letras` : why.code === "not_green" ? CHECKS[why.checks]
-    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "let_in" ? "Já entrou, não precisa mais do seu sim" : (kind === "file" && NOT_FILED[why.code]) || REFUSED[why.code];
+    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "let_in" ? "Já entrou, não precisa mais do seu sim" : why.code === "taken_back" && kind === "answer" ? "Resposta desfeita, nada foi enviado" : (kind === "file" && NOT_FILED[why.code]) || REFUSED[why.code];
   return { tone: ["said_no", "taken_back", "over", "merged", "limit_far"].includes(why.code) ? "soft" : "bad", text };
 }
 

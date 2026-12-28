@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { EXPLAIN, gapsOf, isReady, requestOf } from "../ui/src/lib/request.ts";
 import { waitOf } from "../ui/src/lib/projects.ts";
-import { aboutOf, unknownOf, waitingOf } from "../ui/src/lib/waiting.ts";
+import { aboutOf, keyOf, unknownOf, waitingOf } from "../ui/src/lib/waiting.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
 const wait = (issue, kind, since = null, ...questions) => ({ issue, title: null, kind, since, questions, request: null, lacks: [], returns: false, why: null, conversation: "c1" });
@@ -83,19 +83,32 @@ test("a whole one recommends what its agent says, and offers only what the windo
 });
 
 test("a question has its options, and one in English is not its own title", () => {
-  const asked = { ...whole, text: "Qual cor?", options: [{ name: "Azul", meaning: "Igual", picture: "a.png" }, { name: "Verde", meaning: "Nova", picture: null }], recommended: "Azul", kind: "look" };
+  const asked = { ...whole, text: "Qual cor?", options: [{ name: "Azul", meaning: "Igual", picture: "a.png" }, { name: "Verde", meaning: "Nova", picture: null }], recommended: "Azul", kind: "look", lacks: [] };
   const one = { ...wait(1, "question", null, asked, { ...asked, text: "Onde?" }), title: "Paint" }, ask = requestOf(one, { can: CAN, place: 1 });
   assert.deepEqual([ask.title, ask.kind, names(ask), ask.choices[0].picture], ["Onde?", "look", ["*Azul", "Verde"], "a.png"]);
-  const foreign = requestOf({ ...one, lacks: ["text"] }, { can: CAN });
-  assert.deepEqual([foreign.title, foreign.gaps, names(foreign)], ["Um agente fez uma pergunta", ["a pergunta em português"], ["*Azul", "Verde"]]);
+  const foreign = requestOf({ ...one, lacks: ["text"], questions: [{ ...asked, lacks: ["text"] }, asked] }, { can: CAN });
+  assert.deepEqual([foreign.title, foreign.asks, foreign.gaps, names(foreign)], ["Um agente fez uma pergunta", "Qual cor?", ["a pergunta de um jeito claro"], ["*Azul", "Verde"]]);
   assert.equal(foreign.reason, null);
+  assert.deepEqual([ask.asks, requestOf({ ...one, lacks: ["text"], questions: [asked, { ...asked, lacks: ["text"] }] }, { can: CAN }).gaps], [null, []]); // each says what it lacks itself
   const back = requestOf({ ...one, lacks: ["what"], returns: true }, { can: CAN });
   assert.deepEqual([back.returned, back.explain, foreign.returned, Boolean(foreign.explain)], [true, null, false, true]);
   assert.deepEqual([waitOf(one), waitOf({ ...one, lacks: ["text"] }), waitOf({ ...one, title: "Pintar", original: "Paint" })], ["Qual cor?", "A porta da loja.", "Pintar"]);
 });
 
+test("a label whose question is not fit to show says so, and to leave it for later is a recommendation too", () => {
+  assert.match(requestOf({ ...wait(1, "label"), lacks: ["text"] }, { can: CAN }).reason, /não dá para mostrar aqui/);
+  const later = (more) => requestOf({ ...wait(1, "stopped"), request: { ...whole, recommended: "later", ...more } }, { can: CAN });
+  assert.deepEqual([later({}).later, names(later({})), later({ recommended: "go_on" }).later], ["Deu certo.", ["Tentar de novo", "Responder"], null]);
+});
+
+test("one left for later comes back when it asks something else, or in a better way", () => {
+  const at = { repo: "example-org/a" }, one = { ...wait(1, "label"), version: "a" }, key = (more) => keyOf({ land: at, wait: { ...one, ...more } });
+  assert.equal(key({ title: "Pintar" }), key({}));
+  assert.equal(new Set([key({}), key({ version: "b" }), key({ since: "2030-01-09T10:00:00Z" }), key({ questions: [whole] })]).size, 4);
+});
+
 test("the example has a whole one, and the words an agent gets are the ones Python knows", () => {
   assert.deepEqual(EXAMPLE.flatMap(({ waits }) => waits).filter(isReady).map(({ issue }) => issue), [98]);
-  const python = readFileSync(new URL("../ant_farm/acts.py", import.meta.url), "utf8").match(/^EXPLAIN = \((.*?)\)$/ms)[1];
+  const python = readFileSync(new URL("../ant_farm/asking.py", import.meta.url), "utf8").match(/^EXPLAIN = \((.*?)\)$/ms)[1];
   assert.equal(JSON.parse(`"${[...python.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, words]) => words).join("")}"`), EXPLAIN);
 });

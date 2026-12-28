@@ -1,12 +1,13 @@
 import type { Land } from "./bridge";
+import { versionOf } from "./interview.ts";
 import { minutesOf } from "./projects.ts";
 
 type Wait = Land["waits"][number];
 /** One thing that waits for the person, and about how many minutes it takes. */
 export type Waiting = { land: Land; wait: Wait; minutes: number };
 
-/** One of all the projects, as it waits now: one that asks again is another. */
-export const keyOf = ({ land, wait }: Pick<Waiting, "land" | "wait">) => `${land.repo} ${wait.issue} ${wait.since}`;
+/** One of all the projects, as it waits now: one that asks again, or something else, is another. */
+export const keyOf = ({ land, wait }: Pick<Waiting, "land" | "wait">) => `${land.repo} ${wait.issue} ${versionOf(wait)}`;
 
 /** What explains itself first. In that, what can be settled with a click, then what is ready and waits for a yes, what stopped, and the rest. */
 const rankOf = ({ kind, questions, lacks }: Wait) => (lacks.length ? 4 : 0) + (questions.length && questions.every(({ options }) => options.length) ? 0 : kind === "green" ? 1 : kind === "stopped" ? 2 : 3);

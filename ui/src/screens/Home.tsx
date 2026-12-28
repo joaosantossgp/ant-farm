@@ -116,7 +116,7 @@ export function Home() {
 
   const [unsorted, setUnsorted] = useState<string | null>(null); // why the last task was not put first
   const enter = useCallback((id: string, task: number | null = null) => { setUsed(true); setOpen(null); setMap(null); setInside(id); setPicked(task); setAsked(null); setUnsorted(null); }, []);
-  const desk = chosen?.desk === true, waitsIn = (land: Land) => land.waits.filter((wait) => !later.has(keyOf({ land, wait })));
+  const desk = chosen?.desk === true, waitsIn = (land: Land) => land.waits.filter((wait) => !later.has(keyOf({ land, wait }))).sort((a, b) => Number(sentBack(a)) - Number(sentBack(b))); // what went back to its agent needs nothing: last
   const toDesk = (project: number, issue: number) => { setFirst({ project, issue }); setMap(null); setOpen("waiting"); };
   /** Into a nest. With the "Mesa" chosen, what waits there opens on it, over the nest. */
   const goIn = (id: string, task: number | null = null) => {

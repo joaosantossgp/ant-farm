@@ -32,7 +32,8 @@ The one screen: the land with every project, and the nest of the one the person 
   the card, a scroll to the end makes the thread follow again, also with a group open: `data-group` does not stop that.
 - **Only a click acts**, and no other file calls `act` but `Home.tsx`. What waits for a yes shows what changed, its pull request and its commit
   before the button is there: without them there is no button.
-- **An answer goes back with the `conversation` and the `since` of when the person began to write** (`isOlder` in `ui/src/lib/interview.ts`), never of a later look. The draft
+- **The request on a card never becomes another by itself**: when it stops waiting, or asks something else, `Task.tsx` keeps what was there without its buttons, and a click brings what comes.
+- **An answer goes back with the `conversation`, the `since` and the `version` of when the person began to write** (`isOlder` in `ui/src/lib/interview.ts`), never of a later look. The draft
   keeps the questions too: those in a comment can change while both stay the same. What was written stays until the answer arrived.
 - **Unknown values:** each field that can be null has its own words here. A new one needs
   them too.

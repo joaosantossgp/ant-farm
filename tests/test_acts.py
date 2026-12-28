@@ -17,12 +17,13 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import acts, github, kept, records, reports, settings
+from ant_farm import acts, asking, github, kept, records, reports, settings
 from ant_farm.board import Project
 from test_land import COUNT, TEXT, misfits
 from test_records import Demo
 
 ROOT = Path(__file__).resolve().parents[1]
+BACK_S = acts.BACK_S
 HEAD, OTHER = "a1" * 20, "b2" * 20
 QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
             "recommended": "Blue", "why": None}
@@ -109,6 +110,7 @@ class GitHub:
         self.sent.append((what, number, *command[6:]))
         if what == "comment":
             self.comments.append(said)
+            self.issues[number].setdefault("said", []).append(said)
         else:
             self.issues[number]["labels"].remove(command[7])
         if f"{what} after" in self.broken:  # GitHub did it, and nobody heard
@@ -123,6 +125,7 @@ class GitHub:
             "labels": {"nodes": [{"name": name} for name in issue["labels"]]},
             "blockedBy": {"nodes": [{"number": other, "state": "OPEN"} for other in issue["blocked"]]},
             "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]},
+            "comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "body": text, "authorAssociation": "OWNER", "author": None} for text in issue.get("said", ())]},
             "closers": {"nodes": [{"state": state, "repository": {"nameWithOwner": repo}} for state, repo in issue.get("closers", ())]}}}
         if pr := re.search(r"pullRequest\(number: (\d+)\)", query):
             pr = self.prs[int(pr[1])]
@@ -142,7 +145,7 @@ class Acts(Demo):
         self.config.write_text(json.dumps({"projects": [self.with_driver(self.root), self.with_driver(self.root / "blog", "Blog")]}), encoding="utf-8")
         (self.root / "blog/logs").mkdir(parents=True)
         for patch in (mock.patch.dict(os.environ, {"ANT_FARM_SHARED": str(self.shared), "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--x"}),
-                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(Project, "look_at_github"), mock.patch.object(Project, "look_at_parts"),
+                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(acts, "BACK_S", 0), mock.patch.object(Project, "look_at_github"), mock.patch.object(Project, "look_at_parts"),
                       mock.patch.object(acts, "yes", lambda words: self.asked.append(words) or True)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -156,9 +159,9 @@ class Acts(Demo):
                                       "publishes": {"size:s": "Não publica nada.", "size:l": "Publica uma versão."}}
 
     def act(self, kind: str, issue: int = 1, project: int = 0, api=None, **more) -> tuple:
-        """The state, and the code of `why`. An answer brings the `since` of now, unless it is said."""
+        """The state, and the code of `why`. An answer brings the `since` of now, unless it is said, and goes at once: `BACK_S` is 0 here."""
         if kind == "answer":
-            more = {"since": self.since(issue)} | more
+            more = {"since": self.since(issue), "version": None} | more
         self.last = (api or self.api).act({"project": project, "issue": issue, "kind": kind} | more)
         return self.last["state"], self.last["why"] and self.last["why"]["code"]
 
@@ -350,7 +353,7 @@ class Start(Acts):
         """Start a task in another process, which ends right after, and what the driver says once that one is gone."""
         script = ("import re, sys; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
                   f"{before}\n"
-                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None, 'pr': None}\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None, 'version': None, 'pr': None}\n"
                   "with mock.patch.object(github, 'look', return_value=facts):\n"
                   f"    print(window.Api(Path(sys.argv[1])).act({{'project': 0, 'issue': 1, 'kind': 'start'}})['state'])\n{after}\n")
         ended = subprocess.run([sys.executable, "-W", "ignore", "-c", script, str(self.config)], cwd=ROOT, timeout=30, capture_output=True, text=True,
@@ -1188,15 +1191,68 @@ class Answer(Acts):
 
     def test_without_a_run_the_wish_for_a_better_request_leaves_it_waiting(self):
         self.gh.issue(1, "mine", "ready")
-        self.assertEqual(self.answer(acts.EXPLAIN, None), ("done", None))
+        self.assertEqual(self.answer(asking.EXPLAIN, None), ("done", None))
         self.assertEqual(self.gh.sent, [("comment", 1, "--body-file", "-")])
-        self.assertIn(acts.EXPLAIN, self.gh.comments[0])
+        self.assertIn(asking.EXPLAIN, self.gh.comments[0])
+        asks = [{"createdAt": f"2030-01-0{day}T10:00:00Z", "authorAssociation": who, "author": None, "body": text}
+                for day, (who, text) in enumerate((("OWNER", "Which door?"), ("NONE", asking.EXPLAIN), ("OWNER", self.gh.comments[0]), ("OWNER", "Which wall?")), 1)]
+        found = [github._comments({"comments": {"nodes": asks[:end]}}) for end in (1, 2, 3, 4)]  # the question stays the one that waits
+        self.assertEqual([(one["comment"]["text"], one["explained"] and one["explained"].day) for one in found],
+                         [("Which door?", None), ("Which door?", None), ("Which door?", 3), ("Which wall?", None)])
+        self.assertEqual(found[0]["version"], found[2]["version"])
+
+    def due(self) -> None:
+        """The seconds in which an answer can be called back are over."""
+        self.older(0, not_before=datetime.now().astimezone().isoformat())
+        acts.look_after(self.api._projects)
+
+    def test_for_ten_seconds_an_answer_can_be_called_back(self):
+        self.assertEqual(BACK_S, 10)
+        self.gh.issue(1, "mine")
+        self.save(2, stopped="a doubt", question=QUESTION, conversation="abc")
+        with mock.patch.object(acts, "BACK_S", BACK_S), mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            for issue, conversation in ((1, None), (2, "abc")):
+                with self.subTest(issue):
+                    send = lambda text="Blue": self.act("answer", issue, text=text, conversation=conversation)
+                    self.assertEqual((send(), send(), send("Red")), (("sent", "held"), ("sent", "held"), ("refused", "other_act")))
+                    kept = self.api.acts({})[0]["id"]
+                    acts.look_after(self.api._projects)
+                    self.assertEqual((len(self.gh.comments), opened.call_count), (issue - 1, 0))
+                    self.assertEqual(self.act("back", issue, act=kept), ("refused", "taken_back"))
+                    self.due()
+                    self.assertEqual((len(self.gh.comments), self.commands(), opened.call_count), (issue - 1, [], 0))
+                    self.assertEqual(self.act("back", issue, act=kept), ("refused", "taken_back"))
+                    self.assertEqual(send("Red"), ("sent", "held"))  # and another one goes in its place
+                    kept = self.last["id"]
+                    self.due()
+                    self.assertNotEqual(self.act("back", issue, act=kept)[0], "refused")  # too late: it went
+                    (self.shared / "acts.json").unlink()
+        self.assertEqual((len(self.gh.comments), len(self.commands()), opened.call_count), (1, 1, 1))
+        self.assertEqual(list((self.shared / "answers").iterdir()), [])
+
+    def test_a_window_that_closes_sends_what_could_still_be_called_back(self):
+        self.gh.issue(1, "mine")
+        with mock.patch.object(acts, "BACK_S", BACK_S):
+            self.assertEqual(self.answer("Blue", None), ("sent", "held"))
+            acts.close(self.api._projects)
+        self.assertEqual((self.states(), len(self.gh.comments)), ([("answer", 1, "done", None)], 1))
+
+    def test_an_answer_is_for_the_question_of_the_screen_also_when_the_label_stayed_on(self):
+        mark = lambda text: github._comments({"comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "authorAssociation": "OWNER", "author": None, "body": text}]}})["version"]
+        self.gh.issue(1, "mine", said=["Which door?", "Which wall?"])
+        self.assertEqual([self.act("answer", text="Blue", conversation=None, version=old) for old in (None, mark("Which door?"))], [("refused", "changed")] * 2)
+        with mock.patch.object(acts, "BACK_S", BACK_S):
+            self.assertEqual(self.act("answer", text="Blue", conversation=None, version=mark("Which wall?")), ("sent", "held"))
+            self.gh.issues[1]["said"].append("Which roof?")
+            self.due()  # it asks something else since the click
+        self.assertEqual((self.states(), self.gh.sent), ([("answer", 1, "refused", "changed")], []))
+        self.assertEqual(self.act("answer", text="Blue", conversation=None, version=mark("Which roof?")), ("done", None))
 
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
-        script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, github, shared\n"
-                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
+        script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, acts, github, shared; acts.BACK_S = 0\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'version': None, 'pr': None}\n"
                   "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {'names': {}}, lambda *_, **__: time.sleep(0.5) or ''\n"
-                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
+                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None, 'version': None}\n"
                   "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); until = time.monotonic() + 10\n"
                   "while not (shared() / 'acts.json').exists() and time.monotonic() < until: time.sleep(0.02)")
         subprocess.run([sys.executable, "-c", script, str(self.config)], cwd=ROOT, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -1272,16 +1328,16 @@ class Answer(Acts):
 
     def test_two_clicks_at_the_same_moment_are_one_comment(self):
         self.gh.issue(1, "mine")
-        together, run = threading.Barrier(2, timeout=10), self.gh.run
+        together, run, both = threading.Barrier(2, timeout=10), self.gh.run, []
 
         def slowly(command, *args, **more):
-            if command[2] == "graphql":
-                together.wait()  # both saw the label
+            if command[2] == "graphql" and not self.gh.comments and together.n_waiting + len(both) < 2:
+                both.append(together.wait())  # both saw the label
             return run(command, *args, **more)
 
         with mock.patch.object(github, "run", slowly):
             threads = [threading.Thread(target=window.Api(self.config).act, args=(
-                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None, "since": "2030-01-01T10:00:00Z"},)) for _ in range(2)]
+                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None, "since": "2030-01-01T10:00:00Z", "version": None},)) for _ in range(2)]
             for thread in threads:
                 thread.start()
             for thread in threads:

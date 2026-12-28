@@ -296,11 +296,29 @@ test("a request that went back to its agent says so, and asks nothing for it", {
   assert.doesNotMatch(html, /Pedir para explicar/);
 });
 
+test("a question that is not fit to be shown whole is still read by the person, with its options, also where nobody can start its agent", { skip }, () => {
+  const asked = { what: null, changes: null, otherwise: null, seen: null, pictures: [], kind: null, text: "Which color?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }], recommended: "Azul", why: null, lacks: ["text", "what"] };
+  const waits = [wait({ kind: "question", questions: [asked], lacks: ["text", "what"] })];
+  assert.match(said(card(land(41, { waits }))), /Um agente fez uma pergunta Which color\?.*Falta explicação.*Azul Como a casa/);
+  const html = card(land(42, { can_start: false, waits }));
+  assert.match(html, /<button(?=[^>]*data-choice)(?=[^>]*disabled=""[^>]*>)/);
+  assert.match(said(html), /Azul Como a casa.*A resposta é dada lá/);
+});
+
+test("an answer can be called back while it did not go, and a request asked for says since when", { skip }, () => {
+  const at = land(43, { waits: [wait({ kind: "label", conversation: null, lacks: ["text", "what"], explained: "2030-01-08T14:00:00Z" })] }), sent = (why, state = "sent") => card(at, { acts: [act({ project: 43, kind: "answer", state, why })] });
+  assert.match(said(card(at)), /Falta explicação.*Você pediu há 1 h/);
+  assert.match(said(sent({ code: "held" })), /Resposta dada, vai em instantes.*Desfazer/);
+  assert.doesNotMatch(said(sent({ code: "sending" })), /Desfazer/);
+  keep(idOf(at, 5), { mine: { act: act({ project: 43, kind: "answer", state: "refused", why: { code: "taken_back" } }), listed: false, moment: null } });
+  assert.match(said(card(at)), /Resposta desfeita, nada foi enviado/);
+});
+
 test("the Mesa: what is ready first, what lacks words apart, what was left for later last, and the one it was asked for open", { skip }, async () => {
-  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), parts = { what: "A porta.", changes: "Fica azul.", otherwise: "Fica como está.", seen: false, pictures: [], kind: null };
+  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), { keyOf } = await vite.ssrLoadModule("/src/lib/waiting.ts"), parts = { what: "A porta.", changes: "Fica azul.", otherwise: "Fica como está.", seen: false, pictures: [], kind: null };
   const asks = wait({ issue: 6, kind: "question", title: "Cor da porta", original: "Door color", questions: [{ ...parts, text: "Qual cor?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }, { name: "Verde", meaning: "Chama atenção", picture: null }], recommended: "Azul", why: "Já é a cor da casa." }] });
   const at = land(40, { waits: [wait({ issue: 5, lacks: ["what"] }), asks, wait({ issue: 7, kind: "label", title: "Nome", original: "Name" })] });
-  const desk = (first) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects: [at], now, onTask: none, onClose: none, desk: true, onDesk: none, onPlace: none, first, later: new Set([`${at.repo} 7 ${asks.since}`]), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
+  const desk = (first) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects: [at], now, onTask: none, onClose: none, desk: true, onDesk: none, onPlace: none, first, later: new Set([keyOf({ land: at, wait: at.waits[2] })]), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
   const html = desk(null);
   assert.match(html, /Prontos para decidir: 1 cerca de 1 min Cor da porta P40, há 5 h Falta explicação: 1 .*Ficaram para depois: 1 Nome/);
   assert.match(html, /Um agente pergunta P40 · há 5 h · menos de 1 min Qual cor\? O que é A porta\. O que muda para você Fica azul\. Se você não fizer nada Fica como está\. Azul 1 Como a casa Recomendada\. Já é a cor da casa\. Verde 2 Chama atenção Deixar para depois Detalhes$/);

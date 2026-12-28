@@ -7,12 +7,12 @@ import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
 import { changeOf, isOpen } from "@/lib/acts";
 import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Need, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { decideRest, move, placeOf, saidOf } from "@/lib/interview";
-import { EXPLAIN, requestOf } from "@/lib/request";
+import { decideRest, move, placeOf, saidOf, versionOf } from "@/lib/interview";
+import { requestOf } from "@/lib/request";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
-import { Explained, KindLine, TIGHTEST } from "./Request";
+import { Choices, Explained, KindLine, TIGHTEST } from "./Request";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -132,6 +132,8 @@ type Props = {
   big?: boolean;
   /** Leave it for later: the next one that waits comes in its place. */
   onLater?: () => void;
+  /** What waits now in place of the one on the card, or after it. Without it, this same task as it is by now. */
+  onMoved?: () => void;
   /** See it on the "Mesa", and from then on the others too. */
   onDesk?: () => void;
   /** How many more wait in this project. */
@@ -139,11 +141,17 @@ type Props = {
 };
 
 /** The card beside the nest: one task, whole. */
-export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, onClose, onAway, big = false, onLater, onDesk, others = 0 }: Props) {
+export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, onClose, onAway, big = false, onLater, onMoved, onDesk, others = 0 }: Props) {
   const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
-  const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
+  const waits = of(land.waits), shown = useRef(waits), [, draw] = useState(0);
+  // What the person reads stays under the pointer: only a click brings another request, also of the same task.
+  const left = shown.current !== undefined && (!waits || versionOf(waits) !== versionOf(shown.current));
+  if (!left) shown.current = waits;
+  const wait = shown.current, moved = !left ? null : { says: waits ? "O pedido mudou enquanto estava aberto. Este não espera mais você." : "Este pedido não espera mais você.",
+    goes: waits ? "Ver o pedido novo" : onMoved ? "Continuar" : "Ver como está", onGo: onMoved ?? (() => { shown.current = waits; setWhole(false); draw((times) => times + 1); }) };
+  const failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
   const running = of(board?.running), opened = onClose && board?.opened?.issue === issue ? board.opened : null;
   const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
   const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title), last = useRef(named);
@@ -159,9 +167,9 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   });
   useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
   useFocusKept(words); // the option that was clicked goes away with its question
-  const need = needOf(board, issue), held = going || writing.sending;
+  const need = needOf(board, issue), held = going || writing.sending || left;
   const ask = wait ? requestOf(wait, { name: wait.original ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
-  const asked = need?.comment?.text.includes(EXPLAIN) ? need.comment.at : null, many = wait?.questions.length ?? 0, rest = wait && decideRest(writing.draft, wait), taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
+  const asked = wait?.explained ?? null, many = wait?.questions.length ?? 0, rest = wait && decideRest(writing.draft, wait), taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
   const see = (
     <>
       {wait && onLater ? <Quiet onClick={onLater}>Deixar para depois</Quiet> : null}
@@ -201,8 +209,8 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
-        {acting ? <Deeds land={land} lands={lands} issue={issue} state={state} wait={wait} ask={ask} askedAt={asked} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
-          : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
+        {acting || moved ? <Deeds moved={moved} land={land} lands={lands} issue={issue} state={moved ? "waits" : state} wait={wait} ask={ask} askedAt={asked} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
+          : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{ask?.choices.length ? <div className="w-full"><Choices ask={ask} of={{ project: land.index, issue }} picked={null} big={big} tight={tight} held onPick={() => {}} /></div> : null}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
       </div>
       {!onClose || wait && !whole ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>

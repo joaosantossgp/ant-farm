@@ -3,8 +3,11 @@
 /** The land with a question that has every part: of something seen, with its pictures. */
 const whole = (land) => ({ ...land, projects: land.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, lacks: [], questions: [wait.questions[0]] })) })) });
 
+/** The same, of what cannot be undone, with this question. */
+const final = (text) => (land) => { const all = whole(land); return { ...all, projects: all.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, version: text, questions: [{ ...wait.questions[0], text, kind: "final" }] })) })) }; };
+
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `then`: what comes after, one by one: a `click` on the button that begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -17,6 +20,15 @@ export const STATES = [
   { name: "stopped-with-no-words", find: "Juntar as duas agendas", at: "nest", words: ["Falta explicação.", "Pedir para explicar melhor", "Tentar de novo"] },
   { name: "question-whole", change: whole, find: "Escolher a cor do botão de comprar", at: "nest", words: ["O que muda para você", "Recomendada.", "Um clique chega perto"] },
   { name: "question-on-the-desk", change: whole, chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir", "Falta explicação", "Recomendada.", "Um clique chega perto"] },
+  { name: "request-that-changed", change: final("Qual cor fica no botão?"), chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir", "Qual cor fica no botão?"], then: [
+    { click: "Azul", words: ["isto não tem volta. É isso mesmo?"] },
+    { change: final("Apagar as cores antigas?"), words: ["O pedido mudou enquanto estava aberto", "Qual cor fica no botão?"] }, // and nothing of the new one is under the pointer
+    { click: "Ver o pedido novo", words: ["Apagar as cores antigas?", "Recomendada."], gone: "É isso mesmo?" },
+  ] },
+  { name: "answer-called-back", change: whole, chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir"], then: [
+    { click: "Azul", words: ["Resposta dada, vai em instantes", "Desfazer"] },
+    { click: "Desfazer", words: ["Resposta desfeita, nada foi enviado", "Recomendada."] },
+  ] },
   { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "Pode entrar"] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
   { name: "list", find: "Lista de projetos", words: ["Entregou", "Trocar xícaras por gramas"] },
@@ -66,7 +78,14 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     for (const [color, ...box] of [["#efe6d8", 0, 0, 1280, 800], ["#6b4a34", 0, 0, 1280, 90], [name.includes("antes") ? "#a9b4bd" : "#3d6f9e", 320, 150, 330, 560], ["#8d8d8d", 768, 560, 384, 96]]) { c.fillStyle = color; c.fillRect(...box); }
     return { picture: canvas.toDataURL() };
   };
-  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, acts: () => [], note_failure: () => null };
+  const acts = [];
+  const act = (deed) => { // an answer, and its undoing
+    if (deed.kind === "answer") acts.unshift({ id: `${acts.length}`, project: deed.project, issue: deed.issue, kind: "answer", at: new Date().toISOString(), state: "sent", why: { code: "held" }, unsaid: false, mark: null });
+    else acts[0] = { ...acts[0], state: "refused", why: { code: "taken_back" } };
+    return acts[0];
+  };
+  window.turn = (other) => { land = other; };
+  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], note_failure: () => null };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);

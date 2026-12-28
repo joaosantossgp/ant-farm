@@ -63,6 +63,7 @@ export function Explained({ ask, of, big, tight }: { ask: Ask; of: Of; big: bool
   return (
     <>
       <h2 className={`select-text font-semibold wrap-anywhere text-balance ${big ? "text-title" : "text-lead/[1.25]"}`}>{ask.title}</h2>
+      {ask.asks ? <p className={`select-text wrap-anywhere ${big ? "text-name" : ""}`}>{ask.asks}</p> : null}
       {big && shots ? <div className={`grid gap-[1.8rem] ${tight < 2 ? "grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]" : "grid-cols-2"}`}>{shots}{lines}</div> : <>{shots}{lines}</>}
     </>
   );

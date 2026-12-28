@@ -3,6 +3,7 @@ one task, `filed` for the one that a step of a research became. What does change
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import re
 import subprocess
@@ -10,7 +11,7 @@ from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ant_farm import failures
+from ant_farm import asking, failures
 
 LIMIT = 100  # what one page of the query holds
 LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
@@ -44,9 +45,10 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
 _FACTS = """fragment facts on Issue {
   number title state body labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
+_COMMENTED = "comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }"
 _LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
 _TASK = """query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { nameWithOwner issue(number: %d) { ...facts """ + _LABELLED + """
+  repository(owner: $owner, name: $name) { nameWithOwner issue(number: %d) { ...facts """ + f"{_LABELLED} {_COMMENTED}" + """
     closers: closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state repository { nameWithOwner } } } } %s }
 }
 """
@@ -243,7 +245,7 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
     """One task as it is on GitHub now, and a pull request. `fork`: it comes from another repository, which is anyone's. `merged`: the
     task is closed, and a pull request of the project that closes it was merged. Raises when either is not there."""
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", *_names(project)]))["data"]["repository"]
-    found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "pr": None}
+    found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "version": _comments(raw["issue"])["version"], "pr": None}
     found["merged"] = not found["open"] and any(
         (one["state"], one["repository"]["nameWithOwner"]) == ("MERGED", raw["nameWithOwner"]) for one in raw["issue"]["closers"]["nodes"])
     if pr:
@@ -268,11 +270,15 @@ def _labelled(node: dict, label: str) -> datetime | None:
 
 def _comments(node: dict) -> dict:
     """The last comment by somebody of the repository, and who wrote a newer one from outside, if anyone did: its text is not what
-    the task asks."""
+    the task asks. `explained`: when the person asked after it for a better request, which is no question and hides none. `version`: the mark
+    of its text, for an answer to say which one it is for."""
     def short(found: dict) -> dict:
         return {"at": datetime.fromisoformat(found["createdAt"]).astimezone(), "by": found["author"] and found["author"]["login"]}
 
     newest = node["comments"]["nodes"][::-1]
-    ours = next((found for found in newest if found["authorAssociation"] in WRITERS), None)
+    inside = [found for found in newest if found["authorAssociation"] in WRITERS]
+    ours = next((found for found in inside if asking.EXPLAIN not in found["body"]), None)
     return {"comment": ours and short(ours) | {"text": ours["body"]},
-            "outsider": short(newest[0]) if newest and newest[0] is not ours else None}
+            "version": ours and hashlib.sha256(ours["body"].encode()).hexdigest()[:16],
+            "explained": short(inside[0])["at"] if inside and inside[0] is not ours else None,
+            "outsider": short(newest[0]) if newest and newest[0]["authorAssociation"] not in WRITERS else None}

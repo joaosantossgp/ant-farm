@@ -372,6 +372,7 @@ def main() -> None:
     closed.set()
     shutil.rmtree(folder, ignore_errors=True)
     api.replay_stop({})
+    acts.close(api._projects)
 
 
 if __name__ == "__main__":

@@ -14,10 +14,18 @@ import re
 import sys
 from pathlib import Path
 
+MOST = 8  # questions in one comment
 LIMIT = 200  # characters of each part
 PARTS = ("what", "changes", "otherwise", "why")
 OWN = ("let_in", "change", "go_on", "answer", "later")  # what the window itself offers for a run without a question
 KINDS = ("look", "research", "final")  # the ones that show in another way: alternatives to see, a research, what cannot be undone
+# What the person sends when a request does not explain itself, as `EXPLAIN` in ui/src/lib/request.ts. It decides nothing, so a task without a run
+# waits on, and the question before this comment stays its question (`_comments` in ant_farm/github.py).
+EXPLAIN = (
+    "The person could not tell what this asks, and decided nothing. Ask again, and change nothing else: in plain "
+    "Portuguese, for somebody who never saw the task, say what it is, what changes for them, what happens if they do not "
+    "choose, at least two options with the consequence of each, which one you recommend and why, with a picture when it is "
+    "about something seen. The form is \"A request\" in docs/driver.md of Ant Farm.")
 PICTURE = re.compile(r"[\w-][\w .-]{0,80}\.(?:png|jpe?g|webp)", re.ASCII | re.IGNORECASE)
 
 # shortcut: by hand, for the words that got through until today. A new one that reaches the person goes here with a test.
@@ -34,22 +42,29 @@ _PORTUGUESE = frozenset("de da dos das que um uma em na não para com por se ao 
 _ENGLISH = frozenset("the of and to in is it for that with on not are be this by an or when what which if will you your from has have was should can".split())
 
 
-def _language(text: str) -> str | None:
+_ACCENT = re.compile("[áâãàéêíóôõúç]")
+
+
+def _language(text: str, short: int) -> str | None:
+    """`short`: up to how many words may have none that only Portuguese has."""
     words = re.findall(r"[^\W\d_]+", text.casefold())
-    ours, theirs = sum(word in _PORTUGUESE for word in words), sum(word in _ENGLISH for word in words)
-    return "does not read as Portuguese" if theirs > ours or len(words) > 7 and not ours else None
+    ours, theirs = sum(word in _PORTUGUESE or _ACCENT.search(word) is not None for word in words), sum(word in _ENGLISH for word in words)
+    return "does not read as Portuguese" if theirs > ours or len(words) > short and not ours else None
 
 
-def _text(value: object, asks: bool = False) -> list[str]:
+def _text(value: object, part: str | None = None) -> list[str]:
+    """What is wrong with one text. `part`: which of the request, None for the words of an option, where one word can be enough."""
     if not isinstance(value, str) or not value.strip():
         return ["is missing"]
     wrong = ["is more than one line"] if "\n" in value.strip() else []
-    if len(value.strip()) > LIMIT:
-        wrong.append(f"has {len(value.strip())} characters, and {LIMIT} is the most")
-    if not asks and "?" in value:  # or an example reads as one more thing to answer
+    if len(value.strip()) > LIMIT:  # and the rules of words are very slow on a long one
+        return [*wrong, f"has {len(value.strip())} characters, and {LIMIT} is the most"]
+    if part in PARTS and len(re.findall(r"[^\W\d_]{2,}", value)) < 2:
+        wrong.append("says nothing")
+    if part != "text" and "?" in value:  # or an example reads as one more thing to answer
         wrong.append("asks something, and only `text` does")
     wrong += [f"has {name}: {found[0].strip()}" for name, form in _NOT_FOR_A_PERSON if (found := form.search(value))]
-    return wrong + [why for why in (_language(value),) if why]
+    return wrong + [why for why in (_language(value, 3 if part in PARTS else 7),) if why]
 
 
 def pictures(value: object) -> list[dict]:
@@ -70,7 +85,7 @@ def wrong(asked: object) -> list[tuple[str, str]]:
     if not isinstance(asked, dict):
         return [("text", "is not an object")]
     own = "text" not in asked and "options" not in asked
-    found = [(part, why) for part in (*(() if own else ("text",)), *PARTS) for why in _text(asked.get(part), part == "text")]
+    found = [(part, why) for part in (*(() if own else ("text",)), *PARTS) for why in _text(asked.get(part), part)]
     names: list = list(OWN)
     if not own:
         options = asked.get("options") if isinstance(asked.get("options"), list) else []
@@ -111,6 +126,8 @@ def main() -> int:
         return 2
     many = asked if isinstance(asked, list) else [asked]
     lines = [f"{f'question {place}: ' if len(many) > 1 else ''}{part} {why}" for place, one in enumerate(many, 1) for part, why in wrong(one)]
+    if len(many) > MOST:
+        lines.append(f"the questions are {len(many)}, and {MOST} is the most")
     print("\n".join(lines or (["there is no question"] if not many else ["whole"])))
     return int(bool(lines) or not many)
 

@@ -23,6 +23,7 @@ TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
 USUAL = ({"low": float, "high": float, "tasks": COUNT}, None)
 SAYS = {"what": MAYBE_TEXT, "changes": MAYBE_TEXT, "otherwise": MAYBE_TEXT, "seen": (bool, None), "kind": ({"look", "research", "final"}, None),
         "pictures": [{"file": TEXT, "name": MAYBE_TEXT, "spot": ([float], None)}]}
+LACKS = [{"text", "what", "changes", "otherwise", "why", "options", "recommended", "seen", "pictures", "kind"}]
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
     "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
@@ -31,9 +32,9 @@ LAND = {
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
                "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT, "picture": MAYBE_TEXT}],
-                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT} | SAYS],
-               "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None), "returns": bool, "lacks": [{"text", "what", "changes", "otherwise", "why", "options", "recommended", "seen", "pictures", "kind"}], "why": MAYBE_TEXT,
-               "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT, "lacks": LACKS} | SAYS],
+               "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None), "returns": bool, "lacks": LACKS, "why": MAYBE_TEXT,
+               "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT, "version": MAYBE_TEXT, "explained": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
     "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
@@ -111,7 +112,7 @@ QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As 
             "recommended": "Blue", "why": "It is the one of the house"}
 # What an old one, as `QUESTION`, does not say, and the page gets as not known.
 SILENT = {"what": None, "changes": None, "otherwise": None, "seen": None, "pictures": [], "kind": None}
-SHOWN = QUESTION | SILENT | {"options": [option | {"picture": None} for option in QUESTION["options"]]}
+SHOWN = QUESTION | SILENT | {"lacks": ["text", "what", "changes", "otherwise", "why", "options", "seen"], "options": [option | {"picture": None} for option in QUESTION["options"]]}
 
 
 class Land(Demo):
@@ -310,6 +311,28 @@ class Land(Demo):
         block = lambda asked: self.written(f"```question\n{json.dumps(asked)}\n```")
         whole |= {"pictures": whole["pictures"][:1]}
         self.assertEqual((block(whole)["lacks"], block([whole, whole | {"why": None}, whole])["lacks"]), ([], ["why"]))
+        self.assertEqual([one["lacks"] for one in block([whole, whole | {"why": None}])["questions"]], [[], ["why"]])
+
+    def test_a_question_that_cannot_be_shown_is_never_taken_for_whole(self):
+        nine = self.written(f"```question\n{json.dumps([WHOLE] * 9)}\n```")
+        self.assertEqual((nine["questions"], nine["lacks"]), ([], ["text"]))
+        self.save(1, stopped="a decision is missing", question=[WHOLE, WHOLE])
+        self.assertEqual([(item["questions"], item["lacks"]) for item in self.land()["waits"]], [([], ["text"])] * 2)
+
+    def test_a_held_run_is_judged_by_its_request_and_not_by_what_it_asked_before(self):
+        ready = {key: WHOLE[key] for key in ("what", "changes", "otherwise", "why")} | {"recommended": "let_in", "seen": False}
+        self.save(1, stopped="it changes a screen", held=True, request=ready, question=QUESTION)
+        self.save(2, stopped="it changes a screen", held=True, question=WHOLE)
+        self.assertEqual([item["lacks"][:1] for item in self.land()["waits"]], [[], ["what"]])
+
+    def test_the_driver_can_delete_a_picture_that_is_being_read(self):
+        folder = self.records / "pictures/8"
+        folder.mkdir(parents=True)
+        (folder / "door.png").write_bytes(b"blue")
+        plain, opened = os.fdopen, []
+        with mock.patch.object(records.os, "fdopen", side_effect=lambda *more: opened.append((folder / "door.png").unlink()) or plain(*more)):
+            self.assertEqual(records.picture(self.records, 8, "door.png"), "data:image/png;base64,Ymx1ZQ==")
+        self.assertEqual(opened, [None])
 
     def test_a_picture_of_a_request_comes_whole_and_only_by_its_name(self):
         (self.records / "pictures/8").mkdir(parents=True)

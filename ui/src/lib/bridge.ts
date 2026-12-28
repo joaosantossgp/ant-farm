@@ -137,7 +137,9 @@ export type Explained = { what: string | null; changes: string | null; otherwise
 type Choices<Option> = { text: string; options: Option[]; recommended: string | null; why: string | null };
 /** In a document, where the text around it says the rest. */
 export type ResearchQuestion = Choices<{ name: string; meaning: string }>;
-export type Question = Explained & Choices<{ name: string; meaning: string; picture: string | null }>;
+export type Question = Explained & Choices<{ name: string; meaning: string; picture: string | null }> & { lacks: Lacks };
+/** The parts that are not right, by the rules of ant_farm/asking.py. */
+export type Lacks = ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
 /** Of a run that waits for the yes or stopped with a doubt: what the window offers and the agent recommends, and why. */
 export type Request = Explained & { recommended: "let_in" | "change" | "go_on" | "answer" | "later" | null; why: string | null };
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
@@ -170,8 +172,8 @@ export type Land = {
     questions: Question[];
     /** Of a saved run without a question. null: its driver wrote none, or there is no run. */
     request: Request | null;
-    /** Which parts are not right, by the rules of ant_farm/asking.py: then it is not ready for the person. */
-    lacks: ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
+    /** What all of it lacks together: then it is not ready for the person. */
+    lacks: Lacks;
     /** Its driver says that it gives such a one back to the agent. If not, nobody writes what lacks before the person asks for it. */
     returns: boolean;
     /** Why it stopped or is held, in the words of the driver. null: there is no saved run. */
@@ -180,6 +182,10 @@ export type Land = {
     conversation: string | null;
     /** Goes back in a `let_in`: the last commit of `pr` at the last look at GitHub. null: not read, so nothing can be let in. */
     commit: string | null;
+    /** Goes back in an `answer`: the mark of the comment that asks. null: a saved run asks, or no comment does. */
+    version: string | null;
+    /** When the person asked for a better request, and nobody wrote one yet, of a task without a run. */
+    explained: string | null;
   })[];
   /** Stopped by the machine: nobody has to answer. The driver takes it up again, so it is counted in `queued` too. */
   failed: (MaybeTitled & { issue: number; why: string })[];
@@ -226,19 +232,22 @@ export type TaskText = { by: string | null; outside: boolean; body: string; more
  * that works now, or takes back a `start` or a `let_in` that is still in the line. `let_in`: Windows asks in a dialog of its
  * own, outside the page, so the answer comes only after the person chose there.
  * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look.
- * Another `since` means another question, for a saved run too, and is refused as `changed`.
+ * Another `since`, or another `version`, means another question, for a saved run too, and is refused as `changed`.
+ * `back`: calls an answer that is `held` back, by the `id` of its act. It is no act of its own either.
  * `again`: of an answer that is `waits_driver`, by the `id` of its act, so its text is not needed. It is no act of its own: what
  * comes back is that answer, as it is now.
  * `file`: a next step of the `research` of that name becomes an issue. It has no task yet, so its `issue` is 0. `mark`: of the step on the screen. */
 export type Deed =
   | { kind: "first" | "start" | "stop" }
-  | { kind: "answer"; text: string; conversation: string | null; since: string | null }
+  | { kind: "answer"; text: string; conversation: string | null; since: string | null; version: string | null }
   | { kind: "let_in"; pr: number; commit: string }
   | { kind: "file"; research: string; mark: string }
-  | { kind: "again"; act: string };
-type Kind = Exclude<Deed["kind"], "again">;
+  | { kind: "again" | "back"; act: string };
+type Kind = Exclude<Deed["kind"], "again" | "back">;
 /** `sent`: still on its way. */
 type OnItsWay =
+  /** An answer in its first ten seconds, or until the window closes: `back` undoes it. */
+  | { code: "held" }
   /** Its project or the computer takes no more runs at once. `front`: one that runs; null: it has a place, and goes in a moment. `project` null: one that this
    * window does not follow. `issue` null: a lock that cannot be read; 0: the driver is picking one. `ahead`: how many of the line go before. */
   | { code: "in_line"; front: { project: number | null; issue: number | null } | null; ahead: number }
