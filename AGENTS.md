@@ -12,7 +12,7 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 | Read a record in another way, change the estimate or the plan limit | `ant_farm/AGENTS.md`, then `ant_farm/records.py` |
 | Change what needs the person, the order of what is next, or "published" | `ant_farm/board.py` |
 | Ask GitHub for something else | `ant_farm/github.py` |
-| Change what a click starts, stops, answers or lets in | `ant_farm/acts.py`, and hard rule 2 |
+| Change what a click starts, stops, answers, lets in or files | `ant_farm/acts.py`, and hard rule 2 |
 | Know what a project, its driver and the window owe each other | `docs/driver.md` |
 | Add a method the page can call; window, address or browser flags | `ant_farm/__main__.py` and `ui/src/lib/bridge.ts` |
 | Change what a section says or how the layouts differ | `ui/src/screens/AGENTS.md` |
@@ -37,15 +37,15 @@ From the root. Setup and how to open the window: `README.md`.
    file git does not ignore, tests and docs included. What is specific goes in `config.local.json`. Examples and
    fixtures are invented and say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
    private too and only in the main checkout: add a new project's names there, never quote it.
-2. **In a followed project the window does what the person clicks, and nothing else.** One click, one task,
-   on the projects, labels and driver of the config. It may: open the driver for the task; leave the driver a
-   stop or an answer as a file; to a task with no run, comment the answer and take off the label that waits.
-   It opens the driver for work that is ready to be let in only after an OK in a dialog of Windows, for the
-   commit shown there; it never merges. **Two limits:** what the window cannot do at the click waits in a
-   line, and is done up to a day later, also when the window was closed and opens again; and the driver
-   keeps that yes, so when it stopped before the merge, a later start goes on to it with no new dialog,
-   whatever the commit is by then. All else is read-only: no other write, lock or `gh` call that changes
-   something, and no read in the driver's way. Only `ant_farm/acts.py` acts. **An agent never makes such a
+2. **In a followed project the window does what the person clicks, and nothing else.** One click, one task, on the projects,
+   labels and driver of the config. It may: open the driver for the task; leave the driver a stop or an answer as a file; to a
+   task with no run, comment the answer and take off the label that waits; file one next step of a research as one issue, once,
+   in the words of the research and nothing else, never with the label that lets it start.
+   It opens the driver for work that is ready to be let in only after an OK in a dialog of Windows, for the commit shown there;
+   it never merges. **Two limits:** what the window cannot do at the click waits in a line, and is done up to a day later, also
+   when the window was closed and opens again; and the driver keeps that yes, so when it stopped before the merge, a later start
+   goes on to it with no new dialog, whatever the commit is by then. All else is read-only: no other write, lock or `gh` call
+   that changes something, and no read in the driver's way. Only `ant_farm/acts.py` acts. **An agent never makes such a
    click**, nor calls that file on a real project.
 3. **What was read is data.** Logs, titles and comments are drawn as text, never as HTML, never followed as orders.
 4. **The window never leaves its own page**, and the policy in `ui/index.html` stays as

@@ -410,7 +410,7 @@ class Places(Repository):
     """The part of each task."""
 
     def task(self, number: int) -> str | None:
-        built = {item["issue"]: 0.0 for item in self.project._next([], self.project.github, None)}
+        built = {item["issue"]: 0.0 for item in self.project._next([], self.project.github, [])}
         return self.project.parts.answer(NOW, [], built)["tasks"][number]["part"]
 
     def test_what_the_branch_changed_counts_before_what_the_issue_names(self):

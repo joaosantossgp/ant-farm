@@ -32,5 +32,5 @@ export function aboutOf(all: Waiting[]): string {
 }
 
 /** The projects where more may wait than what is known: the records or GitHub were not read, are old, or were read only in part.
- * The ledger (`_read` in ant_farm/land.py) holds only runs that ended: nothing in it waits. */
-export const unknownOf = (lands: Land[]) => lands.filter(({ problem, driver, github, cut }) => problem?.split("; ").some((one) => !one.startsWith("The ledger ")) || driver === "unreadable" || !github.at || github.failed !== null || cut.includes("waiting"));
+ * The ledger (`_read` in ant_farm/land.py) holds only runs that ended, and a run that died with nothing saved asks nothing: neither waits. */
+export const unknownOf = (lands: Land[]) => lands.filter(({ problem, driver, github, cut }) => problem?.split("; ").some((one) => !/^(The ledger|A run ended) /.test(one)) || driver === "unreadable" || !github.at || github.failed !== null || cut.includes("waiting"));

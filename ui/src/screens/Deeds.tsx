@@ -62,13 +62,13 @@ type Props = {
   children: ReactNode;
 };
 
-/** What became of an act, in one line. */
-function Came({ act, told, now }: { act: Act; told: Told; now: Date }) {
+/** What became of an act, in one line. `onOpen`: a click on it opens the task that a step became. */
+export function Came({ act, told, now, onOpen }: { act: Act; told: Told; now: Date; onOpen?: () => void }) {
   return (
     <div className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
       <Icon name={told.tone === "bad" ? "alert" : isOpen(act) ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
       <div className="min-w-0 wrap-anywhere">
-        <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
+        <p><span role="status">{onOpen ? <Quiet onClick={onOpen}>{told.text}</Quiet> : told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
         {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
       </div>
     </div>
@@ -76,10 +76,10 @@ function Came({ act, told, now }: { act: Act; told: Told; now: Date }) {
 }
 
 /** How a task ended, when the last click on it was refused for that: the same refusal takes the task, and its `Deeds`, off the screen. And why
- * a start was refused, whatever the task is by now: the nest stops saying it when the card shows. */
-export function Ended({ land, lands, board, issue, acts, now }: Pick<Props, "land" | "lands" | "issue" | "acts" | "now"> & { board: Board | null }) {
+ * a start was refused, whatever the task is by now: the nest stops saying it when the card shows. `done`: the card says already that it was delivered. */
+export function Ended({ land, lands, board, issue, acts, now, done = false }: Pick<Props, "land" | "lands" | "issue" | "acts" | "now"> & { board: Board | null; done?: boolean }) {
   const { mine, over } = useKept(idOf(land, issue)), last = mine && follow({ ...mine, moment: null }, acts, ""), act = lastOfTask(acts, land.index, issue, last?.act ?? null, over);
-  return act?.state === "refused" && (["merged", "not_open", "pr_closed"].includes(act.why.code) || (act.kind === "start" && !wentOn(act, land, board))) ? <Came act={act} told={actOf(act, lands, land.index)} now={now} /> : null;
+  return act?.state === "refused" && (act.why.code === "merged" || !wentOn(act, land, board)) && (["merged", "not_open", "pr_closed"].includes(act.why.code) ? !done : act.kind === "start") ? <Came act={act} told={actOf(act, lands, land.index)} now={now} /> : null;
 }
 
 /** What the person can do with a task, and what became of the last thing they did. Only a click does any of it. */

@@ -106,7 +106,9 @@ export type Board = {
   notices: Notice[];
   stages: number;
   needs: Need[];
-  running: Running | null;
+  /** Every run there is. */
+  running: Running[];
+  /** "alive" while any of them is. */
   lock: "none" | "alive" | "dead" | "unreadable";
   last_run: { issue: number; title: string; result: string; ended: string; minutes: number } | null;
   queue_end: { at: string; why: string } | null;
@@ -131,7 +133,7 @@ export type Land = {
   name: string;
   repo: string;
   about: string | null;
-  /** "none": there is no driver here, only GitHub. "running" with nothing in `running`: it is picking a task. */
+  /** "none": there is no driver here, only GitHub. "running": any run is alive. With nothing in `running`, it is picking a task. */
   driver: "running" | "idle" | "dead" | "unreadable" | "none";
   /** Whether the config says how to open the driver. If not, the window can only order tasks and answer where there is no run. */
   can_start: boolean;
@@ -205,11 +207,13 @@ export type TaskText = { by: string | null; outside: boolean; body: string; more
  * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look.
  * Another `since` means another question, for a saved run too, and is refused as `changed`.
  * `again`: of an answer that is `waits_driver`, by the `id` of its act, so its text is not needed. It is no act of its own: what
- * comes back is that answer, as it is now. */
+ * comes back is that answer, as it is now.
+ * `file`: a next step of the `research` of that name becomes an issue. It has no task yet, so its `issue` is 0. `mark`: of the step on the screen. */
 export type Deed =
   | { kind: "first" | "start" | "stop" }
   | { kind: "answer"; text: string; conversation: string | null; since: string | null }
   | { kind: "let_in"; pr: number; commit: string }
+  | { kind: "file"; research: string; mark: string }
   | { kind: "again"; act: string };
 type Kind = Exclude<Deed["kind"], "again">;
 /** `sent`: still on its way. */
@@ -232,6 +236,8 @@ type OnItsWay =
 type Refusal =
   /** `other_version`: its driver follows another version of docs/driver.md, so it is asked for nothing. */
   | { code: "no_driver" | "other_version" | "replay" | "github" | "disk" | "not_open" | "too_old" }
+  /** The local git could not read the research of a step. */
+  | { code: "no_git" }
   /** About the run: it works now; it is green, so `let_in` is the way; it asks, so `answer` is; its saved state cannot be read.
    * `opening`: a stop, while the driver opens for a start, an answer or a yes: it cannot hear one yet, so try again in a moment. */
   | { code: "running" | "not_running" | "opening" | "held" | "asks" | "run_unreadable" }
@@ -240,7 +246,8 @@ type Refusal =
   /** `reason`: as `why` in `Next`. */
   | { code: "cannot_start"; reason: string }
   /** `changed`: the conversation, the question, the pull request or its commit is not the one that was on screen; or, while it waited in
-   * the line, the run stopped again, or the labels say something else of what is published. `asking`: the dialog is open.
+   * the line, the run stopped again, or the labels say something else of what is published; or the step is not in the research word for word.
+   * `asking`: the dialog is open.
    * `from_fork`: the pull request comes from another repository, so it is not the one of the driver. `pr_closed`: it was
    * not merged, and the task is still open. `not_open`, above: the task is closed, and no pull request of it was merged. */
   | { code: "from_fork" | "changed" | "no_text" | "not_waiting" | "not_held" | "pr_closed" | "said_no" | "asking" }
@@ -249,7 +256,7 @@ type Refusal =
   /** Another act on the same task has not ended. */
   | { code: "other_act"; kind: Kind }
   /** Seen later. `driver_refused`: it ended without taking the task, or refused the command. `over`, `merged`: the task was; `merged` also at once.
-   * `other_session`, `no_session`: another conversation or none works now. `not_sent`: the comment never got to GitHub.
+   * `other_session`, `no_session`: another conversation or none works now. `not_sent`: the comment, or the issue of a step, never got to GitHub.
    * `taken_back`: by a `stop` while it was in the line. `driver_died`: the driver took a stop or an answer and ended without saying what
    * it did, so nobody knows; the same one again is a new one. `limit_far`: only the plan limit kept it from starting, and that renews more
    * than a day after the click. */
@@ -258,8 +265,9 @@ type Refusal =
  * `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
  * whether it happened. The window goes on looking, and the same act again never sends it twice.
  * `unsaid`, in the list: a `start` refused after its click, not taken back, that the person did not see nor ask for again, and
- * whose task the driver did not take since the click. */
-export type Act = { id: string; project: number; issue: number; kind: Kind; at: string; unsaid: boolean } & (
+ * whose task the driver did not take since the click.
+ * `mark`: of a `file`, which step it is; its `issue` is 0 until it is `done`, and then the task that the step became. null: of any other. */
+export type Act = { id: string; project: number; issue: number; kind: Kind; at: string; unsaid: boolean; mark: string | null } & (
   /** `label_stays`: the comment is on GitHub and the label is still on; the same answer again only tries the label. */
   | { state: "done"; why: { code: "label_stays" } | null }
   | { state: "sent"; why: OnItsWay }
@@ -272,11 +280,11 @@ export type Act = { id: string; project: number; issue: number; kind: Kind; at: 
 export type Idea = { id: string; repo: string; text: string; at: string; became: number | null; ended: string | null };
 
 /** A research of a project, as the list has it. `date` and `title` null: it says none. A `question` without `options` was not in the form, and all
- * its words are in `text`. `steps` null: it has words there, in another form. `why` "large": nothing in it was read, so the others are not known.
+ * its words are in `text`. `steps` null: it has words there, in another form; `mark`: goes back in a `file`, as it came. `why` "large": nothing in it was read, so the others are not known.
  * All of it is data: drawn as text, never followed. */
 export type Research = {
   name: string; date: string | null; title: string | null; question: Question | null;
-  steps: { title: string; changes: string | null }[] | null; why: "large" | null;
+  steps: { title: string; changes: string | null; mark: string }[] | null; why: "large" | null;
 };
 /** Of the main branch as this computer last fetched it. `said`: the words of git, when `why` is "failed". `list` is null when `why` is not. */
 export type Researches = { why: "no_branch" | "no_folder" | "failed" | null; said: string | null; list: Research[] | null };
@@ -309,7 +317,7 @@ export type Management = { at: string; last: Measured; before: Measured; stages:
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
   act(asked: { project: number; issue: number } & Deed): Act;
-  /** Every act that is on its way, ended in the last day or is `unsaid` (up to 7 days), the newest first, also those of another window. Ask again while one
+  /** Every act that is on its way, ended in the last day or is `unsaid` (up to 7 days), and the last 100 steps that were filed, the newest first, also those of another window. Ask again while one
    * is `sent` or `unknown`: `act` answers with its first state. No `first` in it, and no refusal that came at once.
    * An invented answer is in ui/src/lib/acts.example.json. */
   acts(asked: Record<string, never>): Act[];

@@ -12,7 +12,7 @@ import secrets
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
-from ant_farm import kept, shared
+from ant_farm import failures, kept, shared
 
 TEXT = 2000  # characters
 KEEP = timedelta(days=90)
@@ -52,7 +52,7 @@ def end(name: str, issue: int | None) -> None:
         with _book() as ideas:
             idea = next((idea for idea in ideas if idea["id"] == name and not idea["ended"]), None)
             if idea is None:
-                raise ValueError(f"No idea {name} waits: it became an issue, was put away, or never was.")
+                raise failures.Foreseen(f"No idea {name} waits: it became an issue, was put away, or never was.")
             idea |= {"became": issue, "ended": _now().isoformat()}
 
     kept.surely(change)
@@ -71,7 +71,10 @@ def _book() -> Iterator[list[dict]]:
         ideas = [dict(idea) for idea in found if not idea["ended"] or _now() - datetime.fromisoformat(idea["ended"]) < KEEP]
         yield ideas
         if ideas != found:
-            kept.write(path, ideas)
+            try:
+                kept.write(path, ideas)
+            except ValueError as exc:  # the file is full
+                raise failures.Foreseen(str(exc)) from exc
 
 
 def _checked(found) -> list[dict]:
@@ -91,7 +94,7 @@ def _checked(found) -> list[dict]:
 
 def _text(text) -> str:
     if not isinstance(text, str) or not 1 <= len(text := text.strip()) <= TEXT:
-        raise ValueError(f"an idea must be a text of 1 to {TEXT} characters")
+        raise failures.Foreseen(f"an idea must be a text of 1 to {TEXT} characters")
     return text
 
 

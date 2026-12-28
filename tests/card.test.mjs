@@ -9,7 +9,7 @@ globalThis.window ??= new EventTarget(); // where Python will be
 const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire(ui + "package.json"), can = existsSync(ui + "node_modules");
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
-const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
+const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { Ended, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
 const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {}, { List, One } = can ? await vite.ssrLoadModule("/src/screens/Reports.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
@@ -21,7 +21,7 @@ const land = (index, more) => ({
 const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], conversation: "c1", commit: null, ...more });
 const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
 const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
-const board = (more) => ({ notices: [], stages: 9, needs: [], running: null, next: [], delivered: [], opened: null, replay: null, ...more });
+const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, ...more });
 const act = (more) => ({ id: "a1", project: 0, issue: 5, kind: "start", at: "2030-01-08T14:00:00Z", state: "sent", why: { code: "starting" }, ...more });
 const card = (at, more) => renderToStaticMarkup(createElement(Task, { land: at, lands: [at], board: board(), issue: 5, now, acts: [], unread: null, onAct: () => {}, onAway: () => {}, ...more }));
 const buttons = (html) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map(([, words]) => words.replace(/<[^>]+>/g, ""));
@@ -53,6 +53,25 @@ test("how a task ended stays said after it left the screen, until it waits again
   assert.doesNotMatch(card(gone), /Mudou desde/);
   keep(id, { mine: { act: act({ project: 11, kind: "let_in", why: { code: "in_line", front: null, ahead: 0 } }), listed: true, moment: null } });
   assert.match(card(gone, { acts: [no("merged")] }), /Já entrou/); // it waited in the line, and no card was open when its turn came
+});
+
+test("a task that was delivered does not say an older ending too", { skip }, () => {
+  const at = (hour) => `2030-01-08T${hour}:00:00Z`, past = { issue: 5, title: "Paint", at: at(13) }, listed = { ...past, group: "done", why: null };
+  for (const kind of ["let_in", "answer", "start"]) for (const code of ["merged", "not_open", "pr_closed"]) for (const hour of [10, 14]) {
+    const acts = [act({ project: 15, kind, at: at(hour), state: "refused", why: { code } })], ends = /Já entrou|já foi fechada/;
+    assert.match(card(land(15), { acts }), ends);
+    for (const html of [card(land(15, { last: past }), { acts }), card(land(15), { acts, listed, listedAt: at(14) })]) {
+      assert.match(html, /Pronta há 2 h/);
+      assert.doesNotMatch(html, ends);
+    }
+  }
+});
+
+test("where nothing else says that it was delivered, a refusal for that still does, and an older ending does not", { skip }, () => {
+  const at = land(16, { last: { issue: 5, title: "Paint", at: "2030-01-08T14:10:00Z" } }); // after the click
+  const ended = (code) => renderToStaticMarkup(createElement(Ended, { land: at, lands: [at], board: board(), issue: 5, now, acts: [act({ project: 16, kind: "let_in", state: "refused", why: { code } })] }));
+  assert.match(ended("merged"), /Já entrou, não precisa mais do seu sim/);
+  for (const code of ["not_open", "pr_closed"]) assert.equal(ended(code), "");
 });
 
 test("why a start was refused is on the card whatever the task is by now, until it is delivered", { skip }, () => {
@@ -127,6 +146,13 @@ test("an answer that waits for the driver can be tried again without its text, a
   const mute = see("no_driver", { can_start: false });
   assert.match(mute, /ainda não foi\. Este projeto não tem executor aqui/);
   assert.ok(!buttons(mute).includes("Tentar agora"));
+});
+
+test("each of two that run has its own card", { skip }, () => {
+  const at = land(3, { driver: "running", running: [run, { ...run, issue: 6, title: "Sand", minutes: 40 }] });
+  const view = (number, name) => ({ stage: { number, name } }), both = board({ running: [{ issue: 5, title: "Paint", view: view(4, "Author session"), estimate: null }, { issue: 6, title: "Sand", view: view(9, "Merge"), estimate: null }] });
+  assert.match(card(at, { board: both }), /Paint.*Etapa 4 de 9/s);
+  assert.match(card(at, { board: both, issue: 6 }), /Sand.*40 min.*Etapa 9 de 9/s);
 });
 
 test("a task that runs can be stopped, unless a stop is on its way", { skip }, () => {
@@ -274,7 +300,7 @@ test("the panel of the work of a project: six lines closed, the bars in the line
 
 const question = { text: "Which door?",options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };
 const research = (more) => ({ name: "2030-01-06-door.md", date: "2030-01-06", title: "Doors", question, steps: [], why: null, ...more }), noted = (variant, by = "owner") => ({ "research/2030-01-06-door.md": { variant, comment: "", picked_at: "2030-01-08T14:00:00Z", by, branch: null } });
-const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false };
+const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false, acts: [], unread: null, onAct: none, onTask: none };
 
 test("the researches of a project: which one waits for the person, and why there is none", { skip }, () => {
   const list = (heard, picks = kept({}), more) => renderToStaticMarkup(createElement(List, { ...here, kept: picks, onOpen: none, heard: heard && { why: null, said: null, list: null, ...heard }, ...more })), says = (...of) => said(list(...of)).replace("Pesquisas Esc ", "");
@@ -308,6 +334,23 @@ test("a research shows first what is needed to decide, as text, and its answer c
   assert.match(said(one({ part: "", question: null, next: "" })), /não tem a parte em português, para decidir\. Sources/);
   for (const [why, words] of [["large", "Grande demais para ler aqui, passa de 256 KB"], ["no_such", "Esta pesquisa não está mais no projeto"], ["failed", "A pesquisa não foi lida no git"]])
     assert.equal(said(one({}, kept({}), { why, said: why === "failed" ? "no git" : null, research: null })), `Pesquisas Esc ${words}`);
+});
+
+test("each next step of a research can become a task, and says which one it became", { skip }, () => {
+  const steps = [{ title: "Paint it", changes: "it is seen", mark: "m1" }, { title: "Look", changes: null, mark: "m2" }], next = "- Paint it: it is seen\n- Look";
+  const see = (acts = [], more) => { const html = renderToStaticMarkup(createElement(One, { ...here, acts, ...more, kept: kept({}), onBack: none, onAnswer: none, heard: { why: null, said: null, research: research({ part: "", question: null, rest: "", steps, next, ...more }) } })); return [said(html).split("Próximos passos ")[1], html]; };
+  const file = (more) => act({ kind: "file", issue: 0, mark: "m1", at: now.toISOString(), ...more });
+  assert.equal(see()[0], "Paint it : it is seen Virar tarefa Look Virar tarefa");
+  assert.deepEqual(labels(see()[1]).slice(-2), ["Virar tarefa: Paint it", "Virar tarefa: Look"]);
+  const became = see([file({ issue: 12, state: "done", why: null })]);
+  assert.equal(became[0], "Paint it : it is seen Virou a tarefa 12 Look Virar tarefa");
+  assert.ok(buttons(became[1]).includes("Virou a tarefa 12"));
+  assert.equal(see([file({ project: 1, issue: 12, state: "done", why: null })])[0], see()[0]); // of another project
+  assert.match(see([file({ why: { code: "sending" } })])[0], /^Paint it : it is seen Criando a tarefa no GitHub Look/);
+  assert.match(see([file({ state: "unknown", why: { code: "no_sign" } })])[0], /seen Não deu para confirmar se chegou O app continua olhando e não manda duas vezes\. Look/);
+  assert.match(see([file({ state: "refused", why: { code: "not_sent" } })])[0], /seen A tarefa não chegou ao GitHub Virar tarefa Look/);
+  assert.match(see([], { unread: "broken" })[0], /O que você já pediu não pôde ser lido broken$/);
+  assert.match(see([], { next: `First this.\n\n${next}` })[0], /^First this\. • Paint it: it is seen • Look Paint it : it is seen Virar tarefa/); // no word of it is lost
 });
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {

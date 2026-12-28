@@ -18,7 +18,7 @@ function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: numbe
   if (why.code === "waits_driver") return why.because ? { tone: "bad", text: `Resposta guardada, ainda não foi. ${REFUSED[why.because]}` } : { tone: "soft", text: "Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia" };
   if (why.code !== "in_line") return {
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
-    sending: { tone: "soft" as const, text: "Enviando a resposta ao GitHub" },
+    sending: { tone: "soft" as const, text: kind === "file" ? "Criando a tarefa no GitHub" : "Enviando a resposta ao GitHub" },
     waits_github: { tone: "soft" as const, text: "Chegou a vez, falta o GitHub responder", line: true },
   }[why.code];
   const { front, ahead } = why, more = ahead ? `, e mais ${ahead} na frente` : "";
@@ -34,14 +34,16 @@ const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too
   not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Mudou desde que você viu. Confira de novo", no_text: "Falta escrever a resposta",
   not_waiting: "Ela já não espera resposta", not_held: "Ela já não espera o seu sim", pr_closed: "A entrega dela já foi fechada", said_no: "Você cancelou, nada entrou", asking: "A pergunta do Windows já está aberta", driver_refused: "O executor não aceitou",
   driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
-  limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso",
+  limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso", no_git: "A pesquisa não pôde ser lida, nada foi feito",
 };
-const KINDS: Record<Act["kind"], string> = { first: "A ordem", start: "O começo", stop: "A parada", answer: "Uma resposta", let_in: "O “pode entrar”" };
+/** Of a step of a research, what the words above would say wrong. */
+const NOT_FILED: Partial<typeof REFUSED> = { changed: "Este passo mudou na pesquisa. Abra a pesquisa de novo", not_sent: "A tarefa não chegou ao GitHub" };
+const KINDS: Record<Act["kind"], string> = { first: "A ordem", start: "O começo", stop: "A parada", answer: "Uma resposta", let_in: "O “pode entrar”", file: "A criação" };
 const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As verificações falharam", none: "Ninguém verificou esta entrega" };
 
 function refusedOf(why: Code<"refused">, kind: Act["kind"]): Told {
   const text = why.code === "cannot_start" ? `Não pode começar: ${shortWhyOf(why.reason)}` : why.code === "too_long" ? `O texto passa de ${why.limit.toLocaleString("pt-BR")} letras` : why.code === "not_green" ? CHECKS[why.checks]
-    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "let_in" ? "Já entrou, não precisa mais do seu sim" : REFUSED[why.code];
+    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "let_in" ? "Já entrou, não precisa mais do seu sim" : (kind === "file" && NOT_FILED[why.code]) || REFUSED[why.code];
   return { tone: ["said_no", "taken_back", "over", "merged", "limit_far"].includes(why.code) ? "soft" : "bad", text };
 }
 
@@ -51,7 +53,7 @@ export function actOf(act: Act, lands: Land[], here: number): Told {
   if (act.state === "refused") return refusedOf(act.why, act.kind);
   if (act.state === "unknown") return { tone: "bad", text: "Não deu para confirmar se chegou" };
   if (act.why) return { tone: "bad", text: "A resposta chegou, mas a marca de espera ficou na tarefa" };
-  return { tone: "soft", text: { first: "É a próxima", start: "Começou", stop: "Parou, e o trabalho está guardado", answer: "Resposta entregue", let_in: "Entrando, o executor confere e termina" }[act.kind] };
+  return { tone: "soft", text: { first: "É a próxima", start: "Começou", stop: "Parou, e o trabalho está guardado", answer: "Resposta entregue", let_in: "Entrando, o executor confere e termina", file: `Virou a tarefa ${act.issue}` }[act.kind] };
 }
 
 /** What a start would do while the limit is above what the driver accepted when it last refused one: `when` goes after the word of its button, `says` over it. */
@@ -82,7 +84,7 @@ export function follow(mine: Mine, acts: Act[], now: string, waits?: string | nu
 /** The act of a task that its card tells: what is on its way, then what the last click got (`mine`), then the newest one, when it did not
  * happen. One that ended well tells itself: the task is somewhere else by then. `over`: the one that has nothing more to say. */
 export function lastOfTask(acts: Act[], project: number, issue: number, mine: Act | null, over: string | null = null): Act | null {
-  const known = acts.filter((act) => act.project === project && act.issue === issue && act.id !== mine?.id), [newest] = known;
+  const known = acts.filter((act) => act.project === project && act.issue === issue && act.kind !== "file" && act.id !== mine?.id), [newest] = known; // the research tells a "file"
   if (mine && isOpen(mine)) return mine;
   return known.find((act) => isOpen(act) && act.id !== over) ?? mine ?? (newest && newest.id !== over && (newest.state === "refused" ? newest.why.code !== "taken_back" && newest.why.code !== "said_no" : newest.why) ? newest : null);
 }

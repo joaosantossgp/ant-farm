@@ -24,7 +24,7 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `parts` | Optional. The parts of the project, which are the chambers of its nest, in their order: a list, each with a `name` and its `paths`. A path is how a file begins, from the root and with `/`: "app/src/basket" takes "app/src/basket/a.ts" and "app/src/basketList.ts", and "app/src/basket/" only what is in the folder. The longest that fits wins. Without this key the folders make them ("The parts of a project", below). A list of another shape, or with a name or a path twice, is a config that cannot be read; a path that fits no file is a line of `--check-projects` |
 | `file_sections` | Optional. How the issues of this project call the section that names the files they touch, a list. Without it: "Files it touches" and "Files and areas" |
 | `outcome_sections`, `done_sections` | Optional, only for "Where each open issue stands" below. The same, for the section that says the outcome and the one that says how we know it is done. Without them: the headings of `.github/ISSUE_TEMPLATE` of this repository |
-| `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… `parked`: optional, a sixth one, what the person put aside on purpose |
+| `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… `parked`: optional, a sixth one, what the person put aside on purpose. `new`: optional too, what nobody looked at yet: a step of a research that becomes an issue gets it, and without this key the issue has no label |
 
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
 GitHub is shown then, and a notice says so.
@@ -51,7 +51,7 @@ kept, and the file stays as it was until the person corrects or deletes it.
 ## The acts
 
 `%USERPROFILE%\.ant-farm\acts.json`: what the person clicked, for every window of this computer. The text of an answer is not in it,
-only a mark to know the same one again. Ended ones stay a day, the others up to 7, and so does a start that was refused
+only a mark to know the same one again, nor that of a step of a research. Ended ones stay a day, but the last 100 steps that were filed stay; the others up to 7 days, and so does a start that was refused
 after its click until the person saw it: the nest says it until its card shows, the task is asked for again, or it runs or is delivered all the same. What the last driver said while it was opened
 is in `driver.log` beside it. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
 
@@ -63,6 +63,7 @@ is in `driver.log` beside it. When the file is broken nothing is sent, the act i
 | Before a click, that a start would wait | The newest reading of the plan limit is above the newest `cap` that a refusal in the logs of the project names. The driver writes it only when it refuses, so one that was changed since is not seen: the note says that it is of the last refusal | The button says nothing of the limit: the driver never said what it accepts |
 | A stop, an answer to a run | The receipt of the driver. An answer is refused before it is sent when the run was saved again since it was on screen: it may ask something else | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), or at once for a stop when the task runs again, and a new click can go |
 | An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
+| The task that a step of a research became | The address that GitHub answered, or the issue that has the mark of the step, looked for among all of them at each click | As the line above, by the mark: not found a minute later, it is refused (`not_sent`) and can be tried again. When GitHub cannot say whether it is there, nothing is filed |
 | What the dialog says | GitHub, asked at that moment, and again right before the driver is opened: another commit, or labels that say something else of what is published, and it is refused | Refused |
 
 ## The ideas
@@ -90,8 +91,9 @@ for a program, and changes nothing. The fields: the top of `ant_farm/failures.py
   looked at and let go. Of a text that was expected or came, only how long it was.
 - Noted while a window is open: what reaches the page as an error of Python, what ends a thread or is hidden by an `except` for any error, what is
   printed as a failure, and in the page an error that nobody caught, a refused promise, a part that broke and the worker of the drawing. A test and a command keep nothing.
-- **Not noted, because no defect of ours is behind it:** no network, a slow one, the hourly limit of GitHub, a file that another program has
-  open. The list, with each reason, is `EXPECTED` in the same file.
+- **Not noted, because no defect of ours is behind it:** no network, a slow one, the hourly limit of GitHub, GitHub itself failing (`HTTP 5xx`), a file
+  that another program has open. The list, with each reason, is `EXPECTED` in the same file. Nor is a refusal that the code raises on purpose, with
+  a sentence for the person, as an idea that is too long or a project that was never fetched: its type is `Foreseen`, whatever its words.
 - At most 200. Over that, the closed ones go first, and then the rest, always the oldest before. Nothing closes one yet.
 - "Falhas do app", in the settings, stops the keeping, and "Apagar" deletes what was kept, a broken file too. Nothing else shows them on screen yet.
 - When the file is broken it stays as it was, and when the settings are broken nothing is kept: they may hold a no. Either way, and when a
@@ -113,7 +115,8 @@ only names it can have: the top of `ant_farm/habits.py`. Nothing notes one yet, 
 ## The researches
 
 "Pesquisas", in the search of a nest: `docs/research/*.md` of the project (form: `docs/driver.md`), read by the local git from the main branch **as this
-computer last fetched it**, once when the panel opens and once for each one that is opened. Nothing is fetched, written or asked of an AI.
+computer last fetched it**, once when the panel opens and once for each one that is opened. Nothing is fetched or asked of an AI,
+and only "Virar tarefa" writes: it files that step as an issue ("The acts", above).
 
 | On screen | From | When it is not known |
 |---|---|---|
@@ -132,7 +135,7 @@ What each file and field means: `docs/driver.md`. Their format is at the top of 
 
 | On screen | From | When it fails |
 |---|---|---|
-| Running now, stage, last step, attempts | `run.lock` and the log of that issue | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known" |
+| Running now, stage, last step, attempts | `run.lock`, every `run-<number>.lock`, and the log of each issue they name | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known", and the other runs still show |
 | Time so far | The log: from the first to the last line of each start, added up; of a live run, up to now. The time between starts is out, and so is a start that never passed stage 2 | "Not known" |
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened. One is left out when GitHub says that its task is closed, or the pull request that waits for the yes, although the driver did not end it yet. An act refused for that reads GitHub again at once | A warning names the issue. While GitHub was not read, none is left out |
@@ -308,7 +311,7 @@ nor of a file that is gone.
 | Questions of a waiting task | `question` in its saved state, whole: text, options, each with a name and a meaning, and a recommended one that is among them. Without a run: the 1 to 8 of the block `question` (`docs/driver.md`), all of them whole and not too long to quote, of the last comment by somebody of the repository, as old as the look at GitHub | The task waits as "stopped", or by its label, without the question |
 | `problem` | A folder, ledger line, saved run or list of runs that cannot be read | |
 | `cut` | The lists of GitHub that have more than the 100 that were read. Nothing failed; `queued` is then at least what it says | Empty |
-| Failed | A saved run that the machine stopped, or whose process is gone | |
+| Failed | A saved run that the machine stopped, or whose process is gone. One is left out when GitHub says that its task is closed | While GitHub was not read, none is left out |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
 | AI of a running task | `model: <id>` in its log, the last one, or `ai` in the ledger line of an earlier run of it: the saved state of a live run is not opened. An id like `claude-opus-5-6` shows as "Opus 5.6", another as it came | null: the card of the task says "IA não informada", and so does what shows over its name in the nest |
 | Deliveries of the week | The delivered list, by day of this computer, today and the 6 before. Without a driver: the last 100 pull requests that were merged | null in each day when the ledger, or that GitHub, was not read |
@@ -354,16 +357,20 @@ The app starts Claude's own program with `/usage` and nothing else, without tool
 4 to 10 seconds, calls no model and spends nothing of the plan; its `num_turns` and cost were 0 in each measure.
 
 **It asks by itself while the window is open and seen**, and at once by "Ler agora": when the window opens, if the last answer is older
-than 5 minutes, and then every 10. A minimized window, a replay and the tests never do. All the windows of this computer share one
+than 5 minutes, and then every 10. **It does not ask while a driver says it:** a reading of both limits in the ledger or the log of a run, newer than
+the last answer and less than 10 minutes old, counts as one. The renewal on screen is still that of the last answer, and is "renovação não
+lida" once that passed; one more whole window after it, or after the last answer when that gave no renewal, the program is asked all the same,
+and so it is before its first answer. Meanwhile an answer that another window got is taken within about a minute. A minimized window, a replay and the tests never do. All the windows of this computer share one
 answer and one turn, so two never ask at once, and after a failure nobody asks by itself for 10 minutes. That program
-takes 257 to 263 MB reserved (some 180 in use) for about 5 seconds each time, outside the window. **Never give it
+takes 257 to 263 MB reserved (some 180 in use) for about 5 seconds each time, outside the window. Peak of the window and all it starts, reserved,
+measured on 2026-12-28 with real projects on a laptop with 1 GB free: 550 MB with that program, 312 MB without it. **Never give it
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`:** it saves 25 MB, but then the program does not fetch the figures, and answers without them or
 with those of a minute ago. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
 reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewals and time, nothing else.
 
 | On screen | When it is not known |
 |---|---|
-| Share of the 5 hours and of the week | The newest of this and of the runs is shown, with its age from 15 minutes on. One whose window renewed since is "não lido", never the share of now |
+| Share of the 5 hours and of the week | The newest of this and of the runs is shown, by the hour of each, with its age from 15 minutes on, and always in the panel. What a run that began before the last known renewal says does not count. One whose window renewed since is "não lido", never the share of now |
 | When each renews | Only this reading has it: "renovação não lida" without it |
 | What each project used | The estimate above. The rest of the week is "Fora destes projetos", or only "O resto" while the share of a project is not known |
 

@@ -67,7 +67,7 @@ export function nestOf(land: Land, answer: Board | NoBoard | null, called: numbe
     if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), part: list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
-    if (board.running) add(board.running, "runs", null, board.running.view?.ai);
+    for (const task of board.running) add(task, "runs", null, task.view?.ai);
   } else for (const task of land.running) add(task, "runs", task.work, task.ai);
   land.waits.forEach((task) => add(task, "waits"));
   for (const issue of called) add([...queue, ...land.failed].find((task) => task.issue === issue) ?? { issue, title: null }, "called");

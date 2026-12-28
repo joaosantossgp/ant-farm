@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import board, github, land, measures, records
+from ant_farm import board, github, land, measures, records, usage
 from ant_farm.board import Project
 from test_records import LOG, Demo, ledger_line
 
@@ -67,7 +67,7 @@ class WithoutDriver(Demo):
         self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         board = self.project.board(opened=1)
         self.assertEqual((board["error"], board["lock"], board["running"], board["delivered"], board["last_run"]),
-                         (None, "none", None, [], None))
+                         (None, "none", [], [], None))
         self.assertEqual([notice["title"] for notice in board["notices"]], ["This project has no driver here"])
         self.assertEqual([(item["issue"], item["kind"]) for item in board["needs"]], [(8, "label")])
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, None)])
@@ -155,7 +155,41 @@ class Land(Demo):
 
     def test_driver_unreadable(self):
         (self.records / "run.lock").write_text("{", encoding="utf-8")
-        self.assertEqual(self.land()["driver"], "unreadable")
+        self.assertEqual((self.land()["driver"], self.land()["problem"]), ("unreadable", None))
+
+    def several(self) -> tuple[str, list[int], str | None]:
+        with mock.patch("ant_farm.records.pid_alive", lambda pid: pid == os.getpid()):
+            answer = self.land()
+        return answer["driver"], [run["issue"] for run in answer["running"]], answer["problem"]
+
+    def test_every_run_is_shown_and_none_as_left_behind(self):
+        self.save(7)
+        self.save(9, stopped="the disk is full", stopped_machine=True)  # of before this run
+        self.github(labels={7: ["size:s"], 9: ["size:s"]})
+        self.lock(os.getpid(), 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.assertEqual(self.several(), ("running", [7, 9], None))
+        self.assertEqual((self.land()["failed"], self.land()["queued"]), ([], 0))
+        (self.records / "run.lock").unlink()
+        self.assertEqual(self.several(), ("running", [9], None))
+        self.lock(os.getpid(), 0)
+        self.assertEqual(self.several(), ("running", [9], None))  # the other is still picking
+
+    def test_a_run_that_died_is_failed_for_its_own_task_only(self):
+        for issue in (7, 8, 9):
+            self.save(issue)
+        self.lock(1, 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.assertEqual(self.several(), ("running", [9], None))
+        with mock.patch("ant_farm.records.pid_alive", lambda pid: pid == os.getpid()):
+            self.assertEqual([(run["issue"], run["why"]) for run in self.land()["failed"]], [(7, "its process is gone")])
+        self.lock(1, 5)  # it saved nothing: no task can tell it
+        self.assertEqual(self.several(), ("running", [9], "A run ended without cleaning up. Process 1 of issue #5 is gone, and its lock is still there."))
+
+    def test_a_lock_that_cannot_be_read_is_said_beside_the_run_that_can(self):
+        self.lock(os.getpid(), 7)
+        (self.records / "run-2.lock").write_text("{", encoding="utf-8")
+        self.assertEqual(self.several(), ("running", [7], "A lock of the driver cannot be read. Whether one more task runs now is not known."))
 
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
@@ -249,6 +283,30 @@ class Land(Demo):
         self.save(1, stopped="the disk is full", stopped_machine=True)
         answer = self.land()
         self.assertEqual((answer["waits"], answer["failed"]), ([], [{"issue": 1, "title": "Paint door 1", "why": "the disk is full"}]))
+
+    def test_a_run_whose_task_is_closed_did_not_fail(self):
+        for issue in (1, 2):
+            self.save(issue, stopped="the disk is full", stopped_machine=True)
+        self.save(3)
+        self.lock(0, 3)
+        failed = lambda: sorted(item["issue"] for item in self.land()["failed"])  # noqa: E731
+        with mock.patch("ant_farm.records.pid_alive", return_value=False):
+            self.assertEqual(failed(), [1, 2, 3])  # GitHub was not read: nothing is left out
+            self.github(labels={2: ["size:s"]})
+            self.assertEqual(failed(), [1, 2, 3])  # nor what it did not tell of
+            self.github(labels={issue: ["size:s"] for issue in (1, 2, 3)})
+            for issue in (1, 3):
+                self.project.github["issues"][issue]["open"] = False
+            self.assertEqual(failed(), [2])
+
+    def test_the_dead_lock_of_a_closed_task_is_said_beside_a_run_that_is_alive(self):
+        self.save(7)
+        self.lock(1, 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.github(labels={7: ["size:s"]})
+        self.assertEqual(self.several(), ("running", [9], None))  # its saved run tells it
+        self.project.github["issues"][7]["open"] = False
+        self.assertEqual(self.several(), ("running", [9], "A run ended without cleaning up. Process 1 of issue #7 is gone, and its lock is still there."))
 
     def test_what_cannot_be_read_is_said(self):
         self.ledger(self.delivery(1, NOW), "{broken")
@@ -368,6 +426,47 @@ class Land(Demo):
         said["at"] = NOW - timedelta(hours=3)  # the run of an hour ago is of the next window, and nobody knows when that one ends
         found = land.every([self.project], NOW, said)["limit"]["five_hour"]
         self.assertEqual((found["share"], found["resets"], found["over"]), (0.4, None, False))
+
+    def told(self, said: float, read: float | None, began: float = 60, renews: float | None = 60) -> tuple[bool, float | None]:
+        """Whether the window asks the AI, and the share of the 5 hours it shows. All in minutes: the AI said 10% `said` ago, and that the 5
+        hours renew in `renews`, or not when; a run that began `began` ago read 50%, `read` ago."""
+        now = datetime.now().astimezone().replace(microsecond=0)
+        ago = lambda minutes: now - timedelta(minutes=minutes)  # noqa: E731
+        (self.records / "runs/1").mkdir(exist_ok=True)
+        (self.records / "runs/1/run.log").write_text(f"{ago(began):%H:%M:%S} --- {ago(began):%Y-%m-%d}, issue #1\n" + ("" if read is None else
+            f"{ago(read):%H:%M:%S} author session 1 (first): quota used {{'five_hour': 0.5, 'seven_day': 0.5}}\n"), encoding="utf-8")
+        one = usage.Usage()
+        one.last = {"at": ago(said), "windows": {"five_hour": {"share": 0.1, "resets": None if renews is None else ago(-renews)}, "seven_day": {"share": 0.1, "resets": ago(-3000)}}}
+        with mock.patch.object(land, "LOGS_EVERY_S", 0), mock.patch.object(one, "ask") as ask:
+            limit = land.every([self.project], now, one.last)["limit"]
+            one.look(limit)
+        shown = limit["five_hour"]
+        self.assertEqual(shown["at"], ago(read if shown["share"] == 0.5 else said))  # each with its own hour
+        return ask.called, None if shown["over"] else shown["share"]
+
+    def test_the_window_asks_the_ai_only_when_no_driver_just_said_it(self):
+        self.assertEqual(self.told(said=30, read=2), (False, 0.5))  # the driver is newer
+        self.assertEqual(self.told(said=30, read=11), (True, 0.5))  # newer than the AI, but too old for an answer
+        self.assertEqual(self.told(said=1, read=2), (True, 0.1))  # the driver is older: `_turn` says whether it is time
+        self.assertEqual(self.told(said=30, read=None), (True, 0.1))  # no driver
+
+    def test_a_run_that_began_before_a_renewal_says_nothing_after_it(self):
+        self.assertEqual(self.told(said=30, read=2, began=20, renews=-10), (True, None))  # it renewed 10 minutes ago
+        self.assertEqual(self.told(said=30, read=2, began=9, renews=-10), (False, 0.5))
+        self.assertEqual(self.told(said=5, read=2, began=20, renews=290), (True, 0.1))  # the AI answered since that renewal
+        self.assertEqual(self.told(said=700, read=2, began=20, renews=-300), (True, 0.5))  # it can have renewed again, and nobody said when
+        self.assertEqual(self.told(said=290, read=2, began=20, renews=None), (False, 0.5))  # the AI gave no renewal: counted from its answer
+        self.assertEqual(self.told(said=310, read=2, began=20, renews=None), (True, 0.5))
+
+    def test_a_reading_of_one_window_alone_is_no_answer_nor_is_any_before_the_first_of_the_ai(self):
+        now = datetime.now().astimezone()
+        read, last = {"at": now, "over": False}, {"at": now - timedelta(minutes=30), "windows": {}}
+        for said, week, asks in ((last, read, False), (last, None, True), (None, read, True)):
+            one = usage.Usage()
+            one.last = said
+            with mock.patch.object(one, "ask") as ask:
+                one.look({"five_hour": read, "seven_day": week})
+            self.assertEqual(ask.called, asks)
 
     def test_a_start_would_wait_when_the_last_reading_is_above_what_the_driver_said_it_accepts(self):
         def limited(share: float, resets: datetime | None = NOW + timedelta(hours=1), now: datetime = NOW) -> dict | None:

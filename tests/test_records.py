@@ -95,7 +95,7 @@ class Reading(unittest.TestCase):
         self.assertEqual((found["five_hour"]["share"], found["five_hour"]["over"]), (0.88, True))
         self.assertEqual((found["seven_day"]["share"], found["seven_day"]["over"]), (0.2, False))
         rows[0]["quota"] = json.loads('{"five_hour": NaN, "seven_day": Infinity}')
-        self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1})]], last), {"five_hour": None, "seven_day": None})
+        self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1}, last)]], last), {"five_hour": None, "seven_day": None})
         self.assertEqual(records.quota([], [], last), {"five_hour": None, "seven_day": None})
 
     def test_no_folder_leaves_the_text_as_it_is(self):
@@ -268,8 +268,8 @@ class Demo(unittest.TestCase):
             "ready": [issue(number, names) for number, names in ready], "closing": {}, "heads": {}, "branches": {}, "cut": [], "merged": [],
             "issues": {number: issue(number, names) for number, names in (labels or {}).items()}, "prs": prs or {}} | more
 
-    def lock(self, pid: int, issue: int = 7) -> None:
-        (self.records / "run.lock").write_text(json.dumps({"pid": pid, "issue": issue}), encoding="utf-8")
+    def lock(self, pid: int, issue: int = 7, name: str = "run.lock") -> None:
+        (self.records / name).write_text(json.dumps({"pid": pid, "issue": issue}), encoding="utf-8")
 
 
 class Folder(Demo):
@@ -283,10 +283,57 @@ class Folder(Demo):
         gone.wait()
         self.lock(gone.pid)
         board = self.project.board()
-        self.assertEqual((board["lock"], board["running"]), ("dead", None))
+        self.assertEqual((board["lock"], board["running"]), ("dead", []))
         self.assertIn("A run ended without cleaning up", [notice["title"] for notice in board["notices"]])
         (self.records / "run.lock").write_text("{", encoding="utf-8")
         self.assertEqual(self.project.board()["lock"], "unreadable")
+
+    def runs(self) -> tuple[str, list[int], list[str]]:
+        board = self.project.board()
+        return board["lock"], [run["issue"] for run in board["running"]], [notice["title"] for notice in board["notices"]]
+
+    def test_every_run_is_in_the_list_whatever_its_number(self):
+        for issue, name in ((7, "run.lock"), (12, "run-10.lock"), (9, "run-2.lock"), (5, "run-old.lock"), (6, "run-3.lock.tmp")):
+            self.lock(os.getpid(), issue, name)
+        self.assertEqual(self.runs(), ("alive", [7, 9, 12], []))
+        self.assertEqual([task["issue"] for task in self.project.tasks()["tasks"] if task["group"] == "runs"], [7, 9, 12])
+        self.assertEqual([self.project.board(opened=issue)["opened"]["live"] for issue in (7, 9, 5)], [True, True, False])
+
+    def test_the_second_run_is_there_when_only_it_is_left(self):
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.assertEqual(self.runs(), ("alive", [9], []))
+
+    def test_a_run_that_died_leaves_the_other_alone(self):
+        self.lock(1, 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        with mock.patch.object(records, "pid_alive", lambda pid: pid == os.getpid()):
+            self.assertEqual(self.runs(), ("alive", [9], ["A run ended without cleaning up"]))
+            self.lock(2, 8, "run-3.lock")
+            notices = self.project.board()["notices"]
+        self.assertEqual((len(notices), len({notice["key"] for notice in notices})), (2, 2))
+
+    def test_a_run_that_picks_goes_beside_one_that_has_its_task(self):
+        self.lock(os.getpid(), 7)
+        self.lock(os.getpid(), 0, "run-2.lock")
+        self.assertEqual(self.runs(), ("alive", [7, 0], []))
+        self.assertEqual([task["issue"] for task in self.project.tasks()["tasks"]], [7])
+
+    def test_a_lock_that_cannot_be_read_hides_no_other(self):
+        (self.records / "run-2.lock").write_text("{", encoding="utf-8")
+        self.assertEqual(self.runs(), ("unreadable", [], ["The lock of the driver cannot be read"]))
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.runs(), ("alive", [7], ["A lock of the driver cannot be read"]))
+        (self.records / "run-2.lock").unlink()
+        with mock.patch("os.listdir", side_effect=PermissionError("the door is locked")):
+            self.assertEqual(self.runs(), ("alive", [7], ["A lock of the driver cannot be read"]))
+
+    def test_the_same_task_in_two_files_counts_once(self):
+        self.lock(os.getpid(), 7)
+        self.lock(os.getpid(), 7, "run-2.lock")
+        self.assertEqual(self.runs(), ("alive", [7], []))
+        self.lock(1, 7)
+        with mock.patch.object(records, "pid_alive", lambda pid: pid == os.getpid()):
+            self.assertEqual(self.runs(), ("alive", [7], []))  # it died once, and runs again
 
     def test_reading_does_not_stop_the_driver_from_deleting_the_file(self):
         self.lock(1)
@@ -314,10 +361,17 @@ class Folder(Demo):
         file.write_text("three")
         self.assertEqual((files.get(file, parse), files.get(file, len)), ("three", 5))
 
-    def test_the_state_of_the_running_issue_is_not_opened(self):
-        self.save(7, stopped="a decision")
+    def test_the_state_of_an_issue_that_runs_is_not_opened(self):
+        for issue in (7, 8, 9):
+            self.save(issue, stopped="a decision")
         self.lock(os.getpid(), 7)
-        self.assertEqual(self.project.board()["needs"], [])
+        self.lock(os.getpid(), 9, "run-2.lock")
+        read, opened = records.read_text, []
+        with mock.patch.object(records, "read_text", lambda path: opened.append(Path(path)) or read(path)):
+            self.assertEqual([item["issue"] for item in self.project.board()["needs"]], [8])
+            self.project.tasks()
+            window.land.every([self.project], datetime.now().astimezone())
+        self.assertEqual({path.parent.name for path in opened if path.name == "state.json"}, {"8"})
 
     def test_a_broken_question_is_none(self):
         good = {"conversation": "abc", "text": "Which color?", "recommended": "Blue", "why": "It is the one of the house",
@@ -327,7 +381,7 @@ class Folder(Demo):
                   good | {"why": 3}, {"text": "Which color?"}]
         for issue, question in enumerate([good, good | {"recommended": None, "why": None}, *broken], 1):
             self.save(issue, stopped="a decision is missing", question=question)
-        kept, bad = records.kept_runs(self.records, records.Files(), None)
+        kept, bad = records.kept_runs(self.records, records.Files(), [])
         found = {run["issue"]: run["question"] for run in kept}
         self.assertEqual((bad, len(kept)), ([], 13))
         self.assertEqual(found.pop(1), {key: good[key] for key in ("text", "options", "recommended", "why")})

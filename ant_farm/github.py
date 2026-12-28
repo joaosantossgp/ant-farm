@@ -1,13 +1,16 @@
 """A look at a project's GitHub, which changes nothing: `fetch` for the board, `opened` and `finished` for the whole list, `text` and `look` for
-one task. What does change something there is in `ant_farm/acts.py`, through `run`."""
+one task, `filed` for the one that a step of a research became. What does change something there is in `ant_farm/acts.py`, through `run`."""
 from __future__ import annotations
 
 import contextlib
 import json
 import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
+from pathlib import Path
+
+from ant_farm import failures
 
 LIMIT = 100  # what one page of the query holds
 LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
@@ -77,6 +80,19 @@ def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **
     return answer
 
 
+@contextlib.contextmanager
+def git_in(root: str) -> Iterator[None]:
+    """Around a git that reads the project at `root`: that there is no such folder, or no git in it, is told to the person as `Foreseen`."""
+    try:
+        yield
+    except RuntimeError as exc:
+        if not Path(root).is_dir():
+            raise failures.Foreseen("The folder of the project does not exist") from exc
+        if "not a git repository" in str(exc):
+            raise failures.Foreseen("The folder of the project is not a git repository") from exc
+        raise
+
+
 def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset()) -> dict:
     """What GitHub knows of the project now, with the state of these issues and pull requests, and what those that are `held` for the
     person say. Raises when a call fails."""
@@ -93,7 +109,8 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     unreleased = None if release is None else set(run([
         "gh", "api", "--paginate", f"repos/{project['repo']}/compare/{release['tagName']}...{base}?per_page=100",
         "--jq", ".commits[].sha"]).split())
-    local = run(["git", "-C", project["root"], "for-each-ref", "--format=%(refname:short)", "refs/heads"]).split()
+    with git_in(project["root"]):
+        local = run(["git", "-C", project["root"], "for-each-ref", "--format=%(refname:short)", "refs/heads"]).split()
     task = lambda node: _issue(node) | {"names": named(node["body"], project.get("file_sections", SECTIONS))}
     ours = [pr for pr in raw["open"]["nodes"] if not pr["isCrossRepository"]]  # a fork could block any task
     return {
@@ -136,23 +153,36 @@ _LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: 
 }"""
 
 
-def _pages(project: dict, state: str, *more: str) -> list[dict]:
-    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_LIST % state}", *_names(project), *more], LIST_S)
+_BODIES = """query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    list: issues(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number body authorAssociation } }
+  }
+}"""
+
+
+def _pages(project: dict, query: str, *more: str) -> list[dict]:
+    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={query}", *_names(project), *more], LIST_S)
     return [node for page in json.loads(said) for node in page["data"]["repository"]["list"]["nodes"]]
 
 
 def opened(project: dict) -> list[dict]:
     """Every open issue, the newest first. Raises when the call fails."""
     return [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
-            for node in _pages(project, "OPEN")]
+            for node in _pages(project, _LIST % "OPEN")]
 
 
 def finished(project: dict) -> list[dict]:
     """The issues that got ready in the last days, the last first. Raises when the call fails."""
     since = datetime.now().astimezone() - timedelta(days=DONE_DAYS)
     closed = [_issue(node) | {"at": datetime.fromisoformat(node["closedAt"]).astimezone()}
-              for node in _pages(project, "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
+              for node in _pages(project, _LIST % "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
     return sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)
+
+
+def filed(project: dict, mark: str) -> int | None:
+    """The issue, open or closed, with this mark in its text, by somebody of the repository. Raises when the call fails. It reads them all:
+    the search of GitHub learns of a new one only later, and does not say so."""
+    return next((node["number"] for node in _pages(project, _BODIES) if mark in node["body"] and node["authorAssociation"] in WRITERS), None)
 
 
 _TEXT = """query($owner: String!, $name: String!, $number: Int!) {

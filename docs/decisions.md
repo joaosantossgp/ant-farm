@@ -238,6 +238,8 @@ a hidden window does not say that it was minimized.
   10 to 20 ms, with that program started again and again. It starts in a folder without git, or it would start `git` too.
   Asked on 2026-12-28 whether the app may pass 400 MB for it, the owner answered that tasks may run side by side because
   there is plenty of memory. It was taken as a yes, told to them as such, and written in hard rule 5.
+- **While a driver writes how much is used, that program is not opened** (2026-12-28, #147): the memory is needed then, to start tasks.
+  The price: a run does not say when the limit renews, so after a renewal that hour can be missing for a while. "Ler agora" brings it.
 - **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
 - **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
 - **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.
@@ -313,3 +315,29 @@ Measured in the whole app, 40 invented projects with seven parts each, one windo
 in the dark and 338 in the light, 57 to 60 frames a second, 430 and 548 ms from the click to the first nest. With 14 parts and 9 tasks a
 frame takes the page 1.8 to 2.1 ms (95% under 4), and none is drawn when the page is told that nobody sees it. That is not a minimized
 window: the note above still holds.
+
+## 2026-12-28: the lock of a further run stays in version 1 of the standard
+
+`run-<number>.lock` is one exception to the rule that a change an older side would misread takes a new number. It replaces what
+`docs/research/2026-12-28-how-many-at-once.md` says of the version.
+
+- **A new number would stop more than it protects.** The window asks nothing of a driver with another number, so a driver that said 2 would lose
+  every button, also with one run. And a driver writes the second lock already (#81).
+- **The price:** a window from before this change gives no warning. It shows the second run as left behind, and opens its saved state while it runs, which can
+  make the driver's own replace fail. The window has no installer and runs from this repository, so the way out is to update it.
+- **The next such change takes a new number**, as `docs/driver.md` says.
+
+## 2026-12-28: a next step of a research becomes an issue with a click
+
+The owner chose that next steps are suggested as tasks to accept (#39). It adds one write to "the window acts, at a click", above, and to hard rule 2
+of `AGENTS.md`: one issue, in the `repo` of the config.
+
+- **The page sends no words, only the name of the research and a mark of the step.** Python reads the step again from the main branch, and files what is
+  there. So a page that was fooled can file only what a research of the project already says. One letter changed, and it is refused.
+- **Filed once.** The act is written down before it is sent, as the others. The issue has the mark in a comment that GitHub does not show, and before
+  each try all the issues are read for it, the closed ones too: the search of GitHub learns of a new one only later. A mark counts only in an issue by
+  somebody who may write there, or a stranger could keep a step from being filed. It costs a call for each 100 issues, only at a click.
+- **It does not start.** It gets the label `new` of the config, if there is one, and never `ready`, also when the config calls both the same.
+- **What the window still may not:** write words of its own or of an AI in an issue, file more than one with a click, change or close one, or file
+  without a click.
+- **The last 100 steps that were filed are remembered on this computer.** An older one shows its button again, and a click finds its task and files nothing.

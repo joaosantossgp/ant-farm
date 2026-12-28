@@ -23,7 +23,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
-- **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
+- **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land and no driver just wrote it, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
 - **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window reads the kept rows
@@ -35,7 +35,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
   kept already, and no screen uses them yet.
 - **What failed in the app itself:** `failures.py` keeps it, only while a window is open, and as a command lists it. An `except` that hides what
-  nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason. **Never give it a text that was read.**
+  nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason, and a refusal with a sentence for the person
+  is raised as `failures.Foreseen`. **Never give it a text that was read.**
 - **What the person used, and where the window let them down:** `habits.py` counts it, and as a command prints it. Only a name of `NOTES` can be
   noted: a new panel, method of the page or code of a refusal goes in its list. Nothing calls it yet.
 - **A file of ours:** `kept.py` reads and writes it: whole or not at all, one writer at a time. Use it for a new one.
@@ -66,8 +67,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## What breaks silently
 
 - **The driver's files:** a plain `open` makes the driver's own replace or delete fail
-  while it lasts. Read through `read_text`, and never open the saved state of the
-  issue that runs: there even `read_text` is in the way.
+  while it lasts. Read through `read_text`, and never open the saved state of an
+  issue that runs, of which there can be more than one (`read_locks`): there even `read_text` is in the way.
 - **The clock:** a replay has its own. Use the `now` that is passed on, not
   `datetime.now()`, for anything about a run.
 - **A console that flashes:** start every process through `run` in `github.py`. The driver is the one exception, in `acts.py`:
@@ -80,6 +81,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Anyone can comment and open a pull request on a public repository.** Only `WRITERS` in `github.py` speak for the project, and a
   pull request from a fork never counts.
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
+- **A step of a research is filed by its mark**, a hash of its words and of the name of the file (`_steps` in `reports.py`). Change how it is made, and every step already filed can be filed again.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
   imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.

@@ -35,6 +35,7 @@ window never holds one open against the driver.
 |---|---|---|
 | `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
+| `run-<number>.lock` | The same, by the same rules, of each further run at the same time, as `run-2.lock`. It can be there alone, after the run of `run.lock` ended. The window shows every one, whatever the number, and a task that two files name once. Part of version 1 on purpose, though a window from before 2026-12-28 misreads it: update the window first (`docs/decisions.md`) | All of them: a driver with one run at a time never writes one |
 | `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task. Stage 3 makes its branch and its work folder, once for each run: with it the window forgets what the log says of a run that was discarded | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
 | `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
@@ -110,13 +111,18 @@ hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as
 Only the title is needed. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
 nothing to choose. The title of a step has no colon. What comes after this part is free. A driver may ask for more than this.
 
+**A next step becomes a task with a click of the person:** the window files one issue in the `repo` of the config, with the title of the step, and as its
+text what changes and the name of the file. No AI writes it. It gets the label `new` of the config, when there is one, and never `ready`: somebody
+plans it first. The window asks the driver for nothing, and does not plan, change or close the issue. A mark in its text that GitHub does not show,
+`<!-- ant-farm-step:... -->`, says which step it was: **leave it there**, or the same step can be filed again. A step whose words change is another one.
+
 **What tells that a task is a research:** the label `research` of its issue, and in the state of its run a `branch` that is `research/<number>-...`.
 The window does not use either yet. In `run.log`,
 `WebSearch <what was looked for>` and `WebFetch <address>` are commands like the others. All of it may be missing.
 
 ## What the window may ask
 
-Only after a click of the person, for one task. There are two ways, and no other.
+Only after a click of the person, for one task. There are two ways to ask the driver, and no other.
 
 **It opens the driver for a task.** That means: start it, or go on with its saved run. **For a run that is held, it is the yes for the
 merge**, unless an answer waits for that run. So the window opens it for a held run only after the person said yes in a dialog of

@@ -38,7 +38,7 @@ def _on_github(config: dict) -> list[str]:
     except (RuntimeError, OSError):
         return [f"its GitHub cannot be read, so its labels were not looked at: {config['repo']}"]
     labels = config["labels"]
-    return [f"GitHub has no label {labels[key]}, which the config calls {key}" for key in ("waits", "ready", "goal") if labels[key] not in names] + [
+    return [f"GitHub has no label {labels[key]}, which the config calls {key}" for key in ("waits", "ready", "goal", *({"new"} & labels.keys())) if labels[key] not in names] + [
         f"GitHub has no label that begins with {labels[key]}, which the config calls {key}"
         for key in ("exactly_one", "priority") if not any(name.startswith(labels[key]) for name in names)]
 
@@ -61,8 +61,8 @@ def _records(project: Project) -> list[str]:
         found.append("its driver does not say which version of the standard it follows: 1 is assumed")
     elif version != records.VERSION:
         found.append(f"its driver follows version {version} of the standard, and this window {records.VERSION}: it can be seen, not asked for anything")
-    if records.read_lock(project.folder)["state"] == "unreadable":
-        found.append("its run.lock cannot be read, so nobody knows whether it runs")
+    locks, runs, unread, unlisted = project._saved_runs()
+    found += [f"its {lock['file']} cannot be read, so nobody knows whether it runs" for lock in locks if lock["state"] == "unreadable"]
     try:
         if bad := project._ledger()[1]:
             found.append(f"its ledger has lines that cannot be read: {', '.join(map(str, bad))}")
@@ -70,7 +70,6 @@ def _records(project: Project) -> list[str]:
             found.append("it has no ledger yet: no run ended")
     except OSError as exc:
         found.append(f"its ledger cannot be read: {exc}")
-    _, runs, unread, unlisted = project._saved_runs()
     if unlisted:
         found.append(f"its saved runs cannot be listed: {unlisted}")
     found += [f"the saved run of #{issue} cannot be read" for issue in unread]

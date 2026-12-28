@@ -83,10 +83,10 @@ class Api:
         self._put_in_order()
         for project in self._projects:
             project.look_at_github()
+        found = land.every(self._projects, datetime.now().astimezone(), self._usage.last)
         if self._asks and not self._replay:
-            self._usage.look()  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
-        return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone(), self._usage.last)
-                        | {"usage": self._usage.state()}, asked)
+            self._usage.look(found["limit"])  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
+        return _stamped({"error": None} | found | {"usage": self._usage.state()}, asked)
 
     def tasks(self, asked: dict) -> dict:
         """Every task of `project` in its group. Asking reads GitHub again when the list is old, so the page asks only while
@@ -125,15 +125,15 @@ class Api:
             project.order = order.get(project.config["repo"], [])
 
     def act(self, asked: dict) -> dict:
-        """One click of the person on one task: `Deed` in ui/src/lib/bridge.ts. Its first state."""
+        """One click of the person on one task, or on a step of a research: `Deed` in ui/src/lib/bridge.ts. Its first state."""
         if self._replay:  # what is on screen is not what is there
             index = self._projects.index(self._projects[asked["project"]])
             return {"id": "", "project": index, "issue": asked["issue"], "kind": asked["kind"], "at": datetime.now().astimezone().isoformat(),
-                    "state": "refused", "why": {"code": "replay"}, "unsaid": False}
+                    "state": "refused", "why": {"code": "replay"}, "unsaid": False, "mark": asked.get("mark")}
         return acts.act(self._projects, self._config, asked)
 
     def acts(self, _: dict) -> list[dict]:
-        """The acts on their way, ended in the last day or still to be said. Raises when their file is broken."""
+        """The acts on their way, ended in the last day or still to be said, and the steps that were filed. Raises when their file is broken."""
         return acts.every(self._projects)
 
     def saw_act(self, asked: dict) -> None:
@@ -194,7 +194,7 @@ class Api:
         index = asked.get("project") or 0
         folder = self._projects[index].folder
         if folder is None:
-            raise ValueError("this project has no driver here")
+            raise failures.Foreseen("this project has no driver here")
         self.replay_stop({})
         self._replayed = index
         issue = int(asked["issue"])
