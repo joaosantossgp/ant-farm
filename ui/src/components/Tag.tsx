@@ -29,11 +29,25 @@ export function Tag(props: Props) {
   return (
     <button
       type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)}
-      className={`part group relative flex h-[max(24px,1.9rem)] max-w-[15rem] items-center justify-center gap-[0.45em] rounded-full border pl-[0.55rem] pr-[0.75rem] in-[.alone]:w-[max(24px,1.9rem)] in-[.alone]:px-0 aria-[current]:outline-2 aria-[current]:outline-offset-1 aria-[current]:outline-line ${look.box}`}
+      className={`part group relative flex h-[max(24px,1.9rem)] max-w-[15rem] items-center justify-center gap-[0.45em] rounded-full border pl-[0.55rem] pr-[0.75rem] in-[.few]:max-w-[11rem] in-[.alone]:w-[max(24px,1.9rem)] in-[.alone]:px-0 aria-[current]:outline-2 aria-[current]:outline-offset-1 aria-[current]:outline-line ${look.box}`}
     >
       <Icon name={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : look.icon} className={`shrink-0 ${look.sign}`} />
       <span className="truncate in-[.alone]:hidden">{leaf.title}</span>
       <span className={`absolute bottom-[calc(100%+3px)] left-1/2 hidden -translate-x-1/2 group-hover:block group-focus-visible:block ${TIP}`}><Tip leaf={leaf} /></span>
+    </button>
+  );
+}
+
+const MORE: Partial<Record<Leaf["state"], string>> = { waits: "border-need font-semibold text-need", failed: "border-bad font-semibold text-bad" };
+/** Beside the first task of a chamber where there is no room for all of them: how many `leaves` more are there, the one that asks most first. */
+export function More({ leaves, onOpen }: { leaves: Leaf[]; onOpen: () => void }) {
+  const words = `mais ${leaves.length}`, names = leaves.map((leaf) => `${leaf.title}, ${saysOf(leaf)}`);
+  return (
+    <button
+      type="button" onClick={onOpen} aria-label={`${words}: ${names.join("; ")}`} title={names.join("\n")}
+      className={`part more flex h-[max(24px,1.9rem)] shrink-0 items-center whitespace-nowrap rounded-full border bg-cave px-[0.75rem] ${MORE[leaves[0].state] ?? "border-hot/65"}`}
+    >
+      {words}
     </button>
   );
 }
@@ -50,7 +64,7 @@ export function LeafName(props: Props) {
 
 /** The name of a chamber, with how much was delivered there: a grain and its number, "?" when nobody knows. `lost`: what belongs nowhere. */
 export function PartName({ name, delivered, tasks, lost = false, open, onOpen }: Pick<Part, "name" | "delivered"> & { tasks: number; lost?: boolean; open: boolean; onOpen: () => void }) {
-  const much = delivered === null ? "entregas não lidas" : `${delivered} ${delivered === 1 ? "entregue" : "entregues"}`;
+  const much = delivered === null ? "entregas não lidas" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`;
   const number: ReactNode = lost && !delivered ? null : (
     <span className="flex items-center gap-[0.3rem] font-normal text-soft tabular-nums"><i className="h-[0.62rem] w-[0.62rem] rounded-full border border-cave" style={{ background: GARDEN.grain }} />{delivered ?? "?"}</span>
   );

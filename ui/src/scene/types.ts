@@ -68,8 +68,8 @@ export type NestEvents = {
   onPart?(id: string | null): void;
   /** The leaf that is under the pointer, and where that is, in the window. */
   onOver?(id: number | null, x: number, y: number): void;
-  /** The empty boxes for the words of a nest. The view places them, and puts the class `alone` on the tasks of a chamber where only their
-   * signs fit. */
+  /** The empty boxes for the words of a nest. The view places them, and puts the class `few` on the tasks of a chamber where only the first one
+   * fits, with how many more in an element `more`, and `alone` where only their signs do. */
   onTags?(tags: NestTags): void;
   /** The person turned the wheel back. Esc belongs to the page. */
   onLeave?(): void;

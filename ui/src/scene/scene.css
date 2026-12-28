@@ -14,6 +14,8 @@
 .scene-name, .scene-tasks { position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; }
 .scene-name > *, .scene-tasks > *, .scene-leaf > * { pointer-events: auto; }
 .scene-tasks { display: grid; gap: 3px; justify-items: center; }
+.scene-tasks.few { display: flex; }
+.scene-tasks.few > :nth-child(n+2):not(.more), .scene-tasks:not(.few) > .more { display: none; }
 .scene-tasks.alone { display: flex; flex-wrap: wrap; justify-content: center; max-width: 9rem; }
 .scene-tasks:is(:hover, :focus-within), .scene-name:focus-within { z-index: 1; }
 /* There is no room for it. The keys and a screen reader find it all the same. */

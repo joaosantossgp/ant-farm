@@ -556,6 +556,17 @@ class Cut(Repository):
         (folder / "state.json").write_text("{}", encoding="utf-8")
         self.assertEqual(self.cuts(), {7: 1})  # it goes on with it
 
+    def test_one_that_was_just_merged_is_built(self):
+        self.project = Project(self.project.config | {"works": {"4": "carrier"}})
+        self.lock(os.getpid(), 7)  # till the driver goes
+        self.github([])
+        folder = self.records / "runs/7"
+        folder.mkdir()
+        built = "10:00:00 --- 2030-01-01, issue #7\n10:00:01 stage 3 started: Make the work folder\n10:00:02 stage 3 done\n10:00:03 stage 4 started: Build\n10:20:03 stage 4 done\n10:21:00 stopped\n"
+        went_on = "11:00:00 --- 2030-01-01, issue #7\n11:00:01 stage 9 started: Merge\n11:00:09 stage 9 done\n11:00:10 stage 10 started: Clean up\n"
+        (folder / "run.log").write_text(built + went_on, encoding="utf-8")
+        self.assertEqual(self.cuts(), {7: 1})  # the end of a run takes its saved state away
+
     def test_a_saved_one_whose_log_is_gone(self):
         self.project = Project(self.project.config | {"works": {"4": "carrier"}})
         self.save(2, stopped="which color?", stage=4)

@@ -22,7 +22,9 @@ out. Nothing here calls Python, uses React or knows a real project.
 `new Scene(box, { land, nest })`, then `show(plots, look, nest)` on every change. `scene.nest.show` digs a nest
 ahead, so call it when the pointer stays on a project; call it with the same project before `enter`. `box.dataset.at`
 says `land`, `cut`, `opening` or `nest`. `land.onNear` and `nest.onTags` give one empty box for each card, name of a part, group of
-tasks and leaf outside; put the component in it, and then call `nest.fit()`, which gives each its place from the size it has. `scene.map(canvas)` draws all of the land on a canvas of the page, and `scene.map(null)` stops it:
+tasks and leaf outside; put the component in it, and then call `nest.fit()`, which gives each its place from the size it has. It measures the tasks
+of a chamber in three forms, by a class of their box: all of them, `few` (the first one and an element `more` of the page, which counts the others) and
+`alone` (their signs). `scene.map(canvas)` draws all of the land on a canvas of the page, and `scene.map(null)` stops it:
 the map sets the size of the canvas, a click on it calls `land.onEnter`, and the arrows and Enter are for it while it
 is there. A button of the page keeps Enter, and an open list keeps the arrows, when the key
 starts there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.

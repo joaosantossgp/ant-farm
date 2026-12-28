@@ -278,7 +278,10 @@ class Project:
             try:
                 lines = self._log(place, issue)
                 if clock and place == self.folder and not (place / "runs" / str(issue) / "state.json").exists():
-                    lines = records.newest_start(lines)  # nothing is saved: what is above it is of a run that was discarded
+                    start = records.newest_start(lines)
+                    # nothing is saved yet: what is above it is of a run that was discarded. Farther on, it is the end that took the state away
+                    if start and not records.went_on(start, start[0]["at"]):
+                        lines = start
                 found[issue] = records.built(lines, clock, building, past[len(past) // 2] if past else None, stage)
             except OSError as exc:  # it is not there yet, or cannot be read, or is gone
                 found[issue] = 0.0 if clock and isinstance(exc, FileNotFoundError) else None

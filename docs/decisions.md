@@ -304,6 +304,9 @@ owner saw the other one with invented data first, and said yes to it (#65).
 - **What a click asked for is drawn before Python answers.** Up to some 20 seconds pass until the driver gives a sign, and a page that
   stood still looked broken. The page says only who was called. That a task runs is still said by the driver alone.
 - **How much is cut goes with what is told, and never ahead of it but for crumbs.** Null draws a whole leaf: nobody knows, so nothing is shown as done.
+  The crumbs stop at 0.015 of the leaf: with no limit on the sum of them, a leaf nobody knew about was gone in 16 minutes.
+- **"Sem lugar certo" has one size, the largest.** Sized by what is in it, it would be dug again, and its ants put in their places, each time the person
+  answers one. As the smallest one it hid five tasks that waited.
 - **A nest waits up to 1.5 s for its parts**, and then opens with what the land knows. Without that wait the first one was dug twice.
 
 Measured in the whole app, 40 invented projects with seven parts each, one window for each mode, with other work going on in the laptop: peak of 331 MB

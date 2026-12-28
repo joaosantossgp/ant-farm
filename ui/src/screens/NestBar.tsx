@@ -64,14 +64,15 @@ function Queue({ land, board, now, onTask, onFirst }: { land: Land; board: Board
 
 const SHOWN = 30, ICON = { waits: "bell", failed: "alert", runs: "ant", called: "leaf", queued: "leaf", done: "check" } as const;
 /** What is in one part: who is there now, the ones that need the person first, and what was let in. */
-function PartPanel({ part: { name, delivered, here, done, behind }, now, onTask }: { part: ReturnType<typeof partOf>; now: Date; onTask: OnTask }) {
+function PartPanel({ part: { name, delivered, here, done, behind }, driver, now, onTask }: { part: ReturnType<typeof partOf>; driver: Land["driver"]; now: Date; onTask: OnTask }) {
   const shown = done?.slice(0, SHOWN) ?? [];
   return (
-    <Panel title={name} beside={delivered === null ? "" : shown.length && shown.length < delivered ? `as últimas ${shown.length} de ${delivered}` : `${delivered} ${delivered === 1 ? "entregue" : "entregues"}`}>
+    <Panel title={name} beside={delivered === null ? "" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`}>
       {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
       {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
-      {shown.length ? null : !done || delivered === null ? <Empty>O que já foi entregue aqui não foi lido</Empty> : delivered ? <Empty>Só há entregas antigas aqui</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
+      {shown.length ? null : !done || delivered === null ? <Empty>O que já foi entregue aqui não foi lido</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
+      {shown.length && (shown.length < done!.length || shown.length < (delivered ?? 0)) ? <p className="mt-[0.4rem] text-note text-soft">{`Na lista, só as ${driver === "none" ? "mais recentes do GitHub" : `${shown.length < done!.length ? `${SHOWN} últimas ` : ""}tarefas que o executor registrou`}`}</p> : null}
       {behind ? <p className="mt-[0.4rem] text-note text-soft">O GitHub tem entregas mais novas, que este computador ainda não baixou</p> : null}
     </Panel>
   );
@@ -147,7 +148,7 @@ export function NestBar({ land, board, limit, now, part, right, open, onOpen, on
     <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div key={open} ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} driver={land.driver} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">

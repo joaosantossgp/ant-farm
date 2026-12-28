@@ -48,6 +48,7 @@ const write = () => {
     const part = inside.parts.find((one) => one.id === id), here = inside.leaves.filter((leaf) => leaf.part === id && leaf.state !== "queued");
     fill(name, "demo-tag", part ? `${part.name} ${part.delivered}` : "Sem lugar certo");
     tasks.replaceChildren(...here.map(({ title }) => { const el = document.createElement("div"); el.className = "demo-tag demo-task"; el.textContent = title; return el; }));
+    if (here.length > 1) tasks.append(Object.assign(document.createElement("div"), { className: "demo-tag more", textContent: `mais ${here.length - 1}` }));
   }
   scene.nest.fit();
 };

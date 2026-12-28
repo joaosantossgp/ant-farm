@@ -250,6 +250,16 @@ test("parts: opened in the middle, everybody is in place at once; two tasks of a
   assert.deepEqual(still.c.ants.map((ant) => ant.duty).sort(), ["gardener", "lookout"], "with little movement nobody walks there");
 });
 
+test("parts: one calls for each side of a chamber, however many wait there, and the next one when that is answered", () => {
+  const { c, tell, live } = colony(3), five = Array.from({ length: 5 }, () => ({ state: "waits", cut: 1 }) as const), callers = () => c.ants.filter((a) => a.duty === "caller" && !a.retires).map((a) => a.job!.leaf.id);
+  tell(five, false);
+  assert.equal(new Set([...c.jobs.values()].map((j) => j.spot)).size, 5, "a place for each pile");
+  assert.deepEqual([callers(), [...c.jobs.values()].filter((j) => !j.quiet).map((j) => j.leaf.id)], [[1, 2], [1, 2]]);
+  tell([{ work: "gardener", cut: 1 }, ...five.slice(1)]);
+  live(30);
+  assert.deepEqual(callers().sort(), [2, 3]);
+});
+
 test("parts: a grain is laid once, however long it is told; one let in while nobody looked is only a grain", () => {
   const { c, tell, live, told } = colony(3), done = { state: "done", cut: 1 } as const;
   tell([{ work: "soldier", cut: 1 }], false);
@@ -321,9 +331,102 @@ test("parts: a start that gets no sign in the end: the scout waits a little, and
   tell([{ state: "called" }], false);
   tell([{ state: "queued" }]);
   live(2);
-  assert.ok(!hidden(), "the answer may be a second behind");
+  assert.equal(c.ants.find((a) => a.duty === "scout")!.retires, false, "the answer may be a second behind");
   live(30);
   assert.ok(hidden());
+});
+
+test("parts: a leaf is never cut ahead of what is told, however long the building takes", () => {
+  for (const usual of [60, Infinity]) { // minutes; nobody knows how long: the page tells 0 to the end
+    const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0];
+    tell([{ work: "carrier" }], false);
+    for (let minute = 0; minute < 40; minute++) {
+      const cut = Math.round((minute / usual) * 100) / 100;
+      tell([{ work: "carrier", cut }]);
+      const walked = new Set<number>();
+      live(60, () => c.ants.forEach((a) => { if (a.duty === "carrier") walked.add(Math.round(a.d / 50)); }));
+      assert.ok(walked.size > 3, "nobody stands still for a minute");
+      const away = 1 - job().left;
+      assert.ok(away < cut + 0.02 && away > cut - 0.06 && job().pile <= away, `minute ${minute}: told ${cut}, cut ${away}, inside ${job().pile}`);
+    }
+  }
+});
+
+test("parts: corrected after the review, with nothing left outside: nobody carries a leaf that is not there", () => {
+  const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0];
+  tell([{ work: "soldier", cut: 1 }], false);
+  tell([{ work: "carrier", cut: 0.95 }]);
+  live(120, () => assert.ok(!c.ants.some((a) => a.load)));
+  assert.deepEqual([c.ants.map((a) => a.duty).sort(), job().left, job().pile], [["gardener", "lookout"], 0, 1]);
+});
+
+test("parts: told again after a gap, a task goes on, and what is let in becomes a grain", () => {
+  for (const state of ["waits", "failed", "runs"] as const) for (const cut of [0, 0.5]) for (const gap of [0.5, 2, 6]) {
+    const { c, tell, live, told } = colony(3);
+    tell([{ state, cut, work: "carrier" }], false);
+    live(4);
+    tell([]);
+    live(gap);
+    told.set("p0", 4);
+    for (let t = 0; t < 40; t++) { tell([{ state: "done", cut: 1 }]); live(4); }
+    assert.deepEqual([c.jobs.size, c.shown("p0")], [0, 4], `${state} ${cut} after ${gap} s`);
+  }
+});
+
+test("parts: whatever it waits for, a task that goes back to the queue has its pieces taken out, each time", () => {
+  const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0], out = () => { live(90); assert.ok(job().left > 0.99 && job().pile === 0, `${job().left} ${job().pile}`); };
+  tell([{ state: "waits", cut: 0.6 }], false); // nobody who carries is there
+  tell([{ state: "queued" }]);
+  live(3);
+  tell([{ work: "carrier", cut: 0.6 }]); // answered, before they are out
+  live(60);
+  tell([{ state: "waits", cut: 0.6 }]);
+  live(60);
+  tell([{ state: "queued" }]);
+  out();
+});
+
+// ---------------------------------------------------------------- a nest without a page: what it tells, and never what it draws
+const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? { width: 0, height: 0 } : () => pen), set: () => true });
+class Box {
+  className = ""; style = {}; width = 0; height = 0; classList = { add() {}, remove() {}, toggle() {} };
+  hears = new Map<string, (e: object) => void>();
+  addEventListener(name: string, then: (e: object) => void) { this.hears.set(name, then); }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 90, height: 24 }; }
+  getContext() { return pen; }
+  contains() { return false; }
+  replaceChildren() {}
+  remove() {}
+}
+const nested = async (motion: "normal" | "little") => {
+  Object.assign(globalThis, { Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} ellipse() {} }, OffscreenCanvas: Box, document: { createElement: () => new Box(), activeElement: null }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const { Nest } = await import("../ui/src/scene/nest.ts"), canvas = new Box(), over: (number | null)[] = [], tags: number[][] = [];
+  const dig = { ask: (_: string, __: string, { rooms, planWidth, planHeight }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => done({ plan: placeNest(rooms, planWidth, planHeight, 140), picture: { width: 1366, height: 768, close() {} } }) };
+  const nest = new Nest(canvas as never, new Box() as never, { onOver: (id) => over.push(id), onTags: ({ leaves }) => tags.push([...leaves.keys()]) }, dig as never);
+  nest.size(1366, 768, 1);
+  const parts = ["a", "b"].map((id) => ({ id, name: id, size: 5, delivered: 3, recent: 0 }));
+  const show = (leaves: Partial<Told>[]) => nest.show({ id: "invented", soil: "red" } as never, { parts, lost: { delivered: 1, recent: 0 }, leaves: leaves.map((leaf, i) => ({ id: i + 1, title: "Inventada", part: "a", state: "queued", work: null, ai: null, cut: 0, ...leaf })) }, { mode: "dark", motion, letter: 16, spacing: "normal" } as never);
+  return { nest, show, over, tags, hear: (name: string, x = 0, y = 0) => canvas.hears.get(name)!({ clientX: x, clientY: y }) };
+};
+
+test("nest: the way out takes the name under the pointer with it", async () => {
+  const { nest, show, over, hear } = await nested("little");
+  show([{ state: "runs", work: "gardener", cut: 1 }]);
+  nest.open();
+  for (let y = 60; y < 700 && over.at(-1) !== 1; y += 6) for (let x = 20; x < 1340 && over.at(-1) !== 1; x += 6) hear("pointermove", x, y);
+  assert.equal(over.at(-1), 1);
+  nest.close();
+  assert.equal(over.at(-1), null);
+});
+
+test("nest: a leaf in the queue keeps its button when its part is known", async () => {
+  const { nest, show, tags } = await nested("normal");
+  show([{ part: null }, {}]);
+  nest.open();
+  show([{ part: "b" }, {}]);
+  for (let i = 0; i < 90; i++) nest.paint(1 / 30);
+  assert.deepEqual(tags.at(-1), [1, 2]);
+  nest.close();
 });
 
 test("parts: what was delivered and is not known is not zero", () => {

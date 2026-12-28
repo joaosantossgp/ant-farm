@@ -28,7 +28,8 @@ by `test_kit.py` and `test_scene.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects, the chambers and their names go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `scene.test.ts`: from where the land is looked at, how far the ground goes, the helper when one of its jobs breaks, the
-  ways in a nest, and the life of a leaf there: nobody comes or goes in sight, no piece is made or lost. No page.
+  ways in a nest, and the life of a leaf there: nobody comes or goes in sight, no piece is made or lost. No page; what a nest tells the page is
+  heard with a canvas that draws nothing.
 - `measure_window.py`: the same for the whole app, with 40 invented projects, or as many as it is told, and an invented GitHub. By hand too.
 - `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,

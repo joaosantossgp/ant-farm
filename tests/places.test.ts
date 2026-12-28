@@ -83,12 +83,13 @@ const NAMES: [name: string, share: number][] = [
 /** The part of each of nine tasks, as they come. */
 const BUSY = [0, 0, 1, 2, -1, 1, 3, 2, 4];
 /** The words of a nest with `count` parts and `tasks` at work, in a window as the page gives it, with the size of the letters `letter`. */
-function worded(count: number, tasks: number, width: number, height: number, letter: number) {
+function worded(count: number, tasks: number, width: number, height: number, letter: number, busy = BUSY) {
   const bottom = height - Math.round(letter * 4.2), plan = placeNest(chambers(count + 1), width, bottom, 140), chip = Math.max(28, letter * 1.9), here = Array(count + 1).fill(0);
-  for (const part of BUSY.slice(0, tasks)) here[part < 0 ? count : part % count]++;
+  for (const part of busy.slice(0, tasks)) here[part < 0 ? count : part % count]++;
   const words = plan.rooms.map((room, i) => ({
     room: smaller(room, NAMES[i]?.[1] ?? 0.66), name: { width: i < count ? NAMES[i][0].length * 0.6 * letter + 4.2 * letter : 9.5 * letter, height: Math.max(24, letter * 1.75) },
-    tasks: here[i] ? { whole: { width: 13 * letter, height: here[i] * (chip + 3) }, signs: { width: Math.min(4, here[i]) * (chip + 3), height: Math.ceil(here[i] / 4) * (chip + 3) } } : null,
+    tasks: here[i] ? [{ width: 15 * letter, height: here[i] * (chip + 3) }, { width: 15 * letter, height: chip }, { width: Math.min(4, here[i]) * (chip + 3), height: Math.ceil(here[i] / 4) * (chip + 3) }] : null,
+    calls: busy.slice(0, tasks).indexOf(i < count ? i : -1) % 2 === 0, // of some of them somebody waits for the person
   }));
   const dir = plan.mouth < width / 2 ? 1 : -1, end = plan.mouth + dir * 400, ground: Rect = [Math.min(plan.mouth, end), plan.base - 44, Math.max(plan.mouth, end), plan.base + 4];
   return { spots: placeWords(words, [6, 64, width - 6, bottom], [ground]), ground, bottom, bodies: words.map(({ room: r }): Rect => [r.x - r.half * 0.6, r.y - r.tall * 0.3, r.x + r.half * 0.6, r.floor]) };
@@ -111,8 +112,15 @@ for (const [width, height] of [[1920, 1000], [1366, 768], [938, 768], [900, 600]
   });
 
 test("words: with room, tasks show whole; with none for a name, it is cut short or left out, and covers nothing", () => {
-  assert.ok(worded(3, 4, 1366, 768, 12.8).spots.every(({ tasks, alone }) => !tasks || !alone));
+  assert.ok(worded(3, 4, 1366, 768, 12.8).spots.every(({ tasks, form }) => !tasks || form === 0));
   const { spots } = worded(14, 9, 340, 526, 17.6), names = spots.map(({ name }) => name).filter((name) => name !== null);
   assert.ok(names.length > 5 && names.length < 15, `${names.length}`);
   names.forEach((name, i) => assert.ok(!names.slice(0, i).some((other) => meet(name, other)) && !spots.some(({ tasks }) => tasks && meet(name, tasks))));
+});
+
+test("words: five tasks that belong nowhere say the first one's name at the least", () => {
+  for (const [width, height] of [[1920, 1000], [1366, 768]]) for (const count of [3, 7, 11]) for (const letter of [12.8, 14.5]) {
+    const { spots } = worded(count, 5, width, height, letter, [-1, -1, -1, -1, -1]), { form } = spots.find(({ tasks }) => tasks)!;
+    assert.ok(form < 2, `${count} parts at ${width}: only their signs`);
+  }
 });

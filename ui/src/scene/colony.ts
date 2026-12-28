@@ -17,11 +17,13 @@ export const casteOf = (duty: Duty): NonNullable<Body> => (duty === "caller" ? "
 
 /** On the ground, from the mouth: the lookout, then the leaves in their order. `PITCH`: between two of them, when there is room. */
 export const POST = 44, FIRST = 114, PITCH = 58;
-/** Where the piles lie in a chamber, in halves of its width: by the door, on the other side, and then nearer. */
-export const SPOTS = [-0.68, 0.66, -0.42, 0.42];
+/** Where the piles lie in a chamber, in halves of its width: by the door, on the other side, and then nearer.
+ * shortcut: a seventh lies where the first does; give each its share of the floor when a chamber has more than six. */
+export const SPOTS = [-0.68, 0.66, -0.42, 0.42, -0.16, 0.16];
 const CLIMBS = 215, WORKS = 165, SLOW = 40, GREETS = 1.1;
-/** The most a carrier cuts at once, of the whole leaf. */
-const BITE = 0.34;
+/** Of the whole leaf: the most a carrier cuts at once, the least, and how far all the crumbs together may be ahead of what is told. More, and
+ * nothing would be seen of a leaf told as 0.95 cut, the most while it is built. */
+const BITE = 0.34, CRUMB = 0.004, AHEAD = 0.015;
 /** From the feet to what the jaws hold. */
 const JAWS = 46;
 
@@ -49,6 +51,8 @@ export class Job {
   /** It lies in the garden, and nothing more is to do. */
   laid = false;
   crew: number;
+  /** Another on the same side of its chamber calls for the same thing: one is enough, and the words say how many they are. */
+  quiet = false;
   /** Who takes the pieces out again, when it stopped. */
   hauler: Ant | null = null;
   /** The same task in another part. What is in this chamber goes back out first. */
@@ -71,9 +75,9 @@ export class Job {
     const { state, work } = this.leaf, runs = state === "runs";
     if (this.laid || this.untold) return false;
     if (duty === "scout") return this.called || (runs && work === "scout");
-    if (duty === "carrier") return this.builds || (runs && work === "scout") || this.leftover;
+    if (duty === "carrier") return (this.builds && this.left > 0) || (runs && work === "scout") || this.leftover;
     if (duty === "gardener") return state === "done" || (runs && work !== "scout" && (!this.builds || this.leaf.cut > 0.75)); // comes with the last pieces, and stays by them till they are let in
-    return duty === "soldier" ? runs && work === "soldier" : duty === "caller" && state === "waits";
+    return duty === "soldier" ? runs && work === "soldier" : duty === "caller" && state === "waits" && !this.quiet;
   }
 }
 
@@ -162,34 +166,38 @@ export class Ant extends Goer {
       // it stopped before its end: one of them takes the pieces out again
       if (duty !== "carrier" || !job.returns || !job.pile || (job.hauler && job.hauler !== this) || (this.way === "deep" && !this.#onto("ground"))) return this.#homeward();
       job.hauler = this;
-      return { to: this.#pile() - this.#arm, pace: CLIMBS, rest: 0.8, bow: 0.7, done: () => { this.load = LEAF; this.#taken = job.pile; job.pile = 0; } };
+      return { to: this.#pile() - this.#arm, pace: CLIMBS, rest: 0.8, bow: 0.7, done: () => { this.load = LEAF; this.taken = job.pile; job.pile = 0; } };
     }
     if (duty === "scout") return { to: this.road.onGround(job.at - 30 + next() * 44), pace: this.#errand ? 48 : CLIMBS, rest: 1.1 + next() * 1.2, bow: 1 };
     if (duty === "carrier") {
       if (this.way === "under") this.#onto("ground");
-      if (job.leaf.work === "scout" && !job.returns && !this.load) return { to: this.#throat(56 + this.index * 62), pace: CLIMBS, rest: 1.5 + next() * 2, bow: 0.4 };
+      if ((job.leaf.work === "scout" || this.#idle) && !job.returns && !this.load) { this.#idle = false; this.#onto("deep"); return { to: this.#throat(56 + this.index * 62), pace: CLIMBS, rest: 1.5 + next() * 2, bow: 0.4 }; }
       if (!this.load || job.returns) return { to: this.#atLeaf(job), pace: this.way === "deep" ? CLIMBS : WORKS, rest: 1.3 + this.index * 0.7, bow: 0.5, done: () => (job.returns ? this.#giveBack(job) : this.#bite(job)) };
       if (this.way === "deep") this.#onto("ground");
-      return { to: this.#pile() - this.#arm, pace: WORKS, rest: 1, bow: 0.7, done: () => { this.load = 0; job.pile = Math.min(1, job.pile + this.#taken); this.#taken = 0; } };
+      return { to: this.#pile() - this.#arm, pace: WORKS, rest: 1, bow: 0.7, done: () => { this.load = 0; job.pile = Math.min(1, job.pile + this.taken); this.taken = 0; } };
     }
     if (duty === "soldier") { const { door } = this.road, out = this.#errand?.to === door[1]; return { to: door[+!out] , pace: this.#errand ? SLOW : CLIMBS, rest: out ? 8 + next() * 6 : 1 + next() * 2, bow: 0 }; }
     if (duty === "caller") return { to: this.#beside(), pace: CLIMBS, rest: Infinity, bow: -0.4 };
     if (job.leaf.state !== "done") return { to: this.#beside() + (next() - 0.5) * 7, pace: this.#errand ? SLOW : CLIMBS, rest: 3 + next() * 4, bow: 1.3 };
     // let in: it takes the ball to the garden, and there it is a grain
-    if (!this.load) return { to: this.#beside(), pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = 1.3; job.pile = 0; } } };
+    if (!this.load) return { to: this.#beside(), pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = 1.3; this.taken = job.pile; job.pile = 0; } } };
     const middle = this.road.onFloor(0), side = Math.sign(this.#pile() - middle);
     return { to: middle + side * (home.garden.half * 0.92 + this.#arm * 0.6), pace: SLOW * 1.6, rest: 0.8, bow: 0.8, done: () => { this.load = 0; job.laid = true; this.#colony.lay(job); } };
   }
-  #taken = 0;
-  /** What is cut is what comes in. Cutting goes with what is told of the work; ahead of it, only crumbs are taken. */
+  /** Nothing of its leaf may be cut now: it goes to the mouth, and comes back to see. */
+  #idle = false;
+  /** How much of the leaf it holds. */
+  taken = 0;
+  /** What is cut is what comes in. Cutting goes with what is told of the work; ahead of it, only a few crumbs are taken. */
   #bite(job: Job): void {
-    if (!job.builds && !job.leftover) return;
-    this.#taken = job.builds ? Math.min(job.left * 0.6, clamp(job.left - (1 - job.leaf.cut), 0.004, BITE)) : Math.min(job.left, Math.max(BITE, job.left / 2));
-    job.left -= this.#taken;
-    if (job.left < 0.02 && !job.builds) { this.#taken += job.left; job.left = 0; }
+    const due = job.left - (1 - job.leaf.cut);
+    if (job.builds ? due < -AHEAD : !job.leftover) { this.#idle = true; return; }
+    this.taken = job.builds ? Math.min(job.left * 0.6, clamp(due, CRUMB, BITE)) : Math.min(job.left, Math.max(BITE, job.left / 2));
+    job.left -= this.taken;
+    if (job.left < 0.02 && !job.builds) { this.taken += job.left; job.left = 0; }
     this.load = LEAF;
   }
-  #giveBack(job: Job): void { if (this.load) job.left = Math.min(1, job.left + this.#taken); this.load = 0; this.#taken = 0; }
+  #giveBack(job: Job): void { if (this.load) job.left = Math.min(1, job.left + this.taken); this.load = 0; this.taken = 0; }
 
   /** Another state of its task: does it still have something to do? */
   look(): void {
@@ -282,14 +290,15 @@ export class Colony {
       if (!home || this.#laid.has(leaf.id)) continue;
       const had = old.get(leaf.id);
       if (had && had.home.part !== home.part) { // step() takes it over there, when nothing of it is left here
-        had.next = leaf; had.leaf = { ...leaf, part: had.home.part, state: "queued" }; had.untold = 0;
+        had.next = leaf; had.leaf = { ...leaf, part: had.home.part, state: "queued" }; this.#again(had);
         this.jobs.set(leaf.id, had);
         continue;
       }
       const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 2 ? 3 : running <= 5 ? 2 : 1), was = job.leaf;
       if (!had) this.#spot(job, [...this.jobs.values(), ...old.values()]);
       if (was.state === "called" && leaf.state === "queued") job.behind = BEHIND;
-      job.leaf = leaf; job.next = null; job.untold = 0;
+      job.leaf = leaf; job.next = null; this.#again(job);
+      if (!job.returns) job.hauler = null; // who came for its pieces works with the others
       if (leaf.state !== was.state || leaf.work !== was.work) for (const ant of this.ants) if (ant.job === job) ant.again();
       this.jobs.set(leaf.id, job);
       if (!play) this.#settle(job, at.get(leaf.id) ?? FIRST);
@@ -297,6 +306,13 @@ export class Colony {
     // told no more: nobody knows what became of it, so its ants go home, and what is in its chamber stays for a while
     for (const [id, job] of old) if (!this.jobs.has(id) && (job.pile || job.laid || this.ants.some((a) => a.job === job))) { this.jobs.set(id, job); job.untold ||= 0.001; }
     this.#staff(!play);
+  }
+  /** Told again: what is neither in its chamber nor in the jaws of somebody lies outside, though it was going from there. */
+  #again(job: Job): void {
+    if (!job.untold) return;
+    job.untold = 0;
+    if (job.left < 0.03) job.falls = 1; // as one that is new
+    job.left = Math.max(0, 1 - this.ants.reduce((sum, a) => sum + (a.job === job ? a.taken : 0), job.pile));
   }
   /** A place in its chamber that no other pile has. */
   #spot(job: Job, all: Job[]): void {
@@ -329,10 +345,11 @@ export class Colony {
   }
   /** Sends for who is missing, and home who has no more to do. */
   #staff(settle: boolean): void {
-    const any = this.#homes.values().next().value;
+    const any = this.#homes.values().next().value, jobs = [...this.jobs.values()];
+    for (const job of jobs) job.quiet = jobs.some((o) => o.home === job.home && o.leaf.state === job.leaf.state && !o.untold && o.spot < job.spot && (job.spot - o.spot) % 2 === 0);
     for (const ant of this.ants) ant.look();
     if (any && !this.ants.some((a) => a.duty === "lookout")) { const lookout = new Ant(this, "lookout", null, any, 0, 0); lookout.settle(this.#moves); this.ants.push(lookout); }
-    for (const job of this.jobs.values()) {
+    for (const job of jobs) {
       // stopped with pieces inside: one comes for them
       if (job.returns && job.pile > 0 && !job.hauler) { const ant = new Ant(this, "carrier", job, job.home, 0, 0); this.ants.push(ant); ant.fetch(); }
       for (const duty of DUTIES) if (job.needs(duty)) {

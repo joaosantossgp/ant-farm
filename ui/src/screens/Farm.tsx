@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "reac
 import { createPortal } from "react-dom";
 
 import { ProjectCard } from "@/components/ProjectCard";
-import { LeafName, PartName, Tag, Tip, TIP_LOOK } from "@/components/Tag";
+import { LeafName, More, PartName, Tag, Tip, TIP_LOOK } from "@/components/Tag";
 import { byNeed, plotsOf, type Nest, type Place } from "@/lib/farm";
 import type { Look } from "@/lib/look";
 import { Scene } from "@/scene/scene";
@@ -90,7 +90,7 @@ export function Farm(props: Props) {
         const part = parts.find((one) => one.id === id), here = leaves.filter((leaf) => leaf.part === id && (leaf.state === "runs" || leaf.state === "waits" || leaf.state === "failed")).sort(byNeed);
         return [
           createPortal(<PartName name={part?.name ?? nowhere} delivered={(part ?? lost)?.delivered ?? null} tasks={here.length} lost={!part} open={props.part === id} onOpen={() => props.onPart(id)} />, name, `name ${id}`),
-          createPortal(here.map((leaf) => <Tag key={leaf.id} leaf={leaf} {...open(leaf.id)} />), tasks, `tasks ${id}`),
+          createPortal(<>{here.map((leaf) => <Tag key={leaf.id} leaf={leaf} {...open(leaf.id)} />)}{here.length > 1 ? <More leaves={here.slice(1)} onOpen={() => props.onPart(id)} /> : null}</>, tasks, `tasks ${id}`),
         ];
       })}
       {[...tags.leaves].map(([id, box]) => { const leaf = leaves.find((one) => one.id === id); return leaf ? createPortal(<LeafName leaf={leaf} {...open(id)} />, box, `leaf ${id}`) : null; })}

@@ -10,7 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
-const { LeafName, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
+const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
@@ -129,8 +129,8 @@ const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, wor
 
 test("a part says how much was delivered, and never a zero for what nobody counted", { skip }, () => {
   const name = (more) => renderToStaticMarkup(createElement(PartName, { name: "Screens", delivered: 31, tasks: 0, open: false, onOpen: none, ...more })), of = (more) => [said(name(more)), labels(name(more))[0]];
-  assert.deepEqual(of({ tasks: 2 }), ["Screens 31", "Screens, 31 entregues, 2 tarefas"]);
-  assert.deepEqual(of({ delivered: 0, tasks: 1 }), ["Screens 0", "Screens, 0 entregues, 1 tarefa"]);
+  assert.deepEqual(of({ tasks: 2 }), ["Screens 31", "Screens, 31 entregas, 2 tarefas"]);
+  assert.deepEqual(of({ delivered: 0, tasks: 1 }), ["Screens 0", "Screens, 0 entregas, 1 tarefa"]);
   assert.deepEqual(of({ delivered: null }), ["Screens ?", "Screens, entregas não lidas"]);
   assert.deepEqual(of({ name: "Sem lugar certo", delivered: 0, lost: true }), ["Sem lugar certo", "Sem lugar certo"]);
 });
@@ -143,13 +143,21 @@ test("each task of a nest is a button with its name and its state, a leaf outsid
   assert.match(said(of(Tag, { state: "runs", work: "scout", ai: "claude-opus-5-6" })), /pesquisando · Opus 5\.6/);
 });
 
+test("where there is room for one name only, the others are counted, and a click shows them all", { skip }, () => {
+  const html = renderToStaticMarkup(createElement(More, { leaves: [leaf({ state: "waits" }), leaf({ title: "Door", state: "runs" })], onOpen: none }));
+  assert.deepEqual([said(html), labels(html)[0]], ["mais 2", "mais 2: Paint, espera você; Door, rodando"]);
+});
+
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
   const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
-  const panel = (more) => said(renderToStaticMarkup(createElement(NestBar, { land: land(0), board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
-  assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregues Paint espera você Door 1 ontem Door 2 ontem");
-  assert.match(panel({ delivered: 40 }), /^Screens as últimas 2 de 40 Door 1/);
-  assert.equal(panel({ delivered: 40, done: [] }), "Screens 40 entregues Só há entregas antigas aqui");
-  assert.equal(panel({ delivered: 0, done: [] }), "Screens 0 entregues Nada aqui ainda");
+  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
+  assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregas Paint espera você Door 1 ontem Door 2 ontem");
+  // a delivery is a pull request and a row is a task, so no share of one in the other; and the list of a driver has not the newest, only its own
+  assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Na lista, só as tarefas que o executor registrou");
+  assert.match(panel({ delivered: 40, done: Array.from({ length: 31 }, (_, i) => past(i + 1)) }), /Door 30 ontem Na lista, só as 30 últimas tarefas que o executor registrou$/);
+  assert.match(panel({ delivered: 40, land: { ...land(0), driver: "none" } }), /Door 2 ontem Na lista, só as mais recentes do GitHub$/);
+  assert.equal(panel({ delivered: 40, done: [] }), "Screens 40 entregas O que já entrou aqui não está na lista de entregas");
+  assert.equal(panel({ delivered: 0, done: [] }), "Screens 0 entregas Nada aqui ainda");
   for (const more of [{ delivered: null, done: [] }, { delivered: 3, done: null }]) assert.match(panel(more), /O que já foi entregue aqui não foi lido$/);
   assert.match(panel({ behind: true }), /Door 2 ontem O GitHub tem entregas mais novas, que este computador ainda não baixou$/);
 });

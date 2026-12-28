@@ -24,6 +24,8 @@ type Hall = {
 type Order = { plot: Plot; inside: Inside; look: Look };
 /** What is on the screen. It stays until the picture of what was asked last is ready. */
 type Dug = Order & { plan: NestPlan; picture: ImageBitmap; halls: Hall[]; dir: 1 | -1 };
+/** How the tasks of a chamber are written, as classes of `scene.css`: all of them, the first one and how many more, their signs. */
+const FORMS = ["whole", "few", "alone"];
 /** The most of the queue that lies outside: the list of the page has all of it. */
 const LEAVES = 8;
 const box = (name: string) => { const el = document.createElement("div"); el.className = name; return el; };
@@ -94,6 +96,7 @@ export class Nest implements NestView {
   open(): void { if (this.#open) return; this.#open = true; this.#fit(); this.#live(false); this.paint(0); }
   /** Nobody is inside: its canvas and its pictures are let go. */
   close(): void {
+    if (this.#over !== null) this.#events.onOver?.(null, 0, 0); // with little motion the page is still there, and its words with it
     this.#open = false;
     this.loop.stop();
     this.canvas.width = this.canvas.height = 0;
@@ -124,8 +127,9 @@ export class Nest implements NestView {
     if (!want || !this.#width) return;
     const { plot, inside: { parts, lost, leaves }, look } = want, light = look.mode === "light", [planWidth, planHeight] = this.#free, most = Math.max(1, ...parts.map(({ size }) => size ?? 0));
     const some = lost.delivered || leaves.some(({ part }) => part === null);
-    // in steps, so that one file more moves nothing; and the place of what belongs nowhere is kept from the start, so that nobody moves when it is needed
-    const rooms = [...parts.map(({ size }, id) => ({ id, share: size === null ? 0.85 : Math.round(lerp(0.66, 1, Math.sqrt(size / most)) * 20) / 20 })), { id: parts.length, share: !parts.length ? 1 : some ? 0.66 : 0 }];
+    // In steps, so that one file more moves nothing. The place of what belongs nowhere is kept from the start, so that nobody moves when it is
+    // needed, and it is a large one: what waits for the person is often there, and one size for few and for many digs nothing again in sight.
+    const rooms = [...parts.map(({ size }, id) => ({ id, share: size === null ? 0.85 : Math.round(lerp(0.66, 1, Math.sqrt(size / most)) * 20) / 20 })), { id: parts.length, share: +!!(some || !parts.length) }];
     const key = JSON.stringify([plot.id, plot.soil, light, this.#width, this.#height, planWidth, planHeight, this.#scale, this.#margin.top, rooms, parts.map(({ id }) => id)]);
     if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { Object.assign(this.#dug, want); this.#live(true); } return; }
     this.#key = key;
@@ -187,7 +191,7 @@ export class Nest implements NestView {
   // ---------------------------------------------------------------- the words, which the page writes
   /** An empty box for each name, for the tasks of each chamber and for each leaf that waits outside. */
   #furnish(): void {
-    const { halls } = this.#dug!, old = this.#leaves, held = document.activeElement, outside = [...this.#colony.jobs.values()].filter(({ leaf: { state }, next, untold }) => (state === "queued" || state === "called") && !next && !untold);
+    const { halls } = this.#dug!, old = this.#leaves, held = document.activeElement, outside = [...this.#colony.jobs.values()].filter(({ leaf, next, untold }) => ["queued", "called"].includes((next ?? leaf).state) && !untold);
     this.#leaves = new Map(outside.sort((a, b) => a.at - b.at).map(({ leaf: { id } }) => [id, old.get(id) ?? box("scene-leaf")]));
     const key = JSON.stringify([this.#dug!.plot.id, halls.map(({ home: { part, room: { x, y } } }) => [part, x, y]), [...this.#leaves.keys()]]);
     if (key === this.#told) return;
@@ -211,19 +215,18 @@ export class Nest implements NestView {
     if (!dug || !this.#open) return;
     const { plan, dir } = dug, waits = (hall: Hall) => +this.#lightsOf(hall).waits, halls = [...dug.halls].sort((a, b) => waits(b) - waits(a)), size = (el: HTMLElement): Size => { const { width, height } = el.getBoundingClientRect(); return { width: Math.ceil(width) + 1, height: Math.ceil(height) }; };
     // as wide as it is written, and the tasks in both ways, all of them at once: each change of the page before a size is read costs a layout
-    for (const { name, tasks } of halls) { name.style.maxWidth = ""; tasks.classList.remove("alone"); }
-    const whole = halls.map(({ name, tasks }) => ({ name: size(name), tasks: size(tasks) }));
-    for (const { tasks } of halls) tasks.classList.add("alone");
-    const signs = halls.map(({ tasks }) => size(tasks)), [right, bottom] = this.#free;
+    for (const { name } of halls) name.style.maxWidth = "";
+    const forms = FORMS.map((form) => { for (const { tasks } of halls) tasks.className = `scene-tasks ${form}`; return halls.map(({ tasks }) => size(tasks)); });
+    const names = halls.map(({ name }) => size(name)), [right, bottom] = this.#free;
     const end = plan.mouth + dir * (this.#colony.last + 40), ground: Rect = [Math.min(plan.mouth - dir * 24, end), plan.base - 54, Math.max(plan.mouth - dir * 24, end), plan.base + 10];
-    const marks = [...this.#colony.jobs.values()].filter((job) => this.#marked(job)).map((job): Rect => { const { x, y } = this.#heap(job); return [x - 12, y - 57, x + 12, y - 33]; });
-    const spots = placeWords(halls.map(({ home: { room } }, i) => ({ room, name: whole[i].name, tasks: whole[i].tasks.height ? { whole: whole[i].tasks, signs: signs[i] } : null })), [this.#margin.left + 6, this.#margin.top, right - 6, bottom], [ground, ...marks]);
+    const marks = [...this.#colony.jobs.values()].filter((job) => this.#marked(job) && !job.quiet).map((job): Rect => { const { x, y } = this.#heap(job); return [x - 12, y - 57, x + 12, y - 33]; });
+    const spots = placeWords(halls.map((hall, i) => ({ room: hall.home.room, calls: waits(hall) > 0, name: names[i], tasks: forms[0][i].height ? forms.map((sizes) => sizes[i]) : null })), [this.#margin.left + 6, this.#margin.top, right - 6, bottom], [ground, ...marks]);
     halls.forEach(({ name, tasks }, i) => {
       const spot = spots[i];
-      const { x, y } = halls[i].home.room, [left, top, end] = spot.name ?? [x - whole[i].name.width / 2, y, x + whole[i].name.width / 2];
+      const { x, y } = halls[i].home.room, [left, top, end] = spot.name ?? [x - names[i].width / 2, y, x + names[i].width / 2];
       Object.assign(name.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px`, maxWidth: `${Math.ceil(end - left)}px`, visibility: "inherit" }); // never more than the layer it is in
       name.classList.toggle("none", !spot.name);
-      tasks.classList.toggle("alone", spot.alone);
+      tasks.className = `scene-tasks ${FORMS[spot.form]}`;
       if (spot.tasks) Object.assign(tasks.style, { left: `${Math.round(spot.tasks[0])}px`, top: `${Math.round(spot.tasks[1])}px`, visibility: "inherit" });
     });
   }
@@ -331,7 +334,7 @@ export class Nest implements NestView {
     }
     for (const { ant, stand } of here) if (ant.inFront) this.#ant(ant, stand, cave, light);
     for (const job of mine) {
-      if (!this.#marked(job)) continue;
+      if (!this.#marked(job) || job.quiet) continue;
       const { x, y } = this.#heap(job), waits = job.leaf.state === "waits", T = tones("dark"), Y = y - 45, color = waits ? T.need : T.failed;
       c.fillStyle = waits ? color : T.plate; c.strokeStyle = waits ? T.plate : color; c.lineWidth = 1.4;
       c.beginPath(); c.arc(x, Y, 10.5, 0, 7); c.fill(); c.stroke();
