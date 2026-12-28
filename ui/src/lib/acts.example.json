@@ -1,11 +1,11 @@
 [
-  {"id": "20300108T175800.000000Z-0a0a0a01", "project": 0, "issue": 42, "kind": "start", "at": "2030-01-08T14:58:00-03:00", "state": "sent", "why": {"code": "in_line", "front": {"project": 1, "issue": 12}, "ahead": 1}},
-  {"id": "20300108T175700.000000Z-0a0a0a02", "project": 2, "issue": 5, "kind": "let_in", "at": "2030-01-08T14:57:00-03:00", "state": "sent", "why": {"code": "in_line", "front": {"project": 1, "issue": 12}, "ahead": 0}},
-  {"id": "20300108T175630.000000Z-0a0a0a09", "project": 1, "issue": 13, "kind": "start", "at": "2030-01-08T14:56:30-03:00", "state": "sent", "why": {"code": "waits_limit", "until": "2030-01-08T18:10:00-03:00"}},
-  {"id": "20300108T175600.000000Z-0a0a0a03", "project": 0, "issue": 38, "kind": "answer", "at": "2030-01-08T14:56:00-03:00", "state": "sent", "why": {"code": "waits_driver", "because": null}},
-  {"id": "20300108T175500.000000Z-0a0a0a04", "project": 1, "issue": 12, "kind": "stop", "at": "2030-01-08T14:55:00-03:00", "state": "sent", "why": {"code": "waits_receipt"}},
-  {"id": "20300108T175400.000000Z-0a0a0a05", "project": 3, "issue": 9, "kind": "answer", "at": "2030-01-08T14:54:00-03:00", "state": "unknown", "why": {"code": "no_sign"}},
-  {"id": "20300108T175300.000000Z-0a0a0a06", "project": 3, "issue": 10, "kind": "answer", "at": "2030-01-08T14:53:00-03:00", "state": "done", "why": {"code": "label_stays"}},
-  {"id": "20300108T173000.000000Z-0a0a0a07", "project": 1, "issue": 12, "kind": "start", "at": "2030-01-08T14:30:00-03:00", "state": "done", "why": null},
-  {"id": "20300108T172000.000000Z-0a0a0a08", "project": 0, "issue": 40, "kind": "start", "at": "2030-01-08T14:20:00-03:00", "state": "refused", "why": {"code": "cannot_start", "reason": "blocked by #39"}}
+  {"id": "20300108T175800.000000Z-0a0a0a01", "project": 0, "issue": 42, "kind": "start", "at": "2030-01-08T14:58:00-03:00", "unsaid": false, "state": "sent", "why": {"code": "in_line", "front": {"project": 1, "issue": 12}, "ahead": 1}},
+  {"id": "20300108T175700.000000Z-0a0a0a02", "project": 2, "issue": 5, "kind": "let_in", "at": "2030-01-08T14:57:00-03:00", "unsaid": false, "state": "sent", "why": {"code": "in_line", "front": {"project": 1, "issue": 12}, "ahead": 0}},
+  {"id": "20300108T175630.000000Z-0a0a0a09", "project": 1, "issue": 13, "kind": "start", "at": "2030-01-08T14:56:30-03:00", "unsaid": false, "state": "sent", "why": {"code": "waits_limit", "until": "2030-01-08T18:10:00-03:00"}},
+  {"id": "20300108T175600.000000Z-0a0a0a03", "project": 0, "issue": 38, "kind": "answer", "at": "2030-01-08T14:56:00-03:00", "unsaid": false, "state": "sent", "why": {"code": "waits_driver", "because": null}},
+  {"id": "20300108T175500.000000Z-0a0a0a04", "project": 1, "issue": 12, "kind": "stop", "at": "2030-01-08T14:55:00-03:00", "unsaid": false, "state": "sent", "why": {"code": "waits_receipt"}},
+  {"id": "20300108T175400.000000Z-0a0a0a05", "project": 3, "issue": 9, "kind": "answer", "at": "2030-01-08T14:54:00-03:00", "unsaid": false, "state": "unknown", "why": {"code": "no_sign"}},
+  {"id": "20300108T175300.000000Z-0a0a0a06", "project": 3, "issue": 10, "kind": "answer", "at": "2030-01-08T14:53:00-03:00", "unsaid": false, "state": "done", "why": {"code": "label_stays"}},
+  {"id": "20300108T173000.000000Z-0a0a0a07", "project": 1, "issue": 12, "kind": "start", "at": "2030-01-08T14:30:00-03:00", "unsaid": false, "state": "done", "why": null},
+  {"id": "20300108T172000.000000Z-0a0a0a08", "project": 0, "issue": 40, "kind": "start", "at": "2030-01-08T14:20:00-03:00", "unsaid": true, "state": "refused", "why": {"code": "cannot_start", "reason": "blocked by #39"}}
 ]
