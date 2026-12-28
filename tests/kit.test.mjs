@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -172,6 +172,27 @@ test("the limit nearer its end, and never one that renewed since it was read", (
   const fit = (share, over = false) => ({ share, over });
   assert.deepEqual([[fit(0.54), fit(0.39)], [fit(0.2), fit(0.39)], [fit(0.9, true), fit(0.39)], [fit(0.9, true), null], [null, null]].map(([five_hour, seven_day]) => nearestOf({ five_hour, seven_day })),
     ["five_hour", "seven_day", "seven_day", null, null]);
+});
+
+test("how many tasks fit in the 5 hours and in the week, and why that is not known", () => {
+  const resets = new Date(2030, 0, 8, 14, 10).toISOString(), fit = (fits, more) => ({ share: 0.4, over: false, fits, tasks: 34, resets, ...more });
+  const said = (five_hour, seven_day) => { const { lines, basis } = roomOf({ five_hour, seven_day }); return [...lines.map(({ says }) => says), basis]; };
+  const basis = "pela conta de 34 passadas, de todos os projetos", week = "Nesta semana cabem de 20 a 40 tarefas";
+  assert.deepEqual(said(fit([2, 5]), fit([20, 40])), ["Até 14:10 cabem de 2 a 5 tarefas", week, basis]);
+  assert.deepEqual(said(fit([2, 5], { resets: null }), fit([20, 40], { resets: null })), ["Até o limite renovar cabem de 2 a 5 tarefas", week, basis]);
+  // The week leaves less room
+  assert.deepEqual(said(fit([2, 5]), fit([1, 3])).slice(0, 2), ["Até 14:10 cabem de 1 a 3 tarefas", "Nesta semana cabem de 1 a 3 tarefas"]);
+  assert.deepEqual(said(fit([2, 5]), fit([0, 0])), ["Até 14:10 não cabe mais nenhuma tarefa", "Nesta semana não cabe mais nenhuma tarefa", basis]);
+  // Zero only when nothing fits
+  for (const [fits, words] of [[[1, 1], "cabe cerca de 1 tarefa"], [[3, 3], "cabem cerca de 3 tarefas"], [[0, 1], "cabe até 1 tarefa"], [[0, 3], "cabem até 3 tarefas"], [[0, 0], "não cabe mais nenhuma tarefa"]])
+    assert.equal(said(fit(fits), fit([20, 40]))[0], `Até 14:10 ${words}`);
+  // Not read, renewed since, too few past tasks
+  const over = fit(null, { over: true }), few = fit(null, { tasks: 3 }), unsaid = "não dá para dizer quantas tarefas cabem: as passadas ainda não bastam";
+  assert.deepEqual(said(null, null), ["O limite de 5 horas não foi lido", "O limite da semana não foi lido", null]);
+  assert.deepEqual(said(over, over), ["O limite de 5 horas virou depois da última leitura", "O limite da semana virou depois da última leitura", null]);
+  assert.deepEqual(said(few, few), [`Até 14:10 ${unsaid}`, `Nesta semana ${unsaid}`, null]);
+  assert.deepEqual(said(fit([2, 5]), null), ["Até 14:10 cabem de 2 a 5 tarefas", "O limite da semana não foi lido", basis]);
+  assert.deepEqual(said(null, fit([20, 40], { tasks: 1 })), ["O limite de 5 horas não foi lido", week, "pela conta de 1 passada, de todos os projetos"]);
 });
 
 test("every state of an act has its words", () => {

@@ -195,11 +195,15 @@ export type TaskText = { by: string | null; outside: boolean; body: string; more
  * that works now, or takes back a `start` or a `let_in` that is still in the line. `let_in`: Windows asks in a dialog of its
  * own, outside the page, so the answer comes only after the person chose there.
  * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look.
- * Another `since` means another question, for a saved run too, and is refused as `changed`. */
+ * Another `since` means another question, for a saved run too, and is refused as `changed`.
+ * `again`: of an answer that is `waits_driver`, by the `id` of its act, so its text is not needed. It is no act of its own: what
+ * comes back is that answer, as it is now. */
 export type Deed =
   | { kind: "first" | "start" | "stop" }
   | { kind: "answer"; text: string; conversation: string | null; since: string | null }
-  | { kind: "let_in"; pr: number; commit: string };
+  | { kind: "let_in"; pr: number; commit: string }
+  | { kind: "again"; act: string };
+type Kind = Exclude<Deed["kind"], "again">;
 /** `sent`: still on its way. */
 type OnItsWay =
   /** One run at a time on the computer. `front`: who runs; null: nobody, and it goes in a moment. `project` null: one that this
@@ -209,10 +213,13 @@ type OnItsWay =
    * and it is tried every half hour. */
   | { code: "waits_limit"; until: string | null }
   /** `starting`: the driver was opened and did not say yet that it has the task. `waits_receipt`: it did not say yet that it
-   * took the command. `waits_driver`: no start took the answer; it is kept for the next one, and the same answer again tries now.
+   * took the command.
    * `sending`: on its way to GitHub. `waits_github`: it is its turn, and the GitHub of its project does not answer; it keeps its place
    * in the line and is tried again every 5 seconds, and those of other projects go before. */
-  | { code: "starting" | "waits_receipt" | "waits_driver" | "sending" | "waits_github" };
+  | { code: "starting" | "waits_receipt" | "sending" | "waits_github" }
+  /** No start took the answer: it is kept for the next one, and `again`, or the same answer again, tries now. `because`: what keeps it
+   * there, or kept the last try from being done; null: nothing that is known. */
+  | { code: "waits_driver"; because: "no_driver" | "other_version" | "running" | "run_unreadable" | "changed" | "not_waiting" | null };
 /** `refused`: nothing was done, but for `driver_died`, and the same act may be tried again. */
 type Refusal =
   /** `other_version`: its driver follows another version of docs/driver.md, so it is asked for nothing. */
@@ -231,7 +238,7 @@ type Refusal =
   | { code: "too_long"; limit: number }
   | { code: "not_green"; checks: "pending" | "failed" | "none" }
   /** Another act on the same task has not ended. */
-  | { code: "other_act"; kind: Deed["kind"] }
+  | { code: "other_act"; kind: Kind }
   /** Seen later. `driver_refused`: it ended without taking the task, or refused the command. `over`, `merged`: the task was.
    * `other_session`, `no_session`: another conversation or none works now. `not_sent`: the comment never got to GitHub.
    * `taken_back`: by a `stop` while it was in the line. `driver_died`: the driver took a stop or an answer and ended without saying what
@@ -241,7 +248,7 @@ type Refusal =
 /** A `start` that is `sent` with `starting` is what the scene calls "called": the person clicked, and the driver gave no sign yet. Nothing else says it.
  * `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
  * whether it happened. The window goes on looking, and the same act again never sends it twice. */
-export type Act = { id: string; project: number; issue: number; kind: Deed["kind"]; at: string } & (
+export type Act = { id: string; project: number; issue: number; kind: Kind; at: string } & (
   /** `label_stays`: the comment is on GitHub and the label is still on; the same answer again only tries the label. */
   | { state: "done"; why: { code: "label_stays" } | null }
   | { state: "sent"; why: OnItsWay }

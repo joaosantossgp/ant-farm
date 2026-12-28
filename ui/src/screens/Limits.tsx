@@ -4,7 +4,7 @@ import { Icon } from "@/components/Icon";
 import { useFocusBack } from "@/components/useFocusBack";
 import type { Fit, Land, Lands } from "@/lib/bridge";
 import { formatNext } from "@/lib/format";
-import { agoOf, nearestOf, percentOf, WINDOWS } from "@/lib/projects";
+import { agoOf, nearestOf, percentOf, roomOf, WINDOWS } from "@/lib/projects";
 
 /** One AI whose plan has a limit: today only one. */
 export type Plan = { ai: string; limit: Lands["limit"]; usage: Lands["usage"] };
@@ -47,11 +47,10 @@ export function LimitLines({ plans, now, open, tight, onOpen }: { plans: Plan[];
   );
 }
 
-/** How many more tasks fit in what is left. */
-export function Room({ fit }: { fit: Fit }) {
-  if (!fit.fits) return <p className="text-soft">Ainda não dá para dizer quantas tarefas cabem</p>;
-  const [few, many] = fit.fits;
-  return <p>{many === 0 ? "Não cabe mais nenhuma tarefa" : few === many ? (few === 1 ? "Cabe cerca de 1 tarefa" : `Cabem cerca de ${few} tarefas`) : `Cabem de ${few} a ${many} tarefas`}<span className="block text-note text-soft">pela conta de {fit.tasks} {fit.tasks === 1 ? "passada" : "passadas"}, de todos os projetos</span></p>;
+/** How many more tasks fit in what is left of each window. */
+export function Room({ limit }: { limit: Lands["limit"] }) {
+  const { lines, basis } = roomOf(limit);
+  return <div>{lines.map(({ says, known }) => <p key={says} className={known ? "" : "text-soft"}>{says}</p>)}{basis ? <p className="text-note text-soft">{basis}</p> : null}</div>;
 }
 
 /** When the window renews, or why that is not known. */
@@ -107,14 +106,16 @@ export function LimitPanel({ plans, projects, now, onAsk, onClose }: Props): Rea
       ref={ref} tabIndex={-1} aria-label="Limite" onKeyDown={(event) => { if (event.key !== "Escape") return; event.preventDefault(); event.stopPropagation(); onClose(); }}
       className="part scroll-thin absolute right-screen top-[calc(22px+var(--spacing-control))] z-20 flex max-h-[calc(100%-36px-var(--spacing-control))] w-[25rem] max-w-[calc(100%-36px)] flex-col gap-[0.7rem] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel outline-none! transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0"
     >
-      {plans.map(({ ai, limit: { five_hour: short, seven_day: week }, usage }) => {
+      {plans.map(({ ai, limit, usage }) => {
+        const { five_hour: short, seven_day: week } = limit;
         const at = [short, week].flatMap((fit) => fit?.at ?? []).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
         return (
           <div key={ai} className="grid gap-[0.7rem]">
             <h2 className="flex items-baseline justify-between gap-[0.8rem] text-name font-semibold">{ai}<small className="text-note font-normal text-soft">{at ? `lido ${agoOf(at, now)}` : "ainda não lido"}</small></h2>
             <Window name="5 horas" fit={short} now={now} />
             <Window name="Semana" fit={week} now={now} />
-            {week && !week.over ? <><Users projects={projects} week={week} /><div className="border-t border-rule pt-[0.6rem]"><Room fit={week} /></div></> : null}
+            {week && !week.over ? <Users projects={projects} week={week} /> : null}
+            <div className="border-t border-rule pt-[0.6rem]"><Room limit={limit} /></div>
             {usage.failed ? <p role="alert" title={usage.failed} className="flex items-center gap-[0.5rem] text-note text-bad"><Icon name="alert" />O {ai} não respondeu</p> : null}
             {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : onAsk} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? "Lendo, leva uns 10 segundos" : "Ler agora"}</span></button> : null}
           </div>

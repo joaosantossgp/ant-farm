@@ -11,7 +11,7 @@ const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
 const { LeafName, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
-const { default: Steps } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
+const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
 const land = (index, more) => ({
@@ -50,6 +50,16 @@ test("what was written for one question is not sent to the next without a word",
   assert.ok(!lit(html) && buttons(html).includes("Mandar assim mesmo"));
   keep(idOf(at, 5), { draft: { picked: null, text: "For this one", of: two }, mine: null });
   assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
+});
+
+test("an answer that waits for the driver can be tried again without its text, and what keeps it there is said", { skip }, () => {
+  const see = (because, more) => card(land(9, { waits: [wait()], ...more }), { acts: [act({ project: 9, kind: "answer", why: { code: "waits_driver", because } })] });
+  assert.equal(buttons(see(null))[0], "Tentar agora");
+  assert.match(see(null), /Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia/);
+  assert.match(see("run_unreadable", { waits: [], problem: "the disk is away" }), /ainda não foi\. O que ficou guardado dela não pôde ser lido/);
+  const mute = see("no_driver", { can_start: false });
+  assert.match(mute, /ainda não foi\. Este projeto não tem executor aqui/);
+  assert.ok(!buttons(mute).includes("Tentar agora"));
 });
 
 test("a task that runs can be stopped, unless a stop is on its way", { skip }, () => {
@@ -101,6 +111,16 @@ test("the stage where the agent last spoke stays open when a later one begins, w
   assert.doesNotMatch(html, /Before|a\.py/); // an older stage is closed, and the commands are folded
   assert.equal(html.match(/text-lead/g).length, 1);
   assert.match(see(stage(4, ["tool", "a.py"])), /<b[^>]*>Read <\/b>a\.py/); // nobody speaks: each step
+  assert.match(html, /<button[^>]*data-group="true" aria-expanded="false"/); // how `goesOn` finds a group
+});
+
+test("the list goes on to its end only after a click, with the end in sight and no group open", { skip }, () => {
+  const list = (reading, left = 0) => ({ scrollHeight: 200 + left, scrollTop: 0, clientHeight: 200, querySelector: (what) => (reading && what === '[data-group][aria-expanded="true"]' ? {} : null) });
+  assert.equal(goesOn(list(true), false), false); // a new stage opens by itself while a group is read
+  assert.equal(goesOn(list(false), false), false); // nobody reads: the thread follows without help
+  assert.equal(goesOn(list(true), true), false); // one of two groups closes, the other is still read
+  assert.equal(goesOn(list(false), true), true); // the last group, or a stage, closes by hand
+  assert.equal(goesOn(list(false, 40), true), false); // the end is not in sight
 });
 
 // ---- The words of a nest

@@ -89,9 +89,11 @@ function Delivered({ board, now, onTask }: { board: Board | null; now: Date; onT
 
 function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: Date }) {
   const { five_hour: short, seven_day: week } = limit, own = land.spent.week_share;
-  if (!week) return <Panel title="Limite da semana"><Empty>Nenhuma leitura do limite ainda</Empty></Panel>;
-  const beside = `lido ${agoOf(week.at, now)}`;
-  if (week.over) return <Panel title="Limite da semana" beside={beside}><Empty>A semana virou depois da última leitura: não dá para saber quanto foi usado</Empty></Panel>;
+  // Each window can be read apart: the age is of the oldest figure shown, as in the header
+  const live = [short, week].flatMap((fit) => (fit && !fit.over ? fit.at : [])).sort((a, b) => Date.parse(a) - Date.parse(b));
+  const at = live[0] ?? week?.at ?? short?.at, beside = at ? `lido ${agoOf(at, now)}` : "";
+  const foot = <><Room limit={limit} />{short && !short.over ? <p className="mt-[0.6rem] text-soft">{`Do limite de 5 horas, ${percentOf(short.share)} usado, ${renewsOf(short, now)}`}</p> : null}</>;
+  if (!week || week.over) return <Panel title="Limite da semana" beside={beside}>{foot}</Panel>;
   const mine = own === null ? null : Math.min(own, week.share), rest = week.share - (mine ?? 0);
   const row = (mark: string, name: string, share: number | null) => (
     <p className="flex min-h-[2.2rem] items-center gap-[0.7rem]"><i className={`h-[0.8rem] w-[0.8rem] rounded-full border border-edge ${mark}`} /><span className="min-w-0 flex-1 truncate">{name}</span><span className="text-soft tabular-nums">{share === null ? "não medido" : percentOf(share)}</span></p>
@@ -106,8 +108,7 @@ function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: D
       {row("", "Livre", Math.max(0, 1 - week.share))}
       <p className="text-note text-soft">{renewsOf(week, now)}</p>
       <hr className="my-[0.6rem] border-rule" />
-      <Room fit={week} />
-      <p className="mt-[0.6rem] text-soft">{!short ? "O limite de 5 horas não foi lido" : short.over ? "O limite de 5 horas virou depois da última leitura" : `Do limite de 5 horas, ${percentOf(short.share)} usado, ${renewsOf(short, now)}`}</p>
+      {foot}
     </Panel>
   );
 }
