@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { chance } from "../ui/src/scene/math.ts";
 import { placeNest, shift, smaller, type NestPlan } from "../ui/src/scene/nestPlaces.ts";
 import { placeWords, type Rect, type Spot } from "../ui/src/scene/nestTags.ts";
+import { placeTree } from "../ui/src/scene/nestTree.ts";
 import { farness, FEW, placeLand, ROOM } from "../ui/src/scene/places.ts";
 
 const plots = (count: number, stars: number[] = []) => Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: stars.includes(i) ? stars.indexOf(i) : null }));
@@ -38,7 +39,8 @@ test("land: nobody, and many more than a window holds", () => {
 /** What an eye would see as a fault. */
 function faults(plan: NestPlan): string[] {
   const { rooms, tunnels, base, width, height } = plan, found: string[] = [];
-  const gap = (r: NestPlan["rooms"][0], x: number, y: number) => Math.hypot(Math.max(0, Math.abs(x - r.x) - (r.half - r.tall)), y - r.y) - r.tall;
+  // a dome over a flat floor
+  const gap = (r: NestPlan["rooms"][0], x: number, y: number) => Math.max(y - r.floor, Math.hypot(Math.max(0, Math.abs(x - r.x) - (r.half - r.tall)), y - r.y) - r.tall);
   rooms.forEach((r, i) => {
     if (r.x - r.half < 4 || r.x + r.half > width - 4 || r.floor > height - 4 || r.y - r.tall < base) found.push(`${i} over the edge`);
     rooms.forEach((o, j) => {
@@ -84,6 +86,40 @@ test("nest: beside what covers the left it is the same nest, and it comes back w
   assert.equal(shift(there, 313), there);
   const back = where(shift(there, 0));
   for (const [id, [x, y]] of where(plan)) assert.ok(Math.abs(back.get(id)![0] - x) < 1e-9 && back.get(id)![1] === y);
+});
+
+// ---- The nest as a tree
+const hung = (count: number, kin?: string[]) => [...Array.from({ length: count }, (_, id) => ({ id, kin: kin?.[id] })), { id: 99, lost: true }];
+for (const [width, height] of [[1920, 940], [1536, 756], [1366, 664], [1053, 664], [900, 546], [473, 546], [340, 526]])
+  test(`tree at ${width} x ${height}: from 1 part to 20 no fault, and nobody ever moves`, () => {
+    let before: NestPlan | undefined;
+    for (let count = 1; count <= 20; count++) {
+      const plan = placeTree(hung(count), width, height, 140, before);
+      assert.equal(plan.rooms.length, count + 1);
+      assert.deepEqual(faults(plan), [], `${count} parts`);
+      assert.deepEqual(placeTree(hung(count), width, height, 140).rooms, plan.rooms, "opened anew it is the same");
+      if (before && before.spots.length === plan.spots.length) for (const [id, at] of where(before)) assert.deepEqual(where(plan).get(id), at);
+      else assert.ok(!before || width < 640, "there is a place for each of 20 parts from the start");
+      for (const { line: [[x, y]] } of plan.tunnels.slice(1)) assert.ok(plan.tunnels[0].line.some(([a, b]) => Math.hypot(a - x, b - y) < 1e-6), "a branch leaves the main tunnel");
+      before = plan;
+    }
+    assert.equal(new Set(before!.rooms.map(({ limb }) => limb)).size, 6);
+  });
+
+test("tree: parts that belong together share a branch, and one that leaves moves nobody", () => {
+  const words = ["a", "b", "a", "b", "c", "a", "b", "c"], plan = placeTree(hung(8, words), 1366, 664), limbs = new Map(words.map((word) => [word, new Set<number>()]));
+  for (const { id, limb } of plan.rooms) limbs.get(words[id])?.add(limb!);
+  assert.deepEqual([...limbs.values()].map(({ size }) => size), [1, 1, 1]);
+  assert.equal(new Set([...limbs.values()].flatMap((one) => [...one])).size, 3, "each word has a branch of its own");
+  const less = placeTree(hung(8, words).filter(({ id }) => id !== 3), 1366, 664, 0, plan), old = where(plan);
+  for (const [id, at] of where(less)) assert.deepEqual(at, old.get(id));
+});
+
+test("tree: what is farther behind the glass is smaller, and every chamber keeps its place when it is dug smaller", () => {
+  const { rooms } = placeTree(hung(20), 1366, 664), far = [...rooms].sort((a, b) => a.back! - b.back!);
+  far.slice(1).forEach((room, i) => assert.ok(room.half <= far[i].half));
+  assert.ok(far.at(-1)!.half < far[0].half * 0.8);
+  for (const room of rooms) { const less = smaller(room, 0.66); assert.ok(Math.abs(less.x - room.x) < room.half * 0.35 && less.floor <= room.floor); }
 });
 
 // ---- The words of a nest

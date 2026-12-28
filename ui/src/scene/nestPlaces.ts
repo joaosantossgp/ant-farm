@@ -1,10 +1,12 @@
 /** Where the tunnels and the chambers of a nest go. Pure: no drawing, no clock, chance with a seed. */
 import { chance, clamp, lerp, type Point } from "./math.ts";
 
-/** A tunnel along `line`, `from` thick at its start and `to` at its end. */
-export type Tunnel = { line: Point[]; from: number; to: number };
-/** A chamber: half its width, half its height, its floor, and the side tunnel that leads to it. */
-export type Room = { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel };
+/** A tunnel along `line`, `from` thick at its start and `to` at its end. `back`: how far behind the glass it is, 0 to 1, only in a tree
+ * (`nestTree.ts`). */
+export type Tunnel = { line: Point[]; from: number; to: number; back?: number };
+/** A chamber: half its width, half its height, its floor, and the side tunnel that leads to it. Of a tree: `back` as in a tunnel, and `limb`,
+ * the long branch it hangs on. */
+export type Room = { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel; back?: number; limb?: number };
 type Spot = Omit<Room, "id" | "seat"> & { flat: number; thick: number };
 export type NestPlan = {
   /** Where its width starts in the window: what is at its left is covered. */
@@ -18,16 +20,18 @@ export type NestPlan = {
   /** Every place that was dug; `rooms` are the ones in use, by the order of `seat`. */
   spots: Spot[];
   rooms: Room[];
+  /** One main tunnel with long branches, under a strip of forest: `nestTree.ts`. */
+  tree?: true;
 };
 
 type Sample = { x: number; y: number; r: number; dx: number; dy: number; first: boolean };
 type Candidate = Spot & { hide: number; length: number; clear: number; luck: number; dead: boolean };
-const FLOOR = 0.34;
+export const FLOOR = 0.34;
 /** Room for words over a chamber and under it. How wide they are only `nestTags.ts` knows. */
 const OVER = 27, UNDER = 27;
 
 /** A soft line through all the points. */
-function smooth(points: Point[], step = 7): Point[] {
+export function smooth(points: Point[], step = 7): Point[] {
   const out: Point[] = [], all = [points[0], ...points, points.at(-1)!];
   for (let i = 1; i < all.length - 2; i++) {
     const [a, b, c, d] = [all[i - 1], all[i], all[i + 1], all[i + 2]];
