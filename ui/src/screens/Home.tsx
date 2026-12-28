@@ -251,7 +251,7 @@ export function Home() {
           {here ? <OutlineButton icon="arrow-left" hotkey="Esc" onClick={leave}>Terreno</OutlineButton> : null}
           {places.length ? <OutlineButton icon="list" hotkey="L" aria-expanded={open === "list"} onClick={() => toggle("list")}>Lista</OutlineButton> : null}
           {here && state ? (
-            <div className={`flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap ${COMES}`}>
+            <div className={`flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap ${margins.nest.left ? "rounded-control border border-edge bg-cave px-[0.7rem]" : ""} ${COMES}`}>
               <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
               <h1 className="truncate text-[1.32rem] font-semibold" title={here.land.name}>{here.land.name}</h1>
               <button type="button" aria-pressed={here.starred} aria-label="No centro do terreno" title={here.starred ? "Tirar do centro do terreno" : "Pôr no centro do terreno"} onClick={() => star(here)} className={`grid h-[max(24px,2.3rem)] w-[max(24px,2.3rem)] shrink-0 place-items-center rounded-[0.5rem] hover:bg-wash ${here.starred ? "text-line" : "text-line/42"}`}><Icon name="star" /></button>

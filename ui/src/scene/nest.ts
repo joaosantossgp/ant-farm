@@ -64,7 +64,7 @@ export class Nest implements NestView {
   #t = 0;
   /** Where the person looks at it from, on the way or at rest, and the chamber they are near. */
   #eye = WHOLE; #way: { from: View; to: View; t: number } | null = null; #part: string | null | undefined = undefined;
-  /** The view that lies in `#under` and `#front`, and whether it is another one than on the screen. */
+  /** The view that lies in `#under` and `#front`, and whether all of the screen is drawn again. */
   #base: View | null = null; #anew = false;
   #over: number | null = null;
   #ringed: number | null = null;
@@ -358,7 +358,7 @@ export class Nest implements NestView {
     const goes = this.#way !== null, to = goes ? WHOLE : this.#eye, lies = this.#base !== null && same(this.#base, to), base = lies || !this.#lie(dug, to) ? this.#base ?? to : to;
     if (lies && !goes && this.loop.on) this.#lie(dug, to);
     const scaled = !same(base, this.#eye), all = this.#anew || scaled;
-    this.#anew = false;
+    this.#anew = scaled; // after a frame drawn larger, none of it can stay
     const { width: W, height: H } = c.canvas, view = this.#view, k = view.k * this.#scale, X0 = view.x * this.#scale, Y0 = view.y * this.#scale, larger = view.k / base.k, moved = [(view.x - base.x * larger) * this.#scale, (view.y - base.y * larger) * this.#scale];
     const place = (pen: Pen) => { pen.setTransform(k, 0, 0, k, X0, Y0); pen.lineCap = pen.lineJoin = "round"; };
 

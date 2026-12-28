@@ -476,7 +476,8 @@ test("ants: two that are pushed into one another come apart", () => {
 });
 
 // ---------------------------------------------------------------- a nest without a page: what it tells, and never what it draws
-const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? { width: 0, height: 0 } : () => pen), set: () => true });
+const laid: unknown[][] = [];
+const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? { width: 0, height: 0 } : key === "drawImage" ? (_: unknown, ...at: unknown[]) => laid.push(at) : () => pen), set: () => true });
 class Box {
   className = ""; style = {}; width = 0; height = 0; classList = { add() {}, remove() {}, toggle() {} };
   hears = new Map<string, (e: object) => void>();
@@ -567,8 +568,9 @@ test("nest: near a chamber and back; the wheel goes there, back to all of it, an
   wheel(100);
   assert.deepEqual(said, ["a"], "the page closes what it had open of it");
   nest.near();
-  for (let i = 0; i < 40; i++) nest.paint(1 / 30);
+  for (let i = 0; i < 40 && nest.ground!.at(700) !== all; i++) { laid.length = 0; nest.paint(1 / 30); }
   assert.equal(nest.ground!.at(700), all);
+  assert.ok(laid.some((at) => at.length === 8), "the first frame at rest is drawn whole, or parts of the last one on the way stay");
   await new Promise((done) => setTimeout(done, 240));
   wheel(100);
   assert.deepEqual(said, ["a", "out"]);
