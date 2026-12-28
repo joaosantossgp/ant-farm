@@ -182,7 +182,7 @@ When GitHub cannot be read, `error` says why, the numbers are null, and the othe
 | `parked` | The word "parked" in the title, or the label `parked` of the config |
 | `goal` | The label `goal`, or other issues under it |
 | `waits_person`, `waits_task`, `ready` | The label `waits`; a blocker that is open; the label `ready` |
-| `lacks` | The text has no outcome, no way to know that it is done, or no files: the heading is not there, or has nothing under it |
+| `lacks` | The text has no outcome, no way to know that it is done, or no files: the heading is not there, or has nothing under it. A comment that GitHub hides counts as nothing, and a file named in it is not named |
 | `sort` | No rule fits: somebody has to read it |
 
 The notes decide nothing: a file it names that git knew once in the main branch, as last fetched, and that is not there now (a new one is not noted, and a clone with only the newest

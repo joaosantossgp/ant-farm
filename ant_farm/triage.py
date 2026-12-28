@@ -26,6 +26,8 @@ PARTS = {
     "how we know it is done": ("done_sections", ("How we know it is done", "How to see it again")),
     "the files it touches": ("file_sections", (*github.SECTIONS, "Files it touches, if known")),
 }
+# A comment, which GitHub does not show: to the end when nothing closes it, but only from the start of a line. In a line, it ends in its paragraph.
+_HIDDEN = re.compile(r"^ {0,3}<!--.*?(?:-->|\Z)|<!--(?:(?!\n\s*\n).)*?-->", re.DOTALL | re.MULTILINE)
 
 _QUERY = """query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
@@ -65,11 +67,12 @@ def triage(project: Project, now: datetime) -> dict:
         issues = []
         for node in (node for page in pages for node in page["list"]["nodes"]):
             found["cut"] += [f"the {what} of #{node['number']}" for key, what in _INSIDE.items() if node[key]["totalCount"] > len(node[key]["nodes"])]
-            lacks = [part for part, titles in headings.items() if not _says(node["body"], titles)]
+            text = _HIDDEN.sub("", node["body"])
+            lacks = [part for part, titles in headings.items() if not _says(text, titles)]
             issue = github._issue(node)
             reasons = _reasons(config["labels"], node, issue, pages[0]["nameWithOwner"], branches.get(node["number"]), lacks)
             place = next(place for place in PLACES if reasons[place])
-            files = github.named(node["body"], headings["the files it touches"])
+            files = github.named(text, headings["the files it touches"])
             issues.append({key: issue[key] for key in ("issue", "title", "labels", "blocked")} | {
                 "created": _instant(node["createdAt"]), "updated": _instant(node["updatedAt"]), "files": files, "place": place, "reasons": reasons[place],
                 "notes": _notes(config["labels"], node, issue, place, lacks, now)
@@ -141,7 +144,7 @@ def _headings(config: dict, key: str, usual: tuple[str, ...]) -> list[str] | tup
 def _says(text: str, titles: list[str] | tuple[str, ...]) -> bool:
     """Whether a section with one of the `titles` has any text, also under a smaller heading in it. What a template leaves there is none."""
     wanted, level = {title.casefold() for title in titles}, 0
-    for line in re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL).splitlines():
+    for line in text.splitlines():
         if title := re.match(r"(#+)\s+(.*)", line):
             if not level or len(title[1]) <= level:
                 level = len(title[1]) if title[2].rstrip(" \t#:").casefold() in wanted else 0

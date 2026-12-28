@@ -92,6 +92,8 @@ class Triage(unittest.TestCase):
                 ("", 3), ("Only an idea", 3),
                 (WHOLE.replace("A door.", "_No response_"), ["an outcome"]), (WHOLE.replace("- [ ] It opens", "- [ ] "), ["how we know it is done"]),
                 (WHOLE.replace("A door.", "<!-- What is true\n\nwhen it is done -->"), ["an outcome"]),
+                (WHOLE.replace("A door.", "<!-- never closed"), 3), (WHOLE.replace("A door.", "It no longer stops at `<!--`."), []),
+                (WHOLE.replace("A door.", "It no longer stops at `<!--`.").replace("- [ ] It opens", "<!-- How? -->"), ["how we know it is done"]),
                 (WHOLE.replace("A door.", "#### In short\n\nA door."), []), (WHOLE.replace("### Outcome", "## OUTCOME: ##"), []),
                 ("### What happened, and what should have\nx\n### How to see it again\nx\n### Files it touches, if known\nx", [])):
             with self.subTest(body):
@@ -124,6 +126,11 @@ class Triage(unittest.TestCase):
                            issue(4, title="Bake bread, part 2"), issue(5, title="Sing", body=WHOLE.format(1))])
         self.assertEqual({one["issue"]: one["notes"] for one in found["issues"]}, {
             1: ["nearly the same title as #2", "the same files as #5"], 2: ["nearly the same title as #1"], 3: [], 4: [], 5: ["the same files as #1"]})
+
+    def test_a_file_in_a_hidden_comment_is_not_named(self):
+        body = WHOLE.replace("`shop/door{}.py`", "<!-- for example `shop/door.py` -->")
+        for one in self.look([issue(1, body=body), issue(2, body=body)])["issues"]:
+            self.assertEqual((one["files"], one["reasons"], one["notes"]), ([], ["its text lacks the files it touches"], []))
 
     def test_every_page_is_read_and_what_was_cut_is_said(self):
         long = issue(3, "ready")
