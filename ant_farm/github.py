@@ -6,6 +6,7 @@ import contextlib
 import json
 import re
 import subprocess
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 LIMIT = 100  # what one page of the query holds
@@ -18,7 +19,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     defaultBranchRef { name }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
       totalCount
-      nodes { ...facts body comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }
+      nodes { ...facts comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }
               timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } } }
     }
     ready: issues(first: 100, states: OPEN, labels: $ready, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -27,7 +28,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     }
     open: pullRequests(first: 100, states: OPEN) {
       totalCount
-      nodes { number isCrossRepository closingIssuesReferences(first: 20) { nodes { number } } }
+      nodes { number isCrossRepository headRefOid closingIssuesReferences(first: 20) { nodes { number } } }
     }
     refs(refPrefix: "refs/heads/", first: 100) { totalCount nodes { name } }
     releases(first: 10, orderBy: {field: CREATED_AT, direction: DESC}) {
@@ -38,7 +39,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
 }
 """
 _FACTS = """fragment facts on Issue {
-  number title state labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
+  number title state body labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
 _LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
 _TASK = """query($owner: String!, $name: String!) {
@@ -48,8 +49,11 @@ _TASK = """query($owner: String!, $name: String!) {
 _PR = "pr: pullRequest(number: %d) { title state isCrossRepository headRefOid commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
 _CHECKS = {None: "none", "SUCCESS": "green", "FAILURE": "failed", "ERROR": "failed"}  # any other: pending
 
+SECTIONS = ("Files it touches", "Files and areas")  # what the section of an issue that names its files is called, without `file_sections` in the config
+_TITLE = re.compile(r"#+\s+(.*?)[\s#:]*$")
+_NAME = re.compile(r"`([^`\n]+)`|([\w.@-]*[\\/][\w.@\\/*-]*)")
 WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment on a public repository, and nothing more
-_MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt } }"
+_MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt headRefOid } }"
 
 
 def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **place) -> str:
@@ -88,22 +92,35 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
         "gh", "api", "--paginate", f"repos/{project['repo']}/compare/{release['tagName']}...{base}?per_page=100",
         "--jq", ".commits[].sha"]).split())
     local = run(["git", "-C", project["root"], "for-each-ref", "--format=%(refname:short)", "refs/heads"]).split()
+    task = lambda node: _issue(node) | {"names": named(node["body"], project.get("file_sections", SECTIONS))}
+    ours = [pr for pr in raw["open"]["nodes"] if not pr["isCrossRepository"]]  # a fork could block any task
     return {
         "at": at, "base": base, "unreleased": unreleased,
         "release": release and {"tag": release["tagName"], "pre": release["isPrerelease"]},
-        "waiting": [_issue(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node)
+        "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node)
                     for node in raw["waiting"]["nodes"]],
-        "ready": [_issue(node) for node in raw["ready"]["nodes"]],
-        "issues": {number: _issue(raw[f"i{number}"]) for number in issues},
+        "ready": [task(node) for node in raw["ready"]["nodes"]],
+        "issues": {number: task(raw[f"i{number}"]) for number in issues},
         "prs": {number: raw[f"p{number}"] for number in prs},
-        "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
+        "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
                    for pr in raw.get("merged", {"nodes": []})["nodes"]],
-        "closing": {closed["number"]: pr["number"] for pr in raw["open"]["nodes"] if not pr["isCrossRepository"]  # a fork could block any task
-                    for closed in pr["closingIssuesReferences"]["nodes"]},
+        "closing": {closed["number"]: pr["number"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
+        "heads": {closed["number"]: pr["headRefOid"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
                      if (found := re.match(r"[a-z]+/(\d+)-", name))},
         "cut": [what for what in ("waiting", "ready", "open", "refs") if raw[what]["totalCount"] > LIMIT],
     }
+
+
+def named(text: str, titles: Iterable[str] = SECTIONS) -> list[str]:
+    """The files and folders that an issue says it touches: in the section with one of the `titles`, what is between backticks, or has a slash."""
+    wanted, found, inside = {title.casefold() for title in titles}, [], False
+    for line in text.splitlines():
+        if title := _TITLE.match(line):
+            inside = title[1].casefold() in wanted
+        elif inside:
+            found += [(one[1] or one[2]).replace("\\", "/").partition("*")[0].strip().rstrip(".").removeprefix("./") for one in _NAME.finditer(line)]
+    return [name for name in dict.fromkeys(found) if re.search(r"\w", name) and re.search(r"[/.]", name)]
 
 
 _LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: String) {

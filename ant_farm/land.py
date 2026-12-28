@@ -6,12 +6,12 @@ It is made from what `Project` reads for its board, and never from a replay. Wha
 from __future__ import annotations
 
 from contextlib import suppress
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 from ant_farm import records
+from ant_farm.records import DAYS
 from ant_farm.board import Project, _running, _split, _titles, _waits
 
-DAYS = 7
 LOGS_EVERY_S = 30
 WORKS = {"carrier", "gardener", "soldier", "scout"}
 
@@ -97,7 +97,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         return found | (_delivered(project._merged([], [], gh), now) if gh else {})
     found["driver"] = {"alive": "running", "none": "idle"}.get(lock["state"], lock["state"])
     if rows is not None:
-        since = datetime.combine(now.date() - timedelta(days=DAYS - 1), time()).astimezone()
+        since = records.week(now)
         found |= _delivered(project._merged(rows, unrecorded, gh), now) | {"spent": _spent(rows, since, rates["seven_day"])}
     return found
 
