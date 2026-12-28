@@ -1,12 +1,12 @@
-/** The places of the scene, run by Node itself. All projects and tasks are invented. */
+/** The places of the scene, run by Node itself. All projects, parts and tasks are invented. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chance } from "../ui/src/scene/math.ts";
-import { placeNest, type NestPlan } from "../ui/src/scene/nestPlaces.ts";
+import { placeNest, smaller, type NestPlan } from "../ui/src/scene/nestPlaces.ts";
+import { placeWords, type Rect, type Spot } from "../ui/src/scene/nestTags.ts";
 import { farness, FEW, placeLand, ROOM } from "../ui/src/scene/places.ts";
 
-const COUNTS = [1, 2, 6, 12, 40];
 const plots = (count: number, stars: number[] = []) => Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: stars.includes(i) ? stars.indexOf(i) : null }));
 const chambers = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 100 + i * 7 }));
 
@@ -52,33 +52,75 @@ function faults(plan: NestPlan): string[] {
 }
 const where = (plan: NestPlan) => new Map(plan.rooms.map(({ id, x, y }) => [id, [x, y]]));
 
-for (const [width, height] of [[1536, 756], [1366, 650], [560, 430]]) {
-  for (const count of COUNTS) {
-    if (width === 560 && count === 40) continue; // below: no soil is left there for one more
-    test(`nest of ${count} at ${width} x ${height}: no fault, and one more moves nobody`, () => {
-      const plan = placeNest(chambers(count), width, height);
-      assert.equal(plan.rooms.length, count);
-      assert.deepEqual(faults(plan), []);
-      assert.deepEqual(placeNest(chambers(count), width, height), plan);
-      const more = placeNest(chambers(count + 1), width, height, plan);
-      assert.deepEqual(faults(more), []);
-      for (const [id, at] of where(plan)) assert.deepEqual(where(more).get(id), at);
-    });
-  }
-}
+for (const [width, height] of [[1536, 756], [1366, 714], [938, 714], [900, 546], [473, 546], [340, 526]]) for (const count of [1, 4, 8, 15])
+  test(`nest of ${count} at ${width} x ${height}: no fault, and one more moves nobody`, () => {
+    const plan = placeNest(chambers(count), width, height, 140);
+    assert.equal(plan.rooms.length, count);
+    assert.deepEqual(faults(plan), []);
+    assert.deepEqual(placeNest(chambers(count), width, height, 140), plan);
+    const more = placeNest(chambers(count + 1), width, height, 140, plan);
+    assert.deepEqual(faults(more), []);
+    if (more.spots[0].x === plan.spots[0].x) for (const [id, at] of where(plan)) assert.deepEqual(where(more).get(id), at);
+    else assert.ok(count > 4 && width < 1000, "there is soil for one more"); // in a small window all of it is dug again
+  });
 
-test("nest of 40 in the smallest window: small, and still no fault", () => assert.deepEqual(faults(placeNest(chambers(40), 560, 430)), []));
-
-test("nest: tasks that come and go leave the others where they are", () => {
+test("nest: parts that come and go leave the others where they are", () => {
   const next = chance(3);
   let list = chambers(5), plan = placeNest(list, 1536, 756), id = 900;
   for (let i = 0; i < 25; i++) {
     list = next() < 0.5 && list.length > 2 ? list.filter((_, j) => j !== Math.floor(next() * list.length)) : [{ id: id++ }, ...list].slice(0, 8);
-    const then = placeNest(list, 1536, 756, plan), old = where(plan);
+    const then = placeNest(list, 1536, 756, 0, plan), old = where(plan);
     assert.deepEqual(faults(then), []);
     for (const room of then.rooms) if (old.has(room.id)) assert.deepEqual([room.x, room.y], old.get(room.id));
     plan = then;
   }
 });
 
-test("nest: nobody inside", () => assert.deepEqual(placeNest([], 1536, 756).rooms, []));
+// ---- The words of a nest
+const NAMES: [name: string, share: number][] = [
+  ["Telas", 1], ["Dados", 0.95], ["Testes", 0.85], ["Documentos", 0.8], ["Relatórios", 0.9], ["Site", 0.85], ["Entrada", 0.8], ["Cadastro", 0.85], ["Avisos", 0.75], ["Busca", 0.8], ["Pagamentos", 0.9], ["Tradução", 0.75], ["Impressão", 0.75], ["Ajuda", 0.75],
+];
+/** The part of each of nine tasks, as they come. */
+const BUSY = [0, 0, 1, 2, -1, 1, 3, 2, 4];
+/** The words of a nest with `count` parts and `tasks` at work, in a window as the page gives it, with the size of the letters `letter`. */
+function worded(count: number, tasks: number, width: number, height: number, letter: number, busy = BUSY) {
+  const bottom = height - Math.round(letter * 4.2), plan = placeNest(chambers(count + 1), width, bottom, 140), chip = Math.max(28, letter * 1.9), here = Array(count + 1).fill(0);
+  for (const part of busy.slice(0, tasks)) here[part < 0 ? count : part % count]++;
+  const words = plan.rooms.map((room, i) => ({
+    room: smaller(room, NAMES[i]?.[1] ?? 0.66), name: { width: i < count ? NAMES[i][0].length * 0.6 * letter + 4.2 * letter : 9.5 * letter, height: Math.max(24, letter * 1.75) },
+    tasks: here[i] ? [{ width: 15 * letter, height: here[i] * (chip + 3) }, { width: 15 * letter, height: chip }, { width: Math.min(4, here[i]) * (chip + 3), height: Math.ceil(here[i] / 4) * (chip + 3) }] : null,
+    calls: busy.slice(0, tasks).indexOf(i < count ? i : -1) % 2 === 0, // of some of them somebody waits for the person
+  }));
+  const dir = plan.mouth < width / 2 ? 1 : -1, end = plan.mouth + dir * 400, ground: Rect = [Math.min(plan.mouth, end), plan.base - 44, Math.max(plan.mouth, end), plan.base + 4];
+  return { spots: placeWords(words, [6, 64, width - 6, bottom], [ground]), ground, bottom, bodies: words.map(({ room: r }): Rect => [r.x - r.half * 0.6, r.y - r.tall * 0.3, r.x + r.half * 0.6, r.floor]) };
+}
+const meet = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+const boxes = (spots: Spot[]) => spots.flatMap(({ name, tasks }) => [name, tasks]).filter((box) => box !== null);
+
+for (const [width, height] of [[1920, 1000], [1366, 768], [938, 768], [900, 600], [473, 600]]) for (const count of [3, 7, 14])
+  test(`words: ${count} parts at ${width} x ${height}, with 0 to 9 tasks: every name is there, and covers no name, no sign, no leaf and not the bar`, () => {
+    for (const tasks of [0, 1, 4, 9]) for (const letter of [12.8, 14.5]) {
+      const { spots, ground, bottom, bodies } = worded(count, tasks, width, height, letter), all = boxes(spots);
+      assert.ok(spots.every(({ name }) => name), `a name is lost with ${tasks} tasks`);
+      all.forEach((box, i) => {
+        assert.ok(!all.slice(0, i).some((other) => meet(box, other)) && !meet(box, ground), `${tasks} tasks: a word covers another`);
+        assert.ok(box[0] >= 0 && box[2] <= width && box[3] <= bottom, "a word leaves the window");
+      });
+      // in the smallest ones a name may lie over a part of a chamber
+      if (width > 900) for (const { name } of spots) assert.ok(!bodies.some((body) => meet(name!, body)), `${tasks} tasks: a name covers a chamber`);
+    }
+  });
+
+test("words: with room, tasks show whole; with none for a name, it is cut short or left out, and covers nothing", () => {
+  assert.ok(worded(3, 4, 1366, 768, 12.8).spots.every(({ tasks, form }) => !tasks || form === 0));
+  const { spots } = worded(14, 9, 340, 526, 17.6), names = spots.map(({ name }) => name).filter((name) => name !== null);
+  assert.ok(names.length > 5 && names.length < 15, `${names.length}`);
+  names.forEach((name, i) => assert.ok(!names.slice(0, i).some((other) => meet(name, other)) && !spots.some(({ tasks }) => tasks && meet(name, tasks))));
+});
+
+test("words: five tasks that belong nowhere say the first one's name at the least", () => {
+  for (const [width, height] of [[1920, 1000], [1366, 768]]) for (const count of [3, 7, 11]) for (const letter of [12.8, 14.5]) {
+    const { spots } = worded(count, 5, width, height, letter, [-1, -1, -1, -1, -1]), { form } = spots.find(({ tasks }) => tasks)!;
+    assert.ok(form < 2, `${count} parts at ${width}: only their signs`);
+  }
+});

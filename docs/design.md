@@ -26,6 +26,39 @@ value lives in `ui/src/tokens.css`, but the colors of the drawing, which are in 
 - **Little motion** stops the ants and every transition. Only the choice in the settings asks for it; what
   Windows says about animations is not looked at.
 
+## A nest: the parts of the project, and leaves
+
+- **A chamber is a part of the project**, there also when nothing runs, with its name. Its size is how big the part is. The garden in
+  it is what was delivered: each task let in is a grain, counted one by one up to 24, and after that the garden grows. A click on the name
+  shows who is there and what was let in: the figure is of pull requests, the rows are tasks, and a line says when the list is not all of them.
+- **A task is a leaf.** It lies outside in its order. Ants cut it and carry it in, it is worked in its chamber, and let in it is a grain.
+- **The place says the kind**, as in a real leafcutter nest, so the four are told apart without reading a name:
+
+  | Kind | Its place | What it does there |
+  |---|---|---|
+  | Scout, researches | The ground, at the leaf | Looks it over, feelers to it |
+  | Carrier, builds | The whole way from the leaf to the chamber | Cuts a piece, brings it in, goes for the next one |
+  | Gardener, tests | The chamber | Bent over the pieces, slow, long stops |
+  | Soldier, reviews | The door of the chamber | Stands and looks out, now and then looks back |
+
+- **Nothing appears or disappears in sight, in a chamber least of all.** The ants of an AI come up the main tunnel from under the
+  window and go back there. What leaves the leaf is what comes to the chamber. The pieces of a task that stops are carried out again.
+- **From the click on, somebody is there:** the lookout that lives at the mouth goes to the leaf at once, before the driver gives a sign.
+  A task that is refused, or waits for its turn or for the limit, stays a leaf, and its card says why.
+- **A nest that opens is already at work**, each one in its place. So is one whose window changed its size. What was let in meanwhile is a grain.
+- **Two tasks in one part** have a pile and ants each, in the green of their leaf. The green only helps: the name is under the
+  chamber, and pointing at a leaf, a pile, an ant or a name lights all four.
+- **Who waits and what failed** are a mark over the pile of that task, and the chamber has the light. The soldier that calls comes by the tunnel.
+  However many wait in one chamber, one mark and one soldier on each side of it are enough: the names under it say how many.
+- **A name covers nothing.** Where the names of the tasks have no room there is the first one and "mais 4", and then only their signs. Where one
+  of them waits for the person, they have their place before the names of the parts; these are cut short before one is left out.
+- **What is not known is said:** "?" beside the grain when nobody counted what was let in, and "Sem lugar certo" for a task whose part nobody
+  knows, in a chamber with a broken line. Its place is kept from the start, so that nobody moves when it is needed, and it is as large as the largest
+  part: what waits for the person is often there. A task that nobody knows how much is built keeps its leaf whole, and its carriers go there and
+  back with nothing.
+- **Who carries keeps its wall, and who comes the other way steps over to the opposite one**, as they do in nature.
+- **With little motion** each one stands in its place, a carrier in the tunnel with its piece.
+
 ## Everywhere
 
 - **Order is priority.** Waits for the person, failed, running, next, delivered.

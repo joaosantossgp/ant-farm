@@ -184,6 +184,10 @@ def _stages(lines: list[dict], now: datetime | None) -> tuple[dict[int, float], 
     return spent, ended, current
 
 
+def newest_start(lines: list[dict]) -> list[dict]:
+    return lines[max((at for at, line in enumerate(lines) if START.match(line["text"])), default=0):]
+
+
 def built(lines: list[dict], now: datetime | None, building: set[int], usual: float | None, stopped_at: int | None = None) -> float | None:
     """How much of the building is done, 0 to 1: the time so far in the stages that are `building`, against the `usual` one. Only one that ended is
     1. None: nobody knows how long it takes, or which stages build. `stopped_at`: the stage of a saved run, whose log can say that a stage ended that did not."""

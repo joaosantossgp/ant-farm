@@ -4,28 +4,34 @@ The land with its hills, the nest from the side, and the cut between them. Plain
 out. Nothing here calls Python, uses React or knows a real project.
 
 - `types.ts`: what goes in and what comes out. `scene.ts`: `Scene`, the only class the page makes.
-- Where things go, pure and tested: `places.ts` (projects), `nestPlaces.ts` (chambers and tunnels).
+- Where things go, pure and tested: `places.ts` (projects), `nestPlaces.ts` (chambers and tunnels), `nestTags.ts` (names of parts and tasks).
 - The land: `land.ts`, with `camera.ts`, `crowd.ts` (trails and ants), `landWords.ts` (names, lines, boxes of
   the cards) and `arrows.ts` (who needs the person and is out of sight).
-- The nest: `nest.ts`, with `nestTags.ts` (places of the tags). The way in and out: `cut.ts`.
+- The nest: a chamber is a part of the project, and a task is a leaf. `nest.ts` draws what lives over the picture of the helper, `colony.ts` is
+  the life of the leaves (who takes one, brings it in, works it and lays its grain; tested without a page), `road.ts` the ways of the ants,
+  and `garden.ts` the leaves, pieces, gardens and grains. The way in and out: `cut.ts`.
 - The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts`, `nestGround.ts`
   and `contours.ts`.
-- Ants: `antSide.ts`, `antAbove.ts`, `walk.ts` (how they walk), `whoIsWho.ts` (the page of the four bodies).
+- Ants: `antSide.ts`, `antAbove.ts`, `walk.ts` (the step, and who only passes), `whoIsWho.ts` (the page of the four bodies).
 - Colors: `soils.ts` has every one of them, soils and ants included. `plates.ts` and `signs.ts` keep names and signs as small pictures.
 - `loop.ts`: the only clock. `math.ts`: small sums. `demo.ts`: the page with invented projects.
 
 ## For the page
 
-`new Scene(box, { land, nest })`, then `show(plots, look, inside)` on every change. `scene.nest.show` digs a nest
+`new Scene(box, { land, nest })`, then `show(plots, look, nest)` on every change. `scene.nest.show` digs a nest
 ahead, so call it when the pointer stays on a project; call it with the same project before `enter`. `box.dataset.at`
-says `land`, `cut`, `opening` or `nest`. `land.onNear` and `nest.onTags` give one empty box for each card and tag; put
-the component in it. `scene.map(canvas)` draws all of the land on a canvas of the page, and `scene.map(null)` stops it:
+says `land`, `cut`, `opening` or `nest`. `land.onNear` and `nest.onTags` give one empty box for each card, name of a part, group of
+tasks and leaf outside; put the component in it, and then call `nest.fit()`, which gives each its place from the size it has. It measures the tasks
+of a chamber in three forms, by a class of their box: all of them, `few` (the first one and an element `more` of the page, which counts the others) and
+`alone` (their signs). `scene.map(canvas)` draws all of the land on a canvas of the page, and `scene.map(null)` stops it:
 the map sets the size of the canvas, a click on it calls `land.onEnter`, and the arrows and Enter are for it while it
 is there. A button of the page keeps Enter, and an open list keeps the arrows, when the key
 starts there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
 
-- **Six leaves at most:** the queue at the entrance of a nest shows the first six tasks. The page says how many there are.
+- **Eight leaves of the queue at most** lie outside a nest, and fewer in a small window. The page says how many there are.
+- **What changes is played only for who looks:** the same project, open, in the same window. Otherwise all of it stands as it is now, and a task
+  that is let in is only one more grain. So call `nest.show` at each change, the first sign of a click too.
 - While a clicked nest is being dug, `land.onPick` tells of no other project, and the page must not call `nest.show` for
   another either: a new order takes the place of the one before.
 - `onFail` also tells of a canvas that was lost and did not come back.
@@ -38,11 +44,15 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
   card of the page, not its tallest (`Camera.card`, set in `land.ts`): change it when `ui/src/components/ProjectCard.tsx` grows.
 - **The ground ends where the camera can no longer stop:** `Camera.reach` says how far that is, and `widen` in `ground.ts` takes
   the ground there. Let the camera go farther and `reach` must know, or the window shows a bare band with a straight edge.
+- **Nobody comes or goes in sight, and no piece is made or lost.** Who has no more to do goes home by the tunnel, and what was brought in goes
+  back out before a leaf is whole again. A new state of a task needs its way there and back in `colony.ts`, and a case in its tests.
 - **Places are kept:** one more project or chamber moves none of the others. A change in the sums of
   `places.ts` or in the order of the random numbers moves every project of the owner.
 - **Random numbers have an order.** The drawing was compared point by point with the one the owner approved. A call
   of `chance` added in the middle changes every blade of grass, stone and chamber after it.
 - **A canvas made to be read back smooths its edges in another way.** `sheet(…, true)` only where it was.
+- **A step is ground walked, never time.** `phase` grows by `ground / (CYCLE * size)`, so feet do not slide at any speed or size. A
+  body that is moved in another way slides.
 - **The clock stops by itself** (`Pace` 0). Who changes something outside a frame must call `loop.wake()`.
 - **Little motion** is `look.motion`. The scene does not ask Windows about it; the page decides.
 - **Pictures of the helper are closed by hand.** One that is not holds some 8 MB until the page closes.
@@ -51,7 +61,7 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 
 ## Check
 
-`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the ground and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
-`?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
+`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the ground, the helper and the life of the leaves. To look: `npm --prefix ui run dev`, then `/scene.html`, with
+`?projects=40&parts=7&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.

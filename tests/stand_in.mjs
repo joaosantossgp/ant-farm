@@ -2,7 +2,7 @@
 
 /** Runs in the page, before it, sent as text: it can use nothing of this file. Python, the hour of the examples, and `resting()`, true
  * when the drawing has nothing left to do since `stir()`. */
-export function standIn(land, hour) {
+export function standIn(land, parts, hour) {
   const shift = Date.parse(hour) - Date.now(), { Date: RealDate, Worker: RealWorker } = window;
   window.Date = class extends RealDate {
     constructor(...given) { super(...(given.length ? given : [RealDate.now() + shift])); }
@@ -22,11 +22,12 @@ export function standIn(land, hour) {
   };
   window.resting = () => jobs === 0 && performance.now() - since > 500 && document.fonts.status === "loaded";
   const read = ({ project }) => {
-    const { repo, github, next, last } = land.projects[project];
+    const { repo, github, next, last, running, waits } = land.projects[project], names = parts.list.map(({ id }) => id);
+    const tasks = Object.fromEntries([...running, ...waits, next, last].filter(Boolean).map(({ issue }, place) => [issue, { part: names[place], cut: [0.4, 1, 0, 1][place] ?? null }]));
     return {
       stamp: `invented ${project}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs: [], running: null, lock: "none", last_run: null, queue_end: null,
       next: next ? [{ ...next, kept: false, why: null }] : [], delivered: last ? [{ ...last, pr: null, how: null, minutes: null, published: { state: "unknown" } }] : [],
-      quota: { five_hour: null, seven_day: null }, opened: null, replay: null,
+      quota: { five_hour: null, seven_day: null }, opened: null, replay: null, parts: { ...parts, tasks, done: [] },
     };
   };
   const answers = { settings: () => ({}), land: () => land, read, acts: () => [] };

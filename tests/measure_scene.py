@@ -23,7 +23,7 @@ BUILD = "import('vite').then((v) => v.build({ logLevel: 'error', build: { outDir
 WATCH = """(() => { const ask = requestAnimationFrame; window.work = []; window.gaps = []; let last = 0;
 window.requestAnimationFrame = (draw) => ask((now) => { if (now !== last) gaps.push(now - last); last = now; const t = performance.now(); draw(now); work.push(performance.now() - t); }); })()"""
 # The pointer comes to a project, and the click comes some time after it.
-OPEN = """(() => { const { scene, plots, tasks, look } = demo, plot = plots[%d]; window.took = 0; scene.nest.show(plot, tasks(12), look);
+OPEN = """(() => { const { scene, plots, insideOf, look } = demo, plot = plots[%d]; window.took = 0; scene.nest.show(plot, insideOf(14, 9), look);
 setTimeout(() => { const t = performance.now(), see = () => { if (document.querySelector("#stage").dataset.at === "nest") took = performance.now() - t; else setTimeout(see, 4); }; scene.enter(plot.id); see(); }, %d); })()"""
 peak = {"reserved": 0.0}
 
