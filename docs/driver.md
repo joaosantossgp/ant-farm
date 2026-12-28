@@ -81,6 +81,7 @@ It refuses, before stage 3, while any other run lives on the computer. **Two lim
 
 - `stop`: the run of `issue` ends as soon as it can, keeps its work and waits for the person.
 - `answer`: `text` goes to the `conversation` of a run that waits. It is **never** a yes: the driver forgets an older one when it takes it.
+  When the person gives up on one that is still in `inbox`, the window deletes it, but never while a driver of the project works or opens.
 
 The driver takes a command by moving it to `commands/taken/<id>.json`, each id once. It answers with the same fields and `result` (`done` or
 `refused`), `why` and `at` in `commands/receipts/<id>.json`, and only then takes away the one in `taken`. It answers every command, also one

@@ -5,7 +5,8 @@ writes, one at a time: so nothing is sent twice, and an act goes on being looked
   line      waits for its turn: one run at a time on the computer, in the order of the clicks. With `not_before`: the driver refused it
             for the plan limit, and until then the others go before
   opened    the driver was opened for it, as `pid`, at `moved`, and did not say yet that it has the task
-  told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took
+  told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took. `because` in the `why`
+            of that answer: what kept the last try
   sending   its comment is on the way to GitHub; `label`: that one is there, and the label is on its way off
   None      it ended, as `state` and `why` say
 A command is `commands/inbox/<id>.json` in the records of the project. The driver moves it to `taken` and answers in `receipts`.
@@ -42,7 +43,8 @@ LOOK_S = 5  # how often the window looks at the line
 OPEN = ("sent", "unknown")
 FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said", "conversation", "pr", "since", "seen", "pid", "round", "step", "state", "why"}
 # What each kind brings besides the project and the issue.
-KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since"}, "let_in": {"pr", "commit"}}
+KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since"}, "let_in": {"pr", "commit"},
+         "again": {"act"}, "give_up": {"act"}}  # no acts of their own: `act` is the id of an answer that waits for the driver
 # The reasons of the driver, by words that are in them. The page never gets the text itself.
 RECEIPTS = (("task is over", "over"), ("already ended", "over"), ("already merged", "merged"), ("another author session", "other_session"),
             ("no author session", "no_session"), ("was not running", "not_running"))
@@ -59,6 +61,8 @@ class Refused(Exception):
 def act(projects: list[Project], config: Path, asked: dict) -> dict:
     """Do what one click asks, and say its first state. Raises ValueError for what no page of ours asks."""
     project, entry, text = _entry(projects, asked)
+    if entry["kind"] in ("again", "give_up"):
+        return kept.surely(lambda: _kept_answer(projects, project, asked))
     try:
         if entry["kind"] == "first":
             _first(project, config, entry["issue"])
@@ -169,6 +173,9 @@ def _project(projects: list[Project], entry: dict) -> Project | None:
 def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
     """An act as the page gets it."""
     why = entry["why"]
+    if _waits_driver(entry):
+        because = "no_driver" if "driver" not in _project(projects, entry).config else None if Path(entry["folder"]).is_dir() else "run_unreadable"
+        why = why | {"because": because or why.get("because")}
     if _in_line(entry) and ((front := _front(projects, entries)) or why != {"code": "waits_github"}):
         line = [other["id"] for other in entries if _in_line(other)]
         why = {"code": "in_line", "front": front, "ahead": line.index(entry["id"])}
@@ -184,7 +191,8 @@ def _entry(projects: list[Project], asked: dict) -> tuple[Project, dict, str]:
         raise ValueError("this is no act on a task of the config")
     text, conversation, since, pr, commit = (asked.get(key) for key in ("text", "conversation", "since", "pr", "commit"))
     if kind == "answer" and not (isinstance(text, str) and isinstance(conversation, str | None) and isinstance(since, str | None)) or \
-            kind == "let_in" and not (type(pr) is int and isinstance(commit, str) and re.fullmatch("[0-9a-f]{40}", commit)):
+            kind == "let_in" and not (type(pr) is int and isinstance(commit, str) and re.fullmatch("[0-9a-f]{40}", commit)) or \
+            "act" in asked and not isinstance(asked["act"], str):
         raise ValueError(f"this is no {kind}")
     project, now = projects[index], _now()
     said = hashlib.sha256(f"{conversation}\n{text}".encode()).hexdigest() if kind == "answer" else commit
@@ -396,6 +404,47 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
         return _view(projects, entry | {"step": None, "state": "unknown", "why": {"code": "no_sign"}}, [])
 
 
+# An answer that no start of the driver took.
+
+def _waits_driver(entry: dict) -> bool:
+    return entry["step"] == "told" and entry["why"] is not None and entry["why"]["code"] == "waits_driver"
+
+
+def _keep(entry: dict, because: str | None = None) -> None:
+    _put(entry, "sent", "waits_driver", "told")["why"]["because"] = because
+
+
+def _kept_answer(projects: list[Project], project: Project, asked: dict) -> dict:
+    """Try it again as it was written, or give up on it. One that went on since it was on screen is left alone, and says how it is."""
+    with _book() as entries:
+        found = next((entry for entry in entries if (entry["id"], entry["issue"], entry["kind"]) == (asked["act"], asked["issue"], "answer")
+                      and _project(projects, entry) is project), None)
+        if not found:
+            raise ValueError("this answer is not kept here")
+        waits = _waits_driver(found) and _command(found) == "inbox"
+        if waits and asked["kind"] == "give_up":
+            _give_up(entries, found)
+        if not waits or asked["kind"] == "give_up":
+            return _view(projects, found, entries)
+        _put(found, "sent", None, "line")
+    return _go(projects, project, found, False, "")
+
+
+def _give_up(entries: list[dict], entry: dict) -> None:
+    """Take it back from the driver, but not while one works or opens there: that one may count on it, and without it take its start for a yes."""
+    folder = Path(entry["folder"])
+    if records.read_lock(folder)["state"] in ("alive", "unreadable") or any(_opening(other) and other["folder"] == entry["folder"] for other in entries):
+        return _keep(entry, "driver_busy")
+    try:
+        (folder / "commands/inbox" / f"{entry['id']}.json").unlink()
+    except FileNotFoundError:
+        return  # a driver took it just now: the next look says what became of it
+    except OSError as exc:
+        print(f"An answer could not be taken back: {exc!r}", file=sys.stderr)
+        return _keep(entry, "disk")
+    _put(entry, "refused", "taken_back")
+
+
 # The driver: its line, its start, its commands.
 
 def _front(projects: list[Project], entries: list[dict]) -> dict | None:
@@ -449,7 +498,7 @@ def _turn(projects: list[Project]) -> None:
                 silent.append(project)
                 continue
             if found["kind"] == "answer" and (why or _command(found) != "inbox"):
-                _put(found, "sent", "waits_driver", "told")  # with no answer to take, the driver would take the start for a yes
+                _keep(found, why and why["code"])  # with no answer to take, the driver would take the start for a yes
             elif why:
                 _put(found, "refused", None)["why"] = why
             else:
@@ -459,7 +508,10 @@ def _turn(projects: list[Project]) -> None:
                     found["pid"] = _open_driver(project, found["issue"])
                 except OSError as exc:
                     print(f"The driver could not be opened: {exc!r}", file=sys.stderr)
-                    _put(found, *(("sent", "waits_driver", "told") if found["kind"] == "answer" else ("refused", "driver_refused")))
+                    if found["kind"] == "answer":
+                        _keep(found, "no_driver")
+                    else:
+                        _put(found, "refused", "driver_refused")
             return
 
 
@@ -501,6 +553,8 @@ def _settle(entry: dict) -> None:
     place = None
     if kind in ("stop", "answer"):
         place = _command(entry)
+        if place is None and kind == "answer" and not Path(entry["folder"]).is_dir():  # it may lie there all the same: not lost, nor to be sent again
+            return None if _waits_driver(entry) else _keep(entry)
         if place in (None, "receipts"):
             return _receive(entry, place)
     if step == "line":
@@ -524,8 +578,8 @@ def _settle(entry: dict) -> None:
     elif kind == "answer":
         if works or opening:
             _put(entry, "sent", "waits_receipt" if works else "starting", step)
-        else:
-            _put(entry, "sent", "waits_driver", "told")
+        elif not _waits_driver(entry):  # else what kept the last try stays
+            _keep(entry)
     else:
         went = _went_on(entry)
         if went:

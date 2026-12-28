@@ -61,8 +61,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **A console that flashes:** start every process through `run` in `github.py`. The driver is the one exception, in `acts.py`:
   it must go on without the window.
 - **To open the driver for a held run is the yes for its merge.** So a start refuses one, an answer opens the driver only while
-  its file is still in the inbox, and `let_in` only after the dialog. To take the label that waits off a held run is that yes too, so before
-  a late removal `_check` runs again. A new act keeps to that.
+  its file is still in the inbox, that file is taken back only while no driver works or opens there, and `let_in` only after the
+  dialog. To take the label that waits off a held run is that yes too, so before a late removal `_check` runs again. A new act keeps to that.
 - **What the person saw at the click must hold at its turn** (`_unchanged` in `acts.py`): the saved run of a start, and what the dialog said of
   publishing. A new thing the person decides on goes there too.
 - **Anyone can comment and open a pull request on a public repository.** Only `WRITERS` in `github.py` speak for the project, and a
