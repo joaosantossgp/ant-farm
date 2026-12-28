@@ -93,16 +93,18 @@ export function Ended({ land, lands, board, issue, acts, now, done = false }: Pi
 
 /** What the person can do with a task, and what became of the last thing they did. Only a click does any of it. */
 export function Deeds({ land, lands, issue, state, wait, ask, askedAt, big, tight, ready, first, acts, unread, writing: { draft, write }, now, onAct, moved, children }: Props) {
-  const [asks, setAsks] = useState<boolean | null>(null), [doubt, setSure] = useState<{ name: string; of: string } | null>(null), id = idOf(land, issue), { busy, failed, over, ...before } = useKept(id), holder = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState<{ asks: boolean; of: string } | null>(null), [doubt, setSure] = useState<{ name: string; of: string } | null>(null), id = idOf(land, issue), { busy, failed, over, ...before } = useKept(id), holder = useRef<HTMLDivElement>(null);
   useFocusKept(holder);
   const moment = [state, wait?.since, before.mine?.act.kind === "first" && first].join(" "), mine = before.mine && follow(before.mine, acts, moment, wait?.since);
   const act = lastOfTask(acts, land.index, issue, mine?.act ?? null, before.mine && !mine ? before.mine.act.id : over), told = act && !(act.state === "done" && act.kind === "start" && state === "runs") ? actOf(act, lands, land.index) : null, open = act !== null && isOpen(act);
+  const place = wait ? placeOf(draft, wait) : 0, of = wait ? `${versionOf(wait)} ${place}` : ""; // the question on the card: what was clicked is of it alone
+  const asks = asked?.of === of ? asked.asks : null, setAsks = (asks: boolean) => setAsked({ asks, of }), sure = doubt?.of === of ? doubt.name : null;
   const send = (deed: Deed, out?: Act, words: string | null = null) => { // `out`: the one that this takes out of the line, which then says so. `words`: of the draft that is sent
     keep(id, { busy: deed.kind, failed: null });
     onAct(issue, deed).then((said) => {
       if (said.kind === "answer" && !answers.has(said.id)) answers.set(said.id, words);
       keep(id, { busy: null, mine: { act: out && said.state === "done" ? out : said, listed: false, moment: null, since: deed.kind === "answer" ? deed.since : deed.kind === "again" || deed.kind === "back" ? wait?.since ?? null : null } });
-      setAsks(null);
+      setAsked(null);
     }, (error) => keep(id, { busy: null, failed: { why: error instanceof Error ? error.message : String(error), moment } }));
   };
   useEffect(() => { // what changed since is kept, for a card that closes and opens
@@ -124,9 +126,9 @@ export function Deeds({ land, lands, issue, state, wait, ask, askedAt, big, tigh
       <div className="flex gap-[1rem]">{undo}<OutlineButton onClick={oneClick(moved.onGo)}>{moved.goes}</OutlineButton></div>
     </div>
   );
-  const text = wait ? textOf(draft, wait) : null, place = wait ? placeOf(draft, wait) : 0, last = !wait || place >= wait.questions.length - 1;
+  const text = wait ? textOf(draft, wait) : null, last = !wait || place >= wait.questions.length - 1;
   const older = wait !== undefined && isOlder(draft, wait);
-  const green = wait?.kind === "green", many = wait !== undefined && wait.questions.length > 1, canAnswer = wait && (wait.conversation === null || land.can_start), typed = wait ? saidOf(draft, wait)[place].text : "", of = wait ? `${versionOf(wait)} ${place}` : "", sure = doubt?.of === of ? doubt.name : null; // of this question alone
+  const green = wait?.kind === "green", many = wait !== undefined && wait.questions.length > 1, canAnswer = wait && (wait.conversation === null || land.can_start), typed = wait ? saidOf(draft, wait)[place].text : "";
   const writes = canAnswer && !open && ((asks ?? (Boolean(typed) || older)) || wait.questions.length > 0 && (Boolean(typed) || big || !ask!.choices.length));
   const say = (words: string | null, of: Pick<Wait, "conversation" | "since" | "version">, from: Draft | null) => { if (words && !busy) send({ kind: "answer", text: words, conversation: of.conversation, since: of.since, version: of.version ?? null }, undefined, from && JSON.stringify(from.said)); };
   const answer = (of = draft.of) => { if (wait) say(text, of ?? wait, draft); };

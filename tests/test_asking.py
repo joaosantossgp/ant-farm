@@ -66,7 +66,13 @@ class Asking(unittest.TestCase):
             for part in asking.PARTS:
                 self.assertEqual(self.wrong(**{part: text}), [(part, "says nothing")], text)
         self.assertEqual(self.wrong(changes="Remove old button now"), [("changes", "does not read as Portuguese")])
-        for text in ("Nada muda.", "Loja abre mais cedo", "Botão azul bem maior", "Igual à cor antiga"):
+        for text in ("Nothing changes today", "Add new page"):
+            self.assertEqual(self.wrong(changes=text), [("changes", "does not read as Portuguese")], text)
+
+    def test_a_short_sentence_in_portuguese_is_never_refused(self):
+        for text in ("Tudo continua igual hoje", "Clientes pagam menos frete", "Cada pessoa escolhe sozinha", "Nada muda.", "Loja abre mais cedo", "Botão azul bem maior",
+                     "Igual à cor antiga", "Tudo fica como antes", "Fotos aparecem primeiro", "Remove fotos antigas", "Site carrega mais rápido hoje", "Preço aparece antes",
+                     "Menos cliques", "Ninguém percebe diferença", "Porta azul combina melhor", "Pedidos novos chegam primeiro", "Caso for preciso", "Lista mostra menos coisas"):
             self.assertEqual(self.wrong(changes=text), [], text)
 
     def test_a_long_text_is_refused_at_once(self):

@@ -367,12 +367,13 @@ def main() -> None:
     window.events.before_show += guard
     folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
     threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()
-    threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True).start()
+    tending = threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True)
+    tending.start()
     webview.start()
     closed.set()
     shutil.rmtree(folder, ignore_errors=True)
     api.replay_stop({})
-    acts.close(api._projects)
+    acts.close(api._projects, tending)
 
 
 if __name__ == "__main__":

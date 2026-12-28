@@ -17,6 +17,10 @@ export const STATES = [
     change: (land) => { const { github } = land.projects.find((one) => one.github.failed); return { ...land, projects: land.projects.map((one) => ({ ...one, github })) }; },
   },
   { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
+  { name: "another-answer-and-the-next", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Azul", words: ["Pergunta 2 de 3"] }, { click: "Anterior", words: ["Pergunta 1 de 3"] }, { click: "Outra resposta", words: ["Próxima"], gone: "Laranja" },
+    { click: "Próxima", words: ["Pergunta 2 de 3", "Recomendada."] },
+  ] },
   { name: "stopped-with-no-words", find: "Juntar as duas agendas", at: "nest", words: ["Falta explicação.", "Pedir para explicar melhor", "Tentar de novo"] },
   { name: "question-whole", change: whole, find: "Escolher a cor do botão de comprar", at: "nest", words: ["O que muda para você", "Recomendada.", "Um clique chega perto"] },
   { name: "question-on-the-desk", change: whole, chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir", "Falta explicação", "Recomendada.", "Um clique chega perto"] },

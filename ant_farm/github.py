@@ -16,6 +16,7 @@ from ant_farm import asking, failures
 LIMIT = 100  # what one page of the query holds
 LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
 DONE_DAYS = 30
+OURS = "<!-- ant-farm:"  # how each comment that this window writes begins
 CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
@@ -269,7 +270,7 @@ def _labelled(node: dict, label: str) -> datetime | None:
 
 
 def _comments(node: dict) -> dict:
-    """The last comment by somebody of the repository, and who wrote a newer one from outside, if anyone did: its text is not what
+    """The last comment by somebody of the repository, but the answers of this window, which ask nothing, and who wrote a newer one from outside, if anyone did: its text is not what
     the task asks. `explained`: when the person asked after it for a better request, which is no question and hides none. `version`: the mark
     of its text, for an answer to say which one it is for."""
     def short(found: dict) -> dict:
@@ -277,8 +278,8 @@ def _comments(node: dict) -> dict:
 
     newest = node["comments"]["nodes"][::-1]
     inside = [found for found in newest if found["authorAssociation"] in WRITERS]
-    ours = next((found for found in inside if asking.EXPLAIN not in found["body"]), None)
+    ours = next((found for found in inside if not found["body"].startswith(OURS)), None)
     return {"comment": ours and short(ours) | {"text": ours["body"]},
             "version": ours and hashlib.sha256(ours["body"].encode()).hexdigest()[:16],
-            "explained": short(inside[0])["at"] if inside and inside[0] is not ours else None,
+            "explained": short(inside[0])["at"] if inside and inside[0]["body"].startswith(OURS) and asking.EXPLAIN in inside[0]["body"] else None,
             "outsider": short(newest[0]) if newest and newest[0]["authorAssociation"] not in WRITERS else None}

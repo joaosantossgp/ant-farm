@@ -1,6 +1,7 @@
 """What the person does from the window, with an invented GitHub and an invented driver that is a real process. Nothing here
 leaves this computer, and every name, number and text is invented."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -1234,8 +1235,91 @@ class Answer(Acts):
         self.gh.issue(1, "mine")
         with mock.patch.object(acts, "BACK_S", BACK_S):
             self.assertEqual(self.answer("Blue", None), ("sent", "held"))
-            acts.close(self.api._projects)
+            acts.close(self.api._projects, self.tending())
         self.assertEqual((self.states(), len(self.gh.comments)), ([("answer", 1, "done", None)], 1))
+
+    def tending(self, target=lambda: None) -> threading.Thread:
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        return thread
+
+    def test_a_window_that_closes_loses_no_answer_with_two_of_them_and_after_their_time(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        self.config.write_text(json.dumps({"at_once": 4, "projects": [config["projects"][0] | {"at_once": 4}]}), encoding="utf-8")
+        self.api = window.Api(self.config)
+        for issue in (1, 2):
+            self.gh.issue(issue, "mine")
+            self.save(issue + 2, stopped="a doubt", question=QUESTION, conversation="abc")
+        with mock.patch.object(acts, "BACK_S", BACK_S), mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            for issue in (1, 2, 3, 4):
+                self.assertEqual(self.act("answer", issue, text="Blue", conversation="abc" if issue > 2 else None), ("sent", "held"))
+            self.older(0, not_before=datetime.now().astimezone().isoformat())  # and the next look did not come
+            acts.close(self.api._projects, self.tending())
+        self.assertEqual((len(self.gh.comments), sorted(call.args[1] for call in opened.call_args_list)), (2, [3, 4]))
+        self.assertEqual([self.gh.issues[issue]["labels"] for issue in (1, 2)], [[], []])
+
+    def test_a_window_that_closes_waits_for_the_look_that_sends_but_not_for_long(self):
+        for slow, limit, state in ((0.3, 10, ("done", None)), (5, 0.5, ("sent", "held"))):
+            with self.subTest(slow):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                self.gh.issue(1, "mine")
+                with mock.patch.object(acts, "BACK_S", BACK_S):
+                    self.answer("Blue", None)
+                self.older(0, not_before=datetime.now().astimezone().isoformat())
+                go, run, begun = threading.Event(), self.gh.run, threading.Event()
+
+                def late(command, **more):
+                    begun.set()
+                    go.wait(slow)
+                    return run(command, **more)
+                with mock.patch.object(github, "run", late), mock.patch.object(acts, "CLOSE_S", limit):
+                    tending = self.tending(lambda: acts.look_after(self.api._projects))
+                    begun.wait(5)
+                    start = time.monotonic()
+                    acts.close(self.api._projects, tending)
+                    self.assertLess(time.monotonic() - start, 4)
+                    self.assertEqual(self.states(), [("answer", 1, *state)])
+                    go.set()
+                    tending.join()
+
+    def test_a_program_that_ends_does_not_wait_for_a_github_that_hangs(self):
+        script = ("import threading, time; from ant_farm import acts; acts.CLOSE_S = 0.2\n"
+                  "hangs = threading.Thread(target=time.sleep, args=(60,), daemon=True); hangs.start(); acts.close([], hangs)")
+        subprocess.run([sys.executable, "-c", script], cwd=ROOT, check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def test_the_next_window_ends_what_the_last_one_left_by_halves(self):
+        for step, sent in (("sending", 0), ("sending", 1), ("label", 1)):  # the program ended before the comment, before anybody heard of it, before its label
+            with self.subTest(f"{step} {sent}"):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                self.gh.comments.clear()
+                self.gh.issue(1, "mine")
+                with mock.patch.object(acts, "BACK_S", BACK_S):
+                    self.answer("Blue", None)
+                book = json.loads((self.shared / "acts.json").read_text(encoding="utf-8"))
+                book[0] |= {"step": step, "why": {"code": "sending"}}
+                (self.shared / "acts.json").write_text(json.dumps(book), encoding="utf-8")
+                if sent:
+                    self.gh.run(["gh", "issue", "comment", "1", "--repo", "demo/demo"], said=f"<!-- ant-farm:{book[0]['id']} -->\n\nBlue\n")
+                self.older(acts.OLD_S["sending"] + 1)
+                acts.look_after(self.api._projects)
+                acts.look_after(self.api._projects)
+                self.assertEqual((self.states(), len(self.gh.comments), self.gh.issues[1]["labels"]), ([("answer", 1, "done", None)], 1, []))
+                self.assertEqual(list((self.shared / "answers").iterdir()), [])
+
+    def test_the_same_words_to_a_new_question_go_too(self):
+        mark = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+        for words in ("Blue", asking.EXPLAIN):
+            with self.subTest(words):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                self.gh.comments.clear()
+                self.gh.broken = {"edit"}  # the label stays on
+                self.gh.issue(1, "mine", said=["Which door?"])
+                send = lambda question: self.act("answer", text=words, conversation=None, version=mark(question))
+                self.assertEqual((send("Which door?")[0], send("Which door?")[0], len(self.gh.comments)), ("done", "done", 1))
+                self.gh.issues[1]["said"].append("Which wall?")
+                self.assertEqual((send("Which door?"), len(self.gh.comments)), (("refused", "changed"), 1))
+                self.gh.broken.clear()
+                self.assertEqual((send("Which wall?"), len(self.gh.comments)), (("done", None), 2))
 
     def test_an_answer_is_for_the_question_of_the_screen_also_when_the_label_stayed_on(self):
         mark = lambda text: github._comments({"comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "authorAssociation": "OWNER", "author": None, "body": text}]}})["version"]

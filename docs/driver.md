@@ -202,7 +202,7 @@ that came too late, and may delete what is older than 30 days. `version` is the 
 A task without a run has no driver to answer to: the answer is a comment on its issue, and then the label that waits goes away.
 When the person asked for a better request, the comment says so and the label stays: write the request again, in a new comment.
 
-An answer goes 10 seconds after its click, or when the window closes: until then the person can call it back. To a run that is a command that lies
+An answer goes 10 seconds after its click, or when the window closes, which takes 10 seconds more at most: until then the person can call it back. To a run that is a command that lies
 in `inbox` and may be gone again, and no driver is opened for it before.
 
 **Such a task can ask with options too**, in a comment with this block, whose fields are those of `question` in the state of a run, with the parts of

@@ -37,19 +37,18 @@ _NOT_FOR_A_PERSON = [
     ("a commit", re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b")),
     ("a word of the trade", re.compile(r"\b(?:commits?|branch(?:es)?|merged?|merges|pull requests?|drivers?|issues?|labels?|checks?)\b", re.IGNORECASE)),
 ]
-# Only words that the other language does not have.
+# Only words that the other language does not have. In doubt it is Portuguese: a whole request that is refused is worse than a short one in English.
 _PORTUGUESE = frozenset("de da dos das que um uma em na não para com por se ao é e mais como ou você seu sua ele ela isso este esta está fica já só quando sem nos nas pelo pela o os".split())
-_ENGLISH = frozenset("the of and to in is it for that with on not are be this by an or when what which if will you your from has have was should can".split())
+_ENGLISH = frozenset("the of and to in is it that with on not are be this by an or when what which if will you your from has have was should can add old new now button page nothing changes".split())
 
 
 _ACCENT = re.compile("[áâãàéêíóôõúç]")
 
 
-def _language(text: str, short: int) -> str | None:
-    """`short`: up to how many words may have none that only Portuguese has."""
+def _language(text: str) -> str | None:
     words = re.findall(r"[^\W\d_]+", text.casefold())
     ours, theirs = sum(word in _PORTUGUESE or _ACCENT.search(word) is not None for word in words), sum(word in _ENGLISH for word in words)
-    return "does not read as Portuguese" if theirs > ours or len(words) > short and not ours else None
+    return "does not read as Portuguese" if theirs > ours or len(words) > 7 and not ours else None
 
 
 def _text(value: object, part: str | None = None) -> list[str]:
@@ -64,7 +63,7 @@ def _text(value: object, part: str | None = None) -> list[str]:
     if part != "text" and "?" in value:  # or an example reads as one more thing to answer
         wrong.append("asks something, and only `text` does")
     wrong += [f"has {name}: {found[0].strip()}" for name, form in _NOT_FOR_A_PERSON if (found := form.search(value))]
-    return wrong + [why for why in (_language(value, 3 if part in PARTS else 7),) if why]
+    return wrong + [why for why in (_language(value),) if why]
 
 
 def pictures(value: object) -> list[dict]:
