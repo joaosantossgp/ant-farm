@@ -70,7 +70,7 @@ export class Nest implements NestView {
     const point = (id: number | null) => { if (id === this.#over) return; this.#over = id; canvas.style.cursor = id === null ? "" : "pointer"; this.#tags.show([id, this.#ringed]); this.loop.wake(); };
     canvas.addEventListener("pointermove", (e) => point(at(e)), { signal });
     canvas.addEventListener("pointerleave", () => point(null), { signal });
-    canvas.addEventListener("click", (e) => { const id = at(e); if (id !== null) events.onPick?.(id); }, { signal });
+    canvas.addEventListener("click", (e) => { const id = at(e); if (id !== null && e.detail < 2) events.onPick?.(id); }, { signal });
   }
   get margin(): Margin { return this.#margin; }
   set margin(margin: Margin) { this.#margin = margin; this.#ask(); }
@@ -202,7 +202,7 @@ export class Nest implements NestView {
     leaf.type = "button";
     leaf.className = "scene-leaf";
     leaf.append(signElement("leaf"), document.createElement("span"));
-    leaf.addEventListener("click", () => this.#events.onPick?.(id));
+    leaf.addEventListener("click", ({ detail }) => { if (detail < 2) this.#events.onPick?.(id); }); // it acts, and the leaves change places
     return leaf;
   }
 

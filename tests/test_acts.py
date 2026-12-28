@@ -953,6 +953,11 @@ class FromOutside(unittest.TestCase):
                           for one in found["waiting"]],
                          [(None, None), (("ana", "Which color?"), None), (("ana", "Which color?"), ("zed", 2)), (("bia", "Which door?"), None), (None, (None, 4))])
         self.assertEqual(found["closing"], {7: 20})
+        with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
+                json.dumps({"data": {"repository": page | {"p5": {}, "p6": {}}}}) if command[0] == "gh" else "")):
+            github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}}, set(), {5, 6}, {6})
+        self.assertRegex(asked[-2], r"p5: pullRequest\(number: 5\) \{ [^}]+ \} \}")
+        self.assertRegex(asked[-2], r"p6: pullRequest\(number: 6\) \{ [^}]+ \} title body isCrossRepository \}")
         self.assertIn("comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }", asked[0])
 
 

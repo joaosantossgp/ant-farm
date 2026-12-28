@@ -55,7 +55,8 @@ class Project:
             lock, kept, *_ = self._saved_runs()
             self.github = github.fetch(
                 self.config, {run["issue"] for run in kept} | ({lock["issue"]} if _running(lock) else set()),
-                {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)})
+                {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)},
+                {run["pr"] for run in kept if run["held"] and isinstance(run["pr"], int)})
             self.failed = None
         except Exception as exc:  # whatever failed, the window says so and keeps what it had
             self.failed = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
@@ -283,12 +284,15 @@ class Project:
             if not _waits(run) or _released(run, gh, label):
                 continue
             why = run["stopped"] or "no reason was saved"
+            pr = gh["prs"].get(run["pr"], {}) if gh and run["held"] else {}
             found.append({"issue": run["issue"], "title": run["title"], "pr": run["pr"], "since": _saved(run),
                           "kind": "green" if run["held"] else "stopped",
-                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None, "outsider": None})
+                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None, "outsider": None,
+                          "change": {key: pr[key] for key in ("title", "body")} if pr.get("isCrossRepository") is False else None})
         seen = {item["issue"] for item in found} | {active}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
-                         "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"], "outsider": issue["outsider"]}
+                         "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"], "outsider": issue["outsider"],
+                         "change": None}
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
     def _next(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:

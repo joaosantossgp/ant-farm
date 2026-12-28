@@ -44,6 +44,8 @@ export type Need = {
   /** Somebody from outside wrote after that, or alone. Say who and when, and never show it as what the task asks: anyone can
    * comment on a public repository. `by` null, in both: the account is gone. */
   outsider: { at: string; by: string | null } | null;
+  /** What the pull request of a `green` one says that it changes. null: not read, or it comes from another repository. */
+  change: { title: string; body: string } | null;
 };
 /** `why` null: it can start. "?": only GitHub can say, and it was not read. */
 export type Next = { issue: number; title: string; kept: boolean; why: string | null };

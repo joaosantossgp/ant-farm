@@ -71,12 +71,12 @@ def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **
     return answer
 
 
-def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
-    """What GitHub knows of the project now, with the state of these issues and pull requests. Raises when a call
-    fails."""
+def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset()) -> dict:
+    """What GitHub knows of the project now, with the state of these issues and pull requests, and what those that are `held` for the
+    person say. Raises when a call fails."""
     at = datetime.now().astimezone()
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
-        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }} }}"
+        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }}{' title body isCrossRepository' if number in held else ''} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", *_names(project),

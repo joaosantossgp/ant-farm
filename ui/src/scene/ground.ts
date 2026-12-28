@@ -7,7 +7,8 @@ import { SOILS } from "./soils.ts";
 import type { Soil } from "./types.ts";
 
 export type Hill = { x: number; y: number; size: number; turn: number; height: number; soil: Soil };
-export type Heights = { hills: Hill[]; trails: number[][] };
+/** `reach`: all that the window may show, `Camera.reach`. */
+export type Heights = { hills: Hill[]; trails: number[][]; reach: Box };
 /** What to draw: `width` by `height` pixels around x, y at `zoom`, `scale` points for each pixel. */
 export type View = {
   x: number; y: number; zoom: number; width: number; height: number; scale: number;
@@ -29,19 +30,35 @@ function gridFor(hills: Hill[]): Grid {
   return step === 5 ? { x: -660, y: -440, step, nx, ny } : { x: LAND.width / 2 - (nx * step) / 2, y: LAND.height / 2 - (ny * step) / 2, step, nx, ny };
 }
 
+/** Points added, at the most, on each side where the window sees past the grid. */
+const MORE = 60;
+/** The grid out to `reach`, and where its points lie: in their place inside, and outside each further from the last, so that
+ * far ground costs little. The last three only close the lines, and are not to be seen. */
+export function widen({ x, y, step, nx, ny }: Grid, [left, top, right, bottom]: Box): { grid: Grid; atX(v: number): number; atY(v: number): number } {
+  const rim = 3 * step, room = MORE * step - rim;
+  const side = (from: number, n: number, low: number, high: number) => {
+    const to = from + (n - 1) * step, more = (past: number) => (past > -rim ? Math.min(MORE, Math.ceil((past + rim) / step)) : 0), before = more(from - low), after = more(high - to);
+    const a = Math.max(0, from - low - room) / room ** 2, b = Math.max(0, high - to - room) / room ** 2;
+    return { from: from - before * step, n: n + before + after, at: (v: number) => (v < from ? v - a * (from - v) ** 2 : v > to ? v + b * (v - to) ** 2 : v) };
+  };
+  const across = side(x, nx, left, right), down = side(y, ny, top, bottom);
+  return { grid: { x: across.from, y: down.from, step, nx: across.n, ny: down.n }, atX: across.at, atY: down.at };
+}
+
 /** No hill is round: how far its side reaches at angle `a`. */
 const bulge = (a: number, turn: number) => 1 + 0.12 * Math.sin(a * 2 + turn) + 0.075 * Math.sin(a * 3 + turn * 2.4) + 0.03 * Math.sin(a * 5 + turn * 1.3);
 /** The line it would have at a share of its size if nobody was near. */
 const alone = ({ x, y, size, turn }: Hill, share: number): Ring => Float32Array.from({ length: 64 }, (_, i) => { const a = ((i >> 1) / 32) * Math.PI * 2, r = size * share * bulge(a, turn); return i % 2 ? y + Math.sin(a) * r : x + Math.cos(a) * r; });
 
 /** Returns the light rings of each project: the lines around its mouth and no other, the inner ones first. */
-export function raise({ hills, trails }: Heights): Ring[][] {
-  const grid = gridFor(hills), { nx, ny, step } = grid, N = nx * ny;
+export function raise({ hills, trails, reach }: Heights): Ring[][] {
+  const near = gridFor(hills), { grid, atX, atY } = widen(near, reach), { nx, ny, step } = grid, N = nx * ny;
+  const lay = (lines: Ring[]) => { for (const p of lines) for (let i = 0; i < p.length; i += 2) { p[i] = atX(p[i]); p[i + 1] = atY(p[i + 1]); } return lines; };
   const f = new Float32Array(N), first = new Float32Array(N).fill(1e9), second = new Float32Array(N).fill(1e9), owner = new Uint16Array(N), wx = new Float32Array(N), wy = new Float32Array(N);
   for (let j = 0; j < ny; j++) {
-    const Y = grid.y + j * step, a = Math.sin(Y * 0.011) * 1.7;
+    const Y = atY(grid.y + j * step), a = Math.sin(Y * 0.011) * 1.7;
     for (let i = 0; i < nx; i++) {
-      const X = grid.x + i * step, n = j * nx + i;
+      const X = atX(grid.x + i * step), n = j * nx + i;
       f[n] = 0.1 * Math.sin(X * 0.013 + a) + 0.08 * Math.sin(Y * 0.017 + X * 0.006) + 0.014 * Math.sin(X * 0.09 + Math.sin(Y * 0.07) * 1.3) + 0.012 * Math.sin(Y * 0.11 - X * 0.05);
       // where a point counts as being, so that the border between two soils winds
       wx[n] = X + 20 * Math.sin(Y * 0.021 + Math.sin(X * 0.013) * 2) + 6 * Math.sin(Y * 0.083 + X * 0.03) + 2.6 * Math.sin(Y * 0.21 - X * 0.09);
@@ -75,16 +92,17 @@ export function raise({ hills, trails }: Heights): Ring[][] {
       const n = j * nx + i;
       g[n] = i === i0 || i === i1 || j === j0 || j === j1 ? -60 : (owner[n] === q ? second[n] : first[n]) - away(n, hill);
     }
-    const lines = rings(g, -5, grid, i0, j0, i1, j1);
+    const lines = lay(rings(g, -5, grid, i0, j0, i1, j1));
     sheets.push({ soil: hill.soil, lines, boxes: lines.map(boxOf) });
   });
   for (let i = 0; i < nx; i++) f[i] = f[N - 1 - i] = -9;
   for (let j = 0; j < ny; j++) f[j * nx] = f[j * nx + nx - 1] = -9;
   const levels = Array.from({ length: LEVELS.count }, (_, l): Level => {
-    const lines = rings(f, LEVELS.from + l * LEVELS.step, grid).filter((p) => { const [a, b, c, d] = boxOf(p); return c - a + d - b > 34; });
+    const lines = lay(rings(f, LEVELS.from + l * LEVELS.step, grid)).filter((p) => { const [a, b, c, d] = boxOf(p); return c - a + d - b > 34; });
     return { lines, boxes: lines.map(boxOf) };
   });
-  land = { sheets, levels, trails, things: scatter(hills, trails, grid) };
+  // shortcut: no grass, leaf or pebble past the near grid, scatter them there too if it is ever seen from close
+  land = { sheets, levels, trails, things: scatter(hills, trails, near) };
   return hills.map((hill) => {
     const { x, y, size } = hill;
     const around: [number, Ring][] = [];

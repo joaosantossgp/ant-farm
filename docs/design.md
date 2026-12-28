@@ -21,6 +21,8 @@ value lives in `ui/src/tokens.css`, but the colors of the drawing, which are in 
 - **A number that is about says so** ("cerca de 8% do limite"), and what was not read has words
   ("não lido", "não medido"), never a zero.
 - **What does not fit is cut** with three dots, and is whole under the pointer.
+- **What a click does has one lit button**, and the rest are links. What became of it is one line over the buttons, red only when the person has to
+  know that it did not happen.
 - **Little motion** stops the ants and every transition. Only the choice in the settings asks for it; what
   Windows says about animations is not looked at.
 

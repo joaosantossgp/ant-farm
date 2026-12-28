@@ -332,12 +332,16 @@ class Folder(Demo):
         self.assertEqual([item["issue"] for item in self.project.board()["needs"]], [1, 2, 4, 5])
         self.github(labels={1: ["mine", "size:s"], 2: ["mine", "size:s"], 3: ["size:s"], 4: ["mine"], 5: ["size:s"]},
                     prs={104: {"state": "MERGED", "mergedAt": "2030-01-02T10:00:00Z", "baseRefName": "main",
-                               "mergeCommit": {"oid": "abc"}}},
+                               "mergeCommit": {"oid": "abc"}},
+                         101: {"state": "OPEN", "title": "Blue doors", "body": "Every door is blue.", "isCrossRepository": False}},
                     waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         (self.records / "ledger.jsonl").write_text("", encoding="utf-8")
         board = self.project.board()
         # 3 is the machine's problem, 4 was merged on GitHub, 5 lost its label: the owner said go.
         self.assertEqual([(item["issue"], item["kind"]) for item in board["needs"]], [(1, "green"), (2, "stopped"), (8, "label")])
+        self.assertEqual([item["change"] for item in board["needs"]], [{"title": "Blue doors", "body": "Every door is blue."}, None, None])
+        self.project.github["prs"][101]["isCrossRepository"] = True  # anyone could write that
+        self.assertIsNone(self.project.board()["needs"][0]["change"])
         self.assertEqual([item["issue"] for item in board["delivered"]], [4])
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]],
                          [(1, "waits for you"), (2, "waits for you"), (3, None), (5, None)])
