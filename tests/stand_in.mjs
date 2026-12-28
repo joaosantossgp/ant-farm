@@ -50,6 +50,10 @@ export const STATES = [
     { click: "Mais", words: ["Quem é quem", "Gestão"] }, { click: "Todas as tarefas", words: ["Sem plano ainda"] }, { press: "ArrowDown", on: "", words: [] }, { press: "Enter", on: "", words: ["Pergunta 1 de 3"], gone: "Sem plano ainda" },
     { press: "Escape", on: "", words: ["Sem plano ainda"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "Todas as tarefas", words: ["Quem é quem"] },
   ] },
+  { name: "map-over-a-sheet", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { press: "d", on: "Qual cor", words: ["Andando"] }, { click: "Guardar o carrinho", words: ["é a próxima"] }, { press: "ArrowDown", on: "Guardar o carrinho", words: [] }, { press: "m", on: "Mapa", words: [] }, { press: "ArrowDown", on: "Mapa", words: ["é a próxima"] },
+  ] },
+  { name: "more-with-no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"], then: [{ click: "Mais", words: ["O que cada formiga faz"], seen: "Quem é quem" }] },
   { name: "sheet-closed", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "l", on: "", words: ["Em ordem"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: [], gone: "Em ordem" }] },
   { name: "management", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
   { name: "research", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Pesquisas"] }, { click: "Pesquisas", words: ["Como outras lojas mostram o frete"] }, { click: "Como outras lojas", words: ["Próximos passos", "Virar tarefa"] }] },

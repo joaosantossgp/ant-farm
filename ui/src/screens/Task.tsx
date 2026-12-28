@@ -221,6 +221,6 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       {inner}
     </section>
   ) : (
-    <Sheet title={ask ? KINDS[ask.kind].name : says} icon={ask ? KINDS[ask.kind].icon : live?.work ? WORKS[live.work].icon : icon} look={color} edge={edge} beside={ask ? [...beside, ask.time].filter(Boolean).join(" · ") : ""} inner={`flex flex-col p-panel ${GAP}`}>{inner}</Sheet>
+    <Sheet title={ask ? KINDS[ask.kind].name : says} icon={ask ? KINDS[ask.kind].icon : live?.work ? WORKS[live.work].icon : icon} look={color} edge={edge} beside={ask ? [ask.time, ...beside].filter(Boolean).join(" · ") : ""} inner={`flex flex-col p-panel ${GAP}`}>{inner}</Sheet>
   );
 }

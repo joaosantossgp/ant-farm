@@ -418,7 +418,7 @@ export class Land implements LandView {
   /** Only while the land is what the person sees, and never from a field, a button or an open panel. */
   #key(e: KeyboardEvent): void {
     const { camera } = this, way = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Point>)[e.key];
-    if (this.away || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input,textarea,select,button,a,[role=dialog],[role=listbox],[contenteditable]")) return;
+    if (this.away || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input,textarea,select,button,a,[role=dialog],[role=listbox],[contenteditable],[data-body]")) return;
     if (e.key === "0") this.whole();
     else if (e.key === "+" || e.key === "=") camera.zoom(1.5);
     else if (e.key === "-" || e.key === "_") camera.zoom(1 / 1.5);

@@ -233,7 +233,7 @@ export function Home() {
   const functions: PageFunction[] = [
     { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => { if (!desk) return toDay(); setFirst(null); setOpen("waiting"); } },
     { name: "Guardar uma ideia", icon: "thought", words: "ideias nova", run: () => toDay("textarea") },
-    ...(here ? [{ name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => show({ name: "queue" }) }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave }] : []),
+    ...(here ? [{ name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => { if (!isOpen(stack, "queue")) show({ name: "queue" }); } }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave }] : []),
     ...entriesOf(here?.land ?? null).map(({ name, icon, title }) => ({ name: title, icon, words: WORDS[name], run: () => { if (!isOpen(stack, name)) show({ name }); } })),
     ...(plans.length ? [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => { if (!isOpen(stack, "limit")) show({ name: "limit" }); } }] : []),
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
@@ -352,8 +352,13 @@ export function Home() {
           </>
         )}
 
+        {lands?.error ? <Middle title="Não consegui ler os seus projetos" raw={lands.error}><p>Corrija o arquivo e abra o app de novo.</p></Middle>
+          : !lands && failed ? <Middle title="A leitura falhou" raw={failed}><OutlineButton onClick={again}>Tentar de novo</OutlineButton></Middle>
+          : !lands || !chosen ? <Middle title="Formigueiro"><Opening look={look} /><p className="text-soft">Abrindo os seus projetos</p></Middle>
+          : !places.length ? <Middle title="Nenhum projeto ainda"><p className="text-soft">Escreva o primeiro no arquivo de configuração e abra o app de novo.</p></Middle> : null}
+
         {layers.length ? (
-          <aside ref={sheet} aria-live={sheets.stack ? undefined : "polite"} style={{ width: `${SHEET}rem` }} className={`pointer-events-none absolute bottom-[18px] right-screen top-[calc(22px+var(--spacing-control))] z-10 flex max-w-[calc(100%-36px)] flex-col ${here && !sheets.stack ? COMES : "transition-[opacity,translate] duration-200 starting:translate-x-[22px] starting:opacity-0"}`}>
+          <aside ref={sheet} onFocus={() => setMap(null)} aria-live={sheets.stack ? undefined : "polite"} style={{ width: `${SHEET}rem` }} className={`pointer-events-none absolute bottom-[18px] right-screen top-[calc(22px+var(--spacing-control))] z-10 flex max-w-[calc(100%-36px)] flex-col ${here && !sheets.stack ? COMES : "transition-[opacity,translate] duration-200 starting:translate-x-[22px] starting:opacity-0"}`}>
             {layers.map((view, at) => {
               const key = view === "waits" ? `${here?.id} w` : `${here?.id} ${view.name} ${view.id}`, body = view === "waits" ? waits : bodies(view, at);
               return body && <InSheet.Provider key={key} value={{ on: at === layers.length - 1 || layers[at + 1] === top && top.name === "research", deep: at > 0, takes: sheets.stack !== null, onBack: sheets.back, onClose: sheets.close }}>{body}</InSheet.Provider>;
@@ -362,11 +367,6 @@ export function Home() {
         ) : null}
         {open === "waiting" ? <Desk lands={projects} now={now} onClose={() => setOpen(null)} first={first} onPlace={(one) => { const place = one && places.find(({ land }) => land.index === one.land.index); change({ desk: false }); setOpen(null); if (place) enter(place.id, one.wait.issue); }} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
         {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}
-
-        {lands?.error ? <Middle title="Não consegui ler os seus projetos" raw={lands.error}><p>Corrija o arquivo e abra o app de novo.</p></Middle>
-          : !lands && failed ? <Middle title="A leitura falhou" raw={failed}><OutlineButton onClick={again}>Tentar de novo</OutlineButton></Middle>
-          : !lands || !chosen ? <Middle title="Formigueiro"><Opening look={look} /><p className="text-soft">Abrindo os seus projetos</p></Middle>
-          : !places.length ? <Middle title="Nenhum projeto ainda"><p className="text-soft">Escreva o primeiro no arquivo de configuração e abra o app de novo.</p></Middle> : null}
       </main>
     </div>
   );
