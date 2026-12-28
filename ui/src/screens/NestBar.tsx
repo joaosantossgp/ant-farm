@@ -27,8 +27,8 @@ export function Panel({ title, beside = "", children }: { title: string; beside?
 }
 export const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
 
-/** `onFirst`: its sign is a button of its own, which puts the task first. */
-export function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
+/** `look`: the color of its sign. `onFirst`: its sign is a button of its own, which puts the task first. */
+export function Item({ icon, look = "text-soft", title, beside, note, onFirst, onOpen }: { icon: IconName; look?: string; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
   if (onFirst) return (
     <div className="grid grid-cols-[1.8rem_minmax(0,1fr)] items-center">
       <button type="button" aria-label={`Pôr em primeiro: ${title}`} title="Pôr em primeiro" onClick={oneClick(onFirst)} className="grid h-[max(24px,1.8rem)] w-[max(24px,1.8rem)] -translate-x-[0.25rem] place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"><Icon name={icon} /></button>
@@ -37,7 +37,7 @@ export function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: Ico
   );
   return (
     <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] w-full grid-cols-[1.8rem_minmax(0,1fr)_auto] items-center text-left -outline-offset-2!">
-      <Icon name={icon} className="text-soft" />
+      <Icon name={icon} className={look} />
       <span className="truncate group-hover:text-hot" title={title}>{title}</span>
       <small className="pl-[0.8rem] text-note text-soft">{beside}</small>
       {note ? <small className="col-span-2 col-start-2 truncate text-note text-soft" title={note}>{note}</small> : null}
