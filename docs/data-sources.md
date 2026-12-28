@@ -1,7 +1,7 @@
 # Data sources
 
 The app follows the projects listed in `config.local.json` (invented example:
-`config.example.json`) and keeps no copy of anything. Times on screen are of this computer.
+`config.example.json`) and keeps no copy of anything but the measures of the finished tasks (below). Times on screen are of this computer.
 
 ## The config, per project
 
@@ -84,6 +84,43 @@ change in the code:
 - how the reason of a stop begins, for one short sentence about it (`STOPS` in `ui/src/lib/projects.ts`). With another
   beginning the card says that the reason is under "Ver o texto todo", where all of them are. What waits to go in is let in
   by its reasons, so there one without a sentence shows as it was written.
+
+## The measures of the finished tasks
+
+`python -m ant_farm.measures [--config FILE]` brings the table up to date and prints a summary; `--json` prints the rows, the
+summary and what could not be read. No screen shows them yet, and nothing runs it by itself: run it before a driver cleans its logs. It asks no AI and no GitHub, and
+only reads in the followed projects.
+
+**Kept** in `%USERPROFILE%\.ant-farm\measures.jsonl`, one line of JSON for each task that was merged, all its runs together.
+No title, text of a log, name of a stage or path. A row that changed replaces the one before. One that says less with no later run is
+of records that were cleaned, and the one before stays. When the file is broken the command says so and leaves it as it is.
+
+What the records do not say is null, never 0, and `missing` names it. It also has `log` when there is none, or `part of the log` when a run
+of the ledger is not in it up to its end (5 minutes of slack). Then every figure marked "log" below is null: it would be short.
+
+| Field | From | Null when |
+|---|---|---|
+| `project`, `number`, `pr` | The `repo` of the config, and the ledger | The ledger has no `pr` |
+| `how` | `merged` by the driver, or `merged by somebody else` | |
+| `ai`, `effort` | The last `model:` line, or the `ai` of the ledger; the last session | Neither says it |
+| `started`, `merged`, `ended` | The first run; the end of the stage `Merge` in the log, or of the run; the last line of the ledger that says merged | `merged`: somebody else merged it, and the driver only noted it later |
+| `minutes` | Each run from its start to its end, by the ledger and the log together, the wait for GitHub included and the time between runs not. A killed start is only in the log. A start refused before stage 3 is no run | No run is known |
+| `starts` | How many times it was started, also to go on after a yes | No run is known |
+| `stages` | Log. Minutes by the number of the stage. One that never ended goes up to the next, or to the last line | |
+| `ai_minutes` | Log. The stages called `Author session`, and the seconds of a session that ended inside another stage | No such stage |
+| `github_minutes` | Log. The stages whose name begins with `Wait for` | No such stage |
+| `green_minutes` | From the last line `green: ` to `merged` | There is no such line: the driver writes it only for what it holds for the person |
+| `sessions`, `corrections` | Log. Sessions of the author, and those that were neither the first nor went on with one | No session |
+| `rounds` | Log. Waits for a review that came after new work of the author. One that only goes on in a later start is the same | No stage that waits for a review |
+| `refused` | Log. Lines `refused: <tool>` | The log has no line of a tool |
+| `input`, `cache_read`, `cache_write`, `output`, `turns` | Log. The sum of what each line `author session N (…)` says, as `input 10, cache read 2000, cache write 300, output 40, turns 12` | A session does not say it, as one that was killed |
+| `points_five_hour`, `points_seven_day` | Points of 100 of each limit: the last reading of each run less its first, from the ledger and the log | A run has no two readings, or the share fell: the limit was renewed. A renewal hidden between two readings is not seen |
+| `overlapped` | Whether a run of another task, of any followed project, was on at the same time. The limit is of the whole account, so the points are then of both. What the person used by hand is in the points too, and nobody can tell | The records of a project could not be read |
+
+**The summary** has the same for each project and for each month, by the day of the merge: the tasks, and how many by day; the median, the 25th and the 75th
+percentile of the minutes, of each kind of token and of the points, without the rows that overlapped; the part of each stage in the time of all of them; how many
+needed a correction, a second start, or either. Each figure says how many tasks are behind it. Under 5 tasks there is only
+their number, and a figure with fewer than 5 is null.
 
 ## GitHub
 

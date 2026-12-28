@@ -77,6 +77,11 @@ def write(path: Path, value) -> None:
     if len(data) > SIZE:
         raise ValueError(f"{path.name} would pass its limit of {SIZE} bytes, so nothing was written. Shorten a text, or "
                          "take back what is no longer needed.")
+    put(path, data)
+
+
+def put(path: Path, data: bytes) -> None:
+    """Whole or not at all, of any size."""
     # A killed write leaves its draft there, and it can name projects: git ignores this ending.
     handle, draft = tempfile.mkstemp(".local.json", dir=path.parent)
     try:

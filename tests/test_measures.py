@@ -1,0 +1,220 @@
+"""The measures of each finished task. Every name, number and time here is invented."""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest import mock
+
+from ant_farm import measures
+from ant_farm.board import Project
+
+LABELS = {"waits": "mine", "ready": "ready", "goal": "epic", "exactly_one": "size:", "priority": "p"}
+SESSION = "author session {} ({}): effort high, {} s, turns {}, input 10, cache read 2000, cache write 300, output 40, quota used {{'five_hour': {}, 'seven_day': 0.21}}"
+# Two starts of the same task: one passes midnight, and the other goes on two days later.
+LOG = f"""23:30:00 --- 2030-01-01, issue #7
+23:30:00 stage 1 started: Check the machine
+23:30:00 stage 1 done
+23:30:00 stage 4 started: Author session
+23:30:01 model: demo-1
+23:40:00 Bash python paint.py
+23:40:01 refused: Bash This command requires approval
+00:10:00 {SESSION.format(1, "first", 2400, 12, 0.3)}
+00:10:00 stage 4 done
+00:10:00 stage 7 started: Wait for the checks and the review
+00:30:00 stage 7 done
+00:30:00 stage 8 started: Act on the result
+00:30:00 stage 8 done
+00:30:00 stage 4 started: Author session
+00:40:00 {SESSION.format(2, "fix", 600, 5, 0.35)}
+00:40:00 stage 4 done
+00:40:00 stage 7 started: Wait for the checks and the review
+01:00:00 stage 7 done
+01:00:00 stage 9 started: Merge
+01:00:00 green: PR #107 is ready and waits for the owner
+09:00:00 --- 2030-01-04, issue #7
+09:00:00 stage 7 started: Wait for the checks and the review
+09:10:00 stage 7 done
+09:10:00 stage 9 started: Merge
+09:12:00 stage 9 done
+"""
+
+
+def local(text: str) -> str:
+    return datetime.fromisoformat(text).astimezone().isoformat()
+
+
+def line(issue: int, started: str, ended: str, result: str = "merged", before: float | None = 0.1, after: float | None = 0.2, **more) -> dict:
+    return {"issue": issue, "title": "A secret door", "pr": issue + 100, "started": local(started), "ended": local(ended), "result": result,
+            "quota_before": {"five_hour": before, "seven_day": before}, "quota_after": {"five_hour": after, "seven_day": after}} | more
+
+
+TWO = [line(7, "2030-01-01T23:30:00", "2030-01-02T01:00:00", "held", 0.1, 0.4), line(7, "2030-01-04T09:00:00", "2030-01-04T09:12:00", "merged", 0.5, 0.5)]
+
+
+class Measures(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        patch = mock.patch.dict(os.environ, {"ANT_FARM_SHARED": str(self.root / "shared")})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.kept = self.root / "shared/measures.jsonl"
+
+    def config(self, name: str, driver: bool = True) -> dict:
+        found = {"name": name, "repo": f"demo/{name}", "root": str(self.root / name), "labels": LABELS}
+        return found | ({"records": "logs", "worktrees": ".trees", "stages": 10} if driver else {})
+
+    def project(self, ledger: list, logs: dict[int, str] | None = None, name: str = "one") -> Project:
+        folder = self.root / name / "logs"
+        (folder / "runs").mkdir(parents=True, exist_ok=True)
+        (folder / "ledger.jsonl").write_text("\n".join(row if isinstance(row, str) else json.dumps(row) for row in ledger), encoding="utf-8")
+        for issue, text in (logs or {}).items():
+            (folder / "runs" / str(issue)).mkdir(exist_ok=True)
+            (folder / "runs" / str(issue) / "run.log").write_text(text, encoding="utf-8")
+        return Project(self.config(name))
+
+    def only(self, *projects: Project) -> dict:
+        (row,), _ = measures.measure(list(projects))
+        return row
+
+    def test_the_runs_of_a_task_are_one_row_past_midnight_and_on_another_day(self):
+        row = self.only(self.project(TWO, {7: LOG}))
+        self.assertEqual(row, {
+            "project": "demo/one", "number": 7, "pr": 107, "how": "merged", "ai": "demo-1", "effort": "high",
+            "started": local("2030-01-01T23:30:00"), "merged": local("2030-01-04T09:12:00"), "ended": local("2030-01-04T09:12:00"),
+            "minutes": 102, "green_minutes": 56 * 60 + 12, "starts": 2,
+            "stages": {"1": 0, "4": 50, "7": 50, "8": 0, "9": 2}, "ai_minutes": 50, "github_minutes": 50,
+            "sessions": 2, "corrections": 1, "rounds": 2, "refused": 1,
+            "input": 20, "cache_read": 4000, "cache_write": 600, "output": 80, "turns": 17,
+            "points_five_hour": 30, "points_seven_day": 30, "overlapped": False, "missing": []})
+
+    def test_a_task_with_no_log_says_so_and_has_no_zero(self):
+        row = self.only(self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00", ai="Demo AI")]))
+        self.assertEqual((row["minutes"], row["ai"], row["points_five_hour"], row["starts"]), (40, "Demo AI", 10, 1))
+        self.assertEqual(row["missing"], ["log", "effort", "green_minutes", *measures.OF_LOG])
+        self.assertTrue(all(row[name] is None for name in measures.OF_LOG))
+
+    def test_a_log_cut_in_the_middle_gives_no_figure_that_would_be_short(self):
+        for text in (LOG[:LOG.index("00:10:00 stage 4 done")], LOG[:LOG.index("author session 2") + 9], LOG[LOG.index("09:00:00 ---"):]):
+            with self.subTest(text=text[-40:]):
+                row = self.only(self.project(TWO, {7: text}))
+                self.assertEqual((row["missing"][0], row["minutes"], row["points_five_hour"]), ("part of the log", 102, 30))
+                self.assertTrue(all(row[name] is None for name in measures.OF_LOG))
+
+    def test_what_a_whole_log_does_not_say_is_missing(self):
+        one = [line(7, "2030-01-01T10:00:00", "2030-01-01T10:30:00", before=None)]
+        row = self.only(self.project(one, {7: "10:00:00 --- 2030-01-01, issue #7\n10:00:00 stage 4 started: Author session\n"
+                                              "10:20:00 author session 1 (first): 1200 s, input 1,234, output 5\n10:30:00 stage 4 done\n"}))
+        self.assertEqual((row["sessions"], row["corrections"], row["output"], row["ai_minutes"]), (1, 0, 5, 30))
+        self.assertEqual(row["missing"], ["ai", "effort", "green_minutes", "github_minutes", "rounds", "refused", "input", "cache_read",
+                                          "cache_write", "turns", "points_five_hour", "points_seven_day"])
+
+    def test_a_killed_start_counts_and_leaves_no_sum_of_tokens(self):
+        killed = "08:00:00 --- 2030-01-01, issue #7\n08:00:00 stage 4 started: Author session\n08:10:00 Bash dir\n"
+        row = self.only(self.project(TWO, {7: killed + LOG}))
+        self.assertEqual((row["starts"], row["minutes"], row["sessions"], row["output"], row["turns"]), (3, 112, 3, None, None))
+
+    def test_a_start_that_was_refused_is_not_one(self):
+        refused = "08:00:00 --- 2030-01-01, issue #7\n08:00:00 stage 1 started: Check\n08:00:01 refused: 84% of the 5-hour Claude quota is used (cap 80%)\n"
+        self.assertEqual(self.only(self.project(TWO, {7: refused + LOG})), self.only(self.project(TWO, {7: LOG})))
+
+    def test_a_limit_that_was_renewed_gives_no_points(self):
+        row = self.only(self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00", before=0.9, after=0.1)]))
+        self.assertIsNone(row["points_five_hour"])
+
+    def test_one_merged_by_somebody_else_has_no_hour_of_the_merge(self):
+        rows = [TWO[0], line(7, "2030-01-01T23:30:00", "2030-01-09T10:00:00", "merged outside: a secret reason")]
+        row = self.only(self.project(rows, {7: LOG[:LOG.index("09:00:00 ---")]}))
+        self.assertEqual((row["how"], row["merged"], row["green_minutes"], row["minutes"]), ("merged by somebody else", None, None, 90))
+
+    def test_another_run_at_the_same_time_is_said_also_of_another_project(self):
+        mine = self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00")])
+        other = self.project([line(3, "2030-01-01T10:30:00", "2030-01-01T11:00:00", "stopped: a doubt")], name="two")
+        self.assertTrue(self.only(mine, other)["overlapped"])
+        after = self.project([line(3, "2030-01-01T10:40:00", "2030-01-01T11:00:00", "stopped: a doubt")], name="three")
+        self.assertFalse(self.only(mine, after)["overlapped"])
+        rows, problems = measures.measure([mine, Project(self.config("gone"))])
+        self.assertEqual((rows[0]["overlapped"], len(problems)), (None, 1))  # nobody knows what ran there
+
+    def test_a_broken_line_and_a_project_without_a_driver_leave_the_others(self):
+        rows, problems = measures.measure([self.project(["{broken", *TWO], {7: LOG}), Project(self.config("quiet", driver=False))])
+        self.assertEqual([row["number"] for row in rows], [7])
+        self.assertEqual(problems, ["one: its ledger has lines that cannot be read, left out: 1",
+                                    "quiet: it has no driver here, so nothing is measured"])
+
+    def test_the_table_keeps_each_task_once_and_nothing_private(self):
+        project = self.project(TWO, {7: LOG})
+        rows, _ = measures.update([project])
+        text = self.kept.read_text(encoding="utf-8")
+        for private in ("secret", "paint.py", "approval", str(self.root), "Author"):
+            self.assertNotIn(private, text)
+        with mock.patch("ant_farm.kept.put") as put:
+            self.assertEqual(measures.update([project])[0], rows)
+            put.assert_not_called()
+        self.project([*TWO, line(7, "2030-01-05T10:00:00", "2030-01-05T10:10:00")])  # it went on
+        (row,), _ = measures.update([Project(self.config("one"))])
+        self.assertEqual((row["starts"], row["missing"][0], len(self.kept.read_text().splitlines())), (3, "part of the log", 1))
+
+    def test_a_row_stays_when_the_driver_cleans_its_records(self):
+        rows, _ = measures.update([self.project(TWO, {7: LOG})])
+        (self.root / "one/logs/runs/7/run.log").unlink()
+        self.assertEqual(measures.update([Project(self.config("one"))])[0], rows)
+        self.assertEqual(measures.update([self.project([])])[0], rows)
+        self.assertEqual(measures.update([])[0], rows)
+
+    def test_a_broken_table_is_left_as_it_is(self):
+        self.kept.parent.mkdir()
+        self.kept.write_text("{broken", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "was left as it is"):
+            measures.update([self.project(TWO, {7: LOG})])
+        self.assertEqual(self.kept.read_text(encoding="utf-8"), "{broken")
+
+    def test_the_summary_has_the_median_the_percentiles_and_says_when_it_is_too_little(self):
+        ledger = [line(issue, f"2030-01-0{issue}T10:00:00", f"2030-01-0{issue}T10:{issue}0:00", after=0.1 + issue / 100) for issue in range(1, 6)]
+        rows, _ = measures.measure([self.project(ledger)])
+        found = measures.summary(rows)
+        self.assertEqual(found["projects"]["demo/one"], found["months"]["2030-01"])
+        group = found["months"]["2030-01"]
+        self.assertEqual(group["minutes"], {"tasks": 5, "p25": 20, "median": 30, "p75": 40})
+        self.assertEqual((group["points_five_hour"]["median"], group["output"]["median"], group["output"]["tasks"]), (3, None, 0))
+        self.assertEqual((group["days"]["2030-01-03"], group["stages"]["parts"], group["started_again"]), (1, None, {"tasks": 0, "of": 5}))
+        self.assertIn("30 (20-40)", measures.table(found))
+        rows[0]["overlapped"] = True
+        self.assertEqual(measures.summary(rows)["months"]["2030-01"]["points_five_hour"], {"tasks": 4, "p25": None, "median": None, "p75": None})
+        few = measures.summary(rows[:4])
+        self.assertEqual((few["months"]["2030-01"]["enough"], "minutes" in few["months"]["2030-01"]), (False, False))
+        self.assertIn("too few tasks to say", measures.table(few))
+
+    def test_the_summary_says_the_part_of_each_stage_and_what_was_done_again(self):
+        row = self.only(self.project(TWO, {7: LOG}))
+        group = measures.summary([row] * 5)["projects"]["demo/one"]
+        self.assertAlmostEqual(group["stages"]["parts"]["4"], 50 / 102)
+        self.assertEqual([group[name] for name in ("corrected", "started_again", "either")], [{"tasks": 5, "of": 5}] * 3)
+        self.assertIn("4: 49%, 7: 49%", measures.table(measures.summary([row] * 5)))
+
+    def test_the_command_prints_a_table_or_all_of_it(self):
+        self.project(TWO, {7: LOG})
+        config = self.root / "demo.local.json"
+        config.write_text(json.dumps({"projects": [self.config("one")]}), encoding="utf-8")
+
+        def said(*more: str) -> str:
+            out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["measures", "--config", str(config), *more]), contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")):
+                self.assertEqual(measures.main(), 0)
+            out.flush()
+            return out.buffer.getvalue().decode("utf-8")
+
+        self.assertIn("too few tasks to say", said())
+        found = json.loads(said("--json"))
+        self.assertEqual((found["rows"][0]["number"], found["summary"]["months"]["2030-01"]["tasks"], found["problems"]), (7, 1, []))
+
+
+if __name__ == "__main__":
+    unittest.main()

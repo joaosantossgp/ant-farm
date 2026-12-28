@@ -256,10 +256,10 @@ def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[dateti
     return newest
 
 
-def log_quota(text: str) -> list[tuple[datetime, dict]]:
-    """The newest reading of each window that a run log has: {window: share}, each with its instant."""
+def readings(lines: list[dict]) -> list[tuple[datetime, dict]]:
+    """Each reading of the limit in the lines of a run log: {window: share}, with its instant."""
     found = []
-    for line in parse_log(text):
+    for line in lines:
         if _SENTENCE.match(line["text"]):
             continue  # an agent that talks about the limit did not read it
         if used := _USED.search(line["text"]):
@@ -269,7 +269,12 @@ def log_quota(text: str) -> list[tuple[datetime, dict]]:
                 found.append((line["at"], _dict(ast.literal_eval(line["text"].partition("quota used ")[2]))))
             except (ValueError, SyntaxError):
                 continue
-    return [(at, {window: share}) for window, (at, share) in _newest(found).items()]
+    return found
+
+
+def log_quota(text: str) -> list[tuple[datetime, dict]]:
+    """The newest reading of each window that a run log has: {window: share}, each with its instant."""
+    return [(at, {window: share}) for window, (at, share) in _newest(readings(parse_log(text))).items()]
 
 
 def log_caps(text: str) -> list[tuple[datetime, dict]]:
