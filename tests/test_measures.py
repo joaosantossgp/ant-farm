@@ -153,9 +153,18 @@ class Measures(unittest.TestCase):
         rows, problems = measures.measure([mine, Project(self.config("gone"))])
         self.assertEqual((rows[0]["overlapped"], len(problems)), (None, 1))  # nobody knows what ran there
 
+    def test_a_log_that_cannot_be_read_is_said_and_nobody_knows_what_overlapped(self):
+        mine = self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00")])
+        other = self.project([], {3: "10:00:00 --- 2030-13-01, issue #3\n"}, name="two")
+        rows, problems = measures.measure([mine, other])
+        self.assertEqual((rows[0]["overlapped"], problems), (None, ["two: the log of #3 could not be read: it has a time that does not exist"]))
+        with mock.patch.object(other, "_log", side_effect=PermissionError(13, "Access is denied")):
+            rows, problems = measures.measure([mine, other])
+        self.assertEqual((rows[0]["overlapped"], problems), (None, ["two: the log of #3 could not be read: Access is denied"]))
+
     def test_a_broken_line_and_a_project_without_a_driver_leave_the_others(self):
         rows, problems = measures.measure([self.project(["{broken", *TWO], {7: LOG}), Project(self.config("quiet", driver=False))])
-        self.assertEqual([row["number"] for row in rows], [7])
+        self.assertEqual([(row["number"], row["overlapped"]) for row in rows], [(7, None)])  # nobody knows when the broken one ran
         self.assertEqual(problems, ["one: its ledger has lines that cannot be read, left out: 1",
                                     "quiet: it has no driver here, so nothing is measured"])
 
@@ -178,6 +187,13 @@ class Measures(unittest.TestCase):
         self.assertEqual(measures.update([Project(self.config("one"))])[0], rows)
         self.assertEqual(measures.update([self.project([])])[0], rows)
         self.assertEqual(measures.update([])[0], rows)
+
+    def test_an_overlap_found_after_the_log_was_cleaned_is_kept(self):
+        (before,), _ = measures.update([self.project(TWO, {7: LOG})])
+        (self.root / "one/logs/runs/7/run.log").unlink()
+        other = self.project([line(3, "2030-01-01T23:00:00", "2030-01-02T00:30:00", "stopped: a doubt")], name="two")
+        self.assertEqual(measures.update([Project(self.config("one")), other])[0], [before | {"overlapped": True}])
+        self.assertEqual(measures.update([Project(self.config("one"))])[0], [before | {"overlapped": True}])
 
     def test_a_row_of_before_a_new_field_is_replaced(self):
         project = self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00")])  # no log: the new field is null too

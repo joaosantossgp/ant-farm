@@ -170,16 +170,21 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
             continue
         if bad:
             problems.append(f"{name}: its ledger has lines that cannot be read, left out: {', '.join(map(str, bad))}")
+            unread = True  # nobody knows when those runs were
         for issue in issues:
             try:
                 lines = project._log(project.folder, issue)
-            except (OSError, ValueError):
+            except FileNotFoundError:
                 lines = []  # the row says that there is no log
+            except (OSError, ValueError) as exc:
+                why = records.reason(exc) if isinstance(exc, OSError) else "it has a time that does not exist"
+                problems.append(f"{name}: the log of #{issue} could not be read: {why}")
+                lines, unread = [], True  # a killed start is only there
             tasks[project.config["repo"], issue] = [row for row in rows if row["issue"] == issue], lines
     runs = {task: _runs(rows, _starts(lines)) for task, (rows, lines) in tasks.items()}
 
     def alone(task: tuple[str, int]) -> bool | None:
-        """Whether no other run used the limit meanwhile. None: the records of a project were not read."""
+        """Whether no other run used the limit meanwhile. None: some record of a project was not read."""
         if any(began < end and start < ended for other, spans in runs.items() if other != task
                for start, end in spans for began, ended in runs[task]):
             return False
@@ -190,10 +195,15 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
 
 
 def _newer(old: dict | None, new: dict) -> dict:
-    """The row to keep. One that lost a figure, with no later run, is of records that are gone: the old one stays."""
-    if old and old["ended"] == new["ended"] and any(value is not None and new.get(name) is None for name, value in old.items()):
-        return old
-    return new | {"overlapped": True} if old and old["overlapped"] and not new["overlapped"] else new
+    """The row to keep. One that lost a figure, with no later run, is of records that are gone: the old one stays.
+    An overlap that either of them saw holds: the other run can be read only later, or be gone by now."""
+    if not old:
+        return new
+    lost = old["ended"] == new["ended"] and any(value is not None and new.get(name) is None for name, value in old.items())
+    row = old if lost else new
+    if old["overlapped"] or new["overlapped"]:
+        return row | {"overlapped": True, "missing": [name for name in row["missing"] if name != "overlapped"]}
+    return row
 
 
 def _table(path: Path) -> dict[tuple[str, int], dict]:

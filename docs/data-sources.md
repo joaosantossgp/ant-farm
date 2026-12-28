@@ -97,7 +97,7 @@ only reads in the followed projects.
 
 **Kept** in `%USERPROFILE%\.ant-farm\measures.jsonl`, one line of JSON for each task that was merged, all its runs together.
 No title, text of a log, name of a stage or path. A row that changed replaces the one before. One that lost a figure with no later run is
-of records that were cleaned, and the one before stays. When the file is broken the command says so and leaves it as it is.
+of records that were cleaned, and the one before stays, but an overlap found since is added to it. When the file is broken the command says so and leaves it as it is.
 
 What the records do not say is null, never 0, and `missing` names it. It also has `log` when there is none, or `part of the log` when a run
 of the ledger is not in it up to its end (5 minutes of slack). Then every figure marked "log" below is null: it would be short.
@@ -121,7 +121,7 @@ of the ledger is not in it up to its end (5 minutes of slack). Then every figure
 | `input`, `cache_read`, `cache_write`, `output`, `turns` | Log. The sum of what each line `author session N (…)` says, as `turns 12, input 10, cache_read 2000, cache_write 300, output 40`: each line is of that session alone | A session does not say it, as one that was killed |
 | `nominal_cost_usd` | Log. The `cost_usd` of those lines and of the reviews, summed: what the same tokens would cost by the list price. **Nobody pays it.** It is the best single figure to compare two tasks when the points are mixed with other work | A session or a review does not say it. A review with no line is not in it |
 | `points_five_hour`, `points_seven_day` | Points of 100 of each limit: the last reading of each run less its first, from the ledger and the log | A run has no two readings, or the share fell: the limit was renewed. A renewal hidden between two readings is not seen |
-| `overlapped` | Whether a run of another task, of any followed project, was on at the same time. The limit is of the whole account, so the points are then of both. What the person used by hand is in the points too, and nobody can tell | The records of a project could not be read |
+| `overlapped` | Whether a run of another task, of any followed project, was on at the same time. The limit is of the whole account, so the points are then of both. What the person used by hand is in the points too, and nobody can tell | A ledger, a line of it or a log of any followed project could not be read, and no overlap was seen. The command names it. While a ledger has a broken line, the points of every new row stay out of the averages |
 
 **The summary** has the same for each project and for each month, by the day of the merge: the tasks, and how many by day; the median, the 25th and the 75th
 percentile of the minutes, of the weight, of each kind of token and of the points, without the rows that overlapped; the part of each stage in the time of all of them; how many
