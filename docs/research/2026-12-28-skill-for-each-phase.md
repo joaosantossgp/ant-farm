@@ -7,16 +7,20 @@ usar em cada fase, e que prova existe de que ajuda. Nada foi instalado nem testa
 testes que outros publicaram.
 
 **O que descobrimos.** A maioria das habilidades não muda o resultado. No maior estudo que lemos, com 98 delas em tarefas de programação, 92 não fizeram
-diferença clara, 4 ajudaram e 2 atrapalharam. Um pacote famoso, o Superpowers, deixou o trabalho mais lento e caro, e duas das três IAs
-testadas resolveram menos tarefas com ele. Então vale escolher poucas, curtas, e provar cada uma.
+diferença clara, 4 ajudaram e 2 atrapalharam. Um pacote famoso, o Superpowers, foi testado com o Claude em 42 tarefas: resolveu 31 com ele e 31 sem ele,
+gastando mais que o dobro do tempo e do dinheiro. No Codex, outro programa, a IA mais forte resolveu menos tarefas com ele, a segunda quase o mesmo e a menor
+mais, e todas ficaram mais lentas. Então vale escolher poucas, curtas, e provar as que dá para provar.
 
 **A única com medida boa é a de construir, chamada Ponytail.** Ela pede a menor mudança que resolve a tarefa. Uma empresa que não a fez
 repetiu o teste do autor: saiu cerca de um terço menos código em tarefas bem descritas, com quase o mesmo acerto. O gasto ficou igual nas
-menores e caiu nas maiores.
+tarefas menores e caiu 15% nas maiores.
+
+**Mas outro teste achou um ganho bem menor:** cerca de 15% menos código e 10% menos gasto, com outra IA do Claude e tarefas de vários tipos. Não conseguimos
+abrir a página desse teste; os números vêm de um artigo que fala dele. Por isso vale provar aqui antes de contar com o ganho.
 
 **O mapa que propomos**
 
-- **Ideia:** Grilling. Faz perguntas numeradas, cada uma com uma resposta sugerida, como as que você já responde no app.
+- **Ideia:** Grilling. Faz várias perguntas de uma vez, cada uma com uma resposta sugerida. Precisa de ajuste: no meio de uma tarefa, o app só recebe uma pergunta por vez.
 - **Plano:** To-tickets. Corta o plano em tarefas pequenas e diz qual espera qual. Precisa de dois ajustes para obedecer às regras daqui.
 - **Visual:** Prototype. Mostra três versões de verdade, e você escolhe. Entre profissionais o gosto varia muito, então a escolha continua sua.
 - **Construir:** Ponytail.
@@ -29,10 +33,11 @@ depois qual habilidade trabalhou nela.
 
 **Quanto custa.** As habilidades são grátis, com licenças que permitem copiar e mudar. O que se gasta é o limite do Claude. A prova da primeira pede 30 execuções
 de tarefas antigas. Não sabemos quanto do limite isso usa, porque os números medidos não estão nesta pesquisa. Por isso ela
-é feita uma tarefa por vez, e para quando chegar ao teto que você marcar.
+é feita uma tarefa por vez, e para quando chegar ao teto que você marcar. Se o ganho for pequeno, 30 execuções podem não bastar para vê-lo.
 
 **O que arrisca.** Uma habilidade é uma ordem escrita por outra pessoa: uma versão nova pode mudar o que a IA faz. Por isso guardamos uma cópia fixa, lida
-antes, e nada se atualiza sozinho. O outro risco é piorar sem ninguém notar, e a prova existe para isso.
+antes, e nada se atualiza sozinho. O outro risco é piorar sem ninguém notar. Para construir, corrigir e revisar, uma prova em trabalho antigo protege disso.
+Para ideia, plano e visual essa prova não existe: nenhum programa sabe dizer qual pergunta, plano ou tela é melhor, e quem julga é você, usando.
 
 **Como se volta atrás.** Tira-se a habilidade do mapa, e a próxima tarefa já roda sem ela. O que foi entregue passou pelas mesmas conferências de sempre.
 
@@ -40,13 +45,13 @@ antes, e nada se atualiza sozinho. O outro risco é piorar sem ninguém notar, e
 
 Como as habilidades entram no trabalho dos agentes?
 
-- **Uma por fase, cada uma depois da prova**: você aprova o mapa acima; a de construir é provada primeiro em tarefas antigas, e as outras entram uma a uma
+- **Uma por fase, com prova onde dá**: construir, corrigir e revisar só entram depois de uma prova em trabalho antigo; ideia, plano e visual entram sem prova, uma de cada vez, e você julga pelo uso
 - **Só a de construir**: prova e usa apenas a que tem medida de fora; as outras fases ficam como hoje
 - **Todas do mapa de uma vez**: começa logo, mas se algo piorar não dá para saber qual delas foi
-- **O pacote Superpowers inteiro**: cobre quase todas as fases com um só autor; no teste que lemos ficou mais lento e caro, e só a menor das três IAs acertou mais com ele
+- **O pacote Superpowers inteiro**: cobre quase todas as fases com um só autor; no teste com o Claude gastou mais que o dobro e não resolveu mais tarefas
 - **Nenhuma por agora**: não custa nada nem arrisca nada; as regras do projeto continuam sendo o único guia
 
-Recomendada: Uma por fase, cada uma depois da prova. Só uma delas tem boa medida, e provar antes custa um pouco do limite em vez de custar entregas piores.
+Recomendada: Uma por fase, com prova onde dá. Só uma delas tem medida de fora; a prova protege as três fases que mexem no resultado, e nas outras três você vê o que a IA propôs antes de aceitar.
 
 ### Próximos passos
 
@@ -55,6 +60,8 @@ Recomendada: Uma por fase, cada uma depois da prova. Só uma delas tem boa medid
 - Montar a prova com cinco tarefas antigas: um programa repete cada uma com e sem a habilidade e compara os resultados
 - Provar a habilidade de construir: fica decidido com números se ela entra em todas as tarefas
 - Adaptar a habilidade de cortar o plano: as tarefas saem no formulário daqui, e nenhuma começa sem o seu sim
+- Adaptar a habilidade de perguntar: as perguntas chegam com opções para clicar, e no meio de uma tarefa vem uma por vez
+- Experimentar as habilidades de ideia, plano e visual: entram uma de cada vez, sem prova antes, e você diz se cada uma fica
 - Provar as habilidades de corrigir e revisar: erros antigos já conhecidos mostram se elas acham mais
 - Passar para programas o que a IA faz sem precisar: menos limite gasto e a mesma resposta todas as vezes
 
@@ -82,8 +89,9 @@ We did not see the skills of this page named in them, but of the second and the 
 ### Superpowers, the whole package
 
 - An engineer who works at OpenAI ran 42 real issues in Codex with and without it. The strongest model went from 65.5% to 54.8% solved, and its median cost from $0.75 to $2.19. The second went from 56.0% to 53.6%, and the smallest rose from 27.4% to 34.5%. All got slower. The version is not
-  stated, and no step was tested alone [4].
-- The same page cites a repetition by another person with Claude Code: more than twice the time and the cost, and no gain in solved tasks [4]. We did not find the original.
+  stated, no step was tested alone, and no margin of error is given [4]. The fall of the second is as much as one issue of 42, so we read it as "about the same" (our reasoning).
+- Another person repeated it on the same 42 issues with Claude Code and Fable 5.2, Superpowers v7.0.2, one run for each issue and side. Solved: 31 with and 31 without. Time went from 24.6 to 53.3 minutes and cost from $8.49 to $19.89, on average. The author gives a
+  range for the effect on solved issues from 13 points worse to 11 better [46]. This is the test closest to this project, which works with Claude.
 - Its maker says that version 6 is up to 50% faster and 60% cheaper **than the version before** [5]. That says nothing against no skill at all.
 - It starts by itself in each session, through a hook [6]. That is hard to combine with one skill for each phase.
 
@@ -101,7 +109,7 @@ Size: the bytes of the main text divided by 4, which is our estimate. The real c
 | Plan | Writing-plans, of Superpowers | MIT [6], v7.1.0 [12] | 2,580 | None of the skill |
 | Look | **Prototype**, the page on screens, of mattpocock/skills | MIT [10], v1.3.2 [11] | 2,380 in two files | None |
 | Look | Frontend-design, of Anthropic | Apache 2.0 [13], commit 41bbe19 of 2026-09-03 [14] | 2,350 | None by people was found |
-| Build | **Ponytail** | MIT [15], v5.4.0 [16] | 870 | Maker [17], and one repetition by others [18] |
+| Build | **Ponytail** | MIT [15], v5.4.0 [16] | 870 | Maker [17], one repetition by others [18], and a test with smaller gains, known second hand [47] |
 | Build | Test-driven-development, of Superpowers | MIT [6], v7.1.0 [12] | 2,390, and 2,070 more for its page on tests | Tests first in general: no gain, more tokens [19] |
 | Fix | **Diagnosing-bugs**, of mattpocock/skills | MIT [10], v1.3.2 [11] | 2,170 | None |
 | Fix | Systematic-debugging, of Superpowers | MIT [6], v7.1.0 [12] | 2,380 | None. Its text holds figures without a source [20] |
@@ -117,9 +125,11 @@ Exact commits behind the versions: v1.3.2 is `d1478fcb140db0b93c0c8df17bcfd31184
 
 - Helps: to ask when the request is vague. On tasks made vague on purpose, agents that could ask gained up to 74% over those that could not, but they were poor at telling a vague request from a clear one [26].
 - Fewer questions can do as well: a small model trained to ask what matters got the same result as a large one with 41% fewer questions [27].
-- Grilling asks in one round everything that can already be asked, numbered, each with a recommended answer, and looks up facts itself [28]. The table of #43 says "one question at a time"; the present version no longer does that. It fits the block of 1 to 8 questions with a recommended option of `docs/driver.md`.
+- Grilling asks in one round everything that can already be asked, numbered, each with a recommended answer, and looks up facts itself [28]. The table of #43 says "one question at a time"; the present version no longer does that.
+- **Grilling does not fit a run as it is.** `docs/driver.md` takes a block of 1 to 8 questions only in a comment on a task without a run; the state of a run holds one question, never a list. So inside a run it has to ask one at a time, or the standard has to change. On a task without a run, a round of more than 8
+  has to be split. Each question also needs 2 options or more with a meaning, while its text, as we read it, asks only for a recommended answer [28].
 - Brainstorming asks one at a time, and writes and commits a design document [29]. `docs/AGENTS.md` allows no plans there.
-- A program can check: at most 8 questions, 2 options or more in each, a recommended one among them. Not whether a question was needed.
+- A program can check: one question in a run, at most 8 in a comment, 2 options or more in each, a recommended one among them. Not whether a question was needed.
 
 **Plan.**
 
@@ -142,11 +152,13 @@ Exact commits behind the versions: v1.3.2 is `d1478fcb140db0b93c0c8df17bcfd31184
 
   | Tasks | Lines | Cost | Right, without and with |
   |---|---|---|---|
-  | 18 with checks, of the maker | 32% fewer | The same | 89 and 88 of 90 |
-  | 9 of Upstash, with hidden tests | 34% fewer | 15% less | 495 and 495 of 495 tests |
-  | 21 open ones, of the maker | 69% fewer | 50% less | 105 and 103 of 105, by an AI that judged |
+  | 18 with checks, of the maker, which the page calls small | 32% fewer | The same | 89 and 88 of 90 |
+  | 9 of Upstash, with hidden tests, which it calls larger | 34% fewer | 15% less | 495 and 495 of 495 tests |
+  | 21 open ones, of the maker, with no size given | 69% fewer | 50% less | 105 and 103 of 105, by an AI that judged |
 
-- **Expect the first two rows and not the third:** issues here say what is wanted. The gain can be smaller still, because `docs/workflow.md` already forbids an option or an abstraction without a need (our reasoning).
+- **Another test found much less.** JetBrains, which did not write it either, ran 80 pairs of tasks from SkillsBench with Sonnet 5 and Ponytail 4.8.4: 15.4% fewer lines and 10.3% less cost. The skill was cheaper on 46 tasks and dearer on 34; 65 were judged the same, 9 worse and 6 better. The page of JetBrains did not open, so
+  this is only what one article says of it [47]. The model, the version and the tasks are all others, since SkillsBench is about many kinds of work [3], so it does not say which of these made the gain smaller (our reasoning).
+- **Expect at most the first two rows, and not the third:** issues here say what is wanted. The gain can be smaller still, as in the test of JetBrains, and because `docs/workflow.md` already forbids an option or an abstraction without a need (our reasoning).
 - In its three failed runs, two of them with the skill, the agent asked for guidance and nobody was there [18]. Here a session can stop and ask, so that costs less.
 - Only sounds good: to order tests first. An engineer of Thoughtworks found no clear gain in quality, and 3 to 8.5 times the tokens, in a small trial with Sonnet 4.6 [19]. In another study the order without saying which tests matter raised what broke from 6.08% to 9.94%, with a small model [36]. In a third, asking for more or fewer tests made no significant
   difference to what was solved [37]. To **have** a test is another thing: Ponytail asks for one small test for logic that is not trivial [38], and the checks here run them.
@@ -184,7 +196,7 @@ Exact commits behind the versions: v1.3.2 is `d1478fcb140db0b93c0c8df17bcfd31184
 
 **We would take the first**, with only the text of the phase that runs. The trial has to use the same way, because the figures of Ponytail are of the skill as its maker delivers it, with its hooks (our reasoning; [18] does not say what the hooks add).
 
-What must be cut or answered before an unattended run: "ask the user" becomes the answer `blocked` with a question; starting other agents is left out where there is no tool; publishing, labels and commits belong to the driver.
+What must be cut or answered before an unattended run: "ask the user" becomes the answer `blocked` with one question, so a skill that asks several in a round, as Grilling does, is told to ask the one that matters most; starting other agents is left out where there is no tool; publishing, labels and commits belong to the driver.
 
 ### What an AI does and a rule could do
 
@@ -221,7 +233,9 @@ What must be cut or answered before an unattended run: "ask the user" becomes th
 | #89, say what a task usually takes | Small, and crosses Python and the page | The tests that came with it (`tests/test_land.py` holds some), the types and the build |
 | #91, up to eight questions in one comment | Crosses the reading of a text and the page. The newest commits show a correction for it, so there is something to miss. Perhaps too large: look first | The tests that came with it, and those of the correction, if it has any |
 | Where the agents lose time, `ant_farm/stumbles.py` | Arithmetic with thresholds, 156 lines | `tests/test_stumbles.py` |
-| Reading the researches, `ant_farm/reports.py` | One form with many broken cases, 168 lines | `tests/test_reports.py` |
+| Reading the researches, `ant_farm/reports.py` | One form with many broken cases. The file grew later with #97, which is no part of this task | `tests/test_reports.py`, as it was when the first version was merged |
+
+**The hidden tests are those of the merge commit of the task, never those of today**, which can ask for what came later. The only exception is a later correction of the same task, as in #91. The lines given are of today's files.
 
 The numbers of the last two issues, and the size and time of all five, were not found in the files; the driver has them. Left out: #76, whose result is memory measured by hand, and #65, where the owner picked a look.
 
@@ -236,7 +250,7 @@ The numbers of the last two issues, and the size and time of all five, were not 
 
 Then one reader, who does not know which is which, looks only at the pairs where the tests say the same and the changes differ a lot.
 
-**How many.** Five tasks, with and without, three times each: 30 runs, in alternating order. Upstash saw large differences between equal runs even with five of each [18], so this shows a large effect and not a small one. **Proposed bar, ours:** as many tasks right as without it, less one run at most; and then at least 15% less
+**How many.** Five tasks, with and without, three times each: 30 runs, in alternating order. Upstash saw large differences between equal runs even with five of each [18], so this shows a large effect and not a small one: a gain like the one in [47] could be missed. **Proposed bar, ours:** as many tasks right as without it, less one run at most; and then at least 15% less
 in cost or in lines. If it does worse, a third side gets a text of the same length about something else, as in [2]: that tells a bad skill from a prompt that is only too long.
 
 **What it uses of the limit.** Not known, and this repository holds no figure of it. `python -m ant_farm.measures` gives the points for each task of a project (`per_task`); multiplied by 30 that is a first estimate, too high because these runs have no review and no merge. Go task by task, 6 runs each, and stop at a share of the
@@ -246,17 +260,17 @@ week that the owner sets.
 
 - **Fix:** start from commits whose checks failed or whose review found a `must_fix`, and see whether the hidden correction passes.
 - **Review:** the list of old errors that `docs/research/2026-12-28-second-ai.md` proposes, "Reading first", serves here too. `/eval-builder` does something like it for `/code-review` only. It is in beta, needs Git Bash on Windows and telemetry on, reads each pull request three times, and advises 20 with a bug and 20 without [22].
-- **Idea and plan:** no program can say which is better. What can be counted: how many questions were answered with "you decide", and how many tasks went back for a missing decision.
+- **Idea, plan and look:** no trial on old tasks, because no program can say which is better. They enter one at a time and the owner judges them by use. What can be counted meanwhile: how many questions were answered with "you decide", and how many tasks went back for a missing decision.
 - Claude Code also has a command that runs a plugin with and without it and scores both [45]. It wants a plugin and tests of its own, so ours fits better.
 
 ## Recommendation
 
-Approve the map as the list of what may be tried, and let each skill in only after its trial. In this order:
+Approve the map as the list of what may be tried. **Build, fix and review enter only after a trial on old work. Idea, plan and look have no such trial:** they enter one at a time, and the owner judges them by use. In this order:
 
-1. **Ponytail for build**: the only one with a figure repeated by somebody else, the shortest of its phase, and the phase where a program can say who was right.
-2. **Grilling** and **To-tickets**, adapted: they work with the owner present, so a bad one is seen at once. The owner judges them by use.
-3. **Ponytail-review** and **Diagnosing-bugs**, when the list of old errors exists.
-4. **Prototype**, at the next visual round.
+1. **Ponytail for build**, after its trial: the only one with a figure repeated by somebody else, the shortest of its phase, and the phase where a program can say who was right.
+2. **Grilling**, then **To-tickets**, adapted and with no trial: the owner reads the questions and the tasks before anything is built from them, so a bad one is seen early.
+3. **Ponytail-review** and **Diagnosing-bugs**, each after its trial, when the list of old errors exists.
+4. **Prototype**, with no trial, at the next visual round: the owner sees the versions and picks.
 5. **None for deliver**, and the rules of the table above in its place.
 
 This is our reasoning from thin evidence. For five of the six skills nobody but the maker has published a measure that we found, and for four of them not even the maker. What would change the answer: a build trial that fails the bar. Then no skill is the default, and the rest waits.
@@ -271,8 +285,7 @@ model changes [4].
 - The texts of the skills first, then the studies, then tests by others. Most pages were read through a tool that answers questions about a page, so a detail of one can have been missed.
 - **The log of this session and its folder:** refused. Nothing else was tried to get in.
 - **The comments of #43**, which the issue names, were not in the files of this session. The address of this repository was not opened, because it has the name of its owner.
-- A test of Ponytail by JetBrains did not open (error 403), and an article about it on InfoQ came empty. The results of a search give smaller gains there: about 15% less code and 10% less cost. That was not read at its source, and does not count here; it is one more reason to try before trusting.
-- The original of the repetition of Superpowers with Claude Code was searched for and not found.
+- [The test of Ponytail by JetBrains](https://blog.jetbrains.com/ai/2026/07/ponytail-skill-claude-tested/) did not open (error 403, tried twice), and [an article about it on InfoQ](https://infoq.com/news/2026/08/ponytail-agent-skill-benchmark) came empty. Its figures here come from another article [47].
 - **Hairline**, named in #43: the one that turned up in a search draws line illustrations and is no guide for screens. Whether that is the one meant is not known, so it is not in the table.
 - A search for a measure of frontend-design by people found none, only scores of catalogues.
 - The history of git could not be read. The past tasks come from the files, from another research and from the newest commits shown at the start of the session.
@@ -280,7 +293,7 @@ model changes [4].
 ## Not proven
 
 - That any of these skills helps **in this project**. No run was made.
-- That a measure made with one model holds for another. The good figures of Ponytail are of Opus 5.5.
+- That a measure made with one model holds for another. The good figures of Ponytail are of Opus 5.5; the smaller ones, of Sonnet 5, were not read at their source.
 - What Ponytail does when only its text is given, without its hooks.
 - Which tools and rules the session that writes code has.
 - The exact tokens of each text, and that the pinned versions have the same size as the main branch.
@@ -336,3 +349,5 @@ model changes [4].
 43. [Ponytail-review: its text](https://raw.githubusercontent.com/DietrichGebert/ponytail/v5.4.0/skills/ponytail-review/SKILL.md), 2026-12-12, read 2026-12-28
 44. [Claude Code: run it from a program](https://code.claude.com/docs/en/headless), no date, read 2026-12-28
 45. [Claude Code: skills](https://code.claude.com/docs/en/skills), no date, read 2026-12-28
+46. [Superpowers on Claude Code, the same 42 issues](https://frictional.work/posts/superpowers-on-claude-code), 2026-12-18, read 2026-12-28
+47. [Does Ponytail cut the cost of Claude Code? An article that reports the test of JetBrains](https://capitalandcompute.net/blog/does-ponytail-cut-claude-code-costs/), 2026-07-28, read 2026-12-28
