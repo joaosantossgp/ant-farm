@@ -87,10 +87,8 @@ function Users({ projects, week }: { projects: Land[]; week: Fit }) {
   );
 }
 
-type Props = { plans: Plan[]; projects: Land[]; now: Date; onAsk: () => void; onClose: () => void };
-
-/** All there is to know of each limit, under its line. Esc or a click outside closes it. */
-export function LimitPanel({ plans, projects, now, onAsk, onClose }: Props): ReactNode {
+/** A panel under the header, at the right. Esc or a click outside closes it. */
+export function Corner({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useFocusBack(ref);
   useEffect(() => {
@@ -103,9 +101,20 @@ export function LimitPanel({ plans, projects, now, onAsk, onClose }: Props): Rea
   });
   return (
     <section
-      ref={ref} tabIndex={-1} aria-label="Limite" onKeyDown={(event) => { if (event.key !== "Escape") return; event.preventDefault(); event.stopPropagation(); onClose(); }}
+      ref={ref} tabIndex={-1} aria-label={label} onKeyDown={(event) => { if (event.key !== "Escape") return; event.preventDefault(); event.stopPropagation(); onClose(); }}
       className="part scroll-thin absolute right-screen top-[calc(22px+var(--spacing-control))] z-20 flex max-h-[calc(100%-36px-var(--spacing-control))] w-[25rem] max-w-[calc(100%-36px)] flex-col gap-[0.7rem] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel outline-none! transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0"
     >
+      {children}
+    </section>
+  );
+}
+
+type Props = { plans: Plan[]; projects: Land[]; now: Date; onAsk: () => void; onClose: () => void };
+
+/** All there is to know of each limit, under its line. */
+export function LimitPanel({ plans, projects, now, onAsk, onClose }: Props): ReactNode {
+  return (
+    <Corner label="Limite" onClose={onClose}>
       {plans.map(({ ai, limit, usage }) => {
         const { five_hour: short, seven_day: week } = limit;
         const at = [short, week].flatMap((fit) => fit?.at ?? []).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
@@ -121,6 +130,6 @@ export function LimitPanel({ plans, projects, now, onAsk, onClose }: Props): Rea
           </div>
         );
       })}
-    </section>
+    </Corner>
   );
 }
