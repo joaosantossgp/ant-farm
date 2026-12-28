@@ -1,0 +1,241 @@
+"""The parts of a project, which are the chambers of its nest: what was delivered in each, and the part of each task.
+
+It reads the main branch as the local git last saw it, and the branches of the tasks: without the network, without opening a work folder,
+and it writes nothing. `Parts` in ui/src/lib/bridge.ts says what each field of the answer is, and docs/data-sources.md the rules in words.
+"""
+from __future__ import annotations
+
+import os
+import re
+import threading
+import time
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from ant_farm import github, records
+
+MOST_PARTS, LEAST = 12, 0.03  # of the parts that the folders make: how many, and the share of the work that makes a folder one of them
+JUST = timedelta(minutes=10)  # one that nobody saw being merged is known at the next look at GitHub, up to 5 minutes later
+GIT_S, AGAIN_S = 60, 60  # the limit of one command, and how long after a failure it is tried again
+LATE = 10  # merges that the local git does not have yet: only the newest are looked for
+
+_PR = re.compile(r"Merge pull request #(\d+) |.*\(#(\d+)\)$")  # how GitHub calls a merge, and a pull request that became one commit
+_BESIDE = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e|docs?)/|(^|/)(test_[^/]*|conftest\.py|[^/]*(_test|[.-](test|spec))\.\w+)$|\.(md|mdx|rst)$", re.IGNORECASE)
+
+
+def wrong(config: dict) -> str | None:
+    """What is wrong with the keys of a project that say its parts."""
+    text = lambda value: isinstance(value, str) and value.strip()
+    given, titles = config.get("parts", []), config.get("file_sections", [])
+    if not isinstance(titles, list) or not all(map(text, titles)):
+        return "file_sections must be a list of titles"
+    if not isinstance(given, list) or not all(isinstance(part, dict) and part.keys() == {"name", "paths"} and text(part["name"])
+                                              and isinstance(part["paths"], list) and part["paths"] and all(map(text, part["paths"])) for part in given):
+        return "parts must be a list, and each one has a name and its paths, a list with at least one"
+    if "parts" in config and not given:
+        return "parts is empty: leave it out, and the folders make them"
+    if twice := [name for name, times in Counter(part["name"] for part in given).items() if times > 1]:
+        return f"two parts are called {twice[0]}"
+    paths = [path for part in given for path in part["paths"]]
+    if odd := next((path for path in paths if "\\" in path or path.startswith(("/", "./"))), None):
+        return f"a path of the parts begins at the root of the project and has / between its folders: {odd}"
+    if twice := [path for path, times in Counter(paths).items() if times > 1]:
+        return f"two parts have the path {twice[0]}"
+    return None
+
+
+def voting(paths: list[str]) -> list[str]:
+    """The files that say where a change belongs. Tests and documents follow the code they came with, and count only alone."""
+    return [path for path in paths if not _BESIDE.search(path)] or paths
+
+
+def most(paths: list[str], part_of: Callable[[str], str | None]) -> str | None:
+    """The part that has most of the files. None: no part has any, or two have as many."""
+    found = Counter(filter(None, map(part_of, voting(paths)))).most_common(2)
+    return found[0][0] if found and (len(found) == 1 or found[0][1] > found[1][1]) else None
+
+
+def finder(prefixes: dict[str, str]) -> Callable[[str], str | None]:
+    """Says the part of a path: `prefixes` has the part of each one, and the longest that fits wins."""
+    longest = sorted(prefixes.items(), key=lambda item: -len(item[0]))
+    return lambda path: next((part for prefix, part in longest if f"{path}/".startswith(prefix)), None)
+
+
+def from_folders(changes: list[list[str]], tree: list[str]) -> list[str]:
+    """The folders that are the parts of a project without a list: those where the work lands, by their names. `changes`: the files of each
+    merge, the oldest first. `tree`: the files there are now.
+
+    A folder with less than LEAST of the work is none. One with more than a quarter of it gives way to the folders in it, and so does one that
+    only holds another. What is left in it alone keeps it as a part too, when it is not less than LEAST.
+    The newest merges do not count, up to a fifth of them, so the list is not another one after each merge."""
+    changes = changes[:len(changes) - len(changes) % (1 << max(0, len(changes).bit_length() - 3))]
+    folders = {path.rpartition("/")[0] for path in tree}
+    weight, inside = Counter(), defaultdict(set)
+    for files in changes:
+        # Not what was in a folder that is gone, nor what is for the tools, as .github
+        files = [path for path in voting(files) if path.rpartition("/")[0] in folders and not path.startswith(".")]
+        for path in files:
+            weight[""] += 1 / len(files)
+            above = path.rpartition("/")[0]
+            while above:
+                weight[above] += 1 / len(files)
+                inside[above.rpartition("/")[0]].add(above)
+                above = above.rpartition("/")[0]
+    least = LEAST * weight[""]
+
+    def held(folder: str) -> list[str]:
+        return [one for one in inside[folder] if weight[one] >= least]
+
+    found, opened = dict(sorted(((one, weight[one]) for one in held("")), key=lambda item: (-item[1], item[0]))[:MOST_PARTS]), set()
+    while True:
+        for folder in sorted(found, key=lambda one: (-found[one], one)):
+            into = [] if folder in opened else held(folder)
+            rest = weight[folder] - sum(weight[one] for one in into)
+            only_holds = len(into) == 1 and rest < weight[folder] / 10
+            if into and len(found) - 1 + len(into) + (rest >= least) <= MOST_PARTS and (
+                    only_holds or len(found) < 3 or found[folder] > weight[""] / 4):
+                del found[folder]
+                found |= {one: weight[one] for one in into} | ({folder: rest} if rest >= least else {})
+                opened.add(folder)
+                break
+        else:
+            return sorted(found)
+
+
+def _merges(log: str) -> list[tuple[int, int | None, list[str]]]:
+    """Each change of the main branch, the newest first: when, the number of its pull request, and its files."""
+    found = []
+    for block in log.split("\0")[1:]:
+        head, *files = block.split("\n")
+        at, _, title = head.partition(" ")
+        pr = _PR.match(title)
+        found.append((int(at), pr and int(pr[1] or pr[2]), [path for path in files if path]))
+    return found
+
+
+class Parts:
+    """What the window knows of the parts of one project."""
+
+    def __init__(self, config: dict) -> None:
+        self.root = config["root"]
+        self.given = [{"id": part["name"], "name": part["name"]} for part in config.get("parts", ())]
+        self._prefixes = {path: part["name"] for part in config.get("parts", ()) for path in part["paths"]}
+        self.history: dict | None = None  # of the last reading that worked, by `_read`
+        self.why: str | None = None
+        self.reading = False
+        self.opened = datetime.now().astimezone()
+        self._places: dict[int, str | None] = {}  # the part of each task by its branch or its text, and `_late` that of each
+        self._late: dict[int, str | None] = {}  # merged pull request that is not in the local git yet
+        self._mark: tuple | None = None
+        self._tried = float("-inf")
+
+    def look(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]]) -> None:
+        """Read on beside, when the main branch or the last look at GitHub is another one. `heads`: the commits and branches of each task."""
+        mark = (gh and gh["at"], *map(_changed, (".git/refs/remotes/origin", ".git/packed-refs"), (self.root,) * 2))
+        if self.reading or mark == self._mark and (self.why is None or time.monotonic() - self._tried < AGAIN_S):
+            return
+        self.reading, self._mark, self._tried = True, mark, time.monotonic()
+        threading.Thread(target=self._look, args=(gh, heads), daemon=True).start()
+
+    def _look(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]]) -> None:
+        why = None
+        for step in (lambda: self._read(f"origin/{gh['base']}" if gh else "origin/HEAD"), lambda: gh and self._place(gh, heads(gh))):
+            try:
+                step()
+            except Exception as exc:  # whatever failed, the page says so and keeps what it had
+                why = why or str(exc) or type(exc).__name__
+        self.why, self.reading = why, False
+
+    def _git(self, *command: str) -> str:
+        return github.run(["git", "-C", self.root, "-c", "core.quotePath=false", *command], GIT_S)
+
+    def _read(self, main: str) -> None:
+        """Makes `history` new: {"head", "merges", "tree", "find", "list", "prs": {number: (part, when)}}. It goes on from the one before, when that
+        commit is still in the main branch."""
+        if not Path(self.root).is_dir():
+            raise RuntimeError("The folder of the project does not exist")
+        before, head = self.history, self._git("rev-parse", "--verify", f"{main}^{{commit}}").strip()
+        if before and before["head"] == head:
+            return
+        try:
+            goes_on = before and self._git("merge-base", before["head"], head).strip() == before["head"]
+        except RuntimeError:
+            goes_on = False  # the history was written again, and has nothing of the old one
+        merges = _merges(self._git("log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=%x00%ct %s",
+                                   f"{before['head']}..{head}" if goes_on else head)) + (before["merges"] if goes_on else [])
+        tree = self._git("ls-tree", "-r", "--name-only", head).splitlines()
+        if self.given:
+            parts, find = self.given, finder(self._prefixes)
+        else:
+            folders = from_folders([files for _, _, files in reversed(merges)], tree)
+            called = Counter(folder.rpartition("/")[2] for folder in folders)
+            parts = [{"id": folder, "name": _said(last) if called[last := folder.rpartition("/")[2]] == 1 else folder} for folder in folders]
+            find = finder({f"{folder}/": folder for folder in folders})
+        size = Counter(map(find, tree))
+        self.history = {
+            "head": head, "merges": merges, "tree": tree, "find": find, "list": [part | {"size": size[part["id"]]} for part in parts],
+            "prs": {pr: (most(files, find), at) for at, pr, files in reversed(merges) if pr}}
+
+    def _place(self, gh: dict, heads: dict[int, list[str]]) -> None:
+        """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names."""
+        find = self.history["find"] if self.history else finder(self._prefixes)
+        names = {issue["issue"]: issue["names"] for issue in (*gh["ready"], *gh["waiting"], *gh["issues"].values())}
+        self._places |= {number: most(self._changed(gh, heads.get(number, [])) or [self._whole(name, find) for name in names[number]], find)
+                         for number in names}
+        merged = {number: pr["headRefOid"] for number, pr in gh["prs"].items() if pr.get("state") == "MERGED"} | {pr["pr"]: pr["head"] for pr in gh["merged"]}
+        late = sorted(merged.keys() - (self.history["prs"] if self.history else ()))[-LATE:]
+        self._late = {number: part for number in late if (part := most(self._changed(gh, [merged[number]]), find))}
+
+    def _changed(self, gh: dict, heads: list[str]) -> list[str]:
+        """The files that the first of `heads` this git knows, and that changed any, changed since it left the main branch."""
+        for head in heads:
+            try:
+                if files := self._git("diff", "--name-only", "--no-renames", f"origin/{gh['base']}...{head}", "--").splitlines():
+                    return files
+            except (RuntimeError, OSError):
+                continue  # it was never here, or it is gone
+        return []
+
+    def _whole(self, name: str, find: Callable[[str], str | None]) -> str:
+        """A path of an issue from the root of the project on. Many leave its beginning out, and that is no doubt while all that end so are of one part."""
+        if find(name) or not self.history:
+            return name
+        fits = [path for path in self.history["tree"] if f"/{name.strip('/')}/" in f"/{path}/"]
+        return fits[0] if len(set(map(find, fits))) == 1 else name
+
+    def answer(self, now: datetime, merged: list[dict], tasks: dict[int, float | None]) -> dict:
+        """`merged`: what the board says was delivered. `tasks`: how much of each of the others is built."""
+        history, since = self.history, records.week(now).timestamp()
+        parts = history["list"] if history else [part | {"size": None} for part in self.given] or None  # [] is a project without folders
+        known, prs = {part["id"] for part in parts or ()}, history["prs"] if history else {}
+
+        def place(item: dict) -> str | None:
+            part = prs[item["pr"]][0] if item["pr"] in prs else self._late.get(item["pr"]) or self._places.get(item["issue"])
+            return part if part in known else None
+
+        late = [(place(item), item["at"].timestamp()) for item in merged if item["pr"] and item["pr"] not in prs]
+        grains = [*prs.values(), *late] if history else []
+        ever, lately = Counter(part for part, _ in grains), Counter(part for part, at in grains if at >= since)
+        count = lambda part: {"delivered": ever[part] if history else None, "recent": lately[part] if history else None}
+        return {
+            "list": parts and [part | count(part["id"]) for part in parts], "lost": count(None) if history else None,
+            "reading": self.reading and history is None, "why": self.why,
+            "tasks": {issue: {"part": part if (part := self._places.get(issue)) in known else None, "cut": cut} for issue, cut in tasks.items()}
+            | {item["issue"]: {"part": place(item), "cut": 1.0} for item in merged if item["issue"] not in tasks},
+            "done": [item["issue"] for item in merged if self.opened <= item["at"] and now - item["at"] < JUST]}
+
+
+def _said(folder: str) -> str:
+    words = re.sub(r"[_-]+", " ", folder).strip()
+    return words[:1].upper() + words[1:]
+
+
+def _changed(name: str, root: str) -> int | None:
+    """When a file or folder of git changed. None: it is not there, as in a work folder of another clone, and then only a look at GitHub is a reason
+    to read again."""
+    try:
+        return os.stat(Path(root) / name).st_mtime_ns
+    except OSError:
+        return None

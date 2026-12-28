@@ -267,3 +267,14 @@ hard rule 2 of `AGENTS.md`. How, and why so:
 
 `docs/driver.md`, with a version. The window has no case of its own for any project or AI: what one lacks is said by `--check-projects`. A driver
 that says no version counts as version 1, because the first one was written before there was a number.
+
+## 2026-12-28: what was delivered in each part comes from the local git
+
+The nest by parts needs, for each merged pull request, its files. GitHub has them, but hundreds of pull requests are many pages, again at each opening.
+The clone of the project has all of its history here, answers in a second and needs no network. The price is that it knows a merge only
+after somebody fetched it, and the window never does: that would write in the project. What the board already knows was delivered fills that gap.
+
+- **Read again at each opening, and in no file of ours.** It takes a second or two, in the background, and the paths are of the followed projects.
+- **The person says the parts, in the config; without that, a rule and never an AI.** A rule gives folders, which is what the project is made of and not
+  how the person calls it, but it gives the same ones every day.
+- **Only commits count for the part of a task that runs**, not the files being written: to look at those would be in the way of the agent.

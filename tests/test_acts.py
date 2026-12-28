@@ -124,7 +124,7 @@ class Acts(Demo):
         self.config.write_text(json.dumps({"projects": [self.with_driver(self.root), self.with_driver(self.root / "blog", "Blog")]}), encoding="utf-8")
         (self.root / "blog/logs").mkdir(parents=True)
         for patch in (mock.patch.dict(os.environ, {"ANT_FARM_SHARED": str(self.shared), "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--x"}),
-                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(Project, "look_at_github"),
+                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(Project, "look_at_github"), mock.patch.object(Project, "look_at_parts"),
                       mock.patch.object(acts, "yes", lambda words: self.asked.append(words) or True)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -1041,11 +1041,11 @@ class FromOutside(unittest.TestCase):
         talks = [[], [ours], [ours, theirs], [ours, theirs, helper], [theirs, gone]]
 
         def issue(number: int, comments: list) -> dict:
-            return {"number": number, "title": "Paint", "state": "OPEN", "labels": {"nodes": []}, "blockedBy": {"nodes": []}, "body": "",
+            return {"number": number, "title": "Paint", "state": "OPEN", "labels": {"nodes": []}, "blockedBy": {"nodes": []}, "body": "## Files\n`doors/blue.py`",
                     "comments": {"nodes": comments}, "timelineItems": {"nodes": []}}
 
         def closes(number: int, fork: bool, closed: int) -> dict:
-            return {"number": number, "isCrossRepository": fork, "closingIssuesReferences": {"nodes": [{"number": closed}]}}
+            return {"number": number, "isCrossRepository": fork, "headRefOid": f"c{number}", "closingIssuesReferences": {"nodes": [{"number": closed}]}}
 
         page = {"defaultBranchRef": {"name": "main"}, "waiting": {"totalCount": 5, "nodes": [issue(*one) for one in enumerate(talks)]},
                 "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 2, "nodes": [closes(20, False, 7), closes(21, True, 7), closes(22, True, 8)]},
@@ -1057,10 +1057,11 @@ class FromOutside(unittest.TestCase):
         self.assertEqual([(one["comment"] and (one["comment"]["by"], one["comment"]["text"]), one["outsider"] and (one["outsider"]["by"], one["outsider"]["at"].day))
                           for one in found["waiting"]],
                          [(None, None), (("ana", "Which color?"), None), (("ana", "Which color?"), ("zed", 2)), (("bia", "Which door?"), None), (None, (None, 4))])
-        self.assertEqual(found["closing"], {7: 20})
+        self.assertEqual((found["closing"], found["heads"], found["waiting"][0]["names"]), ({7: 20}, {7: "c20"}, []))
         with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
                 json.dumps({"data": {"repository": page | {"p5": {}, "p6": {}}}}) if command[0] == "gh" else "")):
-            github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}}, set(), {5, 6}, {6})
+            found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}, "file_sections": ["Files"]}, set(), {5, 6}, {6})
+        self.assertEqual(found["waiting"][0]["names"], ["doors/blue.py"])
         self.assertRegex(asked[-2], r"p5: pullRequest\(number: 5\) \{ [^}]+ \} \}")
         self.assertRegex(asked[-2], r"p6: pullRequest\(number: 6\) \{ [^}]+ \} title body isCrossRepository \}")
         self.assertIn("comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }", asked[0])
