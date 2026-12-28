@@ -521,6 +521,20 @@ test("nest: no leaf lies under the list at its left nor under the card at its ri
   nest.close();
 });
 
+test("nest: a chamber from near lies between the list and the sheet, and nothing is dug again for it", async () => {
+  const { nest, show, asked, said, hear } = await nested("little");
+  nest.margin = { left: 300, top: 64, right: 0, bottom: 60 };
+  show([{}]);
+  nest.open();
+  for (const right of [440, 520]) {
+    const before = asked.length;
+    nest.near("a", right);
+    hear("click", (300 + 1366 - right) / 2, 64 + (708 - 64) * 0.46);
+    assert.deepEqual([said.pop(), asked.length - before, asked.at(-1)!.k > 1.4], ["a", 1, true]); // only its picture was asked
+  }
+  nest.close();
+});
+
 test("nest: a leaf in the queue keeps its button when its part is known", async () => {
   const { nest, show, tags } = await nested("normal");
   show([{ part: null }, {}]);
