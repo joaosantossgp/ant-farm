@@ -281,7 +281,7 @@ export function Home() {
               </aside>
             ) : null}
             {open === "reports" ? <Reports key={here.id} land={here.land} name={report} behind={board?.parts.behind ?? null} now={now} style={{ width: wide }} onOpen={setReport} onBack={() => setReport(null)} onClose={() => setOpen(null)} /> : null}
-            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: wide }}onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
+            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: wide }} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
             <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "delivered" || open === "ideas" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
           </>
         ) : places.length ? (

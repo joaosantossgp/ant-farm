@@ -19,7 +19,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   read beside it.
 - **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
   read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
-- **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched. No screen asks for them yet. Their form: `docs/driver.md`.
+- **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched, asked by `Api.researches` and `Api.research`, only when the
+  person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
