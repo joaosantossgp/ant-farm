@@ -228,7 +228,7 @@ class Project:
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),
             "needs": needs, "running": running, "lock": lock["state"],
-            "last_run": {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
+            "last_run": {**{key: rows[-1][key] for key in ("issue", "title", "result", "ended")}, "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": following, "delivered": delivered,
             "parts": self.parts.answer(now, delivered or [], built, waits=gh is not None or self.failed is None),
             "quota": records.quota(rows or [], self._logs(), now),

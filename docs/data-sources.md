@@ -129,35 +129,46 @@ summary and what could not be read. The window brings the table up to date only 
 only reads in the followed projects.
 
 **Kept** in `%USERPROFILE%\.ant-farm\measures.jsonl`, one line of JSON for each task that was merged, all its runs together.
-No title, text of a log, name of a stage or path. A row that changed replaces the one before. One that lost a figure with no later run is
+Numbers, names of tools and labels: no title, text of a log, name of a stage or path. A row that changed replaces the one before. One that lost a figure with no later run is
 of records that were cleaned, and the one before stays, but an overlap found since is added to it. When the file is broken the command says so and leaves it as it is.
 
 What the records do not say is null, never 0, and `missing` names it. It also has `log` when there is none, or `part of the log` when a run
 of the ledger is not in it up to its end (5 minutes of slack). Then every figure marked "log" below is null: it would be short.
 
+**Where the ledger and the log say the same thing, the ledger wins:** `ai`, `stages`, `refused`, `refused_by_tool` and `reviews`. The log is for what the ledger does not say, as in
+the lines of before 2026-12-28. What a run took (`docs/driver.md`) is of that run alone, so a figure of the whole task needs it in the line of every run: without one, or with a start that
+was killed and left no line, the ledger does not say it. While the log is there and cannot be read, nobody knows of such a start: these figures and the points
+are null, and the next command that can read it replaces the row. A row kept before these fields has none of them, and that is "not known" too. `usage` of the ledger is not used here: it does not say whether the reviews are in it.
+
 | Field | From | Null when |
 |---|---|---|
 | `project`, `number`, `pr` | The `repo` of the config, and the ledger | The ledger has no `pr` |
 | `how` | `merged` by the driver, or `merged by somebody else` | |
-| `ai`, `effort` | The last `model:` line of the log, or the `ai` of the ledger; the last session | Neither says it |
+| `ai`, `effort` | The last `ai` of the ledger, or the last `model:` line of the log; the last session | Neither says it |
 | `started`, `merged`, `ended` | The first run; the end of the stage `Merge` in the log, or of the run; the last line of the ledger that says merged. **When somebody else merged it, `merged` is when the driver saw it**, by its line `merged: PR #N`, and not the hour of the merge, which can be long before | `merged`: somebody else merged it, and the log has no such line |
 | `minutes` | Each run from its start to its end, by the ledger and the log together, the wait for GitHub included and the time between runs not. A killed start is only in the log. A start refused before stage 3 is no run | No run is known |
 | `starts` | How many times it was started, also to go on after a yes | No run is known |
-| `stages` | Log. Minutes by the number of the stage. One that never ended goes up to the next, or to the last line | |
+| `files`, `added`, `removed` | Ledger. The size of the change: `change` of the newest line that has it. It is of the whole pull request, so the lines do not add up | No line has it |
+| `memory_mb` | Ledger. The largest `peak_private_mb` of its runs: the driver and all that it started | A run does not say it |
+| `checks_minutes`, `review_minutes` | Ledger. `checks_s` and `review_s` of the stage 7 of every run, summed | A run or one of its stages 7 does not say it, or it had none |
+| `findings` | Ledger. One for each review, in their order: how many `must_fix`, `should_fix` and `nice_to_have`. Null in place of a number: that review gave no verdict | A run does not say its reviews. Empty: there was none |
+| `labels` | Ledger. Those of the issue, of the newest line that has them | No line has them |
+| `stages` | Ledger, or log. Minutes by the number of the stage. In the log one that never ended goes up to the next, or to the last line | |
 | `ai_minutes` | Log. The stages called `Author session`, and the seconds of a session that ended inside another stage | No such stage |
 | `github_minutes` | Log. The stages whose name begins with `Wait for` | No such stage |
 | `green_minutes` | From the last line `green: ` to `merged` | There is no such line: the driver writes it only for what it holds for the person, so the task waited for nobody |
 | `sessions`, `corrections` | Log. Sessions of the author, and those that were neither the first nor went on with one | No session |
 | `rounds` | Log. Waits for a review that came after new work of the author. One that only goes on in a later start is the same | No stage that waits for a review |
-| `reviews` | Log. The reviews that answered, by the lines `review: N turns, cost_usd N`. They are not in `sessions`, nor their turns in `turns` | No such line |
-| `refused` | Log. Lines `refused: <tool>` | The log has no line of a tool |
+| `reviews` | Ledger: how many are in `findings`. Or log: the reviews that answered, by the lines `review: N turns, cost_usd N`. They are not in `sessions`, nor their turns in `turns` | Neither says it |
+| `refused`, `refused_by_tool` | Ledger, or the lines `refused: <tool>` of the log. How many calls were not let through, and how many of each tool, by its name | A run does not say it, and the log has no line of a tool |
 | `input`, `cache_read`, `cache_write`, `output`, `turns` | Log. The sum of what each line `author session N (…)` says, as `turns 12, input 10, cache_read 2000, cache_write 300, output 40`: each line is of that session alone | A session does not say it, as one that was killed |
 | `nominal_cost_usd` | Log. The `cost_usd` of those lines and of the reviews, summed: what the same tokens would cost by the list price. **Nobody pays it.** It is the best single figure to compare two tasks when the points are mixed with other work | A session or a review does not say it. A review with no line is not in it |
 | `points_five_hour`, `points_seven_day` | Points of 100 of each limit: the last reading of each run less its first, from the ledger and the log | A run has no two readings, or the share fell: the limit was renewed. A renewal hidden between two readings is not seen |
 | `overlapped` | Whether a run of another task, of any followed project, was on at the same time. The limit is of the whole account, so the points are then of both. What the person used by hand is in the points too, and nobody can tell | A ledger, a line of it or a log of any followed project could not be read, and no overlap was seen. The command names it. While a ledger has a broken line, the points of every new row stay out of the averages |
 
 **The summary** has the same for each project and for each month, by the day of the merge: the tasks, and how many by day; the median, the 25th and the 75th
-percentile of the minutes, of the weight, of each kind of token and of the points, without the rows that overlapped; the part of each stage in the time of all of them; how many
+percentile of the minutes, of the weight, of each kind of token, of the points, without the rows that overlapped, of the files, of the `lines` (added and removed together) and of the memory;
+`minutes_by_size`, the minutes of the tasks of up to 100 lines, of 101 to 400 and of more, which say how the time grows with the size; the part of each stage in the time of all of them; how many
 needed a correction, a second start, or either. The **weight** of a task is its nominal cost with the median of its own project as 1, so it is never read as money. The points
 also have `per_task`, their sum over the number of those tasks: a limit is read in whole points, so the median of small tasks can be 0, and they are not free. `beside` counts the rows that overlapped, `minutes` in `stages` is the
 mean of all of them together in a task, and `waited` has the same three figures of `green_minutes`, without what somebody else merged; its `of` counts the tasks that say whether they waited. Each figure says how many tasks are behind it. Under 5 tasks there is only
@@ -189,14 +200,14 @@ findings for each project, the one that costs the most minutes first. It does no
 | Field | What it says |
 |---|---|
 | `error`, `note` | Why nobody could look: the table or the rows cannot be read, no task is measured yet, or under 5 of them. `findings` is then null, or there is no project at all. An empty list means that nothing stood out |
-| `kind`, `figure`, `means` | What stands out, how much, and what the figure is. `stage` is the number of the stage that takes the most time |
+| `kind`, `figure`, `means` | What stands out, how much, and what the figure is. `stage` is the number of the stage that takes the most time. `tool` is the one refused most, `tool_calls` how many times, and `tool_from` how many of the tasks with a refused tool name theirs. A row of before has only their number: when all are so, `tool` says that it is not known |
 | `tasks`, `of`, `where` | In how many tasks it shows, of how many that say it, and the numbers of up to three where it shows most |
 | `minutes`, `minutes_from` | What it cost in all, and from how many of those tasks. The rows have no minutes of a correction, of a start or of a refused tool, so each is **an even part**: of the time of the AI by its sessions or its turns (no more refused tools than turns are counted), or of the time of the task by its starts. The same minute can be in two findings: never add them up |
 | `left_out` | The kinds that stand out too, and found no place among the five |
 | `looked` | For each kind, how many tasks say it, how many do not (`missing`), and whether they are enough. A kind without enough gives no finding, and that is not "nothing found" |
 
-A start that only merges what the driver held for the person is not counted as started again. The wait of a task that somebody else merged is
-missing, because its hour is not of the merge. The rows count the refused tools and do not name them, so `tool` says that it is not known.
+A start that only merges what the driver held for the person is not counted as started again. Without a whole log nobody knows whether there was one: a task with two starts is then
+missing, and one with three or more counts, because only one of them can be that. The wait of a task that somebody else merged is missing, because its hour is not of the merge.
 
 ## GitHub
 

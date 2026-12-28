@@ -59,6 +59,20 @@ def line(issue: int, started: str, ended: str, result: str = "merged", before: f
 TWO = [line(7, "2030-01-01T23:30:00", "2030-01-02T01:00:00", "held", 0.1, 0.4), line(7, "2030-01-04T09:00:00", "2030-01-04T09:12:00", "merged", 0.5, 0.5)]
 
 
+# The same two runs, by a driver that says what each took, and what their row says then.
+FOUND, NO_VERDICT = {"must_fix": 1, "should_fix": 2, "nice_to_have": 0}, {"must_fix": None, "should_fix": None, "nice_to_have": None}
+TOOK = [
+    TWO[0] | {"ai": "Demo AI", "stages": [{"stage": 4, "kind": "first", "seconds": 2400}, {"stage": 7, "seconds": 1200, "checks_s": 600, "review_s": 900},
+                                          {"stage": 4, "kind": "fix", "seconds": 600}, {"stage": 7, "seconds": 1200, "checks_s": 300, "review_s": 0}],
+              "memory": {"free_start_mb": 4000, "peak_mb": 1500, "peak_private_mb": 1200}, "change": {"files": 3, "added": 40, "removed": 2},
+              "labels": ["ready"], "refused": {"Bash": 2, "mcp__demo__open": 1}, "reviews": [{"head": "a secret", **FOUND}, {"head": "b", **NO_VERDICT}]},
+    TWO[1] | {"ai": "Demo AI", "stages": [{"stage": 7, "seconds": 600, "checks_s": 60, "review_s": 0}, {"stage": 9, "seconds": 90}],
+              "memory": {"peak_mb": 500, "peak_private_mb": 300.4}, "change": {"files": 6, "added": 90, "removed": 30},
+              "labels": ["ready", "size:small"], "refused": {"Bash": 1}, "reviews": []}]
+SAID = {"stages": {"4": 50, "7": 50, "9": 1.5}, "refused": 4, "refused_by_tool": {"Bash": 3, "mcp__demo__open": 1}, "files": 6, "added": 90, "removed": 30,
+        "memory_mb": 1200, "checks_minutes": 16, "review_minutes": 15, "reviews": 2, "findings": [FOUND, NO_VERDICT], "labels": ["ready", "size:small"]}
+
+
 class Measures(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -93,14 +107,43 @@ class Measures(unittest.TestCase):
             "started": local("2030-01-01T23:30:00"), "merged": local("2030-01-04T09:12:00"), "ended": local("2030-01-04T09:12:00"),
             "minutes": 102, "green_minutes": 56 * 60 + 12, "starts": 2,
             "stages": {"1": 0, "4": 50, "7": 50, "8": 0, "9": 2}, "ai_minutes": 50, "github_minutes": 50,
-            "sessions": 2, "corrections": 1, "rounds": 2, "reviews": 1, "refused": 1,
+            "sessions": 2, "corrections": 1, "rounds": 2, "reviews": 1, "refused": 1, "refused_by_tool": {"Bash": 1},
             "input": 20, "cache_read": 4000, "cache_write": 600, "output": 80, "turns": 17, "nominal_cost_usd": 3,
-            "points_five_hour": 30, "points_seven_day": 30, "overlapped": False, "missing": []})
+            **dict.fromkeys(measures.OF_LEDGER),
+            "points_five_hour": 30, "points_seven_day": 30, "overlapped": False, "missing": [*measures.OF_LEDGER]})
+
+    def test_what_the_ledger_says_of_each_run_wins_over_the_log(self):
+        row = self.only(self.project(TOOK, {7: LOG}))
+        self.assertEqual({name: row[name] for name in SAID}, SAID)
+        self.assertEqual((row["ai"], row["turns"], row["missing"]), ("Demo AI", 17, []))
+        gone = self.only(self.project(TOOK, name="two"))  # and it is there without the log
+        self.assertEqual({name: gone[name] for name in SAID}, SAID)
+        self.assertEqual((gone["missing"][0], gone["turns"]), ("log", None))
+
+    def test_a_line_that_does_not_say_it_leaves_no_figure_that_would_be_short(self):
+        sums = ("memory_mb", "checks_minutes", "review_minutes", "findings")
+        old = self.only(self.project([TWO[0], TOOK[1]], {7: LOG}))  # the first run is of before
+        self.assertEqual([old[name] for name in sums], [None] * 4)
+        self.assertEqual((old["files"], old["added"], old["refused"], old["stages"]["4"], old["reviews"]), (6, 90, 1, 50, 1))  # the rest is of the log
+        self.assertEqual(self.only(self.project([TOOK[0], TWO[1]]))["files"], 3)  # the newest line that says it
+        killed = "08:00:00 --- 2030-01-01, issue #7\n08:00:00 stage 4 started: Author session\n08:10:00 Bash dir\n"
+        row = self.only(self.project(TOOK, {7: killed + LOG}))  # it left no line
+        self.assertEqual(([row[name] for name in sums], row["refused"], row["stages"]["4"], row["files"]), ([None] * 4, 1, 60, 6))
+
+    def test_what_the_ledger_has_in_another_shape_is_not_known_and_no_text_is_kept(self):
+        for wrong in ("?", [1], {"files": "?"}, {"a secret text": 1}, {"Bash": "?"}, [{"stage": "a secret text", "seconds": 1}], [{"stage": 7}], [], [None], None):
+            with self.subTest(wrong=wrong):
+                took = {**dict.fromkeys(("stages", "memory", "change", "refused"), wrong), "labels": wrong or None}
+                row = self.only(self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00", **took)]))
+                self.assertEqual([row[name] for name in ("stages", "refused", *measures.OF_LEDGER)], [None] * 10)
+                self.assertNotIn("secret", json.dumps(row))
+        none = self.only(self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00", refused={}, reviews=[], labels=[])]))
+        self.assertEqual([none[name] for name in ("refused", "refused_by_tool", "reviews", "findings", "labels")], [0, {}, 0, [], []])  # it says that there was none
 
     def test_a_task_with_no_log_says_so_and_has_no_zero(self):
         row = self.only(self.project([line(7, "2030-01-01T10:00:00", "2030-01-01T10:40:00", ai="Demo AI")]))
         self.assertEqual((row["minutes"], row["ai"], row["points_five_hour"], row["starts"]), (40, "Demo AI", 10, 1))
-        self.assertEqual(row["missing"], ["log", "effort", "green_minutes", *measures.OF_LOG])
+        self.assertEqual(row["missing"], ["log", "effort", "green_minutes", *measures.OF_LOG, *measures.OF_LEDGER])
         self.assertTrue(all(row[name] is None for name in measures.OF_LOG))
 
     def test_a_log_cut_in_the_middle_gives_no_figure_that_would_be_short(self):
@@ -115,8 +158,8 @@ class Measures(unittest.TestCase):
         row = self.only(self.project(one, {7: "10:00:00 --- 2030-01-01, issue #7\n10:00:00 stage 4 started: Author session\n"
                                               "10:20:00 author session 1 (first): 1200 s, input 1,234, output 5\n10:30:00 stage 4 done\n"}))
         self.assertEqual((row["sessions"], row["corrections"], row["output"], row["ai_minutes"]), (1, 0, 5, 30))
-        self.assertEqual(row["missing"], ["ai", "effort", "green_minutes", "github_minutes", "rounds", "reviews", "refused", "input", "cache_read",
-                                          "cache_write", "turns", "nominal_cost_usd", "points_five_hour", "points_seven_day"])
+        self.assertEqual(row["missing"], ["ai", "effort", "green_minutes", "github_minutes", "rounds", "reviews", "refused", "refused_by_tool", "input",
+                                          "cache_read", "cache_write", "turns", "nominal_cost_usd", *measures.OF_LEDGER, "points_five_hour", "points_seven_day"])
 
     def test_the_ai_comes_from_the_log_when_the_ledger_says_nothing(self):
         for model in ("model: demo-2", "model: demo-2 ", "model: demo-2\na line without a time"):
@@ -163,6 +206,16 @@ class Measures(unittest.TestCase):
             rows, problems = measures.measure([mine, other])
         self.assertEqual((rows[0]["overlapped"], problems), (None, ["two: the log of #3 could not be read: Access is denied"]))
 
+    def test_a_log_that_could_not_be_read_once_leaves_no_short_figure_for_good(self):
+        killed = "08:00:00 --- 2030-01-01, issue #7\n08:00:00 stage 7 started: Wait for the checks\n08:10:00 stage 7 done\n"  # it left no line
+        project = self.project(TOOK, {7: killed + LOG})
+        with mock.patch.object(project, "_log", side_effect=PermissionError(13, "Access is denied")):
+            (row,), _ = measures.update([project])
+        short = ("memory_mb", "checks_minutes", "refused", "findings", "points_five_hour")
+        self.assertEqual(([row[name] for name in short], row["files"]), ([None] * 5, 6))
+        (row,), _ = measures.update([project])
+        self.assertEqual((row["output"], row["starts"], row["memory_mb"], row["points_five_hour"]), (80, 3, None, None))
+
     def test_a_broken_line_and_a_project_without_a_driver_leave_the_others(self):
         rows, problems = measures.measure([self.project(["{broken", *TWO], {7: LOG}), Project(self.config("quiet", driver=False))])
         self.assertEqual([(row["number"], row["overlapped"]) for row in rows], [(7, None)])  # nobody knows when the broken one ran
@@ -170,7 +223,7 @@ class Measures(unittest.TestCase):
                                     "quiet: it has no driver here, so nothing is measured"])
 
     def test_the_table_keeps_each_task_once_and_nothing_private(self):
-        project = self.project(TWO, {7: LOG})
+        project = self.project(TOOK, {7: LOG})
         rows, _ = measures.update([project])
         text = self.kept.read_text(encoding="utf-8")
         for private in ("secret", "paint.py", "approval", str(self.root), "Author"):
@@ -202,6 +255,29 @@ class Measures(unittest.TestCase):
         old = {name: value for name, value in row.items() if name != "nominal_cost_usd"} | {"missing": [], "minutes": 1}
         self.kept.write_text(json.dumps(old) + "\n", encoding="utf-8")
         self.assertEqual(measures.update([project])[0], [row])
+
+    def test_a_row_of_before_whose_records_are_gone_stays_and_can_be_read(self):
+        (row,), _ = measures.update([self.project(TWO, {7: LOG})])
+        old = {name: value for name, value in row.items() if name not in (*measures.OF_LEDGER, "refused_by_tool")} | {"missing": []}
+        self.kept.write_text(json.dumps(old) + "\n", encoding="utf-8")
+        (self.root / "one/logs/runs/7/run.log").unlink()
+        self.assertEqual(measures.update([Project(self.config("one"))])[0], [old])
+        group = measures.summary([old] * 5)["projects"]["demo/one"]
+        self.assertEqual((group["minutes"]["median"], group["lines"]), (102, {"tasks": 0, "p25": None, "median": None, "p75": None}))
+
+    def test_the_summary_says_the_usual_size_the_memory_and_how_the_time_grows(self):
+        row = self.only(self.project(TOOK, {7: LOG}))
+        small = [row | {"added": 60 + n, "removed": 36, "minutes": 10 * n, "memory_mb": 1000 + n} for n in range(5)]  # the last has 100 lines
+        large = [row | {"added": 400, "removed": 1, "minutes": 200, "memory_mb": None}] * 4
+        found = measures.summary([*small, *large, row | {"added": None, "minutes": 900}])
+        group = found["projects"]["demo/one"]
+        self.assertEqual((group["files"]["median"], group["lines"]["tasks"], group["lines"]["median"]), (6, 9, 100))
+        self.assertEqual((group["memory_mb"]["tasks"], group["memory_mb"]["median"]), (6, 1002.5))
+        nothing = {"p25": None, "median": None, "p75": None}
+        self.assertEqual(group["minutes_by_size"], [{"up_to": 100, "tasks": 5, "p25": 10, "median": 20, "p75": 30},
+                                                    {"up_to": 400, "tasks": 0, **nothing}, {"up_to": None, "tasks": 4, **nothing}])
+        self.assertIn("up to 100: 20 (10-30), from 5; 101 to 400: not known; over 400: not known", measures.table(found))
+        self.assertIn("1002 (1001-1004), from 6", measures.table(found))
 
     def test_a_broken_table_is_left_as_it_is(self):
         self.kept.parent.mkdir()
@@ -262,12 +338,18 @@ class Measures(unittest.TestCase):
         found = measures.lately([mine, broken], broken, now)
         self.assertEqual((found["last"]["tasks"], found["problems"], found["others"]), (0, ["its ledger has lines that cannot be read, left out: 1"], []))
 
+    def test_the_panel_can_be_made_of_enough_tasks(self):
+        change = {"files": 1, "added": 8, "removed": 2}
+        mine = self.project([line(at, f"2030-03-01T1{at}:00:00", f"2030-03-01T1{at}:10:00", change=change) for at in range(5)])
+        last = measures.lately([mine], mine, datetime.fromisoformat("2030-03-01T18:00:00").astimezone())["last"]
+        self.assertEqual((last["lines"]["median"], last["minutes_by_size"][0]["tasks"], last["waited"]["of"]), (10, 5, 0))
+
     def test_the_summary_says_who_waited_who_ran_beside_and_the_minutes_of_the_stages(self):
         row = self.only(self.project(TWO, {7: LOG}))
-        rows = [row] * 5 + [row | {"green_minutes": None}, row | {"green_minutes": None, "stages": None}, row | {"how": "merged by somebody else"}, row | {"overlapped": True}]
+        rows = [row] * 5 + [row | {"green_minutes": None}, row | {"green_minutes": None, "missing": ["log"]}, row | {"how": "merged by somebody else"}, row | {"overlapped": True}]
         group = measures.summary(rows)["projects"]["demo/one"]
         self.assertEqual((group["beside"], group["waited"]["tasks"], group["waited"]["of"], group["waited"]["median"]), (1, 6, 7, 56 * 60 + 12))
-        self.assertEqual((group["stages"]["tasks"], group["stages"]["minutes"]), (8, 102))
+        self.assertEqual((group["stages"]["tasks"], group["stages"]["minutes"]), (9, 102))  # the ledger can say the stages of a task without a log
 
     def test_the_window_brings_the_table_up_to_date_and_keeps_no_log(self):
         self.project(TWO, {7: LOG})
