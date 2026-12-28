@@ -13,6 +13,7 @@ What the screens share and does not draw.
 - `projects.ts`: what a project says in Portuguese, its state, order and search. These two import values only
   by names with their ending, so that Node can test them.
 - `acts.ts`: what an act says in Portuguese, and which one a card tells, for how long, and which of the tasks that wait shows. A new code of `bridge.ts` needs its words here: `tests/kit.test.mjs`.
+- `waiting.ts`: what waits for the person in all the projects: its order, about how many minutes it takes, and where that is not known. No React in it: `tests/waiting.test.mjs`.
 - `interview.ts`: the steps of an answer to one question or to several: which is on the card, what is open, "Decidir o resto", and the text that is sent. No React in it.
 - `look.ts`: how the person likes the page, on the root of the page and kept by Python (`ant_farm/settings.py`).
   `tests/test_settings.py` holds the values of both together.
