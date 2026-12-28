@@ -11,6 +11,7 @@ from unittest import mock
 from ant_farm import __main__ as window
 from ant_farm import acts, dev, failures, ideas, kept, land, records, replay
 from test_dev import Page, Shared
+from test_github import page
 
 PRIVATE = "Zebra Bakery"
 PLACE = "ant_farm/board.py:1 _fetch"
@@ -159,6 +160,24 @@ class Failures(Shared):
             with mock.patch.object(parts, "_git", side_effect=wrong):
                 parts._look(None, dict)
         self.assertCountEqual(self.kept(), [("ant_farm/parts.py", "RuntimeError", 1), ("ant_farm/parts.py", "KeyError", 1)])
+
+    def test_a_look_at_github_without_a_local_git_is_not_kept_and_another_error_of_git_is(self):
+        project, run, answer = self.api._projects[0], window.github.run, json.dumps({"data": {"repository": page()}})
+        answers = lambda git: mock.patch.object(window.github, "run", lambda command: git(command) if command[0] == "git" else answer)
+        for root, why in ((self.folder / "gone", "does not exist"), (self.folder, "is not a git repository")):
+            project.config["root"] = str(root)
+            with answers(run):
+                project._fetch()
+            self.assertIn(why, project.failed["why"])
+        self.assertEqual(self.kept(), [])
+        with answers(mock.Mock(side_effect=RuntimeError("git exited with 128: fatal: bad object"))):
+            project._fetch()
+        self.assertEqual(self.kept(), [("ant_farm/github.py", "RuntimeError", 1)])
+
+    def test_a_replay_without_a_driver_is_not_kept(self):
+        with self.assertRaisesRegex(ValueError, "no driver"):
+            self.api.replay_start({"issue": 1})
+        self.assertEqual(self.kept(), [])
 
     def test_a_log_with_nothing_to_replay_is_refused_as_foreseen(self):
         with self.assertRaisesRegex(failures.Foreseen, "no lines to replay"):
