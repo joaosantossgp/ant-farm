@@ -86,7 +86,7 @@ async function tryTheNet(edge) {
 }
 
 /** Opens what the state is about, by the search, and waits for the words that prove it. */
-async function goTo({ find, typed = find, at = "land", words, then = [] }, { run, until }) {
+async function goTo({ find, typed = find, at = "land", words, then = [] }, { tell, run, until }) {
   if (typed) {
     await run(`dispatchEvent(new KeyboardEvent("keydown", { key: "/" }))`);
     await until("the search", () => run(`document.querySelector("dialog input") !== null`));
@@ -100,10 +100,12 @@ async function goTo({ find, typed = find, at = "land", words, then = [] }, { run
   }
   const says = (some) => run(`document.body.innerText.includes(${JSON.stringify(some)})`);
   for (const some of words) await until(`the words "${some}"`, () => says(some));
-  for (const { click, change, words, gone } of then) {
+  for (const { click, press, on, change, words, gone } of then) {
     if (change) await run(`turn(${JSON.stringify(change(LAND))})`);
+    else if (press) for (const type of ["rawKeyDown", "keyUp"]) await tell("Input.dispatchKeyEvent", { type, key: press });
     else await run(`[...document.querySelectorAll("button")].findLast((one) => !one.disabled && one.textContent.startsWith(${JSON.stringify(click)})).click()`);
     for (const some of words) await until(`the words "${some}"`, () => says(some));
+    if (press) await until(`the focus on "${on}"`, () => run(`document.activeElement !== document.body && document.activeElement.textContent.startsWith(${JSON.stringify(on)})`));
     if (gone) await until(`"${gone}" to go`, async () => !(await says(gone)));
   }
   await run("stir()");

@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@/components/Icon";
 import { Key, OutlineButton } from "@/components/OutlineButton";
 import { useFocusKept } from "@/components/useFocusBack";
 import type { Land } from "@/lib/bridge";
-import { dayOf, lostOf, namesOf, type Day as Held } from "@/lib/day";
+import { callWords, dayOf, lostOf, namesOf, signOf, type Day as Held } from "@/lib/day";
 import { agoOf, fromOf, minutesOf, sentBack, staleOf, stopsOf, titleOf, underOf, unreadOf, waitOf, WAITS } from "@/lib/projects";
 import { isReady, KINDS } from "@/lib/request";
 import { aboutOf, keyOf, type Waiting } from "@/lib/waiting";
@@ -100,6 +100,7 @@ export function List({ day, inside, now, old, most: [waits, runs, done], picked,
     <Part name="Entregue hoje" count={day.today?.length}>
       <Some most={done}>{(day.today ?? []).map(({ land, issue, at, ...task }) => <Line key={`${land.index} ${issue}`} icon="check" title={titleOf({ issue, ...task })} under={underOf(`${titleOf({ issue, ...task })}${on(land)}`, task.original)} beside={agoOf(at, now)} current={is(land, issue)} onOpen={() => onTask(land.index, issue)} />)}</Some>
       {day.today === null ? <Lost>As entregas não foram lidas</Lost> : day.today.length ? null : <Words>{old ? "Nada até a última leitura" : day.todayLost ? "Nada ainda, do que foi lido" : "Nada ainda"}</Words>}
+      {day.today?.length && day.todayLost ? <Words>Só do que foi lido</Words> : null}
       {inside ? <Line icon="history" title="As de antes" onOpen={onAll} /> : null}
     </Part>
   </>;
@@ -107,12 +108,12 @@ export function List({ day, inside, now, old, most: [waits, runs, done], picked,
 
 /** The same in signs, beside the bar of the nest, where a list beside a nest and its card leaves no room for the nest. */
 export function Folded({ day, onOpen }: { day: Held; onOpen: () => void }) {
-  const waits = day.asks + day.others.length, stuck = day.failed.length + day.broken.length;
+  const waits = day.asks + day.others.length, more = day.lost.length + day.reading.length > 0, stuck = day.failed.length + day.broken.length;
   const parts = [
-    { icon: "bell" as const, count: day.lost.length ? `${waits || ""}?` : waits, words: `${day.lost.length ? "não se sabe tudo o que espera você" : `${waits} ${waits === 1 ? "espera" : "esperam"} você`}`, look: waits ? "text-need" : "" },
+    { icon: "bell" as const, count: signOf(waits, more), words: callWords(waits, more), look: waits ? "text-need" : "" },
     ...(stuck ? [{ icon: "alert" as const, count: stuck, words: `${stuck} ${stuck === 1 ? "falhou" : "falharam"}`, look: "text-bad" }] : []),
     { icon: "ant" as const, count: day.blind ? "?" : day.runs.length, words: day.blind ? "não se sabe o que roda" : `${day.runs.length} rodando`, look: day.runs.length ? "text-hot" : "" },
-    { icon: "check" as const, count: day.today?.length ?? "?", words: day.today ? `${day.today.length} hoje` : "entregas não lidas", look: "" },
+    { icon: "check" as const, count: signOf(day.today?.length ?? 0, day.todayLost), words: day.today ? `${day.today.length} hoje${day.todayLost ? ", do que foi lido" : ""}` : "entregas não lidas", look: "" },
   ], says = `O seu dia: ${parts.map(({ words }) => words).join(", ")}`;
   return <OutlineButton aria-expanded={false} aria-label={says} title={says} hotkey="D" onClick={onOpen}>{parts.map(({ icon, count, look }) => <span key={icon} className={`flex items-center gap-[0.3em] tabular-nums ${look}`}><Icon name={icon} />{count}</span>)}</OutlineButton>;
 }
@@ -132,15 +133,15 @@ export function Day({ holder, width, onUnfold, onClose, ...list }: Props) {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step || event.target instanceof HTMLTextAreaElement) return;
     event.preventDefault(); // or the land behind moves too
-    const all = [...holder.current!.querySelectorAll<HTMLElement>("button, textarea")], at = all.indexOf(document.activeElement as HTMLElement);
+    const all = [...holder.current!.querySelectorAll<HTMLElement>("button:not([data-close]), textarea")], at = all.indexOf(document.activeElement as HTMLElement);
     all[Math.max(0, Math.min(all.length - 1, at + step))]?.focus();
   };
   return (
     <aside ref={holder} tabIndex={-1} aria-label="O seu dia" onKeyDown={walk} className={`part pointer-events-none absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex flex-col items-start outline-none! *:pointer-events-auto ${onUnfold || onClose ? "bottom-[8px] justify-end" : "bottom-[12px]"}`}>
       {onUnfold ? <Folded day={day} onOpen={onUnfold} /> : (
         <div style={{ width }} className="flex min-h-0 flex-col rounded-panel border border-frame bg-cave shadow-panel">
-          {onClose ? <button type="button" onClick={onClose} aria-label="Fechar o seu dia" className="mr-[0.6rem] mt-[0.5rem] flex min-h-[24px] items-center gap-[0.45rem] self-end rounded-control px-[0.4rem] text-soft hover:text-line"><Icon name="x" /><Key>Esc</Key></button> : null}
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-[0.5rem]"><List key={list.inside?.index} day={day} {...list} /></div>
+          {onClose ? <button type="button" onClick={onClose} data-close="" aria-label="Fechar o seu dia" className="mr-[0.6rem] mt-[0.5rem] flex min-h-[24px] items-center gap-[0.45rem] self-end rounded-control px-[0.4rem] text-soft hover:text-line"><Icon name="x" /><Key>Esc</Key></button> : null}
+          <div data-lines="" className="scroll-thin min-h-0 flex-1 overflow-y-auto p-[0.5rem]"><List key={list.inside?.index} day={day} {...list} /></div>
           <Ideas land={list.inside} lands={list.lands} now={list.now} onTask={(issue) => list.onTask(list.inside!.index, issue)} />
         </div>
       )}

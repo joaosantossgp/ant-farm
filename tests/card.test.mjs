@@ -274,6 +274,12 @@ test("the ideas: what became of each, what was written stays when it was not kep
   assert.equal(said(list), "Sell snow ontem Ninguém estudou ainda Sell sand ontem Virou a tarefa 12 2 guardadas"); // the one put away is gone
   assert.deepEqual(labels(list), ["Ideias", "Descartar: Sell snow", "Guardar uma ideia", "Ideias guardadas: 2"]);
   assert.equal(said(foot({ answer }, all[0], { open: false })), "2 guardadas");
+  for (const draft of [{ text: "", kept: "P0" }, { text: "Sell hail", kept: null }]) { // just saved, or being written: the ones before are still a click away
+    keepIdea("example-org/p0", draft);
+    assert.ok(labels(foot({ answer })).includes("Ideias guardadas: 2"));
+  }
+  assert.match(said(foot({ answer })), /Sell hail 2 guardadas$/);
+  keepIdea("example-org/p0", { text: "", kept: null });
   assert.deepEqual([{ answer: { ideas: [] } }, {}, { failed: "broken" }].map((heard) => said(foot(heard))), ["", "lendo", "As ideias não puderam ser lidas"]); // and never that there are none
   keepIdea("example-org/p0", { text: "Sell rain", failed: "the disk is full" });
   assert.match(foot({}), /title="the disk is full".*Não deu para guardar.*<textarea[^>]*>Sell rain<\/textarea>/s);
@@ -296,6 +302,7 @@ test("the day: what waits, what failed and runs and is next, and what came in, o
   assert.equal(day["Com você"], "cerca de 4 min 2 Blue or red? P1 · há 5 h Uma tarefa parou no meio. E agora? P0 · sem data");
   assert.equal(day.Andando, "1 Roof falhou Paint 1 min 3 na fila");
   assert.equal(day["Entregue hoje"], "4 Door 7 há 2 h Door 8 há 2 h mais 2");
+  assert.equal(parts([land(0, { today: [came(7)] }), land(1, { today: null })])["Entregue hoje"], "1 Door 7 há 2 h Só do que foi lido");
 });
 
 test("the day: nothing, nobody knows and from before have each their words", { skip }, () => {
@@ -317,7 +324,10 @@ test("the day in a nest: its own, one line for the others, and what came in befo
   assert.equal(parts([here, far, land(2, { today: [], waits: [wait()] })], here)["Com você"], "Nada espera você agora mais 2 em P1 e P2");
   const fold = (...lands) => labels(renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none })))[0];
   assert.equal(fold(here, far), "O seu dia: 1 espera você, 0 rodando, 0 hoje");
-  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe tudo o que espera você, 1 falhou, não se sabe o que roda, entregas não lidas");
+  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe o que espera você, 1 falhou, não se sabe o que roda, entregas não lidas");
+  const first = land(5, { today: [], github: { at: null, failed: null, why: null, reading: true } }), html = (...lands) => renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none }));
+  assert.deepEqual([said(html(first)), fold(first)], ["? 0 ? D", "O seu dia: não se sabe o que espera você, 0 rodando, 0 hoje, do que foi lido"]); // still being read is not zero
+  assert.deepEqual([said(html(here, far, first)), fold(here, far, first)], ["1? 0 0 D", "O seu dia: 1 espera você, e pode haver mais, 0 rodando, 0 hoje"]);
 });
 
 test("a request that went back to its agent says so, and asks nothing for it", { skip }, () => {

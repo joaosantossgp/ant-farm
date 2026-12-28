@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { dayOf, lostOf, namesOf } from "../ui/src/lib/day.ts";
+import { callsOf, callWords, dayOf, lostOf, namesOf, signOf } from "../ui/src/lib/day.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
 const read = { at: "2030-01-08T10:00:00Z", failed: null, why: null, reading: false };
@@ -35,6 +35,14 @@ test("what went back to its agent is last and is not counted, here and elsewhere
   const back = wait(1, { returns: true, lacks: ["what"], conversation: "c1" }), here = land(0, { waits: [back, wait(2)] }), far = land(1, { waits: [back] });
   const day = dayOf([here, far], here);
   assert.deepEqual([say(day.waits), day.asks, day.others], [["P0 2", "P0 1"], 1, []]);
+});
+
+test("the sign of the map counts what the list counts, and nobody knowing is not nothing", () => {
+  assert.deepEqual([callsOf(EXAMPLE), dayOf(EXAMPLE, null).asks], [{ waits: 6, unknown: true }, 6]); // two of the six are of one project
+  const back = land(0, { waits: [wait(1, { returns: true, lacks: ["what"], conversation: "c1" })] }), first = land(1, { github: { ...read, at: null, reading: true } });
+  assert.deepEqual([callsOf([back]), callsOf([back, first])], [{ waits: 0, unknown: false }, { waits: 0, unknown: true }]);
+  assert.deepEqual([signOf(3, true), signOf(0, true), signOf(0, false)], ["3?", "?", 0]);
+  assert.deepEqual([callWords(3, true), callWords(1, false), callWords(0, true), callWords(0, false)], ["3 esperam você, e pode haver mais", "1 espera você", "não se sabe o que espera você", "nada espera você"]);
 });
 
 test("a driver that is picking a task runs, and one that cannot be read is not still", () => {

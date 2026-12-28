@@ -68,13 +68,13 @@ export function Told({ land, lands, now, onTask, heard: { answer, failed: unread
           }}
           className="scroll-thin field-sizing-content max-h-[8rem] min-h-[2.6rem] w-full min-w-0 flex-1 resize-none bg-transparent py-[0.6rem] placeholder:text-soft outline-none!"
         />
-        {text ? null : kept ? <small role="status" className="flex max-w-[60%] items-center gap-[0.3rem] text-note text-hot"><Icon name="check" /><span className="truncate">{land ? "guardada" : `em ${kept}`}</span></small>
-          : !land || unread ? null : !ideas ? <small className="text-note text-soft">lendo</small> : ideas.length ? (
+        {text || !kept ? null : <small role="status" className={land && !unread ? "sr-only" : "flex max-w-[60%] items-center gap-[0.3rem] text-note text-hot"}><Icon name="check" /><span className="truncate">{land ? "guardada" : `em ${kept}`}</span></small>}
+        {!land || unread ? null : !ideas ? <small className="text-note text-soft">lendo</small> : ideas.length ? (
             <button type="button" aria-expanded={open} aria-label={`Ideias guardadas: ${ideas.length}`} onClick={() => onOpen(!open)} className="min-h-[24px] shrink-0 rounded-control px-[0.4rem] text-note text-soft hover:bg-wash hover:text-line aria-expanded:text-hot">{ideas.length === 1 ? "1 guardada" : `${ideas.length} guardadas`}</button>
           ) : null}
       </div>
       {only || !text.trim() ? null : (
-        <div ref={chips} role="group" aria-label="Em qual projeto guardar" className="scroll-thin mt-[0.4rem] flex max-h-[7rem] flex-wrap items-center gap-[0.35rem] overflow-y-auto">
+        <div ref={chips} role="group" onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} aria-label="Em qual projeto guardar" className="scroll-thin mt-[0.4rem] flex max-h-[7rem] flex-wrap items-center gap-[0.35rem] overflow-y-auto">
           <span className="px-[0.5rem] text-note text-soft">Guardar em</span>
           {lands.map((one) => <button key={one.index} type="button" disabled={busy} onClick={oneClick(() => tell(one))} className="min-h-[max(24px,2.1rem)] max-w-full truncate rounded-full border border-edge px-[0.7rem] hover:border-hot hover:text-hot">{one.name}</button>)}
         </div>

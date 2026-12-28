@@ -47,6 +47,13 @@ export function dayOf(lands: Land[], inside: Land | null): Day {
   };
 }
 
+/** What is the turn of the person in all the projects, for a sign: `unknown` when somewhere it was not read, or not yet. */
+export const callsOf = (lands: Land[]) => ({ waits: waitingOf(lands).filter(({ wait }) => !sentBack(wait)).length, unknown: unknownOf(lands).length > 0 });
+export const callWords = (waits: number, unknown: boolean) =>
+  waits ? `${waits} ${waits === 1 ? "espera" : "esperam"} você${unknown ? ", e pode haver mais" : ""}` : unknown ? "não se sabe o que espera você" : "nada espera você";
+/** A count as a sign: "3?" when there may be more, "?" when none is known. */
+export const signOf = (count: number, more: boolean) => (more ? `${count || ""}?` : count);
+
 const NAMES = new Intl.ListFormat("pt-BR"), FEW = 3;
 /** The projects by name, or only how many when they are too many for a line. */
 export const namesOf = (lands: Land[]) => (lands.length > FEW ? `${lands.length} projetos` : NAMES.format(lands.map(({ name }) => name)));

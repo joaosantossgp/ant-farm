@@ -10,7 +10,7 @@ const final = (text) => (land) => { const all = whole(land); return { ...all, pr
 const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
 
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `then`: what comes after, one by one: a `click` on the button that begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -21,6 +21,8 @@ export const STATES = [
   },
   { name: "day-with-nothing", change: still(), words: ["Nada espera você agora", "Nada roda agora", "Nada ainda"] },
   { name: "day-that-nobody-read", change: still({ driver: "unreadable", problem: "The records folder does not exist", queued: null, today: null }), words: ["Não se sabe tudo o que espera você em 12 projetos", "As entregas não foram lidas"] },
+  { name: "day-opened-by-its-key", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "d", on: "Qual cor fica", words: ["Entregue hoje"] }, { press: "ArrowDown", on: "mais 5 em", words: [] }] },
+  { name: "day-with-nothing-by-its-key", change: still(), words: ["Nada espera você agora"], then: [{ press: "d", on: "Com você", words: [] }, { press: "ArrowDown", on: "", words: [] }] },
   { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
   { name: "another-answer-and-the-next", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [
     { click: "Azul", words: ["Pergunta 2 de 3"] }, { click: "Anterior", words: ["Pergunta 1 de 3"] }, { click: "Outra resposta", words: ["Próxima"], gone: "Laranja" },

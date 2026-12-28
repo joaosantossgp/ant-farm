@@ -82,7 +82,7 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 - **A request does not scroll at 1366x720**, in the three sizes of letter: first the picture gets smaller, then the lines are cut, whole under the pointer.
 - **From 900 px up**, the page never scrolls; the list, the panels and the steps scroll by
   themselves.
-- **Keyboard:** every row is a button, the focus shows, Esc closes and gives it back. D goes to the list of the day, and the arrows walk it.
+- **Keyboard:** every row is a button, the focus shows, Esc closes and gives it back. D goes to the first line of the list of the day, and the arrows walk it. L opens "Projetos".
 - **Where a nest and its card leave under 28 letters (440 px at least) beside the list**, only its counts show, beside the bar at the foot, and a click or D opens it over the nest. It depends on the window and on the letter,
   never on a card, or the chambers would jump. At 1366 px that is so only with the largest letter.
 - **A replay is never taken for a live run:** a full-width strip says what it is.

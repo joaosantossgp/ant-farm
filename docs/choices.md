@@ -120,4 +120,4 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | While they wait | Newer: "Entregue hoje" is always there, under what waits for the person | Nothing on screen says "delivered today" while something waits for the person (#77) | 2026-12-28 | #232 |
 | Urgent | One tap on its leaf. The tap puts the task first and opens it, and starts nothing (decisions, "the window acts") | | 2026-12-27 | #3 |
 | Pause | "Closed until" an hour | | 2026-12-27 | #3 |
-| New idea | A seed at the level of the ground, told in one line | | 2026-12-27 | #3 |
+| New idea | Newer: the field "Guardar uma ideia", always at the foot of the list of the day, told in one line. On the land a click says of which project it is | A seed at the level of the ground (#3) | 2026-12-28 | #232 |
