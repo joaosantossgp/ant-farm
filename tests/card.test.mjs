@@ -153,11 +153,12 @@ test("the panel of a part: who is there, what was let in, and what was not read"
   const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
   assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregas Paint espera você Door 1 ontem Door 2 ontem");
   // a delivery is a pull request and a row is a task, so no share of one in the other; and the list of a driver has not the newest, only its own
-  assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Na lista, só as tarefas que o executor registrou");
-  assert.match(panel({ delivered: 40, done: Array.from({ length: 31 }, (_, i) => past(i + 1)) }), /Door 30 ontem Na lista, só as 30 últimas tarefas que o executor registrou$/);
-  assert.match(panel({ delivered: 40, land: { ...land(0), driver: "none" } }), /Door 2 ontem Na lista, só as mais recentes do GitHub$/);
+  assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Das entregas, só as que o executor registrou");
+  assert.match(panel({ delivered: 40, done: Array.from({ length: 31 }, (_, i) => past(i + 1)) }), /Door 30 ontem Das entregas, só as 30 últimas que o executor registrou$/);
+  assert.match(panel({ delivered: 40, land: { ...land(0), driver: "none" } }), /Door 2 ontem Das entregas, só as mais recentes do GitHub$/);
   assert.equal(panel({ delivered: 40, done: [] }), "Screens 40 entregas O que já entrou aqui não está na lista de entregas");
   assert.equal(panel({ delivered: 0, done: [] }), "Screens 0 entregas Nada aqui ainda");
-  for (const more of [{ delivered: null, done: [] }, { delivered: 3, done: null }]) assert.match(panel(more), /O que já foi entregue aqui não foi lido$/);
+  for (const done of [[], null]) assert.match(panel({ delivered: null, done }), /O que já foi entregue aqui não foi lido$/);
+  assert.equal(panel({ delivered: 3, done: null }), "Screens 3 entregas A lista de entregas não foi lida"); // git was read, and the ledger was not
   assert.match(panel({ behind: true }), /Door 2 ontem O GitHub tem entregas mais novas, que este computador ainda não baixou$/);
 });

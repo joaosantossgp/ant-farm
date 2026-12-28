@@ -71,8 +71,8 @@ function PartPanel({ part: { name, delivered, here, done, behind }, driver, now,
       {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
       {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
-      {shown.length ? null : !done || delivered === null ? <Empty>O que já foi entregue aqui não foi lido</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
-      {shown.length && (shown.length < done!.length || shown.length < (delivered ?? 0)) ? <p className="mt-[0.4rem] text-note text-soft">{`Na lista, só as ${driver === "none" ? "mais recentes do GitHub" : `${shown.length < done!.length ? `${SHOWN} últimas ` : ""}tarefas que o executor registrou`}`}</p> : null}
+      {shown.length ? null : delivered === null ? <Empty>O que já foi entregue aqui não foi lido</Empty> : !done ? <Empty>A lista de entregas não foi lida</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
+      {shown.length && (shown.length < done!.length || shown.length < (delivered ?? 0)) ? <p className="mt-[0.4rem] text-note text-soft">{`Das entregas, só as ${driver === "none" ? "mais recentes do GitHub" : `${shown.length < done!.length ? `${SHOWN} últimas ` : ""}que o executor registrou`}`}</p> : null}
       {behind ? <p className="mt-[0.4rem] text-note text-soft">O GitHub tem entregas mais novas, que este computador ainda não baixou</p> : null}
     </Panel>
   );

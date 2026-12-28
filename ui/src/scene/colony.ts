@@ -295,7 +295,8 @@ export class Colony {
         continue;
       }
       const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 2 ? 3 : running <= 5 ? 2 : 1), was = job.leaf;
-      if (!had) this.#spot(job, [...this.jobs.values(), ...old.values()]);
+      // one in the queue takes no place in its chamber, so it looks for one when it goes in
+      if (!had || (was.state === "queued" && leaf.state !== "queued" && !job.pile)) this.#spot(job, [...this.jobs.values(), ...old.values()]);
       if (was.state === "called" && leaf.state === "queued") job.behind = BEHIND;
       job.leaf = leaf; job.next = null; this.#again(job);
       if (!job.returns) job.hauler = null; // who came for its pieces works with the others

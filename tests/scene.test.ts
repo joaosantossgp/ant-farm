@@ -260,6 +260,21 @@ test("parts: one calls for each side of a chamber, however many wait there, and 
   assert.deepEqual(callers().sort(), [2, 3]);
 });
 
+test("parts: who leaves the queue gets a place that no other pile of its chamber has", () => {
+  for (const [state, count] of [["waits", 5], ["runs", 2]] as const) {
+    const { c, tell, live } = colony(3), of = (on: number) => Array.from({ length: count }, (_, i) => (i < on ? { state, work: state === "runs" ? "carrier" as const : null, cut: 0.5 } : { state: "queued" as const }));
+    tell(of(0), false);
+    for (let on = 1; on <= count; on++) { tell(of(on)); live(5); } // one after another
+    const jobs = [...c.jobs.values()];
+    assert.deepEqual(jobs.map((j) => j.spot), Array.from({ length: count }, (_, i) => i), state);
+    assert.equal(c.ants.filter((a) => a.duty === "caller").length, state === "waits" ? 2 : 0);
+    const together = colony(3);
+    together.tell(of(0), false);
+    together.tell(of(count));
+    assert.equal(new Set([...together.c.jobs.values()].map((j) => j.spot)).size, count, `${state} at once`);
+  }
+});
+
 test("parts: a grain is laid once, however long it is told; one let in while nobody looked is only a grain", () => {
   const { c, tell, live, told } = colony(3), done = { state: "done", cut: 1 } as const;
   tell([{ work: "soldier", cut: 1 }], false);
