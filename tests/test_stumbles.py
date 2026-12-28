@@ -90,6 +90,7 @@ class Stumbles(unittest.TestCase):
         self.assertEqual(found, {"kind": "refused", "figure": 3, "tasks": 2, "of": 10, "minutes": 40, "minutes_from": 1, "where": [1, 2]})
         self.none({"refused": 29})
         self.assertIsNone(self.only({"refused": 30, "turns": None})["minutes"])
+        self.assertEqual(self.only({"refused": 30})["minutes"], 40)  # in 20 turns: never more than all the time of the AI
 
     def test_an_hour_between_green_and_merged(self):
         self.assertEqual(self.only({"green_minutes": 500, "missing": []}, {"green_minutes": 100, "missing": []}),
@@ -107,7 +108,9 @@ class Stumbles(unittest.TestCase):
 
     def test_the_five_that_cost_the_most_come_first(self):
         bad = {"stages": {"4": 90, "7": 10}, "corrections": 1, "sessions": 2, "starts": 3, "refused": 4, "green_minutes": 700, "missing": []}
-        found = self.look(rows(*[bad] * 6, *[bad | {"minutes": 900}] * 4))["findings"]
+        answer = self.look(rows(*[bad] * 6, *[bad | {"minutes": 900}] * 4))
+        found = answer["findings"]
+        self.assertEqual(answer["left_out"], ["refused"])
         self.assertEqual([one["kind"] for one in found], ["waited", "slow_tasks", "started_again", "slow_stage", "corrected"])
         self.assertEqual([one["minutes"] for one in found], sorted((one["minutes"] for one in found), reverse=True))
         self.assertTrue(all(len(one["where"]) == 3 for one in found))

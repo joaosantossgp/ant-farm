@@ -58,8 +58,8 @@ def _part(row: dict, count: float, whole: str, of: str) -> float | None:
     return row[whole] * count / row[of] if row.get(whole) is not None and row.get(of) else None
 
 
-def _look(rows: list[dict]) -> tuple[list[dict], dict]:
-    """The findings of one project, and on how many tasks each kind could be looked at."""
+def _look(rows: list[dict]) -> dict:
+    """The findings of one project, the kinds that found no place among them, and on how many tasks each kind could be looked at."""
     (group,) = measures.summary(rows)["projects"].values()
     parts, usual, slow = group["stages"]["parts"] or {}, group["minutes"]["median"], group["minutes"]["p75"]
     stage = max(parts, key=parts.get, default=None)
@@ -80,7 +80,8 @@ def _look(rows: list[dict]) -> tuple[list[dict], dict]:
         "slow_stage": (lambda row: row["stages"].get(stage, 0) if row.get("stages") else None, lambda _: parts.get(stage, 0), lambda _, count: count),
         "corrected": (lambda row: row.get("corrections"), share, lambda row, count: _part(row, count, "ai_minutes", "sessions")),
         "started_again": (_again, share, lambda row, count: _part(row, count, "minutes", "starts")),
-        "refused": (lambda row: row.get("refused"), mean, lambda row, count: _part(row, count, "ai_minutes", "turns")),
+        # One turn can hold many refused tools, and costs its minutes once.
+        "refused": (lambda row: row.get("refused"), mean, lambda row, count: _part(row, min(count, row.get("turns") or 0), "ai_minutes", "turns")),
         "waited": (_waited, mean, lambda _, count: count),
         "slow_tasks": (over, lambda _: slow / usual if usual else 0, lambda _, count: count),
     }
@@ -101,19 +102,19 @@ def _look(rows: list[dict]) -> tuple[list[dict], dict]:
                         | ({"stage": stage} if kind == "slow_stage" else {})
                         | ({"tool": "not known: the rows do not name the tools"} if kind == "refused" else {}))
     findings.sort(key=lambda one: -1 if one["minutes"] is None else one["minutes"], reverse=True)
-    return findings[:MOST], looked
+    return {"findings": findings[:MOST], "left_out": [one["kind"] for one in findings[MOST:]], "looked": looked}
 
 
 def _project(rows: list[dict], now: datetime) -> dict:
     ends = [datetime.fromisoformat(row.get("merged") or row["ended"]) for row in rows]
     recent = [row for row, end in zip(rows, ends) if end >= now - timedelta(days=DAYS)]
-    found = {"tasks": len(recent), "newest": max(ends).isoformat() if ends else None, "note": None, "findings": None, "looked": None}
+    found = {"tasks": len(recent), "newest": max(ends).isoformat() if ends else None, "note": None, "findings": None, "left_out": None,
+             "looked": None}
     if not rows:
         return found | {"note": "no finished task of it is measured yet: python -m ant_farm.measures does it"}
     if len(recent) < measures.FEW:
         return found | {"note": f"too little to tell: {len(recent)} measured in the last {DAYS} days, and it takes {measures.FEW}"}
-    findings, looked = _look(recent)
-    return found | {"findings": findings, "looked": looked}
+    return found | _look(recent)
 
 
 def stumbles(projects: list[Project], now: datetime) -> dict:
@@ -130,7 +131,7 @@ def stumbles(projects: list[Project], now: datetime) -> dict:
         try:
             found = _project(rows, now)
         except (ValueError, KeyError, TypeError, AttributeError):
-            found = {"tasks": None, "newest": None, "note": "its rows cannot be read", "findings": None, "looked": None}
+            found = {"tasks": None, "newest": None, "note": "its rows cannot be read", "findings": None, "left_out": None, "looked": None}
         answer["projects"].append({"name": project.config["name"]} | found)
     return answer
 

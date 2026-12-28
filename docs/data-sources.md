@@ -157,7 +157,8 @@ findings for each project, the one that costs the most minutes first. It does no
 | `error`, `note` | Why nobody could look: the table or the rows cannot be read, no task is measured yet, or under 5 of them. `findings` is then null, or there is no project at all. An empty list means that nothing stood out |
 | `kind`, `figure`, `means` | What stands out, how much, and what the figure is. `stage` is the number of the stage that takes the most time |
 | `tasks`, `of`, `where` | In how many tasks it shows, of how many that say it, and the numbers of up to three where it shows most |
-| `minutes`, `minutes_from` | What it cost in all, and from how many of those tasks. The rows have no minutes of a correction, of a start or of a refused tool, so each is **an even part**: of the time of the AI by its sessions or its turns, or of the time of the task by its starts. The same minute can be in two findings: never add them up |
+| `minutes`, `minutes_from` | What it cost in all, and from how many of those tasks. The rows have no minutes of a correction, of a start or of a refused tool, so each is **an even part**: of the time of the AI by its sessions or its turns (no more refused tools than turns are counted), or of the time of the task by its starts. The same minute can be in two findings: never add them up |
+| `left_out` | The kinds that stand out too, and found no place among the five |
 | `looked` | For each kind, how many tasks say it, how many do not (`missing`), and whether they are enough. A kind without enough gives no finding, and that is not "nothing found" |
 
 A start that only merges what the driver held for the person is not counted as started again. The wait of a task that somebody else merged is
