@@ -218,7 +218,7 @@ export type Deed =
 type Kind = Exclude<Deed["kind"], "again">;
 /** `sent`: still on its way. */
 type OnItsWay =
-  /** One run at a time on the computer. `front`: who runs; null: nobody, and it goes in a moment. `project` null: one that this
+  /** Its project or the computer takes no more runs at once. `front`: one that runs; null: it has a place, and goes in a moment. `project` null: one that this
    * window does not follow. `issue` null: a lock that cannot be read; 0: the driver is picking one. `ahead`: how many of the line go before. */
   | { code: "in_line"; front: { project: number | null; issue: number | null } | null; ahead: number }
   /** The driver refused a start only for the plan limit. It is opened again at `until`, when the limit renews; null: nobody said when,
@@ -229,6 +229,10 @@ type OnItsWay =
    * `sending`: on its way to GitHub. `waits_github`: it is its turn, and the GitHub of its project does not answer; it keeps its place
    * in the line and is tried again every 5 seconds, and those of other projects go before. */
   | { code: "starting" | "waits_receipt" | "sending" | "waits_github" }
+  /** The driver had no room for one more run: the task touches a file of one that runs, every place is taken, or little memory is free. It is
+   * opened again when a task that ran then in its project ends, or half an hour later; for the memory, 5 minutes later; for a shared file
+   * or a place, when no task runs there any more, a minute later. */
+  | { code: "shares_file" | "no_place" | "low_memory" }
   /** No start took the answer: it is kept for the next one, and `again`, or the same answer again, tries now. `because`: what keeps it
    * there, or kept the last try from being done; null: nothing that is known. */
   | { code: "waits_driver"; because: "no_driver" | "other_version" | "running" | "run_unreadable" | "changed" | "not_waiting" | null };

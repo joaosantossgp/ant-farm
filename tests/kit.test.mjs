@@ -223,6 +223,11 @@ test("every state of an act has its words", () => {
   assert.deepEqual([line(null, 0), line(null, 2), line({ project: 1, issue: 12 }, 0), line({ project: 1, issue: 12 }, 1), line({ project: null, issue: 3 }, 0), line({ project: 0, issue: 0 }, 0), line({ project: 1, issue: 99 }, 0), line({ project: 0, issue: null }, 1)],
     ["Na vez, começa em instantes", "Na vez, 2 na frente", "Na vez, atrás de Ring twice, de Bells", "Na vez, atrás de Ring twice, de Bells, e mais 1 na frente", "Na vez, atrás de uma tarefa de outro projeto", "Na vez, atrás de uma tarefa que está sendo escolhida",
       "Na vez, atrás da tarefa 99, de Bells", "Na vez, sem saber quem roda agora, e mais 1 na frente"]);
+  // No room for one more run: it stands in the line, and says what one can do
+  for (const [code, words] of [["shares_file", /parar a outra/], ["no_place", /parar uma/], ["low_memory", /Feche o que não está usando/]]) {
+    const { tone, text, line } = actOf({ kind: "start", state: "sent", why: { code } }, lands, 0);
+    assert.deepEqual([tone, line, words.test(text)], ["soft", true, true], code);
+  }
 });
 
 test("the act that a card tells", () => {
