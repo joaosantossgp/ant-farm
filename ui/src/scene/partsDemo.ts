@@ -1,4 +1,4 @@
-/** An invented project for `parts.html`, where tasks live from the click on "Começar" to the grain in about 45 seconds, again
+/** An invented project for `parts.html`, where tasks live from the click on "Começar" to the grain in about a minute, again
  * and again. In the address: ?parts=3|7|14&tasks=0|1|4|9&pace=1&mode=light&motion=little */
 import "../index.css";
 import "./partsDemo.css";
@@ -20,7 +20,7 @@ const AIS = ["Claude", "Claude", "Codex", "Gemini"];
 
 type Task = Leaf & { age: number; stage: number; trouble: "asks" | "fails" | "refused" | null; held: number };
 /** Seconds of each moment. The first is what passes between the click and the first sign of the driver. */
-const LIFE: [state: Leaf["state"], work: Body, seconds: number][] = [["called", null, 6], ["runs", "scout", 11], ["runs", "carrier", 17], ["runs", "gardener", 7], ["runs", "soldier", 6], ["done", null, 9]];
+const LIFE: [state: Leaf["state"], work: Body, seconds: number][] = [["called", null, 6], ["runs", "scout", 11], ["runs", "carrier", 16], ["runs", "gardener", 6], ["runs", "soldier", 5], ["done", null, 9]];
 const SAYS = ["chamada, a vigia vai ver", "pesquisando", "construindo", "testando", "revisando", "pronta, vira grão"];
 
 let parts: Part[] = [], tasks: Task[] = [], count = 0, again = 0;
@@ -42,13 +42,14 @@ function begin(): void {
 function place(t: Task): void {
   if (t.stage < 0) { Object.assign(t, { state: "queued", work: null, cut: 0 }); return; }
   const [state, work, seconds] = LIFE[t.stage];
-  Object.assign(t, { state: t.held > 0 ? (t.trouble === "asks" ? "waits" : "failed") : state, work: t.held > 0 ? null : work, cut: t.stage < 2 ? 0 : t.stage > 2 ? 1 : Math.min(1, t.age / seconds) });
+  Object.assign(t, { state: t.held > 0 ? (t.trouble === "asks" ? "waits" : "failed") : state, work: t.held > 0 ? null : work, cut: t.stage < 2 ? 0 : t.stage > 2 ? 1 : Math.min(1, 0.2 + t.age / seconds) });
 }
 function live(dt: number): void {
   for (const t of tasks) {
     if (t.stage < 0) continue;
     if (t.held > 0) { if ((t.held -= dt) <= 0) t.trouble = null; continue; }
-    t.age += dt;
+    // this story waits for its ants, so that each stage is seen: in the real thing a stage takes minutes
+    if ((t.stage !== 3 && t.stage !== 4) || nest.colony.ants.some((a) => a.job?.leaf.id === t.id && a.duty === t.work && a.arrived) || set.motion === "little") t.age += dt;
     if (t.trouble === "refused" && t.age > 4) { Object.assign(t, { stage: -1, age: 0, trouble: null }); continue; }
     if ((t.trouble === "asks" || t.trouble === "fails") && t.stage === 2 && t.age > 10) { t.held = 16; continue; }
     if (t.age <= LIFE[t.stage][2]) continue;

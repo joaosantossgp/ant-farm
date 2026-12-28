@@ -9,6 +9,10 @@ out. Nothing here calls Python, uses React or knows a real project.
   the cards) and `arrows.ts` (who needs the person and is out of sight).
 - The nest: `nest.ts`, with `nestTags.ts` (places of the tags), `road.ts` (the way of each task, from the ground to its chamber, and
   where on it each kind works) and `workers.ts` (who works, comes and goes; tested without a page). The way in and out: `cut.ts`.
+- **To look at, not in the app** (issue 65): a nest where a chamber is a part of the project and a task is a leaf. `colony.ts` is the
+  life of the leaves and has the tests, `garden.ts` draws leaves, pieces, gardens and grains, `partsNest.ts` puts them in the
+  nest, `partsDemo.ts` is its page, `ui/parts.html`. If it is chosen it takes the place of `nest.ts`, `nestTags.ts` and `workers.ts`;
+  if not, it goes, with `smaller` and `Big` in `nestPlaces.ts` and `Out` in `road.ts`.
 - The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts`, `nestGround.ts`
   and `contours.ts`.

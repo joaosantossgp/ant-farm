@@ -48,6 +48,22 @@ value lives in `ui/src/tokens.css`, but the colors of the drawing, which are in 
 - **The call for the person** is lit at once; the soldier that calls comes to it by the tunnel like the others.
 - **With little motion** each one stands in its place, the carrier in the tunnel with its leaf.
 
+## Proposed: the chambers are the parts of the project
+
+Not in the app. `python tests/look_at_parts.py` shows it with an invented project, and issue 65 waits for the choice of the person.
+
+- **A chamber is a part of the project**, there also when nothing runs. Its size is how big the part is. The garden in
+  it is what was delivered: each task let in is a grain, counted one by one up to 24, and after that the garden grows.
+- **A task is a leaf.** It lies outside in its order. Ants cut it and carry it in, it is worked in its chamber, and let in it is a grain.
+- **Nothing appears or disappears in sight, in a chamber least of all.** The ants of an AI come up the main tunnel from under the
+  window and go back there. What leaves the leaf is what comes to the chamber. A task that is refused stays a leaf, and the
+  pieces of one that stops are carried out again.
+- **From the click on, somebody is there:** the lookout that lives at the mouth goes to the leaf at once, before the driver gives a sign.
+- **Two tasks in one part** have a pile and ants each, in the green of their leaf. The green only helps: the name is under the
+  chamber, and pointing at a leaf, a pile, an ant or a name lights all four.
+- **Waits and failed** are a mark over the pile of that task, and the chamber has the light.
+- **A part nobody knows** is "Sem lugar certo", never a guess. It is dug when it is needed, in a place kept for it.
+
 ## Everywhere
 
 - **Order is priority.** Waits for the person, failed, running, next, delivered.

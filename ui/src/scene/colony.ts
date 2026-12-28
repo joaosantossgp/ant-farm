@@ -19,7 +19,7 @@ export const casteOf = (duty: Duty): NonNullable<Body> => (duty === "caller" ? "
 export const POST = 44, FIRST = 114, PITCH = 58;
 /** Where the piles lie in a chamber, in halves of its width: by the door, on the other side, and then nearer. */
 export const SPOTS = [-0.68, 0.66, -0.42, 0.42];
-const CLIMBS = 176, WORKS = 165, SLOW = 40, GREETS = 1.1;
+const CLIMBS = 215, WORKS = 165, SLOW = 40, GREETS = 1.1;
 /** The most a carrier cuts at once, of the whole leaf. */
 const BITE = 0.34;
 /** From the feet to what the jaws hold. */
@@ -61,7 +61,7 @@ export class Job {
     if (this.laid) return false;
     if (duty === "scout") return state === "called" || (runs && work === "scout");
     if (duty === "carrier") return this.builds || (runs && work === "scout") || this.leftover;
-    if (duty === "gardener") return state === "done" || (runs && work === "gardener");
+    if (duty === "gardener") return state === "done" || (runs && (work === "gardener" || work === "soldier" || (this.builds && this.leaf.cut > 0.75))); // comes with the last pieces, and stays by them till they are let in
     return duty === "soldier" ? runs && work === "soldier" : duty === "caller" && state === "waits";
   }
 }
@@ -105,6 +105,8 @@ export class Ant extends Goer {
   get reach(): number { return 50 * this.size * this.own; }
   get stand(): Stand { return this.road.at(this.d, this.lane, this.reach * 0.6); }
   get onGround(): boolean { return this.way !== "under" && this.d < this.road.onGround(20); }
+  /** At its place in the chamber, or at the door of it. */
+  get arrived(): boolean { return this.way === "under" && this.d >= (this.duty === "soldier" ? this.road.door[0] - 2 : this.road.floor[0]); }
   /** In its chamber, past the door. */
   get inRoom(): boolean { return this.way !== "deep" && this.d > this.road.door[1] + 6; }
   /** At its own pile, where the garden does not hide it. */
@@ -123,11 +125,13 @@ export class Ant extends Goer {
     if (turned) this.yaw = Math.PI - this.yaw;
     return true;
   }
+  /** A place to rest under the mouth, not where the way goes over to the other wall. */
+  #throat(deep: number): number { let d = this.road.onGround(-deep); while (d < this.road.length && Math.abs(this.road.at(d, 1, 8).roll) < 0.95) d += 6; return d; }
   /** The place of its pile, and where it stands to work there: on the side of the garden, or where it comes from. */
   #pile(): number { return this.road.onFloor(SPOTS[this.job!.spot % SPOTS.length] * this.home.room.half * this.home.ways.ground.side); }
   #beside(): number { const pile = this.#pile(), middle = this.road.onFloor(0); return pile + Math.sign(middle - pile) * this.#arm; }
   /** At the edge of a leaf, a little apart from the others there. */
-  #atLeaf(job: Job): number { return this.road.onGround(job.at - 30 + (1 - job.left) * 40 - 26 * this.size - this.index * 9); }
+  #atLeaf(job: Job): number { return this.road.onGround(job.at - 30 + (1 - job.left) * 40 - 26 * this.size - this.index * 22); }
 
   #homeward(): Errand {
     const gone = () => { this.gone = true; };
@@ -138,7 +142,9 @@ export class Ant extends Goer {
     const { job, duty, home } = this, next = this.#next;
     if (duty === "lookout") {
       const called = this.#colony.called(), leaf = called && this.road.onGround(called.at - 30 + next() * 34);
-      return leaf ? { to: leaf, pace: 96, rest: 0.8 + next() * 0.8, bow: 1 } : { to: this.road.onGround(next() < 0.45 ? -62 : POST - 8 + next() * 16), pace: 60, rest: 2.5 + next() * 4, bow: next() < 0.6 ? 0.9 : -0.3 };
+      // out of the way of who works: past the last leaf
+      if (!leaf && this.#colony.busy) return { to: this.road.onGround(this.#colony.last + 34 + next() * 20), pace: 70, rest: 2.5 + next() * 4, bow: next() < 0.6 ? 0.9 : -0.3 };
+      return leaf ? { to: leaf, pace: 96, rest: 0.8 + next() * 0.8, bow: 1 } : { to: next() < 0.45 ? this.#throat(56) : this.road.onGround(POST - 8 + next() * 16), pace: 60, rest: 2.5 + next() * 4, bow: next() < 0.6 ? 0.9 : -0.3 };
     }
     if (!job) return this.#homeward();
     if (this.retires && !(this.load && duty === "carrier")) {
@@ -150,8 +156,8 @@ export class Ant extends Goer {
     if (duty === "scout") return { to: this.road.onGround(job.at - 30 + next() * 44), pace: this.#errand ? 48 : CLIMBS, rest: 1.1 + next() * 1.2, bow: 1 };
     if (duty === "carrier") {
       if (this.way === "under") this.#onto("ground");
-      if (job.leaf.work === "scout" && !job.returns && !this.load) return { to: this.road.onGround(-58 - this.index * 46), pace: CLIMBS, rest: 1.5 + next() * 2, bow: 0.4 };
-      if (!this.load || job.returns) return { to: this.#atLeaf(job), pace: this.way === "deep" ? CLIMBS : WORKS, rest: 1.5, bow: 0.5, done: () => (job.returns ? this.#giveBack(job) : this.#bite(job)) };
+      if (job.leaf.work === "scout" && !job.returns && !this.load) return { to: this.#throat(56 + this.index * 62), pace: CLIMBS, rest: 1.5 + next() * 2, bow: 0.4 };
+      if (!this.load || job.returns) return { to: this.#atLeaf(job), pace: this.way === "deep" ? CLIMBS : WORKS, rest: 1.3 + this.index * 0.7, bow: 0.5, done: () => (job.returns ? this.#giveBack(job) : this.#bite(job)) };
       if (this.way === "deep") this.#onto("ground");
       return { to: this.#pile() - this.#arm, pace: WORKS, rest: 1, bow: 0.7, done: () => { this.load = 0; job.pile = Math.min(1, job.pile + this.#taken); this.#taken = 0; } };
     }
@@ -193,7 +199,7 @@ export class Ant extends Goer {
     const errand = (this.#errand ??= this.#plan()), out = this.yaw > Math.PI / 2;
     this.keep(this.duty === "soldier" && !this.retires || !out || this.road.tunnel(this.d) < 0.3 ? 1 : -1, dt);
     if (this.greets > 0) { this.greets -= dt; this.hold(dt); return; }
-    if (!this.go(errand.to, errand.pace, this.size, this.own, dt)) { this.#rested = 0; return; }
+    if (!this.go(errand.to, errand.pace * Math.max(1, 1 / Math.sqrt(this.own)), this.size, this.own, dt)) { this.#rested = 0; return; }
     const before = this.#rested, r = (this.#rested += dt);
     if (this.duty === "gardener" || this.duty === "caller") if (!this.turn(this.#pile() > this.d ? INWARD : OUTWARD, this.own, dt)) { this.#rested = before; return; }
     this.bow = errand.bow * soft(r, 0, 0.5) * soft(errand.rest - r, 0, 0.5);
@@ -216,7 +222,7 @@ export class Ant extends Goer {
       this.d = lerp(leaf, pile, moves ? (u < 0.5 ? u * 2 : 2 - u * 2) : 0.3 + (0.5 * (this.index + 1)) / (job.crew + 1));
       this.yaw = this.load ? INWARD : OUTWARD;
       this.lane = this.load ? 1 : -1;
-      if (waits) { this.load = 0; this.lane = 1; this.way = "deep"; this.d = this.road.onGround(-58 - this.index * 46); this.yaw = OUTWARD; }
+      if (waits) { this.load = 0; this.lane = 1; this.way = "deep"; this.d = this.#throat(56 + this.index * 62); this.yaw = OUTWARD; }
     } else {
       this.#errand = this.#plan();
       this.d = duty === "soldier" ? this.road.door[0] : this.#errand.to;
@@ -271,6 +277,9 @@ export class Colony {
   }
   /** Whose leaf the lookout should see to: the person clicked, and nobody of its own has come yet. */
   called(): Job | null { return [...this.jobs.values()].find((j) => !j.met && j.needs("scout")) ?? null; }
+  get busy(): boolean { return this.ants.some((a) => a.job); }
+  /** Where the last leaf lies. */
+  get last(): number { return Math.max(FIRST - PITCH, ...[...this.jobs.values()].filter((j) => j.left > 0.03).map((j) => j.at)); }
   lay(job: Job): void { this.glows.push({ home: job.home, n: this.shown(job.home.part) - 1, age: 0 }); }
   /** The grains to be seen in a garden: not yet the ones on their way. */
   shown(part: string | null): number { return Math.max(0, (this.#delivered.get(part) ?? 0) - [...this.jobs.values()].filter((j) => j.leaf.state === "done" && !j.laid && j.home.part === part).length); }

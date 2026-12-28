@@ -5,6 +5,7 @@ again only when the drawing changed. What the address of the page takes can foll
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +23,9 @@ def build() -> None:
     if not made.is_file() or any(file.stat().st_mtime > made.stat().st_mtime for file in [HOME / "ui/parts.html", *(HOME / "ui/src").rglob("*.*")]):
         print("Preparing the page, about 10 seconds.", flush=True)
         subprocess.run(["node", "-e", BUILD, str(BUILT)], cwd=HOME / "ui", check=True)
+        # the same strict policy as the page of the app
+        policy = re.search(r"<meta[^>]*Content-Security-Policy.*?>", (HOME / "ui/index.html").read_text(encoding="utf-8"), re.S)[0]
+        made.write_text(made.read_text(encoding="utf-8").replace("<head>", f"<head>{policy}", 1), encoding="utf-8")
 
 
 def main(**more) -> None:

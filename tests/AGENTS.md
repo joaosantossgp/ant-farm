@@ -21,13 +21,10 @@ by `test_kit.py` and `test_scene.py`.
   and it needs `ui/node_modules`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
-<<<<<<< HEAD
-- `scene.test.ts`: from where the land is looked at, the helper when one of its jobs breaks, and who works in
-  a nest: nobody in the soil, each kind in its place, one comes and one goes. No page.
-=======
-- `scene.test.ts`: from where the land is looked at, how far the ground goes, and the helper when one of its jobs breaks. No page.
->>>>>>> origin/main
+- `scene.test.ts`: from where the land is looked at, how far the ground goes, the helper when one of its jobs breaks, who works in
+  a nest, and the life of a leaf in the nest by parts: nobody comes or goes in sight, no piece is made or lost. No page.
 - `measure_window.py`: the same for the whole app, with 40 invented projects, or as many as it is told, and an invented GitHub. By hand too.
+- `look_at_parts.py`: opens a window with the nest by parts, an invented project, to look at. Nothing of the app, not one of the checks.
 - `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
