@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -38,11 +39,12 @@ def _no_log(row: dict) -> bool:
 
 
 def _again(row: dict) -> int | None:
-    """The starts after the first. The driver holds a green task for the person, and is started once more to merge it: that one is no stumble."""
-    starts = row.get("starts")
-    if starts is None or starts > 1 and _no_log(row):  # without the log nobody knows whether it was held
+    """The starts after the first. The driver holds a green task for the person, and is started once more to merge it: that one is no stumble.
+    Without the whole log nobody knows whether it was held. Two starts can then be that; of three or more, only one can."""
+    starts, no_log = row.get("starts"), _no_log(row)
+    if starts is None or starts == 2 and no_log:
         return None
-    return max(0, starts - 1 - (row["how"] == "merged" and row.get("green_minutes") is not None))
+    return max(0, starts - 1 - (row["how"] == "merged" and (no_log or row.get("green_minutes") is not None)))
 
 
 def _waited(row: dict) -> float | None:
@@ -56,6 +58,16 @@ def _waited(row: dict) -> float | None:
 def _part(row: dict, count: float, whole: str, of: str) -> float | None:
     """The minutes of `count` sessions, starts or turns, as an even part of all of them: the rows do not have the minutes of each."""
     return row[whole] * count / row[of] if row.get(whole) is not None and row.get(of) else None
+
+
+def _tool(rows: list[dict]) -> dict:
+    """The tool that is refused most, its calls, and how many of the tasks with a refused tool name theirs: a row of before has only the number."""
+    named = [row["refused_by_tool"] for row in rows if row.get("refused_by_tool")]
+    calls: Counter = Counter()
+    for tools in named:
+        calls.update(tools)
+    ((tool, count),) = calls.most_common(1) or [("not known: the rows do not name the tools", None)]
+    return {"tool": tool, "tool_calls": count, "tool_from": len(named)}
 
 
 def _look(rows: list[dict]) -> dict:
@@ -100,7 +112,7 @@ def _look(rows: list[dict]) -> dict:
         findings.append({"kind": kind, "figure": round(figure, 2), "means": means, "tasks": len(shown), "of": len(known),
                          "minutes": round(sum(costs)) if costs else None, "minutes_from": len(costs), "where": [row["number"] for row, _ in shown[:3]]}
                         | ({"stage": stage} if kind == "slow_stage" else {})
-                        | ({"tool": "not known: the rows do not name the tools"} if kind == "refused" else {}))
+                        | (_tool([row for row, _ in shown]) if kind == "refused" else {}))
     findings.sort(key=lambda one: -1 if one["minutes"] is None else one["minutes"], reverse=True)
     return {"findings": findings[:MOST], "left_out": [one["kind"] for one in findings[MOST:]], "looked": looked}
 
