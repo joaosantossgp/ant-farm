@@ -29,9 +29,17 @@ def every(projects: list[Project], now: datetime, said: dict | None = None) -> d
     # The window turned after the last reading: nobody knows how much of the new one is used, by all or by one project.
     rates = {window: None if left[window] and left[window]["over"] else records.share_per_cost(rows, window) for window in records.WINDOWS}
     found = [land(project, index, now, rates) for index, project in enumerate(projects)]
-    for one in found:
+    for project, one in zip(projects, found):
+        with suppress(Exception):  # the project says so itself
+            one["limited"] = _limited(records.caps(project._logs(LOGS_EVERY_S, records.log_caps)), left)
         one["spent"]["week_share"] = _within(one["spent"]["week_share"], left["seven_day"])
     return {"projects": found, "limit": left}
+
+
+def _limited(caps: dict[str, float], left: dict) -> dict | None:
+    """Until when the driver refuses a start, when the last reading is above what it accepts. `until` None: nobody said when that renews."""
+    ends = [read["resets"] for window, cap in caps.items() if (read := left[window]) and not read["over"] and read["share"] > cap]
+    return {"until": max(ends) if all(ends) else None} if ends else None
 
 
 def _within(share: float | None, read: dict | None) -> float | None:
@@ -46,7 +54,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     """`rates`: how much of each window of the plan a unit of cost takes. Whatever fails here stays in this project."""
     unknown = {
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
-        "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
+        "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "limited": None, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
         "queued": None, "next": None, "last": None, "week": [None] * DAYS,
         "spent": {"week": None, "week_share": None, "tasks": 0}, "github": project.github_look()}
     try:

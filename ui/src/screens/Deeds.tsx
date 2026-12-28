@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttri
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusKept } from "@/components/useFocusBack";
-import { actOf, follow, isOpen, lastOfTask, oneClick, type Mine } from "@/lib/acts";
+import { actOf, follow, isOpen, lastOfTask, limitedOf, oneClick, type Mine } from "@/lib/acts";
 import type { Act, Deed, Land } from "@/lib/bridge";
 import { agoOf, type stateOfTask } from "@/lib/projects";
 
@@ -98,14 +98,14 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
   // Written for what waited before: only a click that says so sends it to what waits now.
   const older = Boolean(text && wait && draft.of && (draft.of.since !== wait.since || draft.of.conversation !== wait.conversation));
   const answer = (of = draft.of) => { if (text && wait && !busy) send({ kind: "answer", text, ...(of ?? ofNow(wait)) }); };
-  const off = busy !== null;
+  const off = busy !== null, starts = !open && land.can_start && (state === "failed" || state === "queued" && ready || wait?.kind === "stopped" && !text), limited = starts ? limitedOf(land, now) : null;
   return (
     <div ref={holder} tabIndex={-1} className="flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] outline-none!">
       {told && act ? (
         <div className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
           <Icon name={told.tone === "bad" ? "alert" : open ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
           <div className="min-w-0 wrap-anywhere">
-            <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
+            <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
             {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
           </div>
         </div>
@@ -122,6 +122,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
         />
       ) : null}
       {busy === "let_in" ? <p role="status" className="text-soft">Responda na janela do Windows que abriu.</p> : null}
+      {limited ? <p className="text-note text-soft">{limited.says}</p> : null}
       <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem] empty:hidden">
         {writes ? <Main icon="arrow-right" disabled={off || !text || older} title="Ctrl+Enter" onClick={() => answer()}>Responder</Main>
           : open && act.state === "sent" && act.why.code === "waits_driver" && text && wait ? <Quiet disabled={off} onClick={() => answer()}>Tentar agora</Quiet> : null}
@@ -131,9 +132,9 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
           <>
             {green && !asks ? <>{shown && wait.pr && wait.commit ? <Main icon="check" disabled={off} onClick={() => send({ kind: "let_in", pr: wait.pr!, commit: wait.commit! })}>Pode entrar</Main> : null}<Quiet disabled={off} onClick={() => setAsks(true)}>Pedir mudança</Quiet></> : null}
             {green && asks ? <Quiet disabled={off} onClick={() => setAsks(false)}>Voltar</Quiet> : null}
-            {wait?.kind === "stopped" && !text ? <Quiet disabled={off} onClick={() => send({ kind: "start" })}>Só continuar</Quiet> : null}
-            {state === "failed" ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Tentar de novo</Main> : null}
-            {state === "queued" && ready ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Começar</Main> : null}
+            {wait?.kind === "stopped" && !text ? <Quiet disabled={off} onClick={() => send({ kind: "start" })}>Só continuar{limited?.when}</Quiet> : null}
+            {state === "failed" ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Tentar de novo{limited?.when}</Main> : null}
+            {state === "queued" && ready ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Começar{limited?.when}</Main> : null}
           </>
         )}
         {state === "runs" && land.can_start && !(open && (act.kind === "stop" || told?.line)) ? <OutlineButton icon="x" disabled={off} onClick={oneClick(() => send({ kind: "stop" }))}>Parar</OutlineButton> : null}

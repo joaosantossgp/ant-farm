@@ -38,6 +38,11 @@ window never holds one open against the driver.
 | `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
 
+**A start refused for the plan limit** says so in `run.log`, before stage 3 and with no other `refused:` line:
+`refused: 84% of the 5-hour Claude quota is used (cap 80%)`, or `7-day`. The window then keeps the start in its line and opens the
+driver again when the limit renews. The newest `cap` is how it knows, before a click, that a start would wait. May be missing: the line, and
+the refusal is one like any other; `(cap N%)`, and nothing is said before the click.
+
 **The state of a run:** `issue`, `title`, `stage`, `worktree`. The rest may be missing, or null:
 
 - `stopped`: why it stopped. With `stopped_machine` true nobody has to answer, and a new start goes on. Else it waits for the person.
@@ -78,7 +83,7 @@ A task without a run has no driver to answer to: the answer is a comment on its 
 
 | The window says | Start, let in | Stop, answer |
 |---|---|---|
-| Sent | It is in the line of the computer, or opened and before stage 3 | No receipt yet |
+| Sent | It is in the line of the computer, or opened and before stage 3. A start: also refused only for the plan limit, for up to a day from the click | No receipt yet |
 | Done | Its log got to stage 3 or beyond, or the ledger has a new line of the task that begins with `merged` | The receipt says so. A comment: GitHub took it |
 | Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later, or at once for a stop when the task runs again: what it did nobody knows |
 | Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |

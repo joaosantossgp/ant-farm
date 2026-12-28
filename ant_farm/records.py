@@ -42,6 +42,8 @@ _SESSION = re.compile(r"author session (\d+) \((\w+)\)(?:.*?effort (\w+))?(?:.*?
 _TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob|WebFetch|WebSearch|Task|Agent|Skill"
                    r"|TodoWrite|StructuredOutput|mcp__\S+)(?: (.*))?$", re.DOTALL)
 _USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
+_REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
+_NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}
 
 
 def read_text(path: Path | str) -> str:
@@ -237,6 +239,12 @@ def went_on(lines: list[dict], since: datetime) -> bool:
     return any(line["at"] >= since and (stage := _STAGE.match(line["text"])) and int(stage[1]) > 2 for line in lines)
 
 
+def refused_for_limit(lines: list[dict], since: datetime) -> tuple[datetime, set[str]] | None:
+    """When the driver refused a start, from `since` on, and the windows of the plan limit it named. None: it did not, or not only for them."""
+    said = [(line["at"], _REFUSED.match(line["text"])) for line in lines if line["at"] >= since and line["text"].startswith("refused: ")]
+    return (said[-1][0], {_NAMES[found[2]] for _, found in said}) if said and all(found for _, found in said) else None
+
+
 def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[datetime, float]]:
     newest: dict[str, tuple[datetime, float]] = {}
     for at, shares in readings:
@@ -251,13 +259,26 @@ def log_quota(text: str) -> list[tuple[datetime, dict]]:
     found = []
     for line in parse_log(text):
         if used := _USED.search(line["text"]):
-            found.append((line["at"], {"five_hour" if used[2] == "5-hour" else "seven_day": int(used[1]) / 100}))
+            found.append((line["at"], {_NAMES[used[2]]: int(used[1]) / 100}))
         elif "quota used {" in line["text"]:
             try:
                 found.append((line["at"], _dict(ast.literal_eval(line["text"].partition("quota used ")[2]))))
             except (ValueError, SyntaxError):
                 continue
     return [(at, {window: share}) for window, (at, share) in _newest(found).items()]
+
+
+def log_caps(text: str) -> list[tuple[datetime, dict]]:
+    """Up to which share of each window the driver starts a task, as it says when it refuses one: {window: share}, each with its instant."""
+    if "(cap " not in text:
+        return []  # most logs: to parse all of them takes long
+    return [(line["at"], {_NAMES[found[2]]: int(found[3]) / 100}) for line in parse_log(text)
+            if (found := _REFUSED.match(line["text"])) and found[3]]
+
+
+def caps(logs: list[list[tuple[datetime, dict]]]) -> dict[str, float]:
+    """The newest cap of each window, `logs` as `log_caps` gives them. One that is not there: the driver never said it."""
+    return {window: cap for window, (_, cap) in _newest(said for log in logs for said in log).items()}
 
 
 def quota(rows: list[dict], logs: list[list[tuple[datetime, dict]]], now: datetime) -> dict:

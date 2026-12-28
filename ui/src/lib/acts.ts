@@ -1,4 +1,5 @@
 import type { Act, Deed, Land } from "./bridge";
+import { formatNext, formatTime } from "./format.ts";
 import { shortWhyOf, titleOf } from "./projects.ts";
 
 /** What the page says of an act, in Portuguese. `tone`: "bad" only for what the person has to know that did not happen. */
@@ -13,6 +14,7 @@ function ofTask(lands: Land[], project: number, issue: number, here: number): st
 }
 
 function sentOf(why: Code<"sent">, kind: Deed["kind"], lands: Land[], here: number): Told {
+  if (why.code === "waits_limit") return { tone: "soft", line: true, text: why.until ? `Começa às ${formatTime(why.until)}, quando o limite renovar` : "Começa quando o limite renovar" };
   if (why.code !== "in_line") return {
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
     waits_driver: { tone: "soft" as const, text: "Resposta guardada, vai quando o executor abrir de novo" }, sending: { tone: "soft" as const, text: "Enviando a resposta ao GitHub" },
@@ -31,6 +33,7 @@ const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too
   not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Mudou desde que você viu. Confira de novo", no_text: "Falta escrever a resposta",
   not_waiting: "Ela já não espera resposta", not_held: "Ela já não espera o seu sim", pr_closed: "A entrega dela já foi fechada", said_no: "Você cancelou, nada entrou", asking: "A pergunta do Windows já está aberta", driver_refused: "O executor não aceitou",
   driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
+  limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso",
 };
 const KINDS: Record<Deed["kind"], string> = { first: "A ordem", start: "O começo", stop: "A parada", answer: "Uma resposta", let_in: "O “pode entrar”" };
 const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As verificações falharam", none: "Ninguém verificou esta entrega" };
@@ -38,7 +41,7 @@ const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As
 function refusedOf(why: Code<"refused">): Told {
   const text = why.code === "cannot_start" ? `Não pode começar: ${shortWhyOf(why.reason)}` : why.code === "too_long" ? `O texto passa de ${why.limit.toLocaleString("pt-BR")} letras` : why.code === "not_green" ? CHECKS[why.checks]
     : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : REFUSED[why.code];
-  return { tone: ["said_no", "taken_back", "over", "merged"].includes(why.code) ? "soft" : "bad", text };
+  return { tone: ["said_no", "taken_back", "over", "merged", "limit_far"].includes(why.code) ? "soft" : "bad", text };
 }
 
 /** One act in one line. `here`: the project on the screen. */
@@ -50,7 +53,15 @@ export function actOf(act: Act, lands: Land[], here: number): Told {
   return { tone: "soft", text: { first: "É a próxima", start: "Começou", stop: "Parou, e o trabalho está guardado", answer: "Resposta entregue", let_in: "Entrando, o executor confere e termina" }[act.kind] };
 }
 
-export const isOpen = ({ state }: Act) => state === "sent" || state === "unknown";
+/** What a start would do while the limit is above what the driver accepted when it last refused one: `when` goes after the word of its button, `says` over it. */
+export function limitedOf({ limited }: Land, now: Date): { when: string; says: string } | null {
+  if (!limited) return null;
+  const { until } = limited;
+  if (until && Date.parse(until) - now.getTime() > 86_400_000) return { when: "", says: `O limite passou do que o executor aceitava na última recusa e só renova ${formatNext(until, now)}. Se isso não mudou, antes disso não começa` };
+  return { when: until ? ` às ${formatTime(until)}` : " quando renovar", says: "O limite passou do que o executor aceitava na última recusa. Se isso não mudou, fica na vez e começa quando ele renovar" };
+}
+
+export const isOpen =({ state }: Act) => state === "sent" || state === "unknown";
 
 /** What the last click on a task got. `listed`: it was in what Python keeps. `moment`: how the task was when a card first said the end of
  * it; null: no card did yet. `since`: of an answer, since when the task waited that it answers. */
