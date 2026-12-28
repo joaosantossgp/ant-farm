@@ -29,6 +29,10 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 
 ## A nest: the parts of the project, and leaves
 
+- **One looks into it through a glass:** chambers and tunnels go back from the cut, with walls, roots, stones and a garden like a sponge. Day comes
+  in by the mouth and is soon gone; a chamber where somebody works has a lamp, and its light says what goes on there. The lines stay fine.
+- **From afar and from near.** All of the nest is seen at once. A click on a chamber or its name, or the wheel over it, goes near, beside the sheet at the
+  right with what the part has; the same click, Esc or the wheel goes back. In a window without room for both, only what the part has opens.
 - **A chamber is a part of the project**, there also when nothing runs, with its name. Its size is how big the part is. The garden in
   it is what was delivered: each task let in is a grain, counted one by one up to 24, and after that the garden grows. A click on the name
   shows who is there and what was let in: the figure is of pull requests, the rows are tasks, and a line says when the list is not all of them.
@@ -39,7 +43,7 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
   |---|---|---|
   | Scout, researches | The ground, at the leaf | Looks it over, feelers to it |
   | Carrier, builds | The whole way from the leaf to the chamber | Cuts a piece, brings it in, goes for the next one |
-  | Gardener, tests | The chamber | Bent over the pieces, slow, long stops |
+  | Gardener, tests | The chamber | Bent over the pieces, which get smaller; slow, long stops |
   | Soldier, reviews | The door of the chamber | Stands and looks out, now and then looks back |
 
 - **Nothing appears or disappears in sight, in a chamber least of all.** The ants of an AI come up the main tunnel from under the
@@ -58,7 +62,40 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
   part: what waits for the person is often there. A task that nobody knows how much is built keeps its leaf whole, and its carriers go there and
   back with nothing.
 - **Who carries keeps its wall, and who comes the other way steps over to the opposite one**, as they do in nature.
+- **They walk as leafcutters do:** a foot on the ground stays there while the body goes on, three are always down, and more under a leaf. Who
+  carries is slower. Those who meet stop and touch feelers, and one alone sometimes stops to clean its own.
+- **The smallest ant lives in a chamber** whose deliveries are counted: it tends the garden, and now and then carries waste to the deep. It is nobody's task,
+  has the color of no AI, and says nothing of what runs.
 - **With little motion** each one stands in its place, a carrier in the tunnel with its piece.
+
+## As in nature
+
+A rule of the owner, 2026-12-28 (hard rule 8 of the root `AGENTS.md`): the ants always behave as ants really do, and live in the place where they
+really live, the way it really is. Some things may be stylised, as the sizes are, so that they can be seen, but in general the scene follows what
+is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12-28, those marked (a) only in the abstract.
+
+| Drawn | What *Atta* does | Source | Stylised on purpose |
+|---|---|---|---|
+| Main tunnel with side tunnels; chambers on a short neck, round above and flat below | The same in *A. capiguara*: a main tunnel, others from its sides, most chambers on a small neck, oval with a flat base | [Forti 2017](https://www.mdpi.com/2075-4450/8/2/39) | Cut open; one mouth and a dozen chambers near the surface. Three nests of *A. laevigata* had 1,149 to 7,864 chambers, down to 7 m ([Moreira 2004](https://repositorio.unesp.br/items/2669331c-516e-45a0-961b-163c7e5cdc58/full) (a)). The mound of loose soil with its 15 to 74 holes ([*A. sexdens*](https://www.scielo.br/j/bjb/a/sBLs3xPWVxtYj5vwJZD6Kxj/)) is only on the land, as a hill |
+| Light in a chamber | None: it is dark in there | | All of it: the light says what goes on |
+| Trails on the land, none into the ground of a neighbor | Cleared trails, which also mark a ground that is defended against other colonies | [Kost 2005](https://repub.eur.nl/pub/10808/CK-TAK-Acr-JTropEcol-051019.pdf) | Short, and with a few ants |
+| Leaves on the ground by the mouth | Leaves are cut on the plant. Cut pieces do lie in heaps, outside and in the nest | [Garrett 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC4736916/) | The whole leaf by the mouth: it is the queue |
+| Carrier: cuts a piece, brings it in upright over its back | Ants of middle size (head some 2.2 mm) cut and carry. The piece is held upright and leans back | [Valadares 2016](https://scielo.br/j/rbent/a/Xp8XFTt765kNhWrhtDYyPtz/?lang=en), [Moll 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3534694) | The size of ant and piece |
+| Three feet always down, more under a leaf, and slower | Two tripods in turn, never under three feet down, and more of them the longer the piece; long pieces make them slower | Moll 2013 | |
+| Who comes empty gives way to who carries | *A. colombica*: who goes out gives way to who carries, and who comes back empty does not overtake it | [Strömbom 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6198993) | A wall for each way. On a wide trail who carries keeps to the middle |
+| Who meet stop and touch feelers | Each meeting costs a short delay, and seems to tell something of the food | [*A. laevigata*, 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4685442) | How long, and how seldom |
+| One cleans its feelers | Pulled through a comb on the foreleg. Seen in *Camponotus*; not looked up for *Atta* | [Cambridge 2015](https://www.cam.ac.uk/research/news/close-up-film-shows-for-the-first-time-how-ants-use-combs-and-brushes-to-keep-their-antennae-clean) | |
+| Gardener: cuts the pieces smaller and puts them on the garden | They lick, cut and pierce the pieces, down to 0.04 cm² and less, and fit them into the garden. Pieces, not a pulp | Garrett 2016 | One ant for all of it, and it takes the whole heap at once |
+| The garden, like a sponge, pale | A wall of small pieces of leaf that small ants plant with tufts of fungus | Garrett 2016 | Each task is one round grain |
+| The smallest on the garden; waste goes to the deep | The smallest (head some 1 mm) work inside, on the pieces and the fungus. Waste goes to chambers of its own; in *Acromyrmex* gardeners take it there too | Valadares 2016, [Arenas 2017](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0171388) | Larger than it is beside the others, or nobody would see it. The chamber of waste is under the window |
+| Soldier: the largest | Head over 3 mm; mostly defends the nest, and also cuts fallen fruit | Valadares 2016, [Evison 2007](https://doi.org/10.1111/j.1365-2311.2007.00877.x) (a) | In the nest a little smaller than it is, to pass in the tunnel |
+| Scout at the leaf, a lookout at the mouth | Some go ahead, find food and bring others | [*A. sexdens*, scouts](https://repositorio.unesp.br/items/a8ed5e7d-7ca3-47d0-b36b-94e928e49d1e/full) (a) | A slimmer body: no source gives them one of their own |
+
+**No source supports these**, and they stay only because they say something of the work, until the owner decides:
+
+- A soldier that stands at the door of a chamber, and one that calls beside a heap. Soldiers were described at the defence of the nest, not at a chamber.
+- The pieces of a stopped task go back out and the leaf is whole again. What does not suit the fungus is carried off, but to the waste (Arenas 2017).
+- The color of an ant says the AI: in one nest they would be alike.
 
 ## Everywhere
 

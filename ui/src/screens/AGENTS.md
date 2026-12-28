@@ -25,6 +25,7 @@ the scroll. From the page it is opened with `show`, in the place of what is ther
 
 - **What the list of the day takes at the left is told to the drawing** (`margins` in `Home.tsx`), so that no chamber is dug under it. Its width follows the window and the letter alone.
 - **The room of the sheet is told the same way**, and in a nest it stays from the first sheet on until the person leaves: or the chambers would jump at each click.
+  Whether a sheet will open by itself is known before the person goes in, so the nest is dug once. A part seen from near (`chamber`) tells its sheet's room to `nest.near` alone.
 - **`stack` null is not empty:** null is a nest where nothing was opened or closed yet, and there what waits shows by itself. Empty is a sheet that the person closed.
 - **What is under in the sheet stays drawn, and hidden**, so what was typed and where it was scrolled wait there. A view that asks something by itself must look at that.
 - **Esc is one step back**, one at a time. What closes itself with Esc stops the key; the rest is in `onKey`
