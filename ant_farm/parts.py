@@ -181,8 +181,9 @@ class Parts:
     def _place(self, gh: dict, heads: dict[int, list[str]]) -> None:
         """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names."""
         find = self.history["find"] if self.history else finder(self._prefixes)
-        self._places |= {issue["issue"]: most(self._changed(gh, heads.get(issue["issue"], [])) or [self._whole(name, find) for name in issue["names"]], find)
-                         for issue in (*gh["ready"], *gh["waiting"], *gh["issues"].values())}
+        names = {issue["issue"]: issue["names"] for issue in (*gh["ready"], *gh["waiting"], *gh["issues"].values())}
+        self._places |= {number: most(self._changed(gh, heads.get(number, [])) or [self._whole(name, find) for name in names[number]], find)
+                         for number in names}
         merged = {number: pr["headRefOid"] for number, pr in gh["prs"].items() if pr.get("state") == "MERGED"} | {pr["pr"]: pr["head"] for pr in gh["merged"]}
         late = sorted(merged.keys() - (self.history["prs"] if self.history else ()))[-LATE:]
         self._late = {number: part for number in late if (part := most(self._changed(gh, [merged[number]]), find))}

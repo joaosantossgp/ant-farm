@@ -262,8 +262,7 @@ class Project:
         return {issue: max(minutes, self._logged(issue)[0]) for issue, minutes in records.minutes(rows).items()}
 
     def _built(self, rows: list[dict], kept: list[dict], folder: Path | None, active: int | None, now: datetime) -> dict[int, float | None]:
-        """How much of the building is done, of each task with a run that is not over. The usual time is the middle one of the tasks
-        that the driver merged itself."""
+        """How much of the building is done, of each task with a run that is not over. The usual time is the middle one of the tasks that were merged."""
         runs = [(run["issue"], self.folder, None, run["stage"]) for run in kept] + ([(active, folder, now, None)] if active else [])
         if not runs:
             return {}
@@ -275,7 +274,7 @@ class Project:
             try:
                 found[issue] = records.built(self._log(place, issue), clock, building, past[len(past) // 2] if past else None, stage)
             except OSError:
-                found[issue] = None  # its log is gone, or is not there yet
+                found[issue] = None if stage else 0.0  # its log is gone, or is not there yet
         return found
 
     def _queue_end(self) -> dict | None:

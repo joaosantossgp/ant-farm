@@ -181,10 +181,12 @@ def _stages(lines: list[dict], now: datetime | None) -> tuple[dict[int, float], 
 
 def built(lines: list[dict], now: datetime | None, building: set[int], usual: float | None, stopped_at: int | None = None) -> float | None:
     """How much of the building is done, 0 to 1: the time so far in the stages that are `building`, against the `usual` one. Only one that ended is
-    1. None: nobody knows how long it takes. `stopped_at`: the stage of a saved run, whose log can say that a stage ended that did not."""
+    1. None: nobody knows how long it takes, or which stages build. `stopped_at`: the stage of a saved run, whose log can say that a stage ended that did not."""
     spent, ended, current = _stages(lines, now)
     so_far, builds = sum(spent.get(stage, 0.0) for stage in building), (stopped_at or current) in building
-    if building and max(building) in ended:
+    if not building:
+        return None
+    if max(building) in ended:
         return ALMOST if builds else 1.0  # built once, and now corrected
     if not so_far and not builds:
         return 0.0

@@ -116,6 +116,7 @@ class Built(unittest.TestCase):
         start = "".join(LOG.splitlines(keepends=True)[:4])
         self.assertEqual([self.built(start, minutes) for minutes in (0, 5, 10, 19, 500)], [0, 0.25, 0.5, 0.95, 0.95])
         self.assertIsNone(self.built(start, 5, usual=None))
+        self.assertIsNone(records.built(records.parse_log(start), None, set(), 20))  # the config does not say which stage builds
         ended = "".join(LOG.splitlines(keepends=True)[:-2])
         self.assertEqual((self.built(ended), self.built(ended, usual=None)), (1, 1))
         self.assertEqual(self.built(LOG), 0.95)  # it is corrected
