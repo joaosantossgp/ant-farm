@@ -7,11 +7,12 @@ out. Nothing here calls Python, uses React or knows a real project.
 - Where things go, pure and tested: `places.ts` (projects), `nestPlaces.ts` (chambers and tunnels).
 - The land: `land.ts`, with `camera.ts`, `crowd.ts` (trails and ants), `landWords.ts` (names, lines, boxes of
   the cards) and `arrows.ts` (who needs the person and is out of sight).
-- The nest: `nest.ts`, with `nestTags.ts` (places of the tags). The way in and out: `cut.ts`.
+- The nest: `nest.ts`, with `nestTags.ts` (places of the tags), `road.ts` (the way of each task, from the ground to its chamber, and
+  where on it each kind works) and `workers.ts` (who works, comes and goes; tested without a page). The way in and out: `cut.ts`.
 - The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts`, `nestGround.ts`
   and `contours.ts`.
-- Ants: `antSide.ts`, `antAbove.ts`, `walk.ts` (how they walk), `whoIsWho.ts` (the page of the four bodies).
+- Ants: `antSide.ts`, `antAbove.ts`, `walk.ts` (the step, and who only passes), `whoIsWho.ts` (the page of the four bodies).
 - Colors: `soils.ts` has every one of them, soils and ants included. `plates.ts` and `signs.ts` keep names and signs as small pictures.
 - `loop.ts`: the only clock. `math.ts`: small sums. `demo.ts`: the page with invented projects.
 
@@ -41,6 +42,8 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 - **Random numbers have an order.** The drawing was compared point by point with the one the owner approved. A call
   of `chance` added in the middle changes every blade of grass, stone and chamber after it.
 - **A canvas made to be read back smooths its edges in another way.** `sheet(…, true)` only where it was.
+- **A step is ground walked, never time.** `phase` grows by `ground / (CYCLE * size)`, so feet do not slide at any speed or size. A
+  body that is moved in another way slides.
 - **The clock stops by itself** (`Pace` 0). Who changes something outside a frame must call `loop.wake()`.
 - **Little motion** is `look.motion`. The scene does not ask Windows about it; the page decides.
 - **Pictures of the helper are closed by hand.** One that is not holds some 8 MB until the page closes.
@@ -49,7 +52,7 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 
 ## Check
 
-`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
+`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the helper and who works in a nest. To look: `npm --prefix ui run dev`, then `/scene.html`, with
 `?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.

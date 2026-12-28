@@ -89,3 +89,83 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
   ask("nest", "nest"); last().answer();
   assert.deepEqual(said, ["raise failed", "nest done"]);
 });
+
+// ---------------------------------------------------------------- who works in a nest
+(globalThis as { Path2D: unknown }).Path2D = class {}; // the bodies are made of them, and nothing is drawn here
+const { placeNest } = await import("../ui/src/scene/nestPlaces.ts");
+const { rim, surface } = await import("../ui/src/scene/nestGround.ts");
+const { Road } = await import("../ui/src/scene/road.ts");
+const { placeOf, Workers } = await import("../ui/src/scene/workers.ts");
+type Task = { state?: "runs" | "waits" | "failed" | "done"; work: "carrier" | "gardener" | "soldier" | "scout"; ai?: string };
+const nest = (count: number, width = 1366, height = 718) => {
+  const plan = placeNest(Array.from({ length: count }, (_, i) => ({ id: i + 1 })), width, height), roads = plan.rooms.map((room) => new Road(plan, room, 64)), workers = new Workers();
+  const tell = (tasks: Task[], seen: boolean, moves = true) => workers.set(plan.rooms.flatMap((room, i) => {
+    const place = placeOf({ id: room.id, title: "", state: "runs", ai: "invented", ...tasks[i] });
+    return place ? [{ ...place, room, road: roads[i] }] : [];
+  }), plan.rooms, seen, moves);
+  return { plan, roads, workers, tell };
+};
+
+for (const [width, height] of [[1366, 718], [900, 600]]) for (const count of [1, 4, 12])
+  test(`nest: with ${count} tasks at ${width} by ${height} no body goes through the soil`, () => {
+    const { plan, roads } = nest(count, width, height);
+    plan.rooms.forEach((room, i) => {
+      const road = roads[i], edge = rim(room);
+      const inRoom = (x: number, y: number) => edge.reduce((odd, [a, b], k) => { const [c, d] = edge.at(k - 1)!; return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !odd : odd; }, false);
+      const soil = (x: number, y: number) => (inRoom(x, y) ? 0 : Math.max(0, Math.min(y - surface(plan, x), ...edge.map(([a, b]) => Math.hypot(a - x, b - y)),
+        ...[...plan.tunnels, room.branch].flatMap((t) => t.line.map(([a, b], k) => Math.hypot(a - x, b - y) - (t.from + ((t.to - t.from) * k) / (t.line.length - 1)))))));
+      for (let d = road.scouts[1][0]; d < road.floor[1]; d += 5) {
+        const s = road.size(d, room.half * 0.0104), { x, y, angle, roll } = road.at(d, 1, 30 * s), cos = Math.cos(angle) * s, sin = Math.sin(angle) * s, flat = Math.max(0.3, Math.abs(roll));
+        // the tail, the head, the back and the feet
+        for (const [u, v] of [[-48, -26], [44, -26], [0, -44], [-30, 0], [30, 0]]) assert.ok(soil(x + cos * u - sin * v * flat, y + sin * u + cos * v * flat) < 6.5, `room ${room.id} at ${d} of ${road.length}`);
+      }
+      assert.ok(road.brow < road.scouts[1][0] && road.scouts[0][1] < road.door[0] && road.door[1] < road.floor[0], "the places come one after the other");
+    });
+  });
+
+test("nest: opened, and with little motion, everybody is in place, each kind in its own", () => {
+  for (const moves of [true, false]) {
+    const { roads, workers, tell } = nest(4);
+    tell([{ work: "carrier" }, { work: "gardener" }, { work: "soldier" }, { work: "scout" }], false, moves);
+    const [carrier, gardener, soldier, scout] = workers.all, within = (d: number, [a, b]: readonly [number, number]) => d >= a - 1 && d <= b + 1;
+    assert.ok(carrier.d > roads[0].brow && carrier.d < roads[0].floor[0]);
+    assert.ok(within(gardener.d, roads[1].floor) && within(soldier.d, roads[2].door) && within(scout.d, roads[3].scouts[0]));
+  }
+});
+
+test("nest: when the stage changes one goes out, one comes in, they greet once, and nobody jumps", () => {
+  const { roads, workers, tell } = nest(1);
+  tell([{ work: "carrier" }], false);
+  tell([{ work: "gardener" }], true);
+  let greeted = 0, seconds = 0;
+  const before = new Map(workers.all.map((w) => [w, w.d]));
+  for (; seconds < 120 && (workers.all.length > 1 || workers.all[0].d < roads[0].floor[0] - 1); seconds += 1 / 30) {
+    workers.step(1 / 30, []);
+    assert.ok(workers.all.length <= 2);
+    for (const w of workers.all) { assert.ok(Math.abs(w.d - (before.get(w) ?? 0)) < 6); before.set(w, w.d); }
+    greeted = Math.max(greeted, ...workers.all.map((w) => w.greets));
+  }
+  assert.ok(greeted > 1 && seconds < 45, `${seconds}`);
+  assert.deepEqual(workers.all.map((w) => w.post.caste), ["gardener"]);
+});
+
+test("nest: changes in a row end in the last one, and never more than two for a task", () => {
+  const { workers, tell } = nest(1), row = ["gardener", "soldier", "scout", "carrier", "soldier"] as const;
+  tell([{ work: "carrier" }], false);
+  for (const work of row) { tell([{ work }], true); for (let i = 0; i < 60; i++) { workers.step(1 / 30, []); assert.ok(workers.all.length <= 2); } }
+  for (let i = 0; i < 30 * 120; i++) workers.step(1 / 30, []);
+  assert.deepEqual(workers.all.map((w) => w.post.caste), ["soldier"]);
+});
+
+test("nest: who reviews goes to the call itself, and a task that failed is left", () => {
+  const { roads, workers, tell } = nest(1);
+  tell([{ work: "soldier" }], false);
+  const [soldier] = workers.all;
+  tell([{ state: "waits", work: "soldier" }], true);
+  for (let i = 0; i < 30 * 30; i++) workers.step(1 / 30, []);
+  assert.ok(workers.all[0] === soldier && soldier.calls && soldier.d > roads[0].floor[0]);
+  tell([{ state: "failed", work: "soldier" }], true);
+  assert.equal(workers.all.length, 1, "it walks out");
+  for (let i = 0; i < 30 * 60; i++) workers.step(1 / 30, []);
+  assert.equal(workers.all.length, 0);
+});

@@ -6,17 +6,20 @@ import { clamp, lerp, type Point } from "./math.ts";
 import { glow, outline, shine, surface } from "./nestGround.ts";
 import type { NestPlan, Room } from "./nestPlaces.ts";
 import { NestTags } from "./nestTags.ts";
+import { Road } from "./road.ts";
 import { signElement } from "./signs.ts";
 import { caveOf, coatOf, INSIDE, LEAF, tones } from "./soils.ts";
 import type { Body, Chamber, Look, Margin, NestEvents, NestView, Plot } from "./types.ts";
-import { Path, Sniffer, Walker } from "./walk.ts";
+import { Path, Walker } from "./walk.ts";
+import { placeOf, Workers, type Post, type Worker } from "./workers.ts";
 
-type Worker = { room: Room; walker: Walker; caste: NonNullable<Body>; ai: string | null; key: string };
 type Passer = { walker: Walker; path: Path; caste: NonNullable<Body>; ai: string; size: number; load: number; seed: number };
 /** What is on the screen. It stays until the picture of what was asked last is ready. */
 type Dug = {
   plot: Plot; chambers: Chamber[]; look: Look; plan: NestPlan; picture: ImageBitmap; scale: number;
-  workers: Worker[]; passers: Passer[]; calls: Room[];
+  passers: Passer[]; calls: Room[];
+  /** The way of each task, and what it was made from. */
+  roads: Map<number, { key: string; road: Road }>;
 };
 type Order = { plot: Plot; chambers: Chamber[]; look: Look };
 const LEAVES = 6;
@@ -42,12 +45,15 @@ export class Nest implements NestView {
   #dug: Dug | null = null;
   #open = false;
   #t = 0;
+  #moved = false;
   #over: number | null = null;
   #ringed: number | null = null;
   /** What the names and the leaves were made from. */
   #said: { key: string; plan: NestPlan } | null = null;
   #leaves = new Map<number, HTMLButtonElement>();
   #call = glow(INSIDE.need);
+  #lamp = glow(INSIDE.hot);
+  #workers = new Workers();
   #turned = { at: 0, sum: 0 };
   #listening = new AbortController();
 
@@ -59,9 +65,9 @@ export class Nest implements NestView {
     this.#tags = new NestTags(words, (tags) => events.onTags?.(tags));
     const { signal } = this.#listening, at = (e: MouseEvent): number | null => {
       const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      return this.#dug?.plan.rooms.find((o) => Math.abs(x - o.x) < o.half && y > o.y - o.tall && y < o.floor + 4)?.id ?? null;
+      return this.#antAt(x, y) ?? this.#dug?.plan.rooms.find((o) => Math.abs(x - o.x) < o.half && y > o.y - o.tall && y < o.floor + 4)?.id ?? null;
     };
-    const point = (id: number | null) => { if (id === this.#over) return; this.#over = id; canvas.style.cursor = id === null ? "" : "pointer"; this.#tags.show([id, this.#ringed]); };
+    const point = (id: number | null) => { if (id === this.#over) return; this.#over = id; canvas.style.cursor = id === null ? "" : "pointer"; this.#tags.show([id, this.#ringed]); this.loop.wake(); };
     canvas.addEventListener("pointermove", (e) => point(at(e)), { signal });
     canvas.addEventListener("pointerleave", () => point(null), { signal });
     canvas.addEventListener("click", (e) => { const id = at(e); if (id !== null) events.onPick?.(id); }, { signal });
@@ -125,7 +131,7 @@ export class Nest implements NestView {
       if (key !== this.#key || !this.#want) return picture.close();
       const old = this.#dug;
       old?.picture.close();
-      this.#dug = { ...this.#want, plan, picture, scale, workers: old?.plot.id === plot.id ? old.workers : [], passers: [], calls: [] };
+      this.#dug = { ...this.#want, plan, picture, scale, passers: [], calls: [], roads: old?.plot.id === plot.id ? old.roads : new Map() };
       this.#people(this.#dug);
       this.#furnish();
       this.loop.wake();
@@ -135,15 +141,18 @@ export class Nest implements NestView {
 
   // ---------------------------------------------------------------- who lives there
   #people(dug: Dug): void {
-    const { plan: { rooms, spots, tunnels }, chambers, workers: old } = dug, tasks = new Map(chambers.map((c) => [c.id, c])), few = spots.length <= 4;
-    const at = (state: Chamber["state"]) => rooms.filter((r) => tasks.get(r.id)?.state === state);
-    dug.workers = rooms.filter((r) => ["runs", "done"].includes(tasks.get(r.id)?.state ?? "")).map((room, i): Worker => {
-      const { state, work, ai } = tasks.get(room.id)!, size = room.half * 0.0104, reach = room.half * 0.24, caste = state === "done" ? "gardener" : work ?? "carrier", key = [room.id, room.x, room.y, caste].join();
-      const way = { from: -reach, to: reach, size, speed: 42 * size, seed: 3 + room.seat * 4, way: i % 2 ? 1 : -1 } as const;
-      return { room, caste, ai, key, walker: old.find((o) => o.key === key)?.walker ?? new (caste === "scout" ? Sniffer : Walker)(way) };
-    });
-    dug.calls = at("waits");
-    if (dug.look.motion === "little") return void (dug.passers = []);
+    const { plan, chambers } = dug, { rooms, spots, tunnels, mouth, width, height } = plan, tasks = new Map(chambers.map((c) => [c.id, c])), few = spots.length <= 4, moves = dug.look.motion === "normal";
+    const old = dug.roads;
+    dug.roads = new Map(rooms.map((room) => {
+      const key = [room.x, room.y, mouth, width, height, this.#margin.top].join(), had = old.get(room.id);
+      return [room.id, had?.key === key ? had : { key, road: new Road(plan, room, this.#margin.top) }];
+    }));
+    const same = moves === this.#moved && rooms.some(({ id }) => old.has(id)) && rooms.every(({ id }) => !old.has(id) || old.get(id)!.key === dug.roads.get(id)!.key);
+    this.#moved = moves;
+    const posts = rooms.flatMap((room): Post[] => { const place = placeOf(tasks.get(room.id)!); return place ? [{ ...place, room, road: dug.roads.get(room.id)!.road }] : []; });
+    this.#workers.set(posts, rooms, this.#open && same, moves);
+    dug.calls = rooms.filter((r) => tasks.get(r.id)?.state === "waits");
+    if (!moves) return void (dug.passers = []);
     if (dug.passers.length) return;
     // the feet of who passes go along the floor of the tunnels
     const roads = tunnels.map((t) => {
@@ -156,8 +165,13 @@ export class Nest implements NestView {
     }).filter((r) => r.path.length > 90).sort((a, b) => b.path.length - a.path.length).slice(0, spots.length > 20 ? 7 : 4);
     dug.passers = roads.flatMap(({ path, size }, i) => (few || path.length > 700 ? [0.25, 0.7] : [0.3 + ((i * 0.37) % 0.4)]).map((q, j): Passer => {
       const seed = 11 + i * 3 + j, load = (i + j) % 3 === 1 ? 0.6 : 0, L = path.length;
-      return { path, size, load, seed, caste: load ? "carrier" : (["scout", "carrier", "gardener"] as const)[seed % 3], ai: ["claude", "codex", "google", "local"][seed % 4], walker: new Walker({ from: L * Math.max(0.04, q - 0.2), to: L * Math.min(0.96, q + 0.22), size, speed: 15, seed, way: i % 2 ? 1 : -1, calm: true }) };
+      return { path, size, load, seed, caste: load ? "carrier" : (["scout", "carrier", "gardener"] as const)[seed % 3], ai: ["claude", "codex", "google", "local"][seed % 4], walker: new Walker({ from: L * Math.max(0.04, q - 0.2), to: L * Math.min(0.96, q + 0.22), size, speed: 15, seed, way: i % 2 ? 1 : -1 }) };
     }));
+  }
+  /** Whose ant is there. One in its chamber is found by the chamber. */
+  #antAt(x: number, y: number): number | null {
+    const near = (w: Worker) => { const s = w.stand; return Math.hypot(x - s.x - Math.sin(s.angle) * w.reach * 0.4 * s.roll, y - s.y + Math.cos(s.angle) * w.reach * 0.4 * s.roll) / Math.max(13, w.reach * 0.9); };
+    return this.#dug ? this.#workers.all.filter((w) => !w.hidden && near(w) < 1).sort((a, b) => near(a) - near(b))[0]?.post.room.id ?? null : null;
   }
   /** The names and the leaves of the queue. */
   #furnish(): void {
@@ -198,27 +212,48 @@ export class Nest implements NestView {
   paint(dt: number): void {
     const c = this.#c, dug = this.#dug, k = this.#scale;
     if (!dug || !this.#open) return;
-    const { plan, picture, plot, look, workers, passers, calls } = dug, light = look.mode === "light", cave = caveOf(plot.soil), moves = look.motion === "normal";
-    if (moves) { this.#t += dt; for (const { walker } of [...workers, ...passers]) walker.step(dt, this.#t); }
+    const { plan, picture, plot, look, passers, calls } = dug, light = look.mode === "light", cave = caveOf(plot.soil), moves = look.motion === "normal";
+    if (moves) this.#t += dt;
     const t = this.#t, facing = (dir: number) => (Math.abs(dir) < 0.12 ? 0.12 : dir);
+    if (moves) for (const { walker } of passers) walker.step(dt, t);
+    const steps = passers.map(({ path, walker }) => path.at(walker.at, 9));
+    if (moves) this.#workers.step(dt, steps.map(([x, y]) => [x, y]));
     c.setTransform(1, 0, 0, 1, 0, 0);
     if (picture.width < c.canvas.width || picture.height < c.canvas.height) { c.fillStyle = tones(look.mode).sky; c.fillRect(0, 0, c.canvas.width, c.canvas.height); }
     c.drawImage(picture, 0, 0);
     c.setTransform(k, 0, 0, k, 0, 0);
     c.lineCap = c.lineJoin = "round";
-    for (const { walker: w, path, caste, ai, size, load, seed } of passers) {
-      const [x, y, angle] = path.at(w.at, 9);
+    passers.forEach(({ walker: w, caste, ai, size, load, seed }, i) => {
+      const [x, y, angle] = steps[i];
       drawAntSide(c, { caste, coat: coatOf(ai), x, y, angle, size, phase: w.phase, still: w.still, dir: facing(w.dir), t, seed, load, line: 0.8, alpha: 0.75 }, cave);
-    }
-    for (const { room, walker: w, caste, ai } of workers)
-      drawAntSide(c, { caste, coat: coatOf(ai), x: room.x + w.at, y: room.floor - 1, size: w.o.size, phase: w.phase, still: moves ? w.still : 1, bow: w.bow, dir: facing(w.dir), yaw: moves ? w.yaw : undefined, t, seed: w.o.seed, load: 0.8, line: plan.spots.length > 20 ? 0.9 : 1.15 }, cave);
+    });
     const beat = moves ? 0.5 + 0.5 * Math.sin(t * 2.6) : 0.5, strength = (0.75 + beat * 0.25) * (light ? 0.64 : 0.93);
     for (const room of calls) {
-      const R = Math.max(96, room.half * 3) * (1 + beat * 0.12), task = dug.chambers.find((q) => q.id === room.id), size = room.half * 0.0118;
+      const R = Math.max(96, room.half * 3) * (1 + beat * 0.12);
       shine(c, this.#call, room.x, room.y, R, strength, light);
-      drawAntSide(c, { caste: "soldier", coat: coatOf(task?.ai ?? null), x: room.x - size * 4, y: room.floor - 1, size: size * 0.94, dir: 1, phase: 0.1, still: 1, bow: -0.55, t: t * 1.5, seed: 5, line: 1 }, cave);
     }
-    const ringed = plan.rooms.find((r) => r.id === this.#ringed);
-    if (ringed) { c.strokeStyle = tones(look.mode).line; c.lineWidth = 2.4; c.stroke(outline(ringed)); }
+    for (const worker of this.#workers.all) if (!worker.hidden) this.#ant(worker, dug, cave);
+    for (const room of plan.rooms) {
+      if (room.id !== this.#ringed && room.id !== this.#over) continue;
+      c.strokeStyle = tones(look.mode).line; c.lineWidth = 2.4; c.stroke(outline(room));
+    }
+  }
+  /** One at work: larger than who passes, and out of its chamber with a light of its own. */
+  #ant(w: Worker, { plan, look }: Dug, cave: string): void {
+    const c = this.#c, { room, road, caste, ai, state } = w.post, { x, y, angle, roll } = w.stand, { size, calls } = w, light = look.mode === "light", moves = look.motion === "normal", whole = plan.spots.length > 20 ? 0.9 : 1.15;
+    const inside = clamp(size / (room.half * 0.0104), 0, 1), up = w.reach * 0.45, lit = 1 - inside, over = this.#over === room.id;
+    const behind = w.d < road.scouts.at(-1)![0]; // the brow of the hill hides it from the feet up
+    if (behind) {
+      c.save(); c.beginPath(); c.moveTo(plan.mouth, 0);
+      for (let X = plan.mouth; X <= plan.mouth + 400; X += 8) c.lineTo(X, surface(plan, X));
+      c.lineTo(plan.mouth + 400, 0); c.clip();
+    }
+    if (lit > 0.05) shine(c, this.#lamp, x + Math.sin(angle) * up * Math.sign(roll), y - Math.cos(angle) * up, w.reach * (over ? 3 : 2.3), lit * (over ? 1 : 0.7), light);
+    const flat = Math.max(0.3, Math.abs(roll)), place = c.getTransform();
+    c.translate(x, y); c.rotate(angle); c.scale(1, flat);
+    const yaw = roll < 0 ? Math.PI - w.yaw : w.yaw;
+    drawAntSide(c, { caste, coat: coatOf(ai), x: 0, y: 0, size, phase: w.phase, still: w.still, bow: w.bow, dir: Math.cos(yaw) < 0 ? -1 : 1, yaw: calls || !moves ? undefined : yaw, t: calls ? this.#t * 1.5 : this.#t, seed: state === "waits" ? 5 : w.seed, load: w.load, line: state === "waits" ? 1 : 0.9 + (whole - 0.9) * inside }, cave);
+    c.setTransform(place);
+    if (behind) c.restore();
   }
 }
