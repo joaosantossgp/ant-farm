@@ -19,6 +19,9 @@ by `test_kit.py` and `test_scene.py`.
 - `window.test.mjs`: asking again and again, from what Python reads to what the scene draws, and the lines of a run. Also run by `test_kit.py`.
 - `card.test.mjs`: the card of a task as React writes it, without a browser: what it says and which buttons it has. Also run by `test_kit.py`,
   and it needs `ui/node_modules`.
+- `pictures.mjs`: pictures of the built page in Edge, for a pull request that changes `ui/`: `docs/workflow.md`. Not in `check.py`. Python is
+  `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its test, `pictures.test.mjs`, opens no browser, and
+  `test_kit.py` runs it.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `scene.test.ts`: from where the land is looked at, how far the ground goes, and the helper when one of its jobs breaks. No page.
