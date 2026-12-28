@@ -1,4 +1,4 @@
-"""Measures the whole app, with 40 invented projects, in its own window, which stays hidden: python tests/measure_window.py [light]
+"""Measures the whole app, with invented projects, 40 without a number, in its own window, which stays hidden: python tests/measure_window.py [light] [how many projects]
 
 Reserved memory of every process while a person goes through it, time to open a nest, and that nothing is drawn or
 asked while it is minimized. Build the page before. Not one of the checks: it takes a minute and 400 MB. No network is
@@ -134,7 +134,7 @@ def main() -> None:
     import webview
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-        config = invent(Path(folder), 40)
+        config = invent(Path(folder), next((int(word) for word in sys.argv[1:] if word.isdigit()), 40))
         if "light" in sys.argv:
             app.Api(config).save_settings({"mode": "light"})
         create = webview.create_window
