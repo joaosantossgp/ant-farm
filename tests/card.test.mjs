@@ -15,7 +15,7 @@ const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/
 
 const now = new Date("2030-01-08T15:00:00Z");
 const land = (index, more) => ({
-  index, name: `P${index}`, repo: `example-org/p${index}`, about: null, driver: "idle", can_start: true, problem: null, cut: [], running: [], waits: [], failed: [], queued: 0, next: null, last: null, week: [], spent: { week: 0, week_share: 0, tasks: 0 },
+  index, name: `P${index}`, repo: `example-org/p${index}`, about: null, driver: "idle", can_start: true, problem: null, cut: [], running: [], waits: [], failed: [], queued: 0, next: null, last: null, week: [], spent: { week: 0, week_share: 0, tasks: 0 }, usual: { minutes: null, week_share: null },
   github: { at: now.toISOString(), failed: null, why: null, reading: false }, ...more,
 });
 const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, question: null, conversation: "c1", commit: null, ...more });
@@ -95,6 +95,20 @@ test("one in the line can leave it when it cannot start any more, and a project 
   const mute = card(land(4, { queued: 1, can_start: false }), next(null));
   assert.match(mute, /falta dizer ao app como abrir o executor/);
   assert.ok(!buttons(mute).includes("Começar") && !/quando você mandar/.test(mute));
+});
+
+test("a task that can start says what the past ones took, and no other task does", { skip }, () => {
+  const queue = (why) => ({ board: board({ next: [{ issue: 5, title: "Paint", kept: false, why }] }) }), range = (low, high, tasks = 23) => ({ low, high, tasks });
+  const says = (minutes, week_share) => card(land(10, { queued: 1, usual: { minutes, week_share } }), queue(null)).match(/<p class="text-note text-soft">((?:Costuma|Ainda não dá)[^<]*)</)?.[1];
+  assert.equal(says(range(12.4, 31.2), range(0.012, 0.031)), "Costuma levar de 12 a 31 min e usar cerca de 1% a 3% da semana, pela conta de 23 passadas.");
+  assert.equal(says(range(14, 72.5), null), "Costuma levar de 14 min a 1 h 13, pela conta de 23 passadas.");
+  assert.equal(says(null, range(0.004, 0.02)), "Costuma usar até cerca de 2% da semana, pela conta de 23 passadas.");
+  assert.equal(says(range(0.2, 0.4), range(0.001, 0.004)), "Costuma levar cerca de 1 min e usar menos de 1% da semana, pela conta de 23 passadas.");
+  assert.equal(says(range(12, 31), range(0.02, 0.021, 20)), "Costuma levar de 12 a 31 min, pela conta de 23 passadas, e usar cerca de 2% da semana, pela conta de 20.");
+  assert.equal(says(null, null), "Ainda não dá para dizer quanto leva");
+  const usual = { minutes: range(12, 31), week_share: null }, last = { issue: 5, title: "Paint", at: now.toISOString() };
+  for (const html of [card(land(10, { usual }), queue("blocked by #4")), card(land(10, { usual, can_start: false }), queue(null)), card(land(10, { usual, last })),
+    ...[{ waits: [wait()] }, { driver: "running", running: [run] }, { failed: [{ issue: 5, title: "Paint", why: "the disk is full" }] }].map((more) => card(land(10, { usual, ...more }), queue(null)))]) assert.doesNotMatch(html, /Costuma|quanto leva/);
 });
 
 test("the AI of a task that runs is on its card, also when nobody named it", { skip }, () => {

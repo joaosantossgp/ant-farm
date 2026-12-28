@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import board, land, records
+from ant_farm import board, land, measures, records
 from ant_farm.board import Project
 from test_records import LOG, Demo, ledger_line
 
@@ -19,6 +19,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
 
 # The answer of `land`, as ui/src/lib/bridge.ts says it. A set: one of these values. A tuple: one of these shapes.
 TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
+USUAL = ({"low": float, "high": float, "tasks": COUNT}, None)
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
     "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
@@ -33,6 +34,7 @@ LAND = {
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
     "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
+    "usual": {"minutes": USUAL, "week_share": USUAL},
     "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
 FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT, "resets": MAYBE_TEXT}, None)
 ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT},
@@ -355,6 +357,46 @@ class Land(Demo):
         self.assertAlmostEqual(share(NOW), 0.1)
         with mock.patch.dict(records.WINDOWS, {"seven_day": timedelta(hours=1)}):
             self.assertIsNone(share(NOW + timedelta(hours=2)))
+
+    def measured(self, *minutes: float, repo: str = "demo/demo") -> str:
+        return "".join(json.dumps({"project": repo, "number": number, "ended": NOW.isoformat(), "missing": [], "overlapped": False, "minutes": value}) + "\n"
+                       for number, value in enumerate(minutes))
+
+    def costing(self, *costs: float | None, rise: float = 0.03) -> None:
+        self.ledger(*(self.delivery(issue, NOW, usage={"cost_usd": cost}, quota_before={"seven_day": 0}, quota_after={"seven_day": rise})
+                      for issue, cost in enumerate(costs)))
+
+    def usual(self, now: datetime = NOW) -> dict:
+        found = land.every([self.project], now)["projects"][0]["usual"]
+        self.assertEqual(misfits(found, LAND["usual"]), [])
+        return {name: one and (round(one["low"], 6), round(one["high"], 6), one["tasks"]) for name, one in found.items()}
+
+    def test_what_a_task_usually_takes_is_two_ranges_and_never_a_zero(self):
+        table = self.root / "shared/measures.jsonl"
+        table.parent.mkdir()
+        self.assertEqual(self.usual(), {"minutes": None, "week_share": None})  # no kept rows, and no ledger
+        self.costing(50, 10, 40, 20, 30)
+        self.assertEqual(self.usual(), {"minutes": None, "week_share": (0.02, 0.04, 5)})
+        table.write_text(self.measured(60, 10, 50, 20, 40, 30) + self.measured(900, 900, 900, 900, 900, repo="demo/other"), encoding="utf-8")
+        self.assertEqual(self.usual(), {"minutes": (22.5, 47.5, 6), "week_share": (0.02, 0.04, 5)})
+        with mock.patch.dict(records.WINDOWS, {"seven_day": timedelta(hours=1)}):
+            self.assertEqual(self.usual(NOW + timedelta(hours=2))["week_share"], None)  # the week turned after the reading
+        self.costing(50, 10, 40, 20, 30, rise=0)
+        self.assertIsNone(self.usual()["week_share"])  # no rate
+        self.costing(*[None] * 5)
+        self.assertIsNone(self.usual()["week_share"])
+        self.costing(10, 20, 30, 40)
+        table.write_text(self.measured(10, 20, 30, 40), encoding="utf-8")
+        self.assertEqual(self.usual(), {"minutes": None, "week_share": None})  # too few
+
+    def test_the_kept_rows_are_read_again_only_when_their_file_changed(self):
+        table = self.root / "shared/measures.jsonl"
+        table.parent.mkdir()
+        with mock.patch.object(measures, "usual_minutes", wraps=measures.usual_minutes) as read:
+            for text, says in ((self.measured(*[10] * 5), (10, 10, 5)), (self.measured(*[20] * 6), (20, 20, 6)), ("{broken", None)):
+                read.reset_mock()
+                table.write_text(text, encoding="utf-8")
+                self.assertEqual([self.usual()["minutes"], self.usual()["minutes"], read.call_count], [says, says, 1])
 
     def test_land_same_stamp_is_short(self):
         self.save(1, stopped="a decision is missing", question=QUESTION)

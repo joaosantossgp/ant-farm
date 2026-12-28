@@ -335,6 +335,23 @@ export function shareBasis(land: Land): string {
   return `${shareWords(land)} da semana, pela conta de ${tasks} ${tasks === 1 ? "tarefa" : "tarefas"}`;
 }
 
+/** What a task of this project usually takes, by the past ones. */
+export function usualOf({ usual: { minutes, week_share: share } }: Land): string {
+  const parts: { says: string; tasks: number }[] = [];
+  if (minutes) {
+    const [low, high] = [minutes.low, minutes.high].map((value) => Math.max(1, Math.round(value)));
+    parts.push({ says: `levar ${low === high ? `cerca de ${minutesOf(high)}` : `de ${high < 60 ? low : minutesOf(low)} a ${minutesOf(high)}`}`, tasks: minutes.tasks });
+  }
+  if (share) {
+    const low = percentOf(share.low), high = percentOf(share.high);
+    parts.push({ says: `usar ${share.high < 0.01 ? high : share.low < 0.01 ? `até cerca de ${high}` : `cerca de ${low === high ? high : `${low} a ${high}`}`} da semana`, tasks: share.tasks });
+  }
+  const [first, second] = parts;
+  if (!first) return "Ainda não dá para dizer quanto leva";
+  if (second && second.tasks !== first.tasks) return `Costuma ${first.says}, pela conta de ${first.tasks} passadas, e ${second.says}, pela conta de ${second.tasks}.`;
+  return `Costuma ${parts.map(({ says }) => says).join(" e ")}, pela conta de ${first.tasks} passadas.`;
+}
+
 export function agoOf(iso: string, now: Date): string {
   const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60000), days = Math.floor(minutes / 1440);
   if (minutes < 1) return "agora";
