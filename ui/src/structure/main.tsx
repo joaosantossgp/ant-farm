@@ -68,7 +68,7 @@ function App() {
       <header className="flex h-[56px] shrink-0 items-center gap-[1rem] border-b border-rule bg-ground px-screen">
         {at || file ? <OutlineButton icon="arrow-left" onClick={back}>Voltar</OutlineButton> : null}
         <Way at={here} onGo={go} />
-        <span className="ml-auto truncate text-note text-soft">{raw.invented ? "Projeto inventado" : "Pastas e arquivos reais"}, {here.count.toLocaleString("pt-BR")} arquivos · tarefas inventadas</span>
+        <span className="ml-auto min-w-0 shrink-[99] truncate text-note text-soft">{raw.invented ? "Projeto inventado" : "Pastas e arquivos reais"}, {here.count.toLocaleString("pt-BR")} arquivos · tarefas inventadas</span>
         <Find key={raw.name} root={root} onFound={setFound} onGo={go} />
       </header>
       <main className="relative min-h-0 flex-1 overflow-hidden">
@@ -95,13 +95,13 @@ function Choose({ way, setWay, which, setWhich, mode, setMode }: ChooseProps) {
   };
   return (
     <footer className="flex shrink-0 flex-col items-center gap-[0.35rem] border-t border-frame bg-cave px-screen pb-[0.55rem] pt-[0.6rem]">
-      <div className="flex items-center gap-[0.55rem] whitespace-nowrap">
+      <div className="flex max-w-full items-center gap-[0.55rem] whitespace-nowrap">
         {(Object.keys(WAYS) as Way3[]).map((key) => <OutlineButton key={key} aria-pressed={way === key} onClick={() => setWay(key)}>{WAYS[key].name}</OutlineButton>)}
         <i className="mx-[0.4rem] h-[1.6rem] w-px bg-frame" />
         <OutlineButton onClick={() => setWhich(which === "real" ? "invented" : "real")}>{which === "real" ? "Ver com 5.000 arquivos" : "Ver o projeto real"}</OutlineButton>
         <OutlineButton onClick={() => setMode(mode === "dark" ? "light" : "dark")}>{mode === "dark" ? "Claro" : "Escuro"}</OutlineButton>
         <i className="mx-[0.4rem] h-[1.6rem] w-px bg-frame" />
-        <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={600} placeholder="Comentário (se quiser)" aria-label="Comentário" className="h-control w-[17rem] rounded-control border border-edge px-control-side" />
+        <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={600} placeholder="Comentário (se quiser)" aria-label="Comentário" className="h-control w-[17rem] min-w-0 shrink rounded-control border border-edge px-control-side" />
         <button type="button" onClick={save} className="h-control rounded-control bg-hot px-[1.1rem] font-semibold text-cave">Escolher este</button>
       </div>
       <p role="status" className="text-note text-soft">{said || WAYS[way].says}</p>

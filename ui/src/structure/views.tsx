@@ -136,7 +136,7 @@ export function MapView({ at, look, marked, onGo, onOver }: ViewProps) {
           ))}
         </div>
       </div>
-      <p className="part flex h-[2.8rem] shrink-0 items-center justify-center gap-[1.2rem] whitespace-nowrap border-t border-rule bg-cave text-note">
+      <p className="part flex min-h-[2.8rem] shrink-0 flex-wrap items-center justify-center gap-x-[1.2rem] gap-y-[0.2rem] whitespace-nowrap py-[0.4rem] border-t border-rule bg-cave text-note">
         {["há meses parado", "há semanas", "mudou na semana", "mudou muito"].map((name, i) => <span key={name} className="flex items-center gap-[0.5rem]"><i className="block size-[1.05em] rounded-[0.35em] border border-edge" style={{ background: HEATS[look.mode][i] }} />{name}</span>)}
         <span className="flex items-center gap-[0.5rem]"><i className="block size-[1.05em] rounded-[0.35em] border-2 border-dashed border-line" />grande demais</span>
       </p>
