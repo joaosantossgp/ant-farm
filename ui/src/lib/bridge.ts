@@ -70,6 +70,33 @@ export type Opened = {
   view: (RunFacts & { stages: Stage[] }) | null;
   problem: string | null;
 };
+/** A part of the project: a chamber of its nest. `size`: how many files git follows there. `delivered`: the merged pull requests that have most of
+ * their files there, since ever; `recent`: those of the last 7 days. The three are null, never 0, while git was not read. The last two are null too
+ * when this computer has only the newest part of the history: `why` says so. */
+export type ProjectPart = { id: string; name: string; size: number | null; delivered: number | null; recent: number | null };
+/** What the nest by parts needs and only the open project is read for. An invented one of each kind is in ui/src/lib/parts.example.json. */
+export type Parts = {
+  /** Always in the same order, and with the same `id` in every run. null: the config has no list, and the folders were not read. */
+  list: ProjectPart[] | null;
+  /** Merged ones that belong to no part, or as much to two. null as above. */
+  lost: { delivered: number; recent: number } | null;
+  /** GitHub has merged changes that were not fetched to this computer, so the numbers are of before them. What the board says was delivered counts
+   * all the same. null: git or GitHub was not read. */
+  behind: boolean | null;
+  /** The history, or the parts of the tasks, are on their way for the first time: null then only means "not yet". It ends when both were read once, or
+   * failed. */
+  reading: boolean;
+  /** Why git could not be read, or only in part. With numbers in `list`, they are the ones of before. */
+  why: string | null;
+  /** By the number of the task, for all that `Board` names and for `waits`, `running` and `failed` of `Land`. One that is not there is as one with
+   * both null. `part`: the `id` of the one it touches most; null: nobody knows, or two as much. `cut`: how much of the building is done, 0 to 1. It is
+   * 0 before the building and 1 only when it ended. null: nobody knows. The project has no driver, or the task has a branch, a pull request or a work
+   * folder and no run (somebody may have built it by hand), or its log is gone, or it builds and no past task says how long that takes. */
+  tasks: Record<string, { part: string | null; cut: number | null }>;
+  /** Let in just now, while this window was open. Each stays here for some minutes, so that no look misses it: show it once, by its number.
+   * `delivered` and `recent` of its part count it already. */
+  done: number[];
+};
 export type Board = {
   stamp: string;
   error: null;
@@ -87,6 +114,7 @@ export type Board = {
   quota: { five_hour: Reading; seven_day: Reading };
   github: Land["github"];
   opened: Opened | null;
+  parts: Parts;
   replay: { issue: number; speed: number; done: boolean } | null;
 };
 /** The config or the records folder cannot be read: there is no board. */
@@ -217,7 +245,8 @@ type Refusal =
    * it did, so nobody knows; the same one again is a new one. `limit_far`: only the plan limit kept it from starting, and that renews more
    * than a day after the click. */
   | { code: "limit_far" | "driver_refused" |"driver_died" | "over" | "merged" | "other_session" | "no_session" | "not_sent" | "taken_back" };
-/** `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
+/** A `start` that is `sent` or `unknown` is what the scene calls "called": the person clicked, and the driver gave no sign yet. Nothing else says it.
+ * `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
  * whether it happened. The window goes on looking, and the same act again never sends it twice. */
 export type Act = { id: string; project: number; issue: number; kind: Kind; at: string } & (
   /** `label_stays`: the comment is on GitHub and the label is still on; the same answer again only tries the label. */

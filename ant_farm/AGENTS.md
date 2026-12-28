@@ -17,11 +17,14 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
   thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
   read beside it.
+- **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
+  read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
+- **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window does not load it.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
@@ -78,5 +81,5 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## Check
 
 `tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit,
-`tests/test_settings.py`, `tests/test_acts.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_parts.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

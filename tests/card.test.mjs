@@ -10,7 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
-const { default: Steps } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
+const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
 const land = (index, more) => ({
@@ -110,4 +110,14 @@ test("the stage where the agent last spoke stays open when a later one begins, w
   assert.doesNotMatch(html, /Before|a\.py/); // an older stage is closed, and the commands are folded
   assert.equal(html.match(/text-lead/g).length, 1);
   assert.match(see(stage(4, ["tool", "a.py"])), /<b[^>]*>Read <\/b>a\.py/); // nobody speaks: each step
+  assert.match(html, /<button[^>]*data-group="true" aria-expanded="false"/); // how `goesOn` finds a group
+});
+
+test("the list goes on to its end only after a click, with the end in sight and no group open", { skip }, () => {
+  const list = (reading, left = 0) => ({ scrollHeight: 200 + left, scrollTop: 0, clientHeight: 200, querySelector: (what) => (reading && what === '[data-group][aria-expanded="true"]' ? {} : null) });
+  assert.equal(goesOn(list(true), false), false); // a new stage opens by itself while a group is read
+  assert.equal(goesOn(list(false), false), false); // nobody reads: the thread follows without help
+  assert.equal(goesOn(list(true), true), false); // one of two groups closes, the other is still read
+  assert.equal(goesOn(list(false), true), true); // the last group, or a stage, closes by hand
+  assert.equal(goesOn(list(false, 40), true), false); // the end is not in sight
 });

@@ -1,0 +1,57 @@
+{
+  "read": {
+    "list": [
+      { "id": "Telas", "name": "Telas", "size": 90, "delivered": 31, "recent": 5 },
+      { "id": "Dados", "name": "Dados", "size": 60, "delivered": 12, "recent": 2 },
+      { "id": "Relatórios", "name": "Relatórios", "size": 40, "delivered": 64, "recent": 6 },
+      { "id": "Avisos", "name": "Avisos", "size": 9, "delivered": 0, "recent": 0 }
+    ],
+    "lost": { "delivered": 4, "recent": 1 },
+    "behind": false,
+    "reading": false,
+    "why": null,
+    "tasks": {
+      "31": { "part": "Telas", "cut": 0.4 },
+      "32": { "part": "Dados", "cut": null },
+      "33": { "part": "Telas", "cut": 0 },
+      "34": { "part": null, "cut": 0 },
+      "35": { "part": "Avisos", "cut": 1 },
+      "29": { "part": "Dados", "cut": 1 }
+    },
+    "done": [29]
+  },
+  "from_folders_and_old": {
+    "list": [
+      { "id": "shop/basket", "name": "Basket", "size": 22, "delivered": 8, "recent": 0 },
+      { "id": "shop/search", "name": "Search", "size": 14, "delivered": 3, "recent": 0 },
+      { "id": "tools", "name": "Tools", "size": 5, "delivered": 2, "recent": 0 }
+    ],
+    "lost": { "delivered": 0, "recent": 0 },
+    "behind": true,
+    "reading": false,
+    "why": "The folder of the project is not a git repository",
+    "tasks": { "7": { "part": "shop/basket", "cut": 0 } },
+    "done": []
+  },
+  "first_look": {
+    "list": null,
+    "lost": null,
+    "behind": null,
+    "reading": true,
+    "why": null,
+    "tasks": { "7": { "part": null, "cut": 0 } },
+    "done": []
+  },
+  "no_git": {
+    "list": [
+      { "id": "Telas", "name": "Telas", "size": null, "delivered": null, "recent": null },
+      { "id": "Dados", "name": "Dados", "size": null, "delivered": null, "recent": null }
+    ],
+    "lost": null,
+    "behind": null,
+    "reading": false,
+    "why": "The folder of the project does not exist",
+    "tasks": { "7": { "part": "Dados", "cut": 0 } },
+    "done": []
+  }
+}

@@ -1,7 +1,7 @@
 # Data sources
 
 The app follows the projects listed in `config.local.json` (invented example:
-`config.example.json`) and keeps no copy of anything. Times on screen are of this computer.
+`config.example.json`) and keeps no copy of anything but the measures of the finished tasks (below). Times on screen are of this computer.
 
 ## The config, per project
 
@@ -21,6 +21,8 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `publishes` | Optional. By label, the words that the dialog says of what a merge publishes. With no label of these on the task it says that nobody knows |
 | `ci` | Optional. `false`: GitHub runs no check for this project, so work can be let in without one, on the word of the driver that holds it, and the dialog says so. Without this key, no check on GitHub is a refusal |
 | `works` | Optional. The kind of work of a stage, by its number: `carrier` builds, `gardener` tests, `soldier` reviews, `scout` researches. A stage that is not here has no kind on screen |
+| `parts` | Optional. The parts of the project, which are the chambers of its nest, in their order: a list, each with a `name` and its `paths`. A path is how a file begins, from the root and with `/`: "app/src/basket" takes "app/src/basket/a.ts" and "app/src/basketList.ts", and "app/src/basket/" only what is in the folder. The longest that fits wins. Without this key the folders make them ("The parts of a project", below). A list of another shape, or with a name or a path twice, is a config that cannot be read; a path that fits no file is a line of `--check-projects` |
+| `file_sections` | Optional. How the issues of this project call the section that names the files they touch, a list. Without it: "Files it touches" and "Files and areas" |
 | `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… |
 
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
@@ -89,6 +91,46 @@ change in the code:
 - why a queue ended, as `nothing can start: 2 issues wait for the owner`, and the result of a run (`endsOf` in the same file). One without
   a rule shows as it was written.
 
+## The measures of the finished tasks
+
+`python -m ant_farm.measures [--config FILE]` brings the table up to date and prints a summary; `--json` prints the rows, the
+summary and what could not be read. No screen shows them yet, and nothing runs it by itself: run it before a driver cleans its logs. It asks no AI and no GitHub, and
+only reads in the followed projects.
+
+**Kept** in `%USERPROFILE%\.ant-farm\measures.jsonl`, one line of JSON for each task that was merged, all its runs together.
+No title, text of a log, name of a stage or path. A row that changed replaces the one before. One that lost a figure with no later run is
+of records that were cleaned, and the one before stays, but an overlap found since is added to it. When the file is broken the command says so and leaves it as it is.
+
+What the records do not say is null, never 0, and `missing` names it. It also has `log` when there is none, or `part of the log` when a run
+of the ledger is not in it up to its end (5 minutes of slack). Then every figure marked "log" below is null: it would be short.
+
+| Field | From | Null when |
+|---|---|---|
+| `project`, `number`, `pr` | The `repo` of the config, and the ledger | The ledger has no `pr` |
+| `how` | `merged` by the driver, or `merged by somebody else` | |
+| `ai`, `effort` | The last `model:` line of the log, or the `ai` of the ledger; the last session | Neither says it |
+| `started`, `merged`, `ended` | The first run; the end of the stage `Merge` in the log, or of the run; the last line of the ledger that says merged. **When somebody else merged it, `merged` is when the driver saw it**, by its line `merged: PR #N`, and not the hour of the merge, which can be long before | `merged`: somebody else merged it, and the log has no such line |
+| `minutes` | Each run from its start to its end, by the ledger and the log together, the wait for GitHub included and the time between runs not. A killed start is only in the log. A start refused before stage 3 is no run | No run is known |
+| `starts` | How many times it was started, also to go on after a yes | No run is known |
+| `stages` | Log. Minutes by the number of the stage. One that never ended goes up to the next, or to the last line | |
+| `ai_minutes` | Log. The stages called `Author session`, and the seconds of a session that ended inside another stage | No such stage |
+| `github_minutes` | Log. The stages whose name begins with `Wait for` | No such stage |
+| `green_minutes` | From the last line `green: ` to `merged` | There is no such line: the driver writes it only for what it holds for the person, so the task waited for nobody |
+| `sessions`, `corrections` | Log. Sessions of the author, and those that were neither the first nor went on with one | No session |
+| `rounds` | Log. Waits for a review that came after new work of the author. One that only goes on in a later start is the same | No stage that waits for a review |
+| `reviews` | Log. The reviews that answered, by the lines `review: N turns, cost_usd N`. They are not in `sessions`, nor their turns in `turns` | No such line |
+| `refused` | Log. Lines `refused: <tool>` | The log has no line of a tool |
+| `input`, `cache_read`, `cache_write`, `output`, `turns` | Log. The sum of what each line `author session N (…)` says, as `turns 12, input 10, cache_read 2000, cache_write 300, output 40`: each line is of that session alone | A session does not say it, as one that was killed |
+| `nominal_cost_usd` | Log. The `cost_usd` of those lines and of the reviews, summed: what the same tokens would cost by the list price. **Nobody pays it.** It is the best single figure to compare two tasks when the points are mixed with other work | A session or a review does not say it. A review with no line is not in it |
+| `points_five_hour`, `points_seven_day` | Points of 100 of each limit: the last reading of each run less its first, from the ledger and the log | A run has no two readings, or the share fell: the limit was renewed. A renewal hidden between two readings is not seen |
+| `overlapped` | Whether a run of another task, of any followed project, was on at the same time. The limit is of the whole account, so the points are then of both. What the person used by hand is in the points too, and nobody can tell | A ledger, a line of it or a log of any followed project could not be read, and no overlap was seen. The command names it. While a ledger has a broken line, the points of every new row stay out of the averages |
+
+**The summary** has the same for each project and for each month, by the day of the merge: the tasks, and how many by day; the median, the 25th and the 75th
+percentile of the minutes, of the weight, of each kind of token and of the points, without the rows that overlapped; the part of each stage in the time of all of them; how many
+needed a correction, a second start, or either. The **weight** of a task is its nominal cost with the median of its own project as 1, so it is never read as money. The points
+also have `per_task`, their sum over the number of those tasks: a limit is read in whole points, so the median of small tasks can be 0, and they are not free. Each figure says how many tasks are behind it. Under 5 tasks there is only
+their number, and a figure with fewer than 5 is null.
+
 ## GitHub
 
 For what is shown: two `gh` calls, read-only, and one local `git` for branches, in the background: on
@@ -100,6 +142,7 @@ worst, and waits for what is read before it. When a look fails, the one before s
 |---|---|
 | Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
 | Ready to be let in: what changed | The first sentence of the text of its pull request, which the agent wrote, with the commit of the same look at GitHub. Not shown, and no button, when it was not read or comes from another repository. Its pictures are only counted: the policy of the page loads none from outside |
+| The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 
@@ -142,6 +185,34 @@ kept nowhere. Whoever wrote each is named, with "de fora do projeto" when they c
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops | null under 5 merged tasks with a cost, or when the reading is older than its window |
 
 The logs of all the projects are looked at for the plan limit at most every 30 seconds.
+
+## The parts of a project
+
+`parts` in the answer of `read`, so only for the project whose nest is open. It comes from the local git of `root`, without the network: the main
+branch **as this computer last fetched it** (origin/HEAD, or the main branch that GitHub names). Read in the background, whole at the first nest of a project and
+then only what is new; again when a ref of `origin` changes, seen by the time of two files of git, and after each look at GitHub. Nothing is
+written there, and no work folder is opened: a clone without its files (`--filter`) is told not to download them. Kept in memory, until the window closes.
+
+| What | From | When it is not known |
+|---|---|---|
+| The list | `parts` of the config. Without it, the folders where the work lands: one with less than 3% of it is no part, one with more than a quarter gives way to the folders in it, at most 12, by the order of their names. What begins with a dot and folders that are gone do not count, and the newest changes, up to a fifth of all, not yet: so one more merge changes nothing | null: no list, and git was not read. Empty: every file is at the root |
+| `size` | How many files git follows there | null while git was not read, never 0 |
+| `delivered`, `recent` | One for each pull request that was merged, in the part where most of its files are; `recent` in the last 7 days of this computer. A pull request is a change of the main branch called "Merge pull request #N" or ending in "(#N)". Of two with one number the merge counts, and then the older. **One merged with other words, or by "Rebase and merge", has no number there**: it counts only while the board says it was delivered (the line below), and one pushed by hand with such an end counts too. When the main branch was merged into one's own line and that was pushed as the main one, its first parents are that line: what others merged meanwhile is one change, of no number | null while git was not read, and when the clone has only the newest history (`--depth`): `why` says so then. The ones of a tie, or of files of no part, are in `lost` |
+| One that is merged and not fetched here yet | What the board says was delivered, with a pull request that the main branch does not have. Its part: from its last commit, when it was made on this computer, and else the one its task had. Ten are looked for at each look at GitHub | It counts in `lost` |
+| `behind` | The main branch of GitHub, at its last look, has a commit that was not fetched here: the numbers are of before it. The app never fetches | null while git or GitHub was not read |
+| `reading` | "Not yet": the history was not read, or GitHub did not tell of the tasks yet | It ends when each was read once, or failed |
+| The part of a task | The files its pull request or its branch (`<type>/<number>-...`) changed since the main branch, when this git has the commits: what is not in a commit yet is not seen. Before that, the files its issue names; a path without its beginning counts when all the files that end so are of one part. Most files win | null: nobody knows, or a tie. Never a guess |
+| `cut` | The time so far in the stages that are `carrier` in `works`, against the middle one of the merged tasks. At most 0.95 until the log says that the stage ended, and again while it is corrected. A run that was discarded does not count: the next one makes its work folder again, in stage 3. 0 for one that nobody began | null: no past task has a time, no stage is known to build, or the log is gone. Also for all of a project without a driver, and for a task with a branch, a pull request or a work folder and no run: somebody may have built it, and nobody notes how much |
+| `done` | What was delivered after the window opened and less than 10 minutes ago. The page shows each one once, and what was merged with the window closed is only a grain | Empty |
+| "Called": the person clicked, and the driver gave no sign yet | `acts` already says it: a `start` that is `sent` or `unknown` | |
+| `why` | What git said when it failed, or that the clone has only the newest history. The numbers of before stay; it is tried again a minute later | |
+
+**Files of tests and of documents count only when a change has no other**: they follow the code they came with. They are known by their
+folder (`tests`, `docs`, `e2e`, `spec`) and by their name (test_x, x.test, those that end in .md).
+
+Measured on 2026-12-28 on three projects of 19, 529 and 864 changes, on a laptop at work: the first reading took 0.6 to 3 s, 0.3 s of it when Windows has the
+files at hand; the ones after it, 0.2 to 2.2 s, most of it one `git` for each task with a branch. Each `git` reserves 36 MB while it lasts, one at a
+time, and what is kept takes 0.1 to 1.9 MB. The board took as long as before.
 
 ## What the AI says of its own limit
 

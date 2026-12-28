@@ -22,7 +22,7 @@ import os
 import re
 from collections.abc import Callable, Iterable
 from ctypes import wintypes
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -34,7 +34,10 @@ _kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.
 _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 
 VERSION = 1  # of the standard in docs/driver.md
+DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
 WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
+START_STAGE = 3  # makes the branch and the work folder, once for each run: one that goes on does not pass it again
+ALMOST = 0.95  # of the building, however long it takes, while it goes on
 LINE = re.compile(r"(\d\d:\d\d:\d\d) (.*)")
 START = re.compile(r"--- (\d{4}-\d\d-\d\d), issue #\d+")
 _STAGE = re.compile(r"stage (\d+) started: (.*)")
@@ -42,7 +45,7 @@ _SESSION = re.compile(r"author session (\d+) \((\w+)\)(?:.*?effort (\w+))?(?:.*?
 _TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob|WebFetch|WebSearch|Task|Agent|Skill"
                    r"|TodoWrite|StructuredOutput|mcp__\S+)(?: (.*))?$", re.DOTALL)
 _SENTENCE = re.compile(r"(said|thought): (.*\S.*)", re.DOTALL)  # of the agent, in the language of the person
-_MODEL = re.compile(r"model: (\S+)")
+_MODEL = re.compile(r"model: (\S+)[ \t]*(?:\n.*)?", re.DOTALL)  # a line without a time can be under it
 _USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
 _REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
 _NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}
@@ -115,6 +118,11 @@ def instant(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone()
 
 
+def week(now: datetime) -> datetime:
+    """When the last DAYS days of this computer began."""
+    return datetime.combine(now.date() - timedelta(days=DAYS - 1), time()).astimezone()
+
+
 def _dict(value: object) -> dict:
     return value if isinstance(value, dict) else {}
 
@@ -150,9 +158,44 @@ def minutes(rows: list[dict]) -> dict[int, float]:
     return total
 
 
-def log_minutes(text: str) -> float:
-    """The same from the log. It also has the starts that were killed, which left no line in the ledger."""
-    return run_view(parse_log(text), None)["minutes"]
+def log_minutes(text: str) -> tuple[float, dict[int, float]]:
+    """The same from the log, and how much of it was in each stage. It also has the starts that were killed, which left no line in the ledger."""
+    lines = parse_log(text)
+    return run_view(lines, None)["minutes"], _stages(lines, None)[0]
+
+
+def _stages(lines: list[dict], now: datetime | None) -> tuple[dict[int, float], set[int], int | None]:
+    """The minutes in each stage, all its times together; the stages that ended; and the one that is open."""
+    spent, ended, current, before = {}, set(), None, None
+    for line in lines:
+        if START.match(line["text"]):
+            current = None  # the time between two starts is of no stage
+        if current:
+            spent[current] = spent.get(current, 0.0) + (line["at"] - before).total_seconds() / 60
+        if stage := _STAGE.match(line["text"]):
+            current = int(stage[1])
+            if current == START_STAGE:
+                spent, ended = {}, set()  # what is above it is of a run that was discarded: the log stays when a run goes
+        elif done := re.fullmatch(r"stage (\d+) done", line["text"]):
+            ended, current = ended | {int(done[1])}, None
+        before = line["at"]
+    if current and now:
+        spent[current] = spent.get(current, 0.0) + max(0.0, (now - before).total_seconds() / 60)
+    return spent, ended, current
+
+
+def built(lines: list[dict], now: datetime | None, building: set[int], usual: float | None, stopped_at: int | None = None) -> float | None:
+    """How much of the building is done, 0 to 1: the time so far in the stages that are `building`, against the `usual` one. Only one that ended is
+    1. None: nobody knows how long it takes, or which stages build. `stopped_at`: the stage of a saved run, whose log can say that a stage ended that did not."""
+    spent, ended, current = _stages(lines, now)
+    so_far, builds = sum(spent.get(stage, 0.0) for stage in building), (stopped_at or current) in building
+    if not building:
+        return None
+    if max(building) in ended:
+        return ALMOST if builds else 1.0  # built once, and now corrected
+    if not so_far and not builds:
+        return 0.0
+    return min(ALMOST, round(so_far / usual, 2)) if usual else None
 
 
 def estimate(rows: list[dict], took: dict[int, float], issue: int, elapsed: float) -> dict:
@@ -256,10 +299,10 @@ def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[dateti
     return newest
 
 
-def log_quota(text: str) -> list[tuple[datetime, dict]]:
-    """The newest reading of each window that a run log has: {window: share}, each with its instant."""
+def readings(lines: list[dict]) -> list[tuple[datetime, dict]]:
+    """Each reading of the limit in the lines of a run log: {window: share}, with its instant."""
     found = []
-    for line in parse_log(text):
+    for line in lines:
         if _SENTENCE.match(line["text"]):
             continue  # an agent that talks about the limit did not read it
         if used := _USED.search(line["text"]):
@@ -269,7 +312,12 @@ def log_quota(text: str) -> list[tuple[datetime, dict]]:
                 found.append((line["at"], _dict(ast.literal_eval(line["text"].partition("quota used ")[2]))))
             except (ValueError, SyntaxError):
                 continue
-    return [(at, {window: share}) for window, (at, share) in _newest(found).items()]
+    return found
+
+
+def log_quota(text: str) -> list[tuple[datetime, dict]]:
+    """The newest reading of each window that a run log has: {window: share}, each with its instant."""
+    return [(at, {window: share}) for window, (at, share) in _newest(readings(parse_log(text))).items()]
 
 
 def log_caps(text: str) -> list[tuple[datetime, dict]]:

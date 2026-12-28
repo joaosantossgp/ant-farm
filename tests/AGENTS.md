@@ -7,12 +7,15 @@ by `test_kit.py` and `test_scene.py`.
   of the window on its page. Fixtures are written in the test and every value is invented.
 - `test_land.py`: projects without a driver, every project at once, and that the invented example of
   the page has the same shape as the real answer. `Demo` in `test_records.py` gives it a project folder.
+- `test_parts.py`: the parts of a project, what was delivered in each and the part of a task, and that the invented example of the page has the
+  shape of the real answer. `Repository` makes a small git by itself, with no file on the disk, and nothing is fetched.
 - `test_tasks.py`: every task of a project in its group, its text, and what the AI says of its own limit. GitHub and the
   program of the AI are stand-ins.
 - `test_dev.py`: picks, queue and the agents' command, with a stand-in for the window. Derive a
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `test_acts.py`: what a click does. GitHub is a stand-in, `GitHub`; the driver is a real process that the test writes. Derive
   from `Acts`, which sets the shared folder and answers the dialog. **Never point it, or `ant_farm/acts.py`, at a real project.**
+- `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
 - `test_standard.py`: the example of `docs/driver.md` read as the window reads it, and what a project lacks.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
