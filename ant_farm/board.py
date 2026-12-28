@@ -222,7 +222,8 @@ class Project:
         delivered = None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh)
         # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
         begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
-        built = {item["issue"]: None if self.folder is None or unlisted or item["issue"] in begun else 0.0 for item in (*needs, *following)}
+        unsure = self.folder is None or unlisted or gh and not {"open", "refs"}.isdisjoint(gh["cut"])  # one of those may be past the first page
+        built = {item["issue"]: None if unsure or item["issue"] in begun else 0.0 for item in (*needs, *following)}
         built |= self._built(rows or [], kept, folder, _running(lock), clock)
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),
@@ -275,7 +276,10 @@ class Project:
         found = {}
         for issue, place, clock, stage in runs:
             try:
-                found[issue] = records.built(self._log(place, issue), clock, building, past[len(past) // 2] if past else None, stage)
+                lines = self._log(place, issue)
+                if clock and place == self.folder and not (place / "runs" / str(issue) / "state.json").exists():
+                    lines = records.newest_start(lines)  # nothing is saved: what is above it is of a run that was discarded
+                found[issue] = records.built(lines, clock, building, past[len(past) // 2] if past else None, stage)
             except OSError as exc:  # it is not there yet, or cannot be read, or is gone
                 found[issue] = 0.0 if clock and isinstance(exc, FileNotFoundError) else None
         return found

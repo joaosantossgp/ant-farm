@@ -199,7 +199,7 @@ class Parts:
             find = finder({f"{folder}/": folder for folder in folders})
         size = Counter(map(find, tree))
         self.history = {
-            "head": head, "short": short == "true", "merges": merges, "tree": tree, "find": find, "list": [part | {"size": size[part["id"]]} for part in parts],
+            "head": head, "short": short == "true", "merges": merges, "tree": tree, "find": find, "list": [part | {"size": size[part["id"]]} for part in parts] or (None if short == "true" else []),
             # The first one with a number has it, and a merge before all: a later commit can only be about it
             "prs": {pr: (most(files, find), at) for own in (False, True) for at, pr, merge, files in merges if pr and merge is own}}
         self._seen = {number: files for number, files in self._seen.items() if files}  # something was fetched: the others may be here now

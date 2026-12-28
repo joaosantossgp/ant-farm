@@ -356,6 +356,16 @@ class History(Repository):
         self.look()
         self.assertEqual((self.counts()["Tools"], self.answer()["why"]), ((4, 3, 0), None))
 
+    def test_a_clone_of_one_change_does_not_know_its_folders(self):
+        self.commit("One (#1)", "shop/a.py", "tools/b.py")
+        self.commit("Two (#2)", "shop/a.py")
+        self.clone("--depth", "1")
+        self.look()
+        self.assertEqual((self.answer()["list"], self.answer()["why"]), (None, parts.SHORT))
+        self.git("fetch", "-q", "--unshallow")
+        self.look()
+        self.assertEqual([part["name"] for part in self.answer()["list"]], ["Shop", "Basket", "Tools"])
+
     def test_a_clone_without_the_files_downloads_nothing(self):
         self.shop()
         self.commit("One (#11)", "tools/b.py")
@@ -511,6 +521,11 @@ class Cut(Repository):
         self.github([(number, ["ready"]) for number in range(1, 5)], closing={2: 12}, branches={3: "feat/3-x"})
         self.assertEqual(self.cuts(), {1: 0, 2: None, 3: None, 4: None})
 
+    def test_a_branch_past_the_first_page_is_not_known(self):
+        for page, cut in (("refs", None), ("open", None), ("ready", 0)):
+            self.github([(1, ["ready"])], cut=[page])
+            self.assertEqual(self.cuts(), {1: cut}, page)
+
     def test_without_a_driver_nobody_knows(self):
         self.project = Project({key: value for key, value in self.project.config.items() if key not in ("records", "worktrees", "stages")})
         self.github([(1, ["ready"])])
@@ -527,6 +542,19 @@ class Cut(Repository):
         self.assertIsNone(self.cuts()[7])  # it builds, and nothing says how long that takes
         (self.records / "ledger.jsonl").write_text(ledger_line(3, "10:00", 12), encoding="utf-8")
         self.assertEqual(self.cuts(), {7: 0.95, 1: 0, 3: 1})  # it began long ago
+
+    def test_one_that_was_discarded_and_starts_again_is_not_built(self):
+        self.project = Project(self.project.config | {"works": {"4": "carrier"}})
+        self.lock(os.getpid(), 7)
+        self.github([])
+        folder = self.records / "runs/7"
+        folder.mkdir()
+        built = "10:00:00 --- 2030-01-01, issue #7\n10:00:01 stage 3 started: Make the work folder\n10:00:02 stage 3 done\n10:00:03 stage 4 started: Build\n10:20:03 stage 4 done\n"
+        again = "11:00:00 --- 2030-01-01, issue #7\n11:00:01 stage 1 started: Check\n"
+        (folder / "run.log").write_text(built + again, encoding="utf-8")
+        self.assertEqual(self.cuts(), {7: 0})  # nothing of it is saved: the run above was thrown away
+        (folder / "state.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(self.cuts(), {7: 1})  # it goes on with it
 
     def test_a_saved_one_whose_log_is_gone(self):
         self.project = Project(self.project.config | {"works": {"4": "carrier"}})
