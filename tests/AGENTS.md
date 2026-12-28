@@ -24,7 +24,7 @@ by `test_kit.py` and `test_scene.py`.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
 - `window.test.mjs`: asking again and again, from what Python reads to what the scene draws, and the lines of a run. Also run by `test_kit.py`.
-- `card.test.mjs`: the card of a task as React writes it, without a browser: what it says and which buttons it has. Also run by `test_kit.py`,
+- `card.test.mjs`: the card of a task, the panels of a nest and the researches as React writes them, without a browser: what it says and which buttons it has. Also run by `test_kit.py`,
   and it needs `ui/node_modules`.
 - `pictures.mjs`: pictures of the built page in Edge, for a pull request that changes `ui/`: `docs/workflow.md`. Not in `check.py`. Python is
   `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its test, `pictures.test.mjs`, opens no browser, and

@@ -78,6 +78,21 @@ while it is open. When they cannot be read, or one cannot be kept, it says so, a
   nothing until its 90 days pass.
 - When the file is broken nothing is told, listed or changed, the error says so, and it stays as it was.
 
+## The researches
+
+"Pesquisas", in the search of a nest: `docs/research/*.md` of the project (form: `docs/driver.md`), read by the local git from the main branch **as this
+computer last fetched it**, once when the panel opens and once for each one that is opened. Nothing is fetched, written or asked of an AI.
+
+| On screen | From | When it is not known |
+|---|---|---|
+| The list, the newest first | The day in the name of each file, and its title | "sem data", and the name of the file for a title. No folder, a project not fetched and a git that failed have a sentence each |
+| That there may be newer ones | `behind` of the parts (below) | "Não se sabe se o GitHub tem outras mais novas" |
+| "Espera você" | It has a question, and no pick `research/<name of the file>` that is one of its options. One without options to click waits always | No sign while the picks were not read, and a sentence when they cannot be |
+| The text | The file, in the order that serves to decide. Lines broken by hand are joined; the address of a link with a name is left out | Over 256 KB it is not read, and says so |
+| The answer | `%USERPROFILE%\.ant-farm\picks.json`, with its time and who wrote it. A preference: it goes to no GitHub and approves nothing | "Não deu para guardar", and what was chosen stays |
+
+Two projects with a file of the same name share one answer.
+
 ## Records on disk
 
 What each file and field means: `docs/driver.md`. Their format is at the top of `ant_farm/records.py` too. Looked at every 3 seconds
