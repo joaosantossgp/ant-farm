@@ -30,7 +30,7 @@ function settle(words: Words[], free: Rect, taken: Rect[], ways: Rect[]): Spot[]
     places.forEach(([wantX, wantY], order) => {
       const x = clamp(wantX, free[0] + w / 2, Math.max(free[0] + w / 2, free[2] - w / 2)), y = clamp(wantY, free[1], Math.max(free[1], free[3] - h)), at: Rect = [x - w / 2, y, x + w / 2, y + h], around = wider(at);
       if (hard.some((one) => shared(one, around) > 0)) return;
-      const cost = order * 4 + Math.abs(x - wantX) + bodies.reduce((sum, body, i) => sum + shared(body, at) * (i === own ? 0.06 : 0.12), 0) + ways.reduce((sum, way) => sum + shared(way, at) * 0.12, 0);
+      const cost = order * 4 + Math.abs(x - wantX) + bodies.reduce((sum, body, i) => sum + shared(body, at) * (i === own ? 0.06 : 0.2), 0) + ways.reduce((sum, way) => sum + shared(way, at) * 0.12, 0);
       if (cost < least) [least, found] = [cost, at];
     });
     return found;
