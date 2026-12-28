@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HEAD, OTHER = "a1" * 20, "b2" * 20
 QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
             "recommended": "Blue", "why": None}
+# What an act that opened a driver that is a real process may answer: on a slow computer the driver is the faster one.
+GOES = (("sent", "starting"), ("sent", "waits_receipt"), ("done", None))
 # Takes the lock, writes its log and answers its commands, as the driver of a project does. It works until there is a file `end`.
 DRIVER = r"""
 import ctypes, json, os, sys, time
@@ -204,8 +206,8 @@ class Acts(Demo):
 class Start(Acts):
     def test_the_driver_of_the_config_starts_once_for_the_task(self):
         self.gh.issue(1, "ready", "size:s")
-        self.assertEqual(self.act("start"), ("sent", "starting"))
-        self.assertEqual(self.act("start")[0], "sent")  # a second click before it has the task is the same act
+        self.assertIn(self.act("start"), GOES)
+        self.assertIn(self.act("start"), (*GOES, ("refused", "running")))  # a second click before it has the task is the same act
         self.until(("start", 1, "done", None))
         self.assertEqual(self.act("start"), ("refused", "running"))
         opened, = self.opened()
@@ -257,7 +259,7 @@ class Start(Acts):
         self.assertEqual(self.opened(), [])
         self.gh.issue(5, "size:s")
         self.save(5, stopped="the disk is full", stopped_machine=True)
-        self.assertEqual(self.act("start", 5), ("sent", "starting"))
+        self.assertIn(self.act("start", 5), GOES)
 
     def test_a_driver_that_ends_without_the_task_refused_it(self):
         self.gh.issue(1, "ready", "size:s")
@@ -334,7 +336,7 @@ class Start(Acts):
                   f"    print(window.Api(Path(sys.argv[1])).act({{'project': 0, 'issue': 1, 'kind': 'start'}})['state'])\n{after}\n")
         ended = subprocess.run([sys.executable, "-W", "ignore", "-c", script, str(self.config)], cwd=ROOT, timeout=30, capture_output=True, text=True,
                                creationflags=subprocess.CREATE_NO_WINDOW)
-        self.assertEqual((ended.stdout, ended.stderr), ("sent\n", ""))
+        self.assertIn((ended.stdout, ended.stderr), (("sent\n", ""), ("done\n", "")))
         until = time.monotonic() + 5
         while not self.opened() and time.monotonic() < until:
             time.sleep(0.02)
@@ -508,7 +510,7 @@ class LetIn(Acts):
     def test_only_the_yes_in_the_dialog_starts_the_driver(self):
         with mock.patch.object(acts, "yes", return_value=False):
             self.assertEqual((self.let_in(), self.api.acts({}), self.opened()), (("refused", "said_no"), [], []))
-        self.assertEqual(self.let_in(), ("sent", "starting"))
+        self.assertIn(self.let_in(), GOES)
         self.until(("let_in", 1, "done", None))
         self.assertEqual((len(self.opened()), len(self.asked)), (1, 1))
 
@@ -541,7 +543,7 @@ class LetIn(Acts):
         self.gh.pr(101, checks="FAILURE")
         self.assertEqual(self.let_in(), ("refused", "not_green"))
         self.gh.pr(101, checks=None)
-        self.assertEqual(self.let_in(), ("sent", "starting"))
+        self.assertIn(self.let_in(), GOES)
         self.assertIn("quem conferiu foi o executor", self.asked[0])
 
     def test_a_commit_that_comes_during_the_dialog_is_not_let_in(self):
@@ -638,7 +640,7 @@ class Answer(Acts):
         self.until(("answer", 1, "sent", "waits_driver"))
         self.assertEqual(self.answer("Red"), ("refused", "other_act"))
         (self.root / "refuse").unlink()
-        self.assertEqual(self.answer(), ("sent", "starting"))
+        self.assertIn(self.answer(), GOES)
         self.assertLessEqual(len(self.commands()), 1)
         self.until(("answer", 1, "done", None))
         self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
