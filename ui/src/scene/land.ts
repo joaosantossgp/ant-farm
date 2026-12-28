@@ -58,6 +58,8 @@ export class Land implements LandView {
   #far: Picture | null = null;
   #asked: (Eye & { width: number; height: number }) | null = null;
   #raise = false;
+  /** How far the window could see when the land was last raised. */
+  #reach: Rect | null = null;
   #farAgain = false;
   #walk = 1;
   #t = 0;
@@ -84,6 +86,8 @@ export class Land implements LandView {
     const whole = this.camera.isWhole;
     this.camera.margin = margin;
     if ((whole || this.camera.isTooFar) && this.#hills.length) this.camera.fly(this.camera.whole(), 420);
+    const [a, b, c, d] = this.camera.reach, had = this.#reach;
+    if (had && (a < had[0] || b < had[1] || c > had[2] || d > had[3])) this.#raise = true;
     this.loop.wake();
   }
   get #light(): boolean { return this.#look.mode === "light"; }
@@ -170,7 +174,8 @@ export class Land implements LandView {
     const hills = this.#hills, homes = hills.map((h) => ({ plot: h.plot, x: h.to[0], y: h.to[1] }));
     hills.forEach((h, i) => { h.crowd = crowdOf(homes[i], homes); });
     const heights = homes.map(({ plot, x, y }) => { const size = sizeOf(plot); return { x, y, size, turn: chance(seedOf(plot.id) + 5)() * TAU, height: 0.62 + 0.38 * soft(size, 34, 60), soil: plot.soil }; });
-    this.#helper.ask("raise", "raise", { hills: heights, trails: hills.flatMap((h) => h.crowd.trails.map((t) => t.points)) }, (rings) => {
+    const reach = (this.#reach = this.camera.reach);
+    this.#helper.ask("raise", "raise", { hills: heights, trails: hills.flatMap((h) => h.crowd.trails.map((t) => t.points)), reach }, (rings) => {
       if (this.#hills.length === hills.length && this.#hills.every((h, i) => h === hills[i])) hills.forEach((h, i) => { h.rings = rings[i].map((ring) => { const path = new Path2D(); trace(path, ring); return path; }); });
       this.loop.wake();
     }, (message) => this.#events.onFail?.(message));

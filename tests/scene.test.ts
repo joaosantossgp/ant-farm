@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Camera } from "../ui/src/scene/camera.ts";
+import { Camera, type Eye, type Rect } from "../ui/src/scene/camera.ts";
+import { isInside } from "../ui/src/scene/contours.ts";
+import { paintView, raise, widen } from "../ui/src/scene/ground.ts";
 import { Helper } from "../ui/src/scene/helper.ts";
 import { placeLand } from "../ui/src/scene/places.ts";
 
@@ -45,6 +47,42 @@ test("camera: from seven on all of the names, and nothing else for 12 and 40", (
     const many = of(count), [a, b, r, d] = many.mouths;
     assert.equal(many.eye.z, Math.min(1500 / (r - a + 148), 696 / (d - b + 96), 1.5));
   }
+});
+
+/** The painted soil, kept as lines: enough of a canvas for `paintView`, that Node does not have. */
+const soil = (eye: Eye, width: number, height: number) => {
+  const painted: Float32Array[][] = [], pen: Record<string, unknown> = { fill: (path: { lines: number[][] }) => { if (pen.fillStyle === "soil") painted.push(path.lines.filter((p) => p.length).map((p) => Float32Array.from(p))); } };
+  Object.assign(globalThis, {
+    Path2D: class { lines: number[][] = []; moveTo() { this.lines.push([]); } quadraticCurveTo(x: number, y: number) { this.lines.at(-1)!.push(x, y); } lineTo() {} bezierCurveTo() {} closePath() {} },
+    OffscreenCanvas: class { getContext() { return new Proxy(pen, { get: (all, name: string) => all[name] ?? (() => {}) }); } transferToImageBitmap() {} },
+  });
+  paintView({ x: eye.x, y: eye.y, zoom: eye.z, width, height, scale: 1, light: false, sky: "", ink: "", colors: { red: "soil" } as never });
+  return (x: number, y: number) => painted.some((lines) => lines.filter((p) => isInside(p, x, y)).length % 2);
+};
+const raised = (count: number, reach: Rect) => raise({ hills: [...placeLand(Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: null }))).values()].map(([x, y], i) => ({ x, y, size: 45, turn: i, height: 0.8, soil: "red" as never })), trails: [], reach });
+/** The margins of the page with the list open, `Home.tsx`, at 1366 wide. */
+const LISTED = { left: 978, top: 64, right: 18, bottom: 50 };
+const opened = (count: number, width: number, height: number, left: number) => { const { c } = land(count, 0, width, height); c.margin = { ...LISTED, left }; c.jump(c.whole()); return c; };
+
+for (const [count, width, height, left] of [[40, 1366, 768, LISTED.left], [40, 1366, 768, 18], [40, 1250, 720, 1032], [3, 1366, 768, LISTED.left]])
+  test(`ground: ${count} projects at ${width} by ${height}, ${left} covered: it reaches the edges wherever the camera stops`, () => {
+    const c = opened(count, width, height, left), { z } = c.whole();
+    raised(count, c.reach);
+    for (const near of [1, 1.2, 1.46, 2]) for (const x of [-1e6, 1e6]) for (const y of [-1e6, 1e6]) {
+      const eye = c.within({ x, y, z: Math.min(3.2, z * near) }), has = soil(eye, width, height);
+      for (let i = 0; i <= 12; i++) for (const [X, Y] of [[i / 12, 0], [i / 12, 1], [0, i / 12], [1, i / 12]])
+        assert.ok(has(eye.x + ((X - 0.5) * width) / eye.z, eye.y + ((Y - 0.5) * height) / eye.z), `${near} times nearer, at ${X}, ${Y} of the window`);
+    }
+  });
+
+test("ground: only an open list asks for more points, and for half as many again at the most", () => {
+  const near = { x: -660, y: -440, step: 5, nx: 585, ny: 324 }, points = (count: number, left: number) => { const { grid } = widen(near, opened(count, 1366, 768, left).reach); return (grid.nx * grid.ny) / (near.nx * near.ny); };
+  assert.equal(points(3, 18), 1);
+  assert.equal(points(40, 18), 1);
+  assert.ok(points(40, LISTED.left) > 1 && points(40, LISTED.left) < 1.55, `${points(40, LISTED.left)}`);
+  const { atX, atY } = widen(near, opened(40, 1366, 768, LISTED.left).reach);
+  assert.deepEqual([-660, 0, 2260].map(atX), [-660, 0, 2260]);
+  assert.deepEqual([-440, 0, 1175].map(atY), [-440, 0, 1175]);
 });
 
 /** Answers by hand, one job at a time, as the real worker does. */
