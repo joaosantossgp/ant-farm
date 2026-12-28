@@ -215,6 +215,9 @@ same: the difference seen before was between one window and the next. Before the
   picture is taken.
 - **The newest 60 steps of a stage come first**, the others by a click, and V8 has little room for new objects
   (`--js-flags` in `BROWSER`, `ant_farm/__main__.py`, which also gives the page its `gc`).
+- **The helper asks for a collection too, after each picture** (2026-12-28, #76): only the page did, and what it paints left the most
+  behind. 40 projects, dark, three windows for each, in turns, the same day: peak of 309 to 317 MB with it, 365 to 396 without. On
+  another build of that day the land without it had passed the limit, with 413 and 420.
 - **Tried and left out:** a collection every 1.5 s, five windows, whose range overlaps with the one above (372 to 400), and a
   smaller first heap for V8, one window for each of two sizes, with no clear gain.
 
