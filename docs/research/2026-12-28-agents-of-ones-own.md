@@ -14,9 +14,11 @@ cada mudança mostraria o antes e o depois, guardaria a versão antiga, e a fich
 **A ficha diz também quando não precisa de agente.** Ela separa três partes: o que um programa faz, o que só uma IA faz e o que um programa confere depois. Se a parte da IA
 ficar vazia, o app diz "um programa basta". Os três agentes que você pediu ficam assim:
 
-- **Olho de design, toda semana:** um programa tira as fotos das telas e mede contraste e cores. A IA olha as fotos e aponta o que incomoda. Se nenhuma tela mudou, ela nem é chamada.
+- **Olho de design, toda semana:** um programa tira as fotos das telas e mede contraste e cores. A IA olha as fotos e aponta o que incomoda. Se nenhuma foto mudou, ela nem é chamada.
+  Hoje só existem fotos de três vistas deste app: o terreno, o terreno de perto e um ninho. Cada outra tela, e cada outro projeto, precisa antes de um programa que tire as suas.
 - **Leitor de normas novas, às vezes:** um programa baixa o que foi publicado e separa pelas palavras que você escolheu. A IA explica o que muda. Se nada apareceu, o programa diz isso sozinho.
-- **Pesquisador de um assunto, às vezes:** um programa busca o que saiu de novo e tira o repetido. A IA escolhe o que importa e resume. Um programa confere se cada fonte existe.
+- **Pesquisador de um assunto, às vezes:** um programa busca o que saiu de novo e tira o repetido. A IA escolhe o que importa e resume. Um programa confere se cada fonte abre,
+  mas não se ela diz mesmo o que o relatório afirma: isso alguém tem de ler.
 
 **Onde o agente fica.** Em um arquivo de texto seu, neste computador, fora dos projetos. Outros programas de IA conseguem ler esse tipo de arquivo, alguns direto e outros com uma cópia
 adaptada. Mas cada um entende os limites de um jeito. Por isso o arquivo diz quem o agente é, e quem segura o que ele pode fazer é o programa que o abre.
@@ -28,15 +30,20 @@ adaptada. Mas cada um entende os limites de um jeito. Por isso o arquivo diz que
 - **Pede um sim para cada ato:** para e espera você. O que pode dar errado: virar hábito dizer sim. Em um produto, as pessoas aceitaram 93% dos pedidos.
 - **Já trabalha:** faz como os agentes de hoje, com a revisão no fim. O que pode dar errado: tarefas inteiras no caminho errado, e revisão gasta com elas.
 
+Os dois primeiros deixam o projeto como está. Começar pelo ensaio não está entre as opções abaixo porque seus três agentes entregam texto: não há mudança para ensaiar, e um ensaio
+pode gastar mais. Ele fica para depois, para um agente que mude coisas.
+
 **O que muda para você.** Aparece um lugar para criar agentes, e o relatório deles se lê na janela. Depois de três relatórios que serviram, o app pergunta se ele pode passar a ensaiar mudanças.
 O número três é nossa sugestão. No começo o app só lembra que chegou o dia do olho de design, e você clica: hoje a regra é que ele não começa nada sozinho.
 
 **Quanto custa.** Nenhuma assinatura nova. Gasta-se o limite do Claude: um pouco para montar a ficha, e uma rodada a cada relatório. Não sabemos quanto, porque nada foi medido.
 
-**O que arrisca.** Uma página da web pode ter um texto feito para enganar a IA. Por isso quem lê a web não vê seus arquivos, e quem vê seus projetos não entra na web. Um relatório também pode
+**O que arrisca.** Uma página da web pode ter um texto feito para enganar a IA. Por isso quem lê a web não verá seus arquivos, e quem vê seus projetos não entrará na web.
+Essa separação ainda tem de ser feita: as pesquisas de hoje têm as duas coisas juntas. Um relatório também pode
 errar ou deixar algo de fora: o leitor de normas avisa, mas não substitui quem entende da lei. E em projeto público um relatório guardado junto do projeto fica público.
 
-**Como se volta atrás.** Você desliga o agente, e ele some das escolhas; os relatórios ficam. Como ele só escreve relatórios no começo, não há nada para desfazer.
+**Como se volta atrás.** Você desliga o agente, e ele some das escolhas; os relatórios ficam. Como ele só escreve relatórios no começo, não há nada para desfazer nos projetos.
+Se você deu uma cópia do agente a outro programa, apague essa cópia lá também: desligar aqui não a alcança, e lá os limites daqui não valem.
 
 ### Pergunta
 
@@ -48,7 +55,7 @@ Como nasce um agente seu, e o que ele pode fazer no começo?
 - **Modelos prontos, e no começo só diz**: você escolhe entre poucos tipos e preenche os espaços; não gasta IA para criar, mas serve só para o que os tipos preveem
 - **Nenhum agente novo por agora**: não custa nada; você continua pedindo uma pesquisa por vez, e escreve tudo de novo a cada vez
 
-Recomendada: Uma frase, e no começo só diz. Os três agentes que você pediu entregam texto, então isso já é o trabalho deles, e um erro no começo custa só a leitura.
+Recomendada: Uma frase, e no começo só diz. Os três agentes que você pediu entregam texto, então isso já é o trabalho deles, e um erro no começo custa a leitura e um pouco do limite.
 
 ### Próximos passos
 
@@ -57,7 +64,8 @@ Recomendada: Uma frase, e no começo só diz. Os três agentes que você pediu e
 - Montar a ficha a partir de uma frase: o app propõe tudo, pergunta no máximo três coisas e diz quando um programa basta
 - Segurar o que um agente novo pode fazer: ele só lê o que a ficha deixa, e um teste prova que não alcança o resto
 - Ler o relatório de um agente na janela: ele fica guardado neste computador, e só vai para o projeto se você quiser
-- Criar o olho de design: um programa tira as fotos e mede, e você recebe até cinco observações por semana
+- Criar o olho de design para este app: um programa tira as fotos das três vistas que já existem e mede, e você recebe até cinco observações por semana
+- Tirar fotos de mais telas: o olho de design passa a ver também os ajustes e a "Gestão", e depois outro projeto
 - Lembrar o dia de cada agente: o app avisa que chegou a hora, e um clique começa
 - Dizer em cada tarefa qual agente faz: você escolhe, ou o app escolhe e diz qual foi
 - Deixar um agente passar do relatório ao ensaio: depois de três relatórios úteis o app pergunta, e você pode voltar atrás
@@ -131,11 +139,13 @@ There is no single form that all programs read. What is common is a text with a 
 | TOML in .codex/agents of a project or `~/.codex/agents` | Codex [6] | Can switch some features off. **The sandbox and the approvals written there do not replace those of the session that calls it** [6] |
 | Markdown in .opencode/agents of a project, or in the folder of the user | OpenCode [7] | Allow, ask or deny for each action, and a number of steps [7] |
 | Markdown in .agents/agents of a project, or in the folder of the user | Antigravity [8] | A list of tools, empty by default, and how commands run. A wrong name of a tool can make it stop answering [8] |
-| A skill, a file SKILL.md in a folder of its own | The programs that follow the open form [9]. The local scheduled tasks of Claude use a file with that name too [10] | `allowed-tools` says what needs no question, is experimental, and is no limit [9] |
+| A skill, a file SKILL.md in a folder of its own | The most of all: the list of its makers names 46 programs, among them Claude Code, VS Code, Cursor, Copilot, Codex and OpenCode [39]. The local scheduled tasks of Claude use a file with that name too [10] | `allowed-tools` says what needs no question, is experimental, and is no limit [9] |
 
 What follows from it (our reasoning):
 
-- **Keep one file for each agent in the form of Claude Code.** It is the form that the most programs of this table read without a change, three of them, and Claude Code ignores fields it does not know [1], so our own fields (sign, projects, level) fit in the same head.
+- **Keep one file for each agent in the form of Claude Code.** Of the forms **for an agent** it is the one that the most programs of this table read without a change, three of them. Claude Code ignores fields it does not know [1], so our own fields (sign, projects, level) fit in the same head.
+- **A skill travels further, and is not an agent.** Many more programs read it [39], but it is a text that an agent loads when a task calls for it. Its form has no field for a model, a number of turns or tools refused [9], and Claude Code runs it in the talk that is already open, while an agent gets a context of its own [1].
+  So it is not the form we keep, but it is a good form for a copy, when the person wants the instructions in a program that reads none of the others.
 - **Keep it in the folder of the person, not in a project.** `%USERPROFILE%\.ant-farm` already holds what is of the person (`ant_farm/AGENTS.md`). In a followed project the window may write nothing (hard rule 2 of `AGENTS.md`), and an agent that serves two projects would be there twice.
 - **It works outside the window by a copy** that the person asks for: into `~/.claude/agents`, or turned by a program into the form of another AI. The window should not put files there by itself: that is the setup of the person for another program.
 - **The file says who the agent is, and never what it is allowed.** Three reasons. The same limit means other things in other programs [2][6]. In Claude Code an agent without a list of tools gets all of them, and a misspelled field is ignored without an error [1], so one wrong letter opens everything. And every program of the user can write that
@@ -170,8 +180,11 @@ send something out (our reasoning). So at level 1:
 - The design eye gets pictures and rules of a project, and no web.
 - This does not stop a page from bending the report itself; Meta says the same of its rule [30]. The report is data for the person, never an order to another agent.
 
-**What exists already.** The research sessions of the driver are level 1: a session that reads, searches and writes one file, with no command line (`docs/research/2026-12-28-skill-for-each-phase.md`). Two things do not fit: the file goes to the main branch of the project (`docs/driver.md`), which is public in a public project, and an
-agent of every week would leave some fifty files a year there. So these reports need a place on the computer.
+**What exists already.** The research sessions of the driver are close to level 1: a session that reads, searches and writes one file, with no command line (`docs/research/2026-12-28-skill-for-each-phase.md`). Three things do not fit:
+
+- **It has files and web together.** The same page says that it reads and searches files and also searches and opens pages of the web: the mix forbidden just above. So it cannot be reused as it is. For each new agent one of the two has to be taken away, and a test has to show that it is gone.
+- **Its file goes to the main branch of the project** (`docs/driver.md`), which is public in a public project. So these reports need a place on the computer.
+- **There would be too many.** An agent of every week would leave some fifty files a year there.
 
 **Going up.** After three reports that the person marked as useful, the window asks whether the agent may rehearse. Three is our figure, without a source. The yes should be a dialog of Windows, as for a merge, and not a field in the file. A level never gives more than what the checks and the review of today already hold.
 
@@ -190,9 +203,15 @@ An AI answers them for a given sentence, so the answer can be wrong. The person 
 
 | | A program before | Only an AI | A program after |
 |---|---|---|---|
-| **Design eye**, every week | Takes the pictures: here `tests/pictures.mjs` does. Compares them with last week. Measures contrast: axe-core finds on average 57% of the problems of accessibility by itself, says its maker [35]. Looks for colors outside `ui/src/tokens.css`. No change, no AI | Looks at the pictures with `docs/design.md` beside, and says what disturbs and why | Five remarks at most, each with a picture and a rule that exist |
+| **Design eye**, every week | Takes the pictures: `tests/pictures.mjs` does, for three views of this app only (below). Compares them with last week. Measures contrast: axe-core finds on average 57% of the problems of accessibility by itself, says its maker [35]. Looks for colors outside `ui/src/tokens.css`. No change, no AI | Looks at the pictures with `docs/design.md` beside, and says what disturbs and why | Five remarks at most, each with a picture and a rule that exist |
 | **Reader of new regulations**, sometimes | For federal acts of Brazil: the whole editions come as XML, free, with scripts to fetch them [36]. Keeps what has the words of the person, drops what was seen. Ro-DOU, free software, does this and sends a notice [37]. No match, no AI | Says in plain words what changes, for whom and from when | Each item has a number and a link that are in the text that was fetched; each quote is there word for word |
-| **Researcher of one field**, sometimes | For fields that arXiv covers: a search by subject and date, newest first [38]. Drops what was seen. Other fields need another source | Chooses what matters, compares, says what is disputed | Each source opens, each is used, each claim has one: like the check of the researches today |
+| **Researcher of one field**, sometimes | For fields that arXiv covers: a search by subject and date, newest first [38]. Drops what was seen. Other fields need another source | Chooses what matters, compares, says what is disputed | Each number points to a source, each source is used, each address opens. **Not** whether each claim has a source, nor whether the source says it: that is judged |
+
+**What the check of a report can hold.** `docs/research/2026-12-28-skill-for-each-phase.md` says the same of the researches of today: a rule finds numbers that point nowhere and sources without use, and the rest is judged. What is checked today was seen only in part: `ant_farm/reports.py` reads the title, the question and the next steps, and looks at no
+source; the check of the driver was not seen. So a report that passed can still hold a claim without a source, and the window should not call it verified.
+
+**What the design eye can see today.** `tests/pictures.mjs` opens the built page of this repository with invented projects, and photographs the land, the land from near and one nest with its card, in two modes and two sizes. A change in the settings or in "Gestão" leaves these pictures equal, so there "no change, no AI" would wrongly mean that nothing changed.
+The report has to name the views it looked at. Every other screen, and every other project, needs a script of its own first.
 
 **What to expect of the design eye.** An older model, GPT-4o, found 21.2% of the problems that experts had found in pictures of web pages, plus 27 that they had not, with some invented ones. It did better on looks than on control and efficiency [34]. No measure of the models of today was found. So it is a second look and not a judge, and the owner picks (`docs/workflow.md`).
 
@@ -216,10 +235,14 @@ So for these three the ways differ little in what they deliver, and mostly in wh
 
 ## Recommendation
 
-**One sentence, a card that proposes the rest, one file of the person for each agent, and at first it only says.** The three agents asked for deliver text, so this level is their whole work and no waiting room. It is the only one of the four levels where a mistake touches no project, and some of its parts exist: a session without a
-command line, a form of report that a program checks, and a screen that shows such a report. That screen reads only what is in the main branch of a project (`ant_farm/reports.py`), so reading one kept on the computer has to be built.
+**One sentence, a card that proposes the rest, one file of the person for each agent, and at first it only says.** The three agents asked for deliver text, so this level is their whole work and no waiting room. Levels 1 and 2 both leave the project alone; what sets the first apart is that a report should cost less than a prepared change (our reasoning, not measured) and is all that these three need.
+**To start at the rehearsal is not offered** for that reason: these three have no change to rehearse. For an agent that is meant to change things it would be a fair start, and the question should be asked again then.
 
-In this order: the look of the card, which the owner picks; the file; the limits in the driver, with a harmless file that the agent is told to read and must not reach; then **the design eye first**, because it reads no web and `tests/pictures.mjs` already makes its pictures. The two readers of the web come after, when the separation of web and private was proved.
+Some of the parts exist: a session without a command line, a form of report of which a program reads the headings, and a screen that shows such a report. Two of them do not serve as they are. The session has files and web together, so one of the two has to be taken away for each agent. The screen reads only what is in the main branch of a project
+(`ant_farm/reports.py`), so reading a report kept on the computer has to be built.
+
+In this order: the look of the card, which the owner picks; the file; the limits in the driver, with a harmless file that the agent is told to read and must not reach; then **the design eye first, for this app only**, because it reads no web and `tests/pictures.mjs` already makes pictures of three of its views. More screens, and any other project, need their own
+script before the eye can look at them. The two readers of the web come after, when the separation of web and private was proved.
 
 What would change the answer: if most of the agents wanted turn out to be of two or three kinds, the ready models do the same without an AI. The card can begin with those three as examples, which gives a part of both. If the limits cannot be proved on this Windows, only agents whose input a program fetched should run.
 
@@ -245,7 +268,8 @@ This is our reasoning from what makers say, from a few studies and from complain
 - That an AI says reliably that a program is enough.
 - How well a model of today sees faults of design, or explains a regulation without a mistake. A reader of regulations can also miss an act that uses other words than the ones chosen.
 - Whether fetching the official gazette needs an account: the page we read does not say.
-- What the code of the driver can do today: it was not seen.
+- What the code of the driver can do today, and what its check of a research looks at: it was not seen.
+- That a report costs less than a rehearsal: nothing was measured.
 - That the other programs of the table read our file as they should: only their pages say so.
 
 ## Sources
@@ -288,3 +312,4 @@ This is our reasoning from what makers say, from a few studies and from complain
 36. [INLABS: the federal gazette of Brazil as files](https://github.com/Imprensa-Nacional/inlabs), no date, read 2026-12-28
 37. [Ro-DOU: repository](https://github.com/gestaogovbr/Ro-dou), no date, read 2026-12-28
 38. [arXiv: manual of its API](https://info.arxiv.org/help/api/user-manual.html), no date, read 2026-12-28
+39. [Agent Skills: the list of programs that read the form](https://raw.githubusercontent.com/agentskills/agentskills/main/docs/snippets/clients.jsx), no date, read 2026-12-28
