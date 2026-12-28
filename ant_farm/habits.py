@@ -28,8 +28,8 @@ CODES = ("asking", "asks", "cannot_start", "changed", "disk", "driver_died", "dr
          "opening", "other_act", "other_session", "other_version", "over", "pr_closed", "replay", "run_unreadable", "running", "said_no",
          "settings_broken", "taken_back", "too_long", "too_old", "waits_for_you")
 METHODS = ("act", "acts", "delete_failures", "dev_answer", "dev_pick", "dev_picks", "dev_queue", "ideas", "land", "management", "note_failure", "open_link",
-           "put_away_idea", "read", "refresh", "refresh_limit", "replay_runs", "replay_start", "replay_stop", "research", "researches", "save_settings",
-           "saw_act", "settings", "task_text", "tasks", "tell_idea")
+           "put_away_idea", "read", "refresh", "refresh_limit", "replay_runs", "replay_start", "replay_stop", "request_picture", "research", "researches",
+           "save_settings", "saw_act", "settings", "task_text", "tasks", "tell_idea")
 NOTES = {
     "panel_opened": PANELS,
     "panel_closed_at_once": PANELS,  # within 2 seconds
