@@ -27,6 +27,12 @@ _PR = re.compile(r"Merge pull request #(\d+) |.*\(#(\d+)\)$")  # how GitHub call
 _BESIDE = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e|docs?)/|(^|/)(test_[^/]*|conftest\.py|[^/]*(_test|[.-](test|spec))\.\w+)$|\.(md|mdx|rst)$", re.IGNORECASE)
 
 
+def git(root: str, *command: str, said: str | None = None) -> str:
+    """`command` of git, without the network: a clone made with --filter would else download what it lacks, and write it in the project."""
+    with _one:
+        return github.run(["git", "-C", root, "-c", "core.quotePath=false", *command], GIT_S, said, env=os.environ | {"GIT_NO_LAZY_FETCH": "1"})
+
+
 def wrong(config: dict) -> str | None:
     """What is wrong with the keys of a project that say its parts."""
     text = lambda value: isinstance(value, str) and value.strip()
@@ -155,9 +161,7 @@ class Parts:
         self.why, self.reading = why, False
 
     def _git(self, *command: str) -> str:
-        """`command` of git, without the network: a clone made with --filter would else download what it lacks, and write it in the project."""
-        with _one:
-            return github.run(["git", "-C", self.root, "-c", "core.quotePath=false", *command], GIT_S, env=os.environ | {"GIT_NO_LAZY_FETCH": "1"})
+        return git(self.root, *command)
 
     def files(self) -> list[str]:
         """What git follows in the work folder now, whatever was fetched."""
