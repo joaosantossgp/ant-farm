@@ -1,0 +1,9 @@
+10:00:00 --- 2030-01-08, issue #7
+10:00:01 stage 1 started: Check the machine
+10:00:02 stage 1 done
+10:00:03 stage 2 started: Check the issue
+10:00:04 stage 2 done
+10:00:05 stage 3 started: Create the worktree and the branch
+10:00:06 stage 3 done
+10:00:07 stage 4 started: Author session
+10:05:00 stopped at stage 4: the author asks which color

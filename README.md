@@ -1,9 +1,18 @@
 # Ant Farm
 
-A light Windows window to follow autonomous coding agents: what waits for you, what
-runs now and in which stage, what comes next, what was delivered, and how much of the
-plan limit is used. It reads the records a driver leaves on disk and the project's
-GitHub. It changes nothing in either.
+Ant Farm lets one person deliver much more with autonomous agents. It makes it easy to manage projects, to
+create agents, and to hand them the making and the running of the work, and it shows what is happening and
+what was delivered.
+
+Every new feature must pass one question: does it let more be delivered with less of the person's time, and
+can the person see it in the app, in the management of the project?
+
+What there is today: a light Windows window with all your projects. It shows what waits for you, what runs now
+and in which stage, what comes next, what was delivered, and how much of the plan limit is used. Behind it is
+ready what puts a task first, starts, stops or answers it, and lets finished work in; the buttons come next. The
+work itself is done by a driver, which the window opens at your click. It comes from elsewhere, and
+[docs/driver.md](docs/driver.md) says what it and a project must give. Creating agents or projects from the window
+is not built yet.
 
 ## Set up
 
@@ -36,10 +45,12 @@ Fill in two files that git ignores:
 ```powershell
 .\.venv\Scripts\python.exe -m ant_farm
 .\.venv\Scripts\python.exe -m ant_farm --replay 12 --speed 20
+.\.venv\Scripts\python.exe -m ant_farm --check-projects
 ```
 
 The second one replays the past run of issue 12, marked as a replay on screen. Inside
 the window, Ctrl+Alt+D enters and leaves dev mode, where a replay can be started too.
+The last one opens no window: it says what each project of the config lacks.
 
 Rules for changing the code: [AGENTS.md](AGENTS.md).
 

@@ -186,7 +186,7 @@ rest of the page is not in these numbers: measure again when it is.
 The two layouts of the first screen went away with their question: the land chosen in the rounds is the screen, and a
 project is a nest in it.
 
-- **A task opens beside its nest.** Its question is there as text, and it is answered on GitHub until the window can do it.
+- **A task opens beside its nest.** Its question is there as text, and it was answered on GitHub until the window could do it ("the window acts", below).
 - **The look goes with the address of the page**, after the `#`, so that the first paint is already in the chosen mode
   and the content policy stays as it was.
 - **A project without a driver** takes its deliveries from the merged pull requests of GitHub, the last 100.
@@ -222,3 +222,27 @@ Between two frames, 95% are under 10 to 30 ms, with other work going on in the l
 389 to 515 ms, and 606 once.
 A minimized window makes its page invisible, which stops the drawing and the questions to Python. That was not measured:
 a hidden window does not say that it was minimized.
+
+## 2026-12-27: the window acts, at a click, through the driver
+
+It replaces "read-only over the followed projects". The owner: staying on GitHub to approve and to start will not do. What it may do is
+hard rule 2 of `AGENTS.md`. How, and why so:
+
+- **The driver does the work and the merge.** The window opens it with the command of the config, without a shell, and puts in only
+  the number of the task. So a page, a title or a comment can choose no program, repository, label or path.
+- **The yes is asked by Windows, not by the page.** A page that was fooled can ask for the dialog, but not answer it. It has OK and
+  Cancel, and Enter is Cancel. Not Yes and No: a letter alone presses those, and the person may be typing when it opens. The yes is for the commit it names: the head on GitHub is looked at again right before the driver opens.
+  **A limit:** between that and the merge the driver goes by its own checks. It may bring the main branch in, and a commit
+  pushed in those minutes can go in with it.
+- **One run at a time on the computer**, because of its memory. The others stand in a line that lives in the shared folder, so two windows
+  have one. No program of ours stays behind to move it: the line stops while the window is closed.
+- **An act is written down before it is sent**, under one lock for all the windows. What nobody can say yet is "not known", is looked for,
+  and is never sent again by itself. A comment has a mark in it for that.
+- **The driver goes on without the window.** It gets a hidden console, so that what it starts shows none either, and leaves the job of
+  Windows the window may be in. Where that job lets nothing leave, it ends with who opened the window.
+- **An answer is no approval**, and says so in the comment.
+
+## 2026-12-27: one standard between the window and what does the work
+
+`docs/driver.md`, with a version. The window has no case of its own for any project or AI: what one lacks is said by `--check-projects`. A driver
+that says no version counts as version 1, because the first one was written before there was a number.
