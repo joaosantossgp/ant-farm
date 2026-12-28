@@ -128,12 +128,13 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
                     for node in raw["waiting"]["nodes"]],
         "ready": [task(node) for node in raw["ready"]["nodes"]],
         "issues": {number: task(raw[f"i{number}"]) for number in issues},
-        "prs": {number: raw[f"p{number}"] for number in prs},
+        "prs": {number: _pr(raw[f"p{number}"], number in held) for number in prs},
         "names": {issue: next((called(node["body"])[0] for node in raw[f"p{pr}"]["closingIssuesReferences"]["nodes"] if node["number"] == issue), None)
                   for pr, issue in unnamed.items()}
         | {node["number"]: called(node["body"])[0] for node in (*raw["waiting"]["nodes"], *raw["ready"]["nodes"], *(raw[f"i{number}"] for number in issues))},
-        "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
-                   for pr in raw.get("merged", {"nodes": []})["nodes"]],
+        "merged": [] if project.get("records") else [
+            {"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
+            for pr in raw["merged"]["nodes"]],
         "closing": {closed["number"]: pr["number"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "heads": {closed["number"]: pr["headRefOid"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
@@ -256,6 +257,13 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
         found["pr"] = {"title": raw["pr"]["title"], "state": raw["pr"]["state"], "fork": raw["pr"]["isCrossRepository"], "commit": raw["pr"]["headRefOid"],
                        "checks": checks if last["oid"] == raw["pr"]["headRefOid"] else "pending"}
     return found
+
+
+def _pr(node: dict, held: bool) -> dict:
+    commit = node["mergeCommit"]
+    found = {key: node[key] for key in ("number", "state", "mergedAt", "baseRefName", "headRefOid")} | {
+        "mergeCommit": None if commit is None else {"oid": commit["oid"]}}
+    return found | {key: node[key] for key in ("title", "body", "isCrossRepository")} if held else found
 
 
 def _issue(node: dict) -> dict:
