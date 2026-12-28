@@ -171,3 +171,23 @@ hold what both saw:
 A click at the same instant the pointer arrives can pass the limit of 600 ms. When the window tells its page that
 nobody sees it, the scene draws no frame; that was measured by telling it so, and not with a minimized window. The
 rest of the page is not in these numbers: measure again when it is.
+
+## 2026-12-27: one screen, the land, in place of the lists
+
+The two layouts of the first screen went away with their question: the land chosen in the rounds is the screen, and a
+project is a nest in it.
+
+- **A task opens beside its nest.** Its question is there as text, and it is answered on GitHub until the window can do it.
+- **The look goes with the address of the page**, after the `#`, so that the first paint is already in the chosen mode
+  and the content policy stays as it was.
+- **A project without a driver** takes its deliveries from the merged pull requests of GitHub, the last 100.
+- **After the week of the plan turned**, and until a new reading, no screen says what share a project used.
+- **Windows' own setting of motion is not asked.** Only the choice in the settings stops the ants.
+- **Weight at start:** 439,807 bytes of the 810,000.
+- **Two cuts for the memory:** the newest 60 steps of a stage first, the others by a click, and a limit on the room V8
+  takes for new objects (`BROWSER` in `ant_farm/__main__.py`). Before them the peak was 454 MB.
+
+Measured with `tests/measure_window.py`, 40 invented projects, 1538 by 812 points at 125%, dark: 295 MB reserved with
+the land, 369 to 392 in a nest with a task open, 393 at the peak; 11 to 12 ms between two frames (95% under).
+A minimized window makes its page invisible, which stops the drawing and the questions to Python. That was not measured:
+a hidden window does not say that it was minimized.

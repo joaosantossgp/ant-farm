@@ -33,8 +33,8 @@ there, and it must change nothing in them.
 | Key | What it is |
 |---|---|
 | `mode`, `motion`, `letter`, `spacing` | The look: dark or light, normal or little motion, the size of the letter in px, tight, normal or wide |
-| `stars` | The projects with a star, by the `repo` of the config, each with `true`, or `false` for one that has a star without a choice. No screen shows it yet |
-| `soils` | The soil of a project, by the same `repo`: one name of the list in `ant_farm/settings.py`. No screen shows it yet |
+| `stars` | The projects with a star, by the `repo` of the config, each with `true`, or `false` for one that has a star without a choice: the first three of the config |
+| `soils` | The soil of a project, by the same `repo`: one name of the list in `ant_farm/settings.py`. Without a choice, one unlike its neighbours (`ui/src/lib/farm.ts`) |
 
 What was never chosen is not in the file. A name the app does not know stays there as it is. When the file cannot be
 read, or has a value that is not one of these, the page uses its first look, the settings panel says why nothing is
@@ -78,7 +78,7 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 
 ## Every project at once
 
-`land` answers this in a short form. No screen shows it yet. It reads what the board reads, and adds:
+`land` answers this in a short form, for the land and the list. It reads what the board reads, and adds:
 
 | What | From | When it is not known |
 |---|---|---|
