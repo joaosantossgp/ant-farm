@@ -60,7 +60,7 @@ const soil = (eye: Eye, width: number, height: number) => {
   return (x: number, y: number) => painted.some((lines) => lines.filter((p) => isInside(p, x, y)).length % 2);
 };
 const raised = (count: number, reach: Rect) => raise({ hills: [...placeLand(Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: null }))).values()].map(([x, y], i) => ({ x, y, size: 45, turn: i, height: 0.8, soil: "red" as never })), trails: [], reach });
-/** The margins of the page with the list open, `Home.tsx`, at 1366 wide. */
+/** Margins that leave the land a narrow strip, as an open sheet does in a narrow window, `Home.tsx`. */
 const LISTED = { left: 978, top: 64, right: 18, bottom: 50 };
 const opened = (count: number, width: number, height: number, left: number) => { const { c } = land(count, 0, width, height); c.margin = { ...LISTED, left }; c.jump(c.whole()); return c; };
 

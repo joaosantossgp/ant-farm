@@ -7,7 +7,7 @@ import type { Heard } from "@/lib/poll";
 import { agoOf } from "@/lib/projects";
 import { useIdeas } from "@/lib/usePoll";
 
-import { Item } from "./NestBar";
+import { Item } from "./Queue";
 
 /** `kept`: the project the last one was kept in, until the next one is written. */
 type Draft = { text: string; busy: boolean; failed: string | null; kept: string | null };

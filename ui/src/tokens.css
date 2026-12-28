@@ -51,8 +51,6 @@
   --spacing-control-side: calc(0.55rem + 0.4rem * var(--air));
   --spacing-segment: max(30px, 2.5rem);
   --spacing-field: 2.9rem;
-  --spacing-row: max(36px, calc(1.9rem + 1rem * var(--air)));
-  --spacing-hill-card: calc(6.6rem + 1.3rem * var(--air));
   --spacing-setting: max(34px, calc(2.6rem + 0.5rem * var(--air)));
   --spacing-panel: calc(0.8rem + 0.3rem * var(--air));
   --spacing-card-line: calc(0.42rem * var(--air));

@@ -85,8 +85,8 @@ class Habits(Shared):
         refusal = (ui / "lib/bridge.ts").read_text(encoding="utf-8").split("type Refusal =")[1].split("export type Act ")[0]
         self.assertCountEqual(habits.CODES, {code for codes in re.findall(r"code: ([^;}]+)", refusal) for code in re.findall(r'"(\w+)"', codes)})
         home = (ui / "screens/Home.tsx").read_text(encoding="utf-8").split("const [open, setOpen] = useState<")[1].split(">(")[0]
-        nest = (ui / "screens/NestBar.tsx").read_text(encoding="utf-8").split("export type PanelName =")[1].split(";")[0]
-        self.assertCountEqual(habits.PANELS, re.findall(r'"(\w+)"', home + nest))
+        sheet = (ui / "lib/sheet.ts").read_text(encoding="utf-8").split("export type SheetName =")[1].split(";")[0]
+        self.assertCountEqual(habits.PANELS, re.findall(r'"(\w+)"', home + sheet))
 
     def test_what_is_older_than_90_days_goes_at_the_next_note(self):
         for ago in (91, 90, 0):

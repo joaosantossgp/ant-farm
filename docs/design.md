@@ -74,8 +74,15 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 - **The day is one list, always at the left** (`ui/src/screens/Day.tsx`): what waits for the person, what failed or runs and what is next, what came in today, and the field
   for an idea. It is there on the land, for all projects, and in a nest, for that one, with one line for what waits in the others. A line opens what there is of it. Each section
   has its words for nothing, for what nobody could read, for what is still being read and for what is from before.
-- **Something new goes in a place that exists, or takes the place of something.** The places are the land, the nest, the list of the day, the card at the right and the
-  thin bars. Before a new panel or button: which of them is its home, and what leaves.
+- **Something new goes in a place that exists, or takes the place of something.** The places are the land, the nest, the list of the day, the sheet at the right, the
+  header, the search, the map and the "Mesa". Before a new panel or button: which of them is its home, and what leaves.
+- **What a click opens comes in one sheet at the right** (`ui/src/components/Sheet.tsx`): a task and its request, the queue, the limit, a part of the nest, all the tasks, the
+  researches, "Gestão", the projects, who is who and the settings. One at a time, always 30 letters wide, and as tall as what it holds, up to the window. Its head is one line:
+  what it is, a few quiet words, and how to close it. What was opened from inside it keeps the one before under it, and Esc or the arrow goes back there; × closes all.
+  Only the search and the dialog of Windows open outside it.
+- **What is seldom opened is under one button, "Mais"**, and nowhere else in the header but there: all the tasks, the researches, "Gestão", the projects, who is who and the
+  settings. The header has where the person is, the limit, the search, "Mais" and the map. No place is more than two clicks away.
+- **In a nest, what waits for the person opens the sheet by itself** once, without taking the keyboard. After the person opens or closes something there, only a click does.
 - **Color is for state**, with a sign and a word beside it. Weight and a weaker line do the rest.
 - **Say it plainly:** short words, sentence case, no icon that needs a guess. When a value
   is worked out, the line under it says how.
@@ -88,9 +95,9 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
   happens with no choice, and the choices. One click answers. Only the title asks: an example is stated, and a picture says "Só uma foto".
   A part that nobody wrote is said by its name in one box, with "Pedir para explicar melhor", never an empty field.
 - **A request does not scroll at 1366x720**, in the three sizes of letter: first the picture gets smaller, then the lines are cut, whole under the pointer.
-- **From 900 px up**, the page never scrolls; the list, the panels and the steps scroll by
+- **From 900 px up**, the page never scrolls; the list, the sheet and the steps scroll by
   themselves.
-- **Keyboard:** every row is a button, the focus shows, Esc closes and gives it back. D goes to the first line of the list of the day, and the arrows walk it. L opens "Projetos".
-- **Where a nest and its card leave under 28 letters (440 px at least) beside the list**, only its counts show, beside the bar at the foot, and a click or D opens it over the nest. It depends on the window and on the letter,
-  never on a card, or the chambers would jump. At 1366 px that is so only with the largest letter.
+- **Keyboard:** every row is a button, the focus shows, Esc goes back one step and gives it to what opened it. D goes to the first line of the list of the day, and the arrows walk it. L opens "Projetos".
+- **Where a nest and its sheet leave under 28 letters (440 px at least) beside the list**, only its counts show, at the foot, and a click or D opens it over the nest. It depends on the window and on the letter,
+  never on what is open, or the chambers would jump. At 1366 px that is so only with the largest letter.
 - **A replay is never taken for a live run:** a full-width strip says what it is.

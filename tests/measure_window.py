@@ -93,6 +93,11 @@ def measure(window) -> None:
         js(f"(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}', bubbles: true, cancelable: true }}))")
         time.sleep(0.8)
 
+    def more(name: str) -> None:
+        for one in ("Mais", name):
+            js(f"[...document.querySelectorAll('button')].findLast((e) => e.textContent.startsWith({one!r})).click()")
+            time.sleep(0.3)
+
     def minimize(down: bool) -> None:
         from System import Action
         from System.Windows.Forms import FormWindowState
@@ -127,17 +132,17 @@ def measure(window) -> None:
             press("Escape")
             js("document.querySelector('.scene-tasks button')?.click()")
             say("nest and task")
-            js("[...document.querySelectorAll('button')].find((e) => e.textContent === 'Tarefas').click()")
-            say("nest, task and every task", 3)
+            more("Todas as tarefas")
+            say("nest and every task", 3)
             print("tasks in the list:", js("document.querySelectorAll('[role=option]').length"))
-            press("Escape")
-            press("Escape")
+            for _ in range(3):  # "Mais", closed, the land
+                press("Escape")
         press("m")
         say("map")
         press("Escape")
-        press("Escape")
-        js("document.querySelector('[aria-label=\"Quem é quem\"]').click()")
+        more("Quem é quem")
         say("who is who")
+        press("Escape")
         press("Escape")
         say("land again", 5)
         minimize(True)
