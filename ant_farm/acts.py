@@ -2,7 +2,8 @@
 
 `act` is one click. What it left is kept in `acts.json` of the shared folder, which every window of this computer reads and
 writes, one at a time: so nothing is sent twice, and an act goes on being looked at after its answer. An entry, by its `step`:
-  line      waits for its turn: one run at a time on the computer, in the order of the clicks
+  line      waits for its turn: one run at a time on the computer, in the order of the clicks. With `not_before`: the driver refused it
+            for the plan limit, and until then the others go before
   opened    the driver was opened for it, as `pid`, at `moved`, and did not say yet that it has the task
   told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took
   sending   its comment is on the way to GitHub; `label`: that one is there, and the label is on its way off
@@ -27,7 +28,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ant_farm import github, kept, records, settings, shared
+from ant_farm import github, kept, records, settings, shared, usage
 from ant_farm.board import Project, _running, _saved, _split, _waits
 
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
@@ -36,6 +37,7 @@ OLD_S = {"line": DAY, "opened": 120, "sending": 90, "label": 90}  # how long a s
 OPENS_S = 3600  # a driver that works has its lock by then: after it, the number of its process may be of any other program
 DIED_S = 300  # a command that the driver took this long ago is over, once that driver is gone without a receipt
 LOST_S = 60  # a comment that is not on GitHub this long after it was sent never got there
+AGAIN_S = 30 * 60  # a start refused for the plan limit is tried again this long after, when nobody said when the limit renews
 LOOK_S = 5  # how often the window looks at the line
 OPEN = ("sent", "unknown")
 FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said", "conversation", "pr", "since", "seen", "pid", "round", "step", "state", "why"}
@@ -91,7 +93,7 @@ def tend(projects: list[Project], closed: threading.Event) -> None:
     """While the window is open: give each of the line its turn, and find out what is not known."""
     while not closed.wait(LOOK_S):
         try:
-            if any(entry["step"] in ("line", "sending") for entry in _load()):
+            if any(entry["step"] in ("line", "opened", "sending") for entry in _load()):  # one that was opened may come back to the line
                 look_after(projects)
         except Exception as exc:  # the next look must still come
             print(f"The line of acts failed: {exc!r}", file=sys.stderr)
@@ -167,8 +169,8 @@ def _project(projects: list[Project], entry: dict) -> Project | None:
 def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
     """An act as the page gets it."""
     why = entry["why"]
-    if entry["step"] == "line" and ((front := _front(projects, entries)) or why != {"code": "waits_github"}):
-        line = [other["id"] for other in entries if other["step"] == "line"]
+    if _in_line(entry) and ((front := _front(projects, entries)) or why != {"code": "waits_github"}):
+        line = [other["id"] for other in entries if _in_line(other)]
         why = {"code": "in_line", "front": front, "ahead": line.index(entry["id"])}
     return {"project": projects.index(_project(projects, entry)), "why": why} | {key: entry[key] for key in ("id", "issue", "kind", "at", "state")}
 
@@ -414,13 +416,18 @@ def _opening(entry: dict) -> bool:
     return age < OPENS_S and records.pid_alive(entry["pid"]) if entry["pid"] else age < OLD_S["opened"]
 
 
+def _in_line(entry: dict) -> bool:
+    """Whether only its turn is missing. One that waits for the plan limit to renew keeps nobody else waiting."""
+    return entry["step"] == "line" and ("not_before" not in entry or _age(entry["not_before"]) >= 0)
+
+
 def _turn(projects: list[Project]) -> None:
     """Open the driver for the first of the line, if nobody runs. A project whose GitHub is silent now keeps nobody else waiting."""
     silent: list[Project] = []
 
     def first(entries: list[dict]) -> dict | None:
-        if any(entry["step"] == "line" for entry in entries) and not _front(projects, entries):
-            return next((entry for entry in entries if entry["step"] == "line" and (project := _project(projects, entry)) and project not in silent), None)
+        if any(_in_line(entry) for entry in entries) and not _front(projects, entries):
+            return next((entry for entry in entries if _in_line(entry) and (project := _project(projects, entry)) and project not in silent), None)
         return None
 
     while True:
@@ -527,8 +534,30 @@ def _settle(entry: dict) -> None:
             _put(entry, "sent", "starting", step)
         elif opening or went is None:
             _put(entry, "unknown", "no_sign", step)
-        else:
+        elif kind != "start" or not _wait_for_limit(entry):
             _put(entry, "refused", "driver_refused")
+
+
+def _wait_for_limit(entry: dict) -> bool:
+    """Put a start back in the line, if the plan limit was all that the driver refused it for."""
+    try:
+        lines = records.parse_log(records.read_text(Path(entry["folder"]) / "runs" / str(entry["issue"]) / "run.log"))
+    except (OSError, ValueError):
+        return False
+    refused = records.refused_for_limit(lines, datetime.fromisoformat(entry["moved"]) - timedelta(seconds=1))
+    if not refused:
+        return False
+    (at, windows), said = refused, usage._kept().get("windows", {})
+    ends = {window: said.get(window, {}).get("resets") for window in windows}
+    # A reading of after the renewal has the end of the next window, which says nothing of this one.
+    known = all(end and end - records.WINDOWS[window] <= at < end for window, end in ends.items())
+    until, clicked = max(ends.values()) if known else None, datetime.fromisoformat(entry["at"])
+    if until and until > clicked + timedelta(seconds=DAY):  # by then the click is too old to start anything
+        _put(entry, "refused", "limit_far")
+        return True
+    _put(entry, "sent", "waits_limit", "line")["why"]["until"] = until and until.isoformat()
+    entry |= {"moved": entry["at"], "not_before": (until or at + timedelta(seconds=AGAIN_S)).isoformat()}  # its day counts from the click
+    return True
 
 
 def _receive(entry: dict, place: str | None) -> None:

@@ -21,7 +21,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
 TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
-    "can_start": bool,
+    "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
     "problem": MAYBE_TEXT, "cut": [TEXT],
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
@@ -311,6 +311,19 @@ class Land(Demo):
         found = land.every([self.project], NOW, said)["limit"]["five_hour"]
         self.assertEqual((found["share"], found["resets"], found["over"]), (0.4, None, False))
 
+    def test_a_start_would_wait_when_the_last_reading_is_above_what_the_driver_said_it_accepts(self):
+        def limited(share: float, resets: datetime | None = NOW + timedelta(hours=1), now: datetime = NOW) -> dict | None:
+            return land.every([self.project], now, {"at": NOW, "windows": {"five_hour": {"share": share, "resets": resets}}})["projects"][0]["limited"]
+
+        self.assertIsNone(limited(0.99))  # it never said what it accepts
+        (self.records / "runs/1").mkdir()
+        (self.records / "runs/1/run.log").write_text(
+            "10:00:00 --- 2030-01-08, issue #1\n10:01:00 refused: 84% of the 5-hour Claude quota is used (cap 80%)\n"
+            "10:02:00 Bash echo refused: 84% of the 5-hour Claude quota is used (cap 10%)\n", encoding="utf-8")
+        with mock.patch.object(land, "LOGS_EVERY_S", 0):
+            self.assertEqual([limited(0.81), limited(0.81, None), limited(0.5), limited(0.81, now=NOW + timedelta(hours=1))],
+                             [{"until": NOW + timedelta(hours=1)}, {"until": None}, None, None])
+
     def test_a_project_never_used_more_than_all(self) -> None:
         for share, all_used, says in ((0.6, 0.05, None), (0.21, 0.2, 0.2), (0.1, 0.2, 0.1), (None, 0.2, None)):
             self.assertEqual(land._within(share, {"share": all_used}), says)
@@ -405,7 +418,7 @@ class Example(unittest.TestCase):
         self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})
         self.assertEqual({item["kind"] for item in waits}, {"question", "green", "stopped", "label"})
         self.assertTrue(all((item["kind"] == "question") == bool(item["question"]) for item in waits))
-        for key in ("problem", "cut", "failed", "about", "queued", "next", "last"):
+        for key in ("limited", "problem", "cut", "failed", "about", "queued", "next", "last"):
             self.assertEqual({bool(project[key]) for project in projects}, {True, False}, key)
         self.assertTrue({None, 0} <= {project["queued"] for project in projects})
         self.assertTrue(any(None in project["week"] for project in projects) and any(project["github"]["failed"] for project in projects))

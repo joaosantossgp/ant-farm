@@ -31,7 +31,7 @@ class Project:
         self.unlisted: dict | None = None  # as `failed`, of that list
         self.listing = False
         self._list_asked = float("-inf")
-        self._quotas: tuple[float, list] | None = None  # when `_logs` looked, and what it found
+        self._quotas: dict[Callable, tuple[float, list]] = {}  # by `parse`: when `_logs` looked, and what it found
 
     def look_at_github(self, now: bool = False) -> None:
         """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
@@ -210,11 +210,11 @@ class Project:
             "opened": opened and self._opened(opened, lock, folder, clock, titles),
         }
 
-    def _logs(self, old_s: float = 0) -> list[list[tuple[datetime, dict]]]:
+    def _logs(self, old_s: float = 0, parse: Callable = records.log_quota) -> list[list[tuple[datetime, dict]]]:
         """What each run log says of the plan limit. The answer of before serves while it is at most `old_s` old: a
         project keeps the log of every issue, and with many projects a look at all of them takes long."""
-        if self._quotas and time.monotonic() - self._quotas[0] < old_s:
-            return self._quotas[1]
+        if parse in self._quotas and time.monotonic() - self._quotas[parse][0] < old_s:
+            return self._quotas[parse][1]
         found = []
         try:
             runs = records.run_folders(self.folder) if self.folder else {}
@@ -222,10 +222,10 @@ class Project:
             runs = {}  # `_saved_runs` says so
         for run in runs.values():
             try:
-                found.append(self.files.get(f"{run}/run.log", records.log_quota))
+                found.append(self.files.get(f"{run}/run.log", parse))
             except OSError:
                 continue  # its own panel says so; another reading of the limit counts then
-        self._quotas = (time.monotonic(), found)
+        self._quotas[parse] = (time.monotonic(), found)
         return found
 
     def _took(self, rows: list[dict]) -> dict[int, float]:

@@ -102,6 +102,9 @@ export type Land = {
   driver: "running" | "idle" | "dead" | "unreadable" | "none";
   /** Whether the config says how to open the driver. If not, the window can only order tasks and answer where there is no run. */
   can_start: boolean;
+  /** The last reading of the plan limit is above what its driver said it accepts, so a start would wait for the renewal. `until`: when that
+   * is; null: nobody said it. null: it is not above, or the driver never said what it accepts. */
+  limited: { until: string | null } | null;
   /** What cannot be read: the whole records folder, or only a part of it. Then the rest still holds. */
   problem: string | null;
   /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
@@ -171,6 +174,9 @@ type OnItsWay =
   /** One run at a time on the computer. `front`: who runs; null: nobody, and it goes in a moment. `project` null: one that this
    * window does not follow. `issue` null: a lock that cannot be read; 0: the driver is picking one. `ahead`: how many of the line go before. */
   | { code: "in_line"; front: { project: number | null; issue: number | null } | null; ahead: number }
+  /** The driver refused a start only for the plan limit. It is opened again at `until`, when the limit renews; null: nobody said when,
+   * and it is tried every half hour. */
+  | { code: "waits_limit"; until: string | null }
   /** `starting`: the driver was opened and did not say yet that it has the task. `waits_receipt`: it did not say yet that it
    * took the command. `waits_driver`: no start took the answer; it is kept for the next one, and the same answer again tries now.
    * `sending`: on its way to GitHub. `waits_github`: it is its turn, and the GitHub of its project does not answer; it keeps its place
@@ -198,8 +204,9 @@ type Refusal =
   /** Seen later. `driver_refused`: it ended without taking the task, or refused the command. `over`, `merged`: the task was.
    * `other_session`, `no_session`: another conversation or none works now. `not_sent`: the comment never got to GitHub.
    * `taken_back`: by a `stop` while it was in the line. `driver_died`: the driver took a stop or an answer and ended without saying what
-   * it did, so nobody knows; the same one again is a new one. */
-  | { code: "driver_refused" | "driver_died" | "over" | "merged" | "other_session" | "no_session" | "not_sent" | "taken_back" };
+   * it did, so nobody knows; the same one again is a new one. `limit_far`: only the plan limit kept it from starting, and that renews more
+   * than a day after the click. */
+  | { code: "limit_far" | "driver_refused" |"driver_died" | "over" | "merged" | "other_session" | "no_session" | "not_sent" | "taken_back" };
 /** `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
  * whether it happened. The window goes on looking, and the same act again never sends it twice. */
 export type Act = { id: string; project: number; issue: number; kind: Deed["kind"]; at: string } & (
