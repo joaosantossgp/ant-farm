@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ant_farm import records
+from ant_farm import failures, records
 
 LONGEST_GAP_S = 3  # between two starts of the driver, however long it was
 
@@ -24,7 +24,7 @@ class Replay:
         self._lines = text.splitlines()
         self._times = [line["at"] for line in records.parse_log(text)]
         if not self._times:
-            raise ValueError("The log of this run has no lines to replay.")
+            raise failures.Foreseen("The log of this run has no lines to replay.")
         self.folder = Path(tempfile.mkdtemp(prefix="ant-farm-replay-"))
         self._at, self._since = self._times[0], time.monotonic()
         self._end = threading.Event()
