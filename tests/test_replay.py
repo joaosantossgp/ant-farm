@@ -41,7 +41,8 @@ class Replaying(unittest.TestCase):
         self.addCleanup(own.stop)
 
     def play(self, text: str) -> replay.Replay:
-        self.log.write_bytes(text.replace("\n", "\r\n").encode())
+        self.given = text.replace("\n", "\r\n").encode()
+        self.log.write_bytes(self.given)
         before = set(threading.enumerate())
         played = replay.Replay(self.log, 7, SPEED)
         self.threads = set(threading.enumerate()) - before
@@ -68,7 +69,6 @@ class Replaying(unittest.TestCase):
 
     def test_it_is_read_as_a_live_run_and_at_the_end_nothing_runs(self):
         played, seen = self.play(RUN), []
-        given = self.log.read_bytes()
         self.until(lambda: self.running(played) == [7])
 
         def ended() -> bool:
@@ -82,7 +82,7 @@ class Replaying(unittest.TestCase):
         self.until(lambda: not records.read_locks(played.folder))  # the lock goes just after `done`
         self.assertEqual(records.read_text(played.folder / "runs" / "7" / "run.log"), RUN)
         played.close()
-        self.assertEqual(self.log.read_bytes(), given)
+        self.assertEqual(self.log.read_bytes(), self.given)
         self.assertEqual(list(self.root.iterdir()), [self.log])
 
     def test_the_clock_goes_with_the_speed_and_stands_still_after_the_last_line(self):
@@ -112,7 +112,9 @@ class Replaying(unittest.TestCase):
                 if lines == 3:
                     between.append(locks)
                 return lines == 4
+            since = time.monotonic()
             self.until(started_again)
+            self.assertLess(time.monotonic() - since, 1.5)  # the limit of 0.5, and room for a slow machine
         self.assertTrue(between)
         self.assertFalse(any(between))
         self.until(lambda: self.running(played) == [7])
@@ -126,14 +128,13 @@ class Replaying(unittest.TestCase):
     def test_close_in_the_middle_ends_it_and_twice_does_no_harm(self):
         played = self.play(LONG)
         self.until(lambda: len(self.lines(played)) == 2)
-        given = self.log.read_bytes()
         self.assertEqual(len(self.threads), 1)
         for _ in range(2):
             played.close()
             for thread in self.threads:
                 thread.join(2)
                 self.assertFalse(thread.is_alive())
-            self.assertEqual((list(self.root.iterdir()), self.log.read_bytes()), ([self.log], given))
+            self.assertEqual((list(self.root.iterdir()), self.log.read_bytes()), ([self.log], self.given))
 
     @unittest.skip("A fault of `Replay.close`: it does not wait for the thread, which can still be making its folder, so one closed at once stays behind")
     def test_close_at_once_takes_the_folder_away(self):
