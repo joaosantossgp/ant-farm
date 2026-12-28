@@ -1,6 +1,6 @@
 import { oneClick } from "@/lib/acts";
 import type { Work } from "@/lib/bridge";
-import { WORKS } from "@/lib/projects";
+import { aiOf, WORKS } from "@/lib/projects";
 
 import { Icon } from "./Icon";
 
@@ -48,7 +48,7 @@ export function Tag({ title, state, work, ai, time, alone = false, onWork, onOpe
         : sign}
       {onOpen ? <button type="button" aria-label={title} title={title} onClick={oneClick(onOpen)} className="absolute inset-0 rounded-full" /> : null}
       <span className={`${rest} min-w-0`}><span className="truncate">{title}</span></span>
-      {runs ? <span className={`${rest} gap-[0.55em] text-note text-soft`}>{ai ? <span>{ai}</span> : null}{time ? <span className="tabular-nums">{time}</span> : null}</span> : null}
+      {runs ? <span className={`${rest} gap-[0.55em] text-note text-soft`}>{ai ? <span>{aiOf(ai)}</span> : null}{time ? <span className="tabular-nums">{time}</span> : null}</span> : null}
     </div>
   );
 }
