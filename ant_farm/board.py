@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from ant_farm import github, records
+from ant_farm import failures, github, records
 from ant_farm.parts import Parts
 
 GITHUB_EVERY_S = 5 * 60
@@ -62,6 +62,7 @@ class Project:
             self.failed = None
         except Exception as exc:  # whatever failed, the window says so and keeps what it had
             self.failed = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
+            failures.caught(exc)
         finally:
             self.reading = False
 
@@ -92,6 +93,7 @@ class Project:
             self.listed, self.unlisted = self.listed | {"done": github.finished(self.config), "done_at": at}, None
         except Exception as exc:
             self.unlisted = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
+            failures.caught(exc)
         finally:
             self.listing = False
 

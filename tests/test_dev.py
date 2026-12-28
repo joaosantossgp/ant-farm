@@ -401,8 +401,9 @@ class Open(Shared):
         page.events.before_show = mock.MagicMock()
         webview = SimpleNamespace(settings={}, create_window=lambda *_, **__: page, start=start)
         with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(sys, "argv", ["ant_farm"]), \
-                mock.patch.object(window, "PAGE", self.write("index.html", "")):
+                mock.patch.object(window, "PAGE", self.write("index.html", "")), mock.patch.object(window.failures, "start") as keeps:  # else for every test after it
             window.main()
+        keeps.assert_called_once()
         self.assertEqual((heard, folder.exists()), ([True], False))
 
 

@@ -2,12 +2,13 @@
  * The only way from the page to Python. Everything goes through `callBridge`, where a simulated state can later answer
  * in place of Python. `Bridge` says what `Api` in ant_farm/__main__.py takes and gives.
  */
+import type { Broke } from "./failures";
 import type { Look } from "./look";
 
 /** How the person likes the page: only what was chosen is there. Both maps are by the `repo` of a project, and a change
  * names only the projects that change. `stars`: false takes away the star a project has without a choice. `soils`: a key of
- * SOILS in `ui/src/scene/soils.ts`. */
-export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string> }>;
+ * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. */
+export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean }>;
 
 /** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through. */
 export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string };
@@ -333,6 +334,10 @@ export type Bridge = {
   settings(asked: Record<string, never>): Settings;
   /** What is not in `asked` stays, in the two maps too. */
   save_settings(asked: Settings): null;
+  /** Only `ui/src/main.tsx` tells one. */
+  note_failure(asked: Broke): null;
+  /** All of them, also when their file is broken. Fails when it could not be deleted. */
+  delete_failures(asked: Record<string, never>): null;
   /** Kept on this computer only. Fails when `text` is empty or has more than 2,000 characters, or when it could not be kept. */
   tell_idea(asked: { project: number; text: string }): Idea;
   /** The newest first. Fails when the file is broken, and then the other two fail too: it is never written over. */
@@ -356,9 +361,12 @@ const ready = new Promise<void>((resolve) => {
   else window.addEventListener("pywebviewready", () => resolve(), { once: true });
 });
 
+/** The errors that Python raised: it noted them itself, or expected them. */
+export const fromPython = new WeakSet<object>();
+
 export async function callBridge<K extends keyof Bridge>(method: K, asked: Parameters<Bridge[K]>[0]): Promise<ReturnType<Bridge[K]>> {
   await ready;
   const call = window.pywebview?.api[method];
   if (!call) throw new Error(`The window has no "${method}".`);
-  return call(asked);
+  return call(asked).catch((error: unknown) => { if (error instanceof Object) fromPython.add(error); throw error; });
 }

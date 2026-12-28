@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { brokeOf } from "../ui/src/lib/failures.ts";
 import { calledOf, nestOf, partOf, placesOf, plotsOf } from "../ui/src/lib/farm.ts";
 import { keep, poll } from "../ui/src/lib/poll.ts";
 import { stageOf } from "../ui/src/lib/projects.ts";
@@ -21,6 +22,14 @@ function asking(hidden = () => false) {
   const one = poll((stamp) => new Promise((yes, no) => { stamps.push(stamp); answers.push(Object.assign(yes, { no })); }), (said) => heard.push(said), 1e6, hidden);
   return { ...one, answers, stamps, heard };
 }
+
+test("an error of the page is told by its place in the build and its kind", () => {
+  const error = new TypeError("no assets/told.js:9:9 here");
+  error.stack = `TypeError: ${error.message}\n    at Array.map (<anonymous>)\n    at x (https://ant-farm.example/assets/index-B_1-z.js:12:345)\n    at y (https://ant-farm.example/assets/index-B_1-z.js:1:2)`;
+  assert.deepEqual(brokeOf(error), { place: "assets/index-B_1-z.js:12:345", kind: "TypeError", message: error.message });
+  assert.deepEqual(brokeOf(null, "Uncaught RangeError: too far", "https://ant-farm.example/assets/helper.worker-a.js:3:4"), { place: "assets/helper.worker-a.js:3:4", kind: "RangeError", message: "Uncaught RangeError: too far" });
+  assert.deepEqual(brokeOf("no"), { place: "", kind: "Error", message: "no" });
+});
 
 test("while another task is asked for, the last answer about the project stays with its own age", () => {
   const nothing = { answer: null, at: null, failed: null }, heard = { answer: { stamp: "a" }, at: new Date(0), failed: "the line fell" }, last = { project: 1, heard };

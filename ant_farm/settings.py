@@ -2,7 +2,7 @@
 
 It has the names of LOOK, each with one of its values, and two maps by the `repo` of a project: `stars`, to true or
 false, and `soils`, to one of SOILS. `order` has by the same `repo` the tasks the person put first; only `first` writes it, so
-the page cannot. What was never chosen is not there: the page says what it is then. Any other name is of
+the page cannot. `failures` is false when the person wants none of the app's own failures kept. What was never chosen is not there: the page says what it is then. Any other name is of
 another version, and stays in the file.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ NAME = "settings.local.json"  # git ignores it: it names projects
 LOOK = {"mode": ("dark", "light"), "motion": ("normal", "little"), "letter": (12.8, 14.5, 17.6), "spacing": ("tight", "normal", "wide")}
 SOILS = ("terra-roxa", "cerrado", "barro-amarelo", "massape", "terra-preta", "areia", "varzea")  # as in ui/src/scene/soils.ts
 MAPS = {"stars": (True, False), "soils": SOILS}
+SWITCHES = ("failures",)  # true or false
 REPO = 200  # characters
 
 
@@ -30,6 +31,9 @@ def _check(found) -> dict:
             raise ValueError(f"{name} must be an object with the repo of each project")
         if any(type(value) is not type(values[0]) or value not in values for value in chosen.values()):  # 1 is not true
             raise ValueError(f"{name} must have for each project one of {', '.join(map(str, values))}")
+    for name in SWITCHES:
+        if type(found.get(name, True)) is not bool:
+            raise ValueError(f"{name} must be true or false")
     order = found.get("order", {})
     if not isinstance(order, dict) or not all(isinstance(tasks, list) and all(type(task) is int for task in tasks) for tasks in order.values()):
         raise ValueError("order must have for each project the numbers of its tasks")
@@ -39,12 +43,12 @@ def _check(found) -> dict:
 def load(config: Path) -> dict:
     """What was chosen. Raises ValueError when the file is broken."""
     found = kept.read(config.with_name(NAME), {}, _check)
-    return {name: found[name] for name in (*LOOK, *MAPS) if name in found}
+    return {name: found[name] for name in (*LOOK, *MAPS, *SWITCHES) if name in found}
 
 
 def save(config: Path, changes: dict) -> None:
     """Put `changes` in place of what was there under the same names; in a map, under the same projects."""
-    if other := _check(changes).keys() - LOOK.keys() - MAPS.keys():
+    if other := _check(changes).keys() - {*LOOK, *MAPS, *SWITCHES}:
         raise ValueError(f"there is no setting {', '.join(sorted(other))}")
     path = config.with_name(NAME)
 

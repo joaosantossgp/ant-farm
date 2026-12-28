@@ -17,6 +17,8 @@ by `test_kit.py` and `test_scene.py`.
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `test_acts.py`: what a click does. GitHub is a stand-in, `GitHub`; the driver is a real process that the test writes. Derive
   from `Acts`, which sets the shared folder and answers the dialog. **Never point it, or `ant_farm/acts.py`, at a real project.**
+- `test_failures.py`: the app's own failures, kept once each and without a private name. It turns the keeping on for itself: a test that runs
+  `main` of the window must stand in for `failures.start`, or every test after it keeps them too.
 - `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
 - `test_stumbles.py`: each kind of finding over and under its threshold, from kept rows, and what is said when nobody can tell.
 - `test_triage.py`: the place of each open issue, the order between the places, and the notes. GitHub and git are stand-ins.

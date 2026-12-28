@@ -2,7 +2,7 @@
 
 The Python side: opens the window, reads the records and GitHub, and gives the page one
 object, the board. In a followed project it does only what the person clicks, in `acts.py`. What it keeps is its
-own: the settings of the person, in `settings.local.json` beside the config, and the acts, the last reading of the limit and what dev
+own: the settings of the person, in `settings.local.json` beside the config, and the acts, the last reading of the limit, its own failures and what dev
 mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hold a private name.
 
 ## Where to enter
@@ -34,6 +34,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
   kept already, and no screen uses them yet.
+- **What failed in the app itself:** `failures.py` keeps it, only while a window is open, and as a command lists it. An `except` that hides what
+  nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason. **Never give it a text that was read.**
 - **A file of ours:** `kept.py` reads and writes it: whole or not at all, one writer at a time. Use it for a new one.
 - **Picks, queue and commands of agents:** `dev.py`. Its first lines describe the files.
 
@@ -86,5 +88,5 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## Check
 
 `tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit,
-`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_failures.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

@@ -8,7 +8,7 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import datetime, timedelta
 
-from ant_farm import records, shared
+from ant_farm import failures, records, shared
 from ant_farm.records import DAYS
 from ant_farm.board import Project, _running, _split, _titles, _waits
 
@@ -80,6 +80,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     try:
         return unknown | _read(project, now, rates)
     except Exception as exc:
+        failures.caught(exc)
         return unknown | {"problem": str(exc) or type(exc).__name__}
 
 

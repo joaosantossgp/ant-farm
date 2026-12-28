@@ -1,0 +1,200 @@
+"""The app's own failures, kept once each and without a word of a followed project. Every name here is invented."""
+import contextlib
+import inspect
+import io
+import json
+import threading
+import time
+import unittest
+from unittest import mock
+
+from ant_farm import __main__ as window
+from ant_farm import acts, failures, kept
+from test_dev import Page, Shared
+
+PRIVATE = "Zebra Bakery"
+PLACE = "ant_farm/board.py:1 _fetch"
+
+
+class Failures(Shared):
+    def setUp(self):
+        super().setUp()
+        self.path = self.folder / "failures.json"
+        config = self.write("demo.local.json", json.dumps({"projects": [
+            {"name": PRIVATE, "repo": "example-org/bakery", "root": str(self.folder / PRIVATE), "labels": {}}]}))
+        for patch in (mock.patch.object(failures, "_config", None), mock.patch.object(threading, "excepthook", lambda _: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        failures.start(config)
+        self.addCleanup(self.settle)
+        self.api = window.Api(config)
+
+    def settle(self) -> None:
+        while failures._writing:
+            time.sleep(0.01)
+
+    def kept(self) -> list[tuple]:
+        self.settle()
+        return [(entry["place"].split(":")[0], entry["kind"], entry["count"]) for entry in failures.every()]
+
+    def said(self) -> io.StringIO:
+        out = contextlib.redirect_stderr(io.StringIO())
+        self.addCleanup(out.__exit__, None, None, None)
+        return out.__enter__()
+
+    def test_two_alike_are_one_entry_and_another_place_or_kind_is_not(self):
+        with mock.patch.object(failures, "datetime", wraps=failures.datetime) as clock:
+            for minute in (1, 2):
+                clock.now.return_value = failures.datetime(2030, 1, 8, 10, minute, tzinfo=failures.timezone.utc)
+                failures.note(PLACE, "KeyError")
+                self.settle()
+        failures.note(PLACE, "TypeError")
+        failures.note("ant_farm/board.py:2 _list", "KeyError")
+        self.assertCountEqual(self.kept(), [("ant_farm/board.py", "KeyError", 2), ("ant_farm/board.py", "TypeError", 1), ("ant_farm/board.py", "KeyError", 1)])
+        twice = next(entry for entry in failures.every() if entry["count"] == 2)
+        self.assertEqual((twice.keys(), twice["first"], twice["last"]), (failures.FIELDS, "2030-01-08T10:01:00+00:00", "2030-01-08T10:02:00+00:00"))
+
+    def test_many_threads_at_once_lose_none(self):
+        threads = [threading.Thread(target=lambda: [failures.note(PLACE, "KeyError") for _ in range(20)]) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(self.kept(), [("ant_farm/board.py", "KeyError", 160)])
+
+    def test_what_reaches_the_edge_of_the_bridge_is_kept_without_its_message(self):
+        with mock.patch.object(window.reports, "every", side_effect=KeyError(f"C:/work/{PRIVATE}/a.txt")), self.assertRaises(KeyError):
+            self.api.researches({"project": 0})
+        with self.assertRaises(ValueError):
+            self.api.open_link({"url": f"https://example.org/{PRIVATE}"})
+        self.assertCountEqual(self.kept(), [("ant_farm/__main__.py", "KeyError", 1), ("ant_farm/__main__.py", "ValueError", 1)])
+        text = self.path.read_text(encoding="utf-8")
+        for private in (PRIVATE, "bakery", "example", "C:", "work"):
+            self.assertNotIn(private, text)
+        self.assertIn("researches", text)
+
+    def test_a_text_that_is_given_is_not_kept_either(self):
+        failures.note(f"C:/work/{PRIVATE}/a.py:3", PRIVATE, expected=0, came=PRIVATE, lines=[PRIVATE, PLACE])
+        self.settle()
+        entry = failures.every()[0]
+        self.assertEqual([entry[name] for name in ("place", "kind", "expected", "came", "lines")], [failures.OUTSIDE, "unknown", 0, "12 characters", [PLACE]])
+
+    def test_pywebview_still_reads_the_methods_of_the_page(self):
+        for name in ("read", "settings", "note_failure"):
+            method = getattr(self.api, name)
+            self.assertTrue(inspect.ismethod(method))
+            self.assertEqual((method.__name__, inspect.getfullargspec(method).args), (name, ["self", "asked"]))
+
+    def test_one_that_ends_a_thread_and_one_that_is_only_printed(self):
+        thread = threading.Thread(target=acts._age, args=(None,))
+        thread.start()
+        thread.join()
+        said, closed = self.said(), mock.Mock(wait=mock.Mock(side_effect=[False, True]))
+        with mock.patch.object(acts, "_load", side_effect=KeyError(PRIVATE)):
+            acts.tend([], closed)
+        page = Page()
+        folder = self.open_window(page)
+        with mock.patch("ant_farm.dev.take", side_effect=KeyError(PRIVATE)):
+            (folder / "a.command.json").write_text("{}", encoding="utf-8")
+            while "A command of an agent failed" not in said.getvalue():
+                time.sleep(0.01)
+            (folder / "a.command.json").unlink()
+        found = self.kept()
+        self.assertEqual({(place, kind) for place, kind, _ in found}, {("ant_farm/acts.py", "TypeError"), ("ant_farm/acts.py", "KeyError"), ("ant_farm/__main__.py", "KeyError")})
+
+    def test_one_that_a_thread_of_the_board_says_on_the_screen(self):
+        project = self.api._projects[0]
+        for error in (KeyError("data"), RuntimeError("gh exited with 1: error connecting to api.github.com")):
+            with mock.patch.object(window.github, "fetch", side_effect=error):
+                project._fetch()
+            self.assertTrue(project.failed)
+        self.assertEqual(self.kept(), [("ant_farm/board.py", "KeyError", 1)])
+
+    def test_an_expected_one_is_not_kept(self):
+        for exc in (RuntimeError("gh exited with 1: error connecting to api.github.com"), RuntimeError("gh exited with 1: API rate limit exceeded"),
+                    RuntimeError("gh timed out after 20 s"), RuntimeError("C:\\x\\claude.exe timed out after 60 s"), PermissionError(13, "in use")):
+            failures.caught(exc)
+        self.api.note_failure({"place": "assets/index-a1.js:1:2", "kind": "Error", "message": "ResizeObserver loop completed with undelivered notifications."})
+        self.assertEqual(self.kept(), [])
+        failures.caught(RuntimeError("git timed out after 60 s"))
+        failures.caught(FileNotFoundError(2, "gone"))
+        self.assertCountEqual([(kind, count) for _, kind, count in self.kept()], [("RuntimeError", 1), ("FileNotFoundError", 1)])
+
+    def test_the_page_tells_its_own(self):
+        for _ in range(2):
+            self.api.note_failure({"place": "assets/index-a1.js:1:2", "kind": "TypeError", "message": PRIVATE})
+        self.assertEqual(self.kept(), [("assets/index-a1.js", "TypeError", 2)])
+        self.assertNotIn(PRIVATE, self.path.read_text(encoding="utf-8"))
+
+    def test_a_broken_file_stays_until_the_person_deletes_it(self):
+        said = self.said()
+        for text in ("", "[{", "{}", '[{"place": "a"}]'):
+            self.write("failures.json", text)
+            failures.note(PLACE, "KeyError")
+            self.settle()
+            self.assertEqual(self.path.read_text(encoding="utf-8"), text)
+        self.assertEqual(len(said.getvalue().splitlines()), 4)
+        self.api.delete_failures({})
+        self.assertFalse(self.path.exists())
+        self.api.delete_failures({})  # nothing is there, and nothing is wrong
+
+    def test_turned_off_keeps_nothing_and_so_does_a_choice_that_cannot_be_read(self):
+        said = self.said()
+        self.api.save_settings({"failures": False})
+        failures.note(PLACE, "KeyError")
+        self.assertEqual((self.kept(), said.getvalue()), ([], ""))
+        settings = self.write("settings.local.json", "{")
+        failures.note(PLACE, "KeyError")
+        self.assertEqual(self.kept(), [])
+        settings.unlink()
+        failures.note(PLACE, "KeyError")
+        self.assertEqual(len(self.kept()), 1)
+
+    def test_a_note_never_raises_nor_waits_for_the_file(self):
+        said = self.said()
+        with kept.alone():  # as an act that fails while it holds the file
+            began = time.monotonic()
+            failures.note(PLACE, "KeyError")
+            self.assertLess(time.monotonic() - began, 1)
+        self.assertEqual(len(self.kept()), 1)
+        failures.note(None, None)
+        with mock.patch("os.replace", side_effect=OSError("disk")):
+            failures.note(PLACE, "KeyError")
+            self.settle()
+        self.assertEqual(len(said.getvalue().splitlines()), 2)
+
+    def test_over_the_limit_the_oldest_that_are_closed_go_first(self):
+        failures.note(PLACE, "KeyError")
+        self.settle()
+        one, line = failures.every()[0], f"ant_farm/{'x' * 50}:123456789:123456789 {'y' * 40}"  # as long as one can be
+        self.assertTrue(failures._PLACE.fullmatch(line))
+        entries = [one | {"place": f"ant_farm/{n:050}:123456789:123456789 {'y' * 40}", "kind": "K" * 40, "expected": 0.1234567890123456, "came": 0.1234567890123456, "last": f"2020-01-08T10:{n // 60:02}:{n % 60:02}+00:00", "lines": [line] * failures.LINES,
+                          "closed": "2020-01-09T10:00:00+00:00" if n in (150, 199) else None} for n in range(failures.LIMIT)]
+        for left in ({150}, {150, 199}, {150, 199, 0}):  # two are closed, so the third is only old
+            kept.write(self.path, entries)
+            for n in range(len(left)):
+                failures.note(f"ant_farm/board.py:{n + 1} new", "KeyError")
+            self.settle()
+            found = {entry["place"] for entry in failures.every()}
+            self.assertEqual(len(found), failures.LIMIT)
+            self.assertEqual({n for n, entry in enumerate(entries) if entry["place"] not in found}, left)
+
+    def test_the_command_lists_them_and_changes_nothing(self):
+        def run(*args: str) -> str:
+            with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch("sys.argv", ["failures", *args]):
+                failures.main()
+            return out.getvalue()
+
+        self.assertEqual((run().strip(), json.loads(run("--json"))), ("No failure is kept.", []))
+        failures.note(PLACE, "KeyError")
+        self.settle()
+        before = self.path.read_bytes()
+        self.assertIn(f"1x KeyError at {PLACE}, first 20", run())
+        self.assertEqual(json.loads(run("--json")), json.loads(before))
+        self.write("failures.json", "{")
+        with self.assertRaisesRegex(SystemExit, "left as it is"):
+            run()
+
+
+if __name__ == "__main__":
+    unittest.main()
