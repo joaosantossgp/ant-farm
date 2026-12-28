@@ -16,7 +16,7 @@ from pathlib import Path
 
 HOME = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(HOME), str(HOME / "tests")]
-from ant_farm import __main__ as app, github  # noqa: E402
+from ant_farm import __main__ as app, github, parts  # noqa: E402
 from measure_scene import WATCH, peak, show, watch_memory  # noqa: E402
 
 LABELS = {"waits": "mine", "ready": "ready", "goal": "epic", "exactly_one": "size:", "priority": "p"}
@@ -71,6 +71,13 @@ def tasks(_: dict) -> list[dict]:
     return [
         {"issue": n, "title": f"{TITLES[n % 6]} {n}", "open": True, "labels": ["ready", "size:s"] if n < 340 else [], "blocked": [], "parent": False,
          "at": NOW - timedelta(hours=n)} for n in range(300, 600)]
+
+
+def chambers(_: parts.Parts, now: datetime, merged: list[dict], built: dict, waits: bool = False) -> dict:
+    """Seven parts in every project, in the place of what git would say."""
+    names = ("Telas", "Dados", "Testes", "Textos", "Relatórios", "Site", "Entrada")
+    return {"list": [{"id": name, "name": name, "size": 12 * i + 8, "delivered": 9 * i, "recent": i} for i, name in enumerate(names)], "lost": {"delivered": 2, "recent": 0},
+            "behind": False, "reading": False, "why": None, "done": [], "tasks": {issue: {"part": names[issue % 7], "cut": 0.5} for issue in built}}
 
 
 def measure(window) -> None:
@@ -157,6 +164,7 @@ def main() -> None:
             return window
 
         webview.create_window, github.fetch, github.opened, github.finished, app.shared = hidden, fetch, tasks, lambda _: [], lambda: Path(folder) / "shared"
+        parts.Parts.answer = chambers
         os.environ["ANT_FARM_SHARED"] = str(Path(folder) / "shared")  # else its line of acts would be the real one
         app.Usage.look = lambda self: None  # the AI is real
         threading.Thread(target=watch_memory, daemon=True).start()
