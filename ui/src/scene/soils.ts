@@ -51,6 +51,8 @@ export const LEAF = "#8fb04e";
 
 /** What lives in a chamber keeps the dark of the inside of the ground in both modes. */
 export const INSIDE = { line: "232,212,184", cut: "#1a100a", hot: "255,184,92", need: "255,138,101", failed: "236,84,62" };
+/** Over a hill lit in the light mode: brighter than the light inside, or a pale ground would swallow it. */
+export const LIT = "255,236,170";
 export const caveOf = (soil: Soil) => { const { wet } = earth(soil); return lit(wet, 0.055 / Math.max(0.35, brightness(wet) * 9)); };
 
 const SCREEN = {

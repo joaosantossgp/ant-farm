@@ -9,9 +9,10 @@ import type { Helper } from "./helper.ts";
 import { drawWords, noWords, type Words } from "./landWords.ts";
 import { Loop } from "./loop.ts";
 import { chance, clamp, lerp, nearing, seedOf, sheet, soft, TAU, type Point } from "./math.ts";
+import type { Lent } from "./map.ts";
 import { LAND, placeLand } from "./places.ts";
 import { Plates, stateOf } from "./plates.ts";
-import { caveOf, flame, groundOf, INSIDE, soilAt, tones, triple } from "./soils.ts";
+import { caveOf, flame, groundOf, INSIDE, LIT, soilAt, tones, triple } from "./soils.ts";
 import type { LandEvents, LandView, Look, Margin, Plot } from "./types.ts";
 
 type Hill = {
@@ -24,19 +25,19 @@ type Picture = Eye & { width: number; height: number; image: ImageBitmap; shown:
 type Drag = { X: number; Y: number; x: number; y: number; moved: boolean; trace: [t: number, x: number, y: number][] };
 
 const [, probe] = sheet(1, 1);
-/** Of a mouth lit in the light mode: brighter than the light inside, or a pale ground would swallow it. */
-const LIT = "255,236,170";
 /** Seconds of the walk to another place. */
 const WALK = 0.85;
 
 export class Land implements LandView {
   readonly canvas: HTMLCanvasElement;
   readonly camera = new Camera();
-  readonly loop = new Loop(() => this.#pace(), (dt) => { this.paint(dt); this.after?.(); });
+  readonly loop = new Loop(() => this.#pace(), (dt) => { this.paint(dt); this.after?.(); this.onPaint?.(); });
   /** Drawn over each frame, by the cut. */
   after: (() => void) | null = null;
   /** Nobody can touch it: the cut goes on, or the person is inside. */
   away = false;
+  /** Told after every frame: what the map shows of the land may be another. */
+  onPaint: (() => void) | null = null;
   /** When the wheel was last turned inside a nest: the same turn does not also move the land. */
   wheeled = -1e9;
   #words: HTMLElement;
@@ -109,7 +110,7 @@ export class Land implements LandView {
       return Object.assign(h, { plot, from: [h.x, h.y] as Point, to });
     });
     for (const h of had.values()) h.words.box?.remove();
-    if (this.#lit !== null && had.has(this.#lit)) this.#pick(null);
+    if (this.#lit !== null && had.has(this.#lit)) this.pick(null);
     if (walks) this.#walk = 0;
     const at = [...places.values()], xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
     this.camera.box = at.length ? [Math.min(...xs) - 74, Math.min(...ys) - 44, Math.max(...xs) + 74, Math.max(...ys) + 52] : [0, 0, LAND.width, LAND.height];
@@ -151,6 +152,9 @@ export class Land implements LandView {
   placeOf(id: string): Point | null { return this.#hills.find((h) => h.plot.id === id)?.to ?? null; }
   where(id: string): Point | null { const h = this.#hills.find((q) => q.plot.id === id); return h ? this.camera.toWindow(h.x, h.y) : null; }
 
+  zoom(factor: number): void { this.camera.zoom(factor); this.loop.wake(); }
+  lend(): Lent { return { hills: this.#hills, camera: this.camera, look: this.#look, scale: this.#scale, plates: this.#plates, lit: this.#lit, ground: this.#far }; }
+
   // ---------------------------------------------------------------- the ground
   /** The heights, for the places and the sizes the hills are going to. */
   #raiseLand(): void {
@@ -183,7 +187,7 @@ export class Land implements LandView {
     if (this.#farAgain) {
       this.#farAgain = false;
       const w = this.camera.whole();
-      this.#ask("far", { ...w, z: w.z * 0.62 }, Math.round(W * 0.95), Math.round(H * 0.95), (picture) => { this.#far?.image.close(); this.#far = picture; });
+      this.#ask("far", { ...w, z: w.z * 0.62 }, Math.round(W * 0.95), Math.round(H * 0.95), (picture) => { this.#far?.image.close(); this.#far = picture; this.onPaint?.(); });
     }
     if (this.#next && (this.#next.shown += dt / 0.14) >= 1) { this.#near?.image.close(); this.#near = this.#next; this.#next = null; }
     const c = this.#c, n = this.#near;
@@ -334,14 +338,16 @@ export class Land implements LandView {
     return best;
   }
   #findStar(X: number, Y: number): string | null { return this.#hills.find(({ words: { starAt: r } }) => r && X > r[0] && X < r[2] && Y > r[1] && Y < r[3])?.plot.id ?? null; }
-  #pick(id: string | null): void {
+  /** While the person is inside only the light moves: a nest dug ahead would take the place of the open one. */
+  pick(id: string | null): void {
     if (id === this.#lit) return;
     this.#lit = id;
     if (id !== null) this.#lastLit = id;
-    this.#events.onPick?.(id);
+    if (!this.away) this.#events.onPick?.(id);
+    this.loop.wake();
   }
   /** The person goes in: whatever the hand was doing ends. */
-  letGo(): void { this.#drag = null; this.camera.held = false; this.canvas.style.cursor = ""; this.#pick(null); }
+  letGo(): void { this.#drag = null; this.camera.held = false; this.canvas.style.cursor = ""; this.pick(null); }
   #listen(): void {
     const { signal } = this.#listening, { canvas, camera } = this, at = (e: MouseEvent): Point => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const on = <K extends keyof HTMLElementEventMap>(what: K, act: (e: HTMLElementEventMap[K]) => void) => canvas.addEventListener(what, (e) => { if (!this.away) { act(e); this.loop.wake(); } }, { signal });
@@ -358,8 +364,8 @@ export class Land implements LandView {
     });
     on("pointermove", (e) => {
       const [X, Y] = at(e), d = this.#drag;
-      if (!d) { const star = this.#findStar(X, Y), id = star === null ? this.#find(X, Y) : null; this.#pick(id); canvas.style.cursor = (id ?? star) === null ? "" : "pointer"; return; }
-      if (!d.moved) { if (Math.hypot(X - d.X, Y - d.Y) < 5) return; Object.assign(d, { moved: true, x: X, y: Y }); this.#pick(null); canvas.style.cursor = "grabbing"; }
+      if (!d) { const star = this.#findStar(X, Y), id = star === null ? this.#find(X, Y) : null; this.pick(id); canvas.style.cursor = (id ?? star) === null ? "" : "pointer"; return; }
+      if (!d.moved) { if (Math.hypot(X - d.X, Y - d.Y) < 5) return; Object.assign(d, { moved: true, x: X, y: Y }); this.pick(null); canvas.style.cursor = "grabbing"; }
       camera.push(X - d.x, Y - d.y);
       d.x = X; d.y = Y;
       d.trace.push([e.timeStamp, X, Y]);
@@ -381,7 +387,7 @@ export class Land implements LandView {
     };
     on("pointerup", release);
     on("pointercancel", release);
-    on("pointerleave", () => { if (!this.#drag) this.#pick(null); });
+    on("pointerleave", () => { if (!this.#drag) this.pick(null); });
     on("dblclick", (e) => { if (this.#find(...at(e)) === null) this.whole(); });
     addEventListener("keydown", (e) => this.#key(e), { signal });
     document.fonts.addEventListener("loadingdone", () => this.again(), { signal });

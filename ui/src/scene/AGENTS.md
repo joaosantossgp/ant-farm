@@ -8,6 +8,7 @@ out. Nothing here calls Python, uses React or knows a real project.
 - The land: `land.ts`, with `camera.ts`, `crowd.ts` (trails and ants), `landWords.ts` (names, lines, boxes of
   the cards) and `arrows.ts` (who needs the person and is out of sight).
 - The nest: `nest.ts`, with `nestTags.ts` (places of the tags). The way in and out: `cut.ts`.
+- The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts`, `nestGround.ts`
   and `contours.ts`.
 - Ants: `antSide.ts`, `antAbove.ts`, `walk.ts` (how they walk), `whoIsWho.ts` (the page of the four bodies).
@@ -19,7 +20,9 @@ out. Nothing here calls Python, uses React or knows a real project.
 `new Scene(box, { land, nest })`, then `show(plots, look, inside)` on every change. `scene.nest.show` digs a nest
 ahead, so call it when the pointer stays on a project; call it with the same project before `enter`. `box.dataset.at`
 says `land`, `cut`, `opening` or `nest`. `land.onNear` and `nest.onTags` give one empty box for each card and tag; put
-the component in it. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
+the component in it. `scene.map(canvas)` draws all of the land on a canvas of the page, and `scene.map(null)` stops it:
+the map sets the size of the canvas, a click on it calls `land.onEnter`, and the arrows and Enter are for it while it
+is there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
 
 ## What breaks silently
 
