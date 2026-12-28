@@ -31,5 +31,6 @@ export function aboutOf(all: Waiting[]): string {
   return sum ? `cerca de ${minutesOf(Math.ceil(sum - 1e-9))}` : ""; // a sum of fractions can pass a whole number by a hair
 }
 
-/** The projects where more may wait than what is known: the records or GitHub were not read, are old, or were read only in part. */
-export const unknownOf = (lands: Land[]) => lands.filter(({ problem, driver, github, cut }) => problem !== null || driver === "unreadable" || !github.at || github.failed !== null || cut.includes("waiting"));
+/** The projects where more may wait than what is known: the records or GitHub were not read, are old, or were read only in part.
+ * The ledger (`_read` in ant_farm/land.py) holds only runs that ended: nothing in it waits. */
+export const unknownOf = (lands: Land[]) => lands.filter(({ problem, driver, github, cut }) => problem?.split("; ").some((one) => !one.startsWith("The ledger ")) || driver === "unreadable" || !github.at || github.failed !== null || cut.includes("waiting"));

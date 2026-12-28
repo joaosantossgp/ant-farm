@@ -42,3 +42,9 @@ test("a project that was not read, or only in part, is one where nobody knows wh
   assert.deepEqual(unknownOf([...bad, land(8, []), land(9, [], { driver: "dead", cut: ["refs"] })]), bad);
   assert.deepEqual(unknownOf([]), []);
 });
+
+test("a broken ledger hides nothing that waits, unless something else was not read either", () => {
+  const lines = "The ledger has lines that cannot be read: line 3, 7", saved = "The saved runs cannot be listed: denied";
+  const both = land(2, [], { problem: `${lines}; ${saved}` });
+  assert.deepEqual(unknownOf([land(0, [], { problem: lines }), land(1, [], { problem: "The ledger could not be read: denied" }), both]), [both]);
+});
