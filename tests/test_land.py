@@ -12,6 +12,7 @@ from unittest import mock
 from ant_farm import __main__ as window
 from ant_farm import board, github, land, measures, records, usage
 from ant_farm.board import Project
+from test_asking import QUESTION as WHOLE
 from test_records import LOG, Demo, ledger_line
 
 DRIVER = {"records", "worktrees", "stages"}
@@ -20,6 +21,8 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
 # The answer of `land`, as ui/src/lib/bridge.ts says it. A set: one of these values. A tuple: one of these shapes.
 TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
 USUAL = ({"low": float, "high": float, "tasks": COUNT}, None)
+SAYS = {"what": MAYBE_TEXT, "changes": MAYBE_TEXT, "otherwise": MAYBE_TEXT, "seen": (bool, None), "kind": ({"look", "research", "final"}, None),
+        "pictures": [{"file": TEXT, "name": MAYBE_TEXT, "spot": ([float], None)}]}
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
     "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
@@ -27,8 +30,9 @@ LAND = {
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
-               "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
-                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}],
+               "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT, "picture": MAYBE_TEXT}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT} | SAYS],
+               "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None), "returns": bool, "lacks": [{"text", "what", "changes", "otherwise", "why", "options", "recommended", "seen", "pictures", "kind"}], "why": MAYBE_TEXT,
                "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
@@ -105,6 +109,9 @@ NOW = datetime(2030, 1, 8, 12).astimezone()
 NOTHING = {"five_hour": None, "seven_day": None}
 QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
             "recommended": "Blue", "why": "It is the one of the house"}
+# What an old one, as `QUESTION`, does not say, and the page gets as not known.
+SILENT = {"what": None, "changes": None, "otherwise": None, "seen": None, "pictures": [], "kind": None}
+SHOWN = QUESTION | SILENT | {"options": [option | {"picture": None} for option in QUESTION["options"]]}
 
 
 class Land(Demo):
@@ -212,24 +219,25 @@ class Land(Demo):
         self.save(4, stopped="a decision is missing", question=[QUESTION])  # a run asks one, and never a list
         waits = {item["issue"]: item for item in self.land()["waits"]}
         self.assertEqual({issue: item["kind"] for issue, item in waits.items()}, {1: "question", 2: "stopped", 3: "green", 4: "stopped"})
-        self.assertEqual((waits[1]["questions"], waits[1]["pr"], waits[2]["questions"], waits[3]["pr"]), ([QUESTION], None, [], 103))
+        self.assertEqual((waits[1]["questions"], waits[1]["pr"], waits[2]["questions"], waits[3]["pr"]), ([SHOWN], None, [], 103))
+        self.assertEqual({(item["request"], item["returns"], item["why"] is None) for item in waits.values()}, {(None, False, False)})
 
     def written(self, text: str, who: str = "OWNER") -> dict:
         """What waits, when this is the last comment of a task without a run."""
         node = {"createdAt": "2030-01-05T10:00:00Z", "authorAssociation": who, "author": {"login": "ana"}, "body": text}
         self.github([], waiting=[{"issue": 8, "title": "Pick a color", "since": NOW, "body": ""} | github._comments({"comments": {"nodes": [node]}})])
-        return self.land()["waits"][0]
+        return self.land()["waits"][-1]  # after the saved runs, if there are any
 
     def test_a_question_written_in_a_comment_is_asked(self):
         for block in (json.dumps(QUESTION), json.dumps(QUESTION, indent=2).replace("\n", "\r\n")):
             found = self.written(f"Before.\r\n\r\n```question\r\n{block}\r\n```\r\nAfter.")
-            self.assertEqual((found["kind"], found["questions"], found["conversation"], found["since"]), ("question", [QUESTION], None, NOW))
+            self.assertEqual((found["kind"], found["questions"], found["conversation"], found["since"]), ("question", [SHOWN], None, NOW))
 
     def test_a_comment_asks_up_to_eight_questions_in_their_order(self):
         for count in (1, 2, 8):
-            asked = [QUESTION | {"text": f"Which color for door {number}?"} for number in range(count)]
-            found = self.written(f"```question\n{json.dumps(asked)}\n```")
-            self.assertEqual((found["kind"], found["questions"]), ("question", asked), count)
+            asked = [{"text": f"Which color for door {number}?"} for number in range(count)]
+            found = self.written(f"```question\n{json.dumps([QUESTION | one for one in asked])}\n```")
+            self.assertEqual((found["kind"], found["questions"]), ("question", [SHOWN | one for one in asked]), count)
 
     def test_questions_too_long_for_the_answer_to_quote_are_none(self):
         for last, kind in ((1_000, "question"), (1_001, "label")):
@@ -248,6 +256,41 @@ class Land(Demo):
                 self.assertEqual((found["kind"], found["questions"], found["conversation"]), ("label", [], None))
         for who, kind in (("NONE", "label"), ("CONTRIBUTOR", "label"), ("COLLABORATOR", "question")):
             self.assertEqual(self.written(whole, who)["kind"], kind, who)
+
+    def test_the_parts_reach_the_page_with_what_each_one_lacks(self):
+        whole = WHOLE | {"kind": "look", "seen": True, "pictures": [{"file": "door.png", "spot": [0, 0, 0.5, 1]}, {"file": "../door.png"}]}
+        ready = {key: whole[key] for key in ("what", "changes", "otherwise", "why")} | {"recommended": "let_in", "seen": False}
+        self.save(1, stopped="a decision is missing", question=whole)
+        self.save(2, stopped="a decision is missing", question=QUESTION)
+        self.save(3, stopped="it changes a screen", held=True, request=ready)
+        self.save(4, stopped="a doubt", request={"what": " ", "recommended": "Blue"})
+        self.save(5, stopped="a doubt")
+        waits = lambda: {item["issue"]: item for item in self.land()["waits"]}
+        asked, = waits()[1]["questions"]
+        self.assertEqual({key: asked[key] for key in (*SILENT, "why")}, {key: whole[key] for key in (*SILENT, "why")} | {"pictures": [{"file": "door.png", "name": None, "spot": [0, 0, 0.5, 1]}]})
+        self.assertEqual(waits()[3]["request"], SILENT | ready)
+        self.assertEqual((waits()[4]["request"], waits()[5]["request"]), (SILENT | {"recommended": None, "why": None}, None))
+        self.assertEqual({item["returns"] for item in waits().values()}, {False})  # its driver does not say that it writes them
+        (self.records / "standard.json").write_text('{"version": 1, "requests": 1}', encoding="utf-8")
+        self.assertEqual({item["returns"] for item in waits().values()}, {True})
+        every = ["what", "changes", "otherwise", "why", "recommended", "seen"]
+        self.assertEqual({issue: item["lacks"] for issue, item in waits().items()},
+                         {1: ["pictures"], 2: ["text", "what", "changes", "otherwise", "why", "options", "seen"], 3: [], 4: every, 5: every})
+        self.assertEqual(self.written("Which color?")["lacks"], every)
+        block = lambda asked: self.written(f"```question\n{json.dumps(asked)}\n```")
+        whole |= {"pictures": whole["pictures"][:1]}
+        self.assertEqual((block(whole)["lacks"], block([whole, whole | {"why": None}, whole])["lacks"]), ([], ["why"]))
+
+    def test_a_picture_of_a_request_comes_whole_and_only_by_its_name(self):
+        (self.records / "pictures/8").mkdir(parents=True)
+        (self.records / "pictures/8/door.jpg").write_bytes(b"blue")
+        self.assertEqual(records.picture(self.records, 8, "door.jpg"), "data:image/jpeg;base64,Ymx1ZQ==")
+        self.assertIsNone(records.picture(self.records, 7, "door.jpg"))
+        with mock.patch.object(records, "PICTURE_LIMIT", 3):
+            self.assertIsNone(records.picture(self.records, 8, "door.jpg"))
+        for name in ("../8/door.jpg", "C:/door.jpg", "door.txt", ""):
+            with self.assertRaises(ValueError):
+                records.picture(self.records, 8, name)
 
     def test_week_is_seven_local_days_with_today_last(self):
         def day(number: int, *clock: int) -> datetime:

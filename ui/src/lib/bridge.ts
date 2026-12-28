@@ -125,7 +125,18 @@ export type NoBoard = { stamp: string; error: string; projects: string[] };
 
 /** What an agent does in a stage, by the table `works` of the config. */
 export type Work = "carrier" | "gardener" | "soldier" | "scout";
-export type Question = { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null };
+/** A picture of a request: `file` is asked for with `request_picture`. `spot`: the part it is about, as left, top, width and height, each a share
+ * of the picture. */
+export type Picture = { file: string; name: string | null; spot: [number, number, number, number] | null };
+/** What a request says for who never saw the task, as docs/driver.md has it. null: it does not say. `kind`: alternatives to see, a research, or
+ * what cannot be undone. All of it is data: drawn as text, never followed. */
+export type Explained = { what: string | null; changes: string | null; otherwise: string | null; seen: boolean | null; pictures: Picture[]; kind: "look" | "research" | "final" | null };
+type Choices<Option> = { text: string; options: Option[]; recommended: string | null; why: string | null };
+/** In a document, where the text around it says the rest. */
+export type ResearchQuestion = Choices<{ name: string; meaning: string }>;
+export type Question = Explained & Choices<{ name: string; meaning: string; picture: string | null }>;
+/** Of a run that waits for the yes or stopped with a doubt: what the window offers and the agent recommends, and why. */
+export type Request = Explained & { recommended: "let_in" | "change" | "go_on" | "answer" | "later" | null; why: string | null };
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
  * every state is in ui/src/lib/land.example.json. */
 export type Land = {
@@ -155,6 +166,14 @@ export type Land = {
     pr: number | null;
     /** The one of the saved run, or, with no run, the 1 to 8 written in the last comment by somebody of the repository, in their order. Empty: none. */
     questions: Question[];
+    /** Of a saved run without a question. null: its driver wrote none, or there is no run. */
+    request: Request | null;
+    /** Which parts are not right, by the rules of ant_farm/asking.py: then it is not ready for the person. */
+    lacks: ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
+    /** Its driver says that it gives such a one back to the agent. If not, nobody writes what lacks before the person asks for it. */
+    returns: boolean;
+    /** Why it stopped or is held, in the words of the driver. null: there is no saved run. */
+    why: string | null;
     /** Goes back in an `answer`: which conversation of the saved run asks. null: there is no run, and an answer goes to GitHub. */
     conversation: string | null;
     /** Goes back in a `let_in`: the last commit of `pr` at the last look at GitHub. null: not read, so nothing can be let in. */
@@ -287,7 +306,7 @@ export type Idea = { id: string; repo: string; text: string; at: string; became:
  * its words are in `text`. `steps` null: it has words there, in another form; `mark`: goes back in a `file`, as it came. `why` "large": nothing in it was read, so the others are not known.
  * All of it is data: drawn as text, never followed. */
 export type Research = {
-  name: string; date: string | null; title: string | null; question: Question | null;
+  name: string; date: string | null; title: string | null; question: ResearchQuestion | null;
   steps: { title: string; changes: string | null; mark: string }[] | null; why: "large" | null;
 };
 /** Of the main branch as this computer last fetched it. `said`: the words of git, when `why` is "failed". `list` is null when `why` is not. */
@@ -335,6 +354,7 @@ export type Bridge = {
   /** Asks GitHub now, and fails when it does not answer. */
   task_text(asked: { project: number; issue: number }): TaskText;
   /** The newest first. Asked only when the person opens them, as the next one. */
+  request_picture(asked: { project: number; issue: number; name: string }): { picture: string | null };
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;

@@ -162,12 +162,15 @@ def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titl
 
 def _waiting(project: Project, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
     runs = {run["issue"]: run for run in kept}
+    whole = project.folder is not None and records.asks_whole(project.folder)
     found = []
     for need in project._needs(kept, gh, active):
         run = runs.get(need["issue"]) if need["kind"] != "label" else None
         questions = [run["question"]] if need["kind"] == "stopped" and run["question"] else records.written_questions(need["comment"]["text"]) if need["comment"] else []
         found.append({key: need[key] for key in ("issue", "title", "since", "pr")}
                      | {"kind": "question" if questions else need["kind"], "questions": questions,
+                        "request": run["request"] if run else None, "why": need["why"],
+                        "returns": whole, "lacks": run["lacks"] if run else records.written_lacks(need["comment"]["text"] if need["comment"] else ""),
                         "conversation": (run["conversation"] or "") if run else None,
                         "commit": gh["prs"].get(need["pr"], {}).get("headRefOid") if gh and need["kind"] == "green" else None})
     return found
