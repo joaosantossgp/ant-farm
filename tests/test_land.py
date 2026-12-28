@@ -129,6 +129,8 @@ class Land(Demo):
         self.assertEqual(self.land(at + timedelta(seconds=20)), answer)  # the answer changes with the minute, not with the clock
         self.project.config["works"] = {"5": "gardener"}
         self.assertIsNone(self.land(at)["running"][0]["work"])
+        (self.records / "runs/7/run.log").write_text(LOG + "10:12:01 model: demo-2\n", encoding="utf-8")
+        self.assertEqual(self.land(at)["running"][0]["ai"], "demo-2")  # what this run says goes before an earlier one
 
     def test_driver_running_that_picks_an_issue_has_no_task_yet(self):
         self.lock(os.getpid(), 0)

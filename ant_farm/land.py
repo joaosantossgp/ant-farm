@@ -112,8 +112,8 @@ def _at_work(project: Project, lock: dict, now: datetime, rows: list[dict], titl
     stage = view and view["stage"] and {key: view["stage"][key] for key in ("number", "name")}
     return [{"issue": issue, "title": titles.get(issue), "stage": stage,
              "work": project.config.get("works", {}).get(str(stage["number"])) if stage else None,
-             # The saved state of an issue that runs is not opened, so only an earlier run of it can say this.
-             "ai": next((row["ai"] for row in reversed(rows) if row["issue"] == issue and row["ai"]), None),
+             # The saved state of an issue that runs is not opened: its log says this, or an earlier run of it.
+             "ai": view and view["ai"] or next((row["ai"] for row in reversed(rows) if row["issue"] == issue and row["ai"]), None),
              "minutes": int(view["minutes"]) if view and view["started"] else None}]
 
 

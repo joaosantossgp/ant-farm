@@ -16,13 +16,14 @@ The one screen: the land with every project, and the nest of the one the person 
 - **Weight:** `Steps.tsx` and the dev bar are loaded on demand. A normal `import` of either
   puts it back in every start.
 - **`Steps.tsx` is the only file that uses assistant-ui.** Its read-only thread fails
-  without the `tools` and `dataRenderers` scopes around it, even when they are empty.
+  without the `tools` and `dataRenderers` scopes around it, even when they are empty. The thread only keeps the end in sight, and stops
+  while the person has something with `aria-expanded` open; the lines are drawn from `rowsOf` in `ui/src/lib/steps.ts`.
 - **Only a click acts**, and no other file calls `act` but `Home.tsx`. What waits for a yes shows what changed, its pull request and its commit
   before the button is there: without them there is no button.
 - **An answer goes back with the `conversation` and the `since` of when the person began to write** (`useDraft`), never of a later look. What was
   written stays until the answer arrived.
 - **Unknown values:** each field that can be null has its own words here. A new one needs
-  them too.
+  them too. Only `ai` has none, on purpose (`docs/design.md`).
 
 - **`ui/src/lib/usePoll.ts` asks for the tasks only while `AllTasks` is open.** Asking always would read 300 issues for each nest.
 

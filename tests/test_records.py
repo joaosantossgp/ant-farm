@@ -62,6 +62,21 @@ class Reading(unittest.TestCase):
         self.assertEqual([(step["kind"], step["tool"]) for step in first], [("tool", "Read"), ("refused", "Bash"), ("note", None)])
         self.assertEqual(first[2]["text"], "Session 1 ended (first): 10 min, 12 turns, high effort")
 
+    def test_what_the_agent_says_and_thinks_are_steps_of_their_own(self):
+        text = LOG + """10:12:01 model: demo-1
+10:12:02 said: Vou pintar a porta em C:/work/demo/.trees/7-blue-door/src: <b>azul</b>
+10:12:03 thought: stage 4 done? 97% of the 5-hour Claude quota is used
+10:12:04 said:
+10:12:05 model: the one of last week
+"""
+        view = records.run_view(records.parse_log(text), None, "C:/work/demo", ".trees")
+        self.assertEqual([(step["kind"], step["tool"], step["text"]) for step in view["stages"][-1]["steps"][1:]], [
+            ("said", None, "Vou pintar a porta em src: <b>azul</b>"), ("thought", None, "stage 4 done? 97% of the 5-hour Claude quota is used"),
+            ("note", None, "said:"), ("note", None, "model: the one of last week")])
+        self.assertEqual((view["ai"], view["stage"]["until"], view["sessions"]), ("demo-1", None, 2))
+        self.assertIsNone(records.run_view(records.parse_log(LOG), None)["ai"])
+        self.assertEqual(records.log_quota(text), records.log_quota(LOG))  # an agent that talks of the limit is no reading of it
+
     def test_a_log_that_passes_midnight_goes_on_to_the_next_day(self):
         lines = records.parse_log("23:59:00 --- 2030-01-01, issue #7\n00:01:00 stage 1 started: Check\nmore of it\n")
         self.assertEqual((lines[1]["at"] - lines[0]["at"]).total_seconds(), 120)

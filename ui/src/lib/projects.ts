@@ -24,7 +24,6 @@ export const WORKS: Record<Work, { ant: string; does: string; icon: "flask" | "w
 
 /** `issue` 0: the driver is still picking one. */
 export const titleOf = (task: { issue: number; title: string | null }) => task.title ?? (task.issue ? `Tarefa ${task.issue}` : "Escolhendo uma tarefa");
-export const aiOf = (ai: string | null) => ai ?? "IA não informada";
 export const minutesOf = (minutes: number | null) => (minutes === null ? "tempo não lido" : minutes < 1 ? "agora" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)} h ${String(Math.round(minutes) % 60).padStart(2, "0")}`);
 
 export function waitOf(wait: Land["waits"][number]): string {
@@ -165,6 +164,23 @@ export function stopOf(why: string): string {
   const words = why.replace(/^at stage \d+: /, "").trim();
   return STOPS.find(([form]) => form.test(words))?.[1] ?? "";
 }
+
+/** The stages, by the words the drivers of today use for them. */
+const STAGES = new Map([
+  ["Check the machine", "Olhando o computador"],
+  ["Check the issue", "Lendo a tarefa"],
+  ["Create the worktree and the branch", "Preparando a pasta"],
+  ["Author session", "Construindo"],
+  ["Merge main in and run the local check", "Conferindo no computador"],
+  ["Push and open the pull request", "Enviando ao GitHub"],
+  ["Wait for CI and the review", "Esperando a revisão"],
+  ["Wait for the checks and the review", "Esperando a revisão"],
+  ["Act on the result", "Tratando o que voltou"],
+  ["Merge", "Juntando ao projeto"],
+  ["Clean up and record", "Arrumando e anotando"],
+]);
+/** One that is not known stays as it came. */
+export const stageOf = (name: string) => STAGES.get(name) ?? name.replace(/^Start (\d+)$/, "Início $1");
 
 /** What keeps a task from starting, in the few words that fit in a line of the list. */
 const SHORT: [RegExp, string][] = [

@@ -7,7 +7,7 @@ import { useFocusBack } from "@/components/useFocusBack";
 import { changeOf, isOpen } from "@/lib/acts";
 import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, stopOf, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopOf, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, useDraft, type Writing } from "./Deeds";
 
@@ -114,7 +114,7 @@ function Progress({ running, stages }: { running: Running; stages: number }) {
   const at = view.stage.number ?? 0;
   return (
     <div className="grid gap-[0.4rem]">
-      <p><b className="font-semibold">Etapa {at} de {stages}</b> <span className="text-soft">{view.stage.name}</span></p>
+      <p><b className="font-semibold">Etapa {at} de {stages}</b> <span className="text-soft">{stageOf(view.stage.name)}</span></p>
       <div aria-hidden="true" className="flex gap-[3px]">
         {Array.from({ length: stages }, (_, place) => <i key={place} className={`h-[3px] flex-1 rounded-full ${place + 1 < at ? "bg-soft" : place + 1 === at ? "bg-hot" : "bg-rule"}`} />)}
       </div>
@@ -183,7 +183,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[45%] shrink-0" : "min-h-0"}`} tabIndex={whole ? 0 : undefined}>
         {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} now={now} writing={writing} /> : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3>{stopOf(failure.why) ? <p>{stopOf(failure.why)}.</p> : null}{whole ? <Said>{whyOf(failure.why)}</Said> : null}{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
-        {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
+        {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", live.ai, minutesOf(live.minutes)].filter(Boolean).join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
         {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}
         {state === "unplanned" ? <p className="text-soft">Ainda sem plano. Ninguém começa esta tarefa antes disso.</p> : null}
