@@ -23,16 +23,17 @@ class Command(unittest.TestCase):
             check.main()
         tests.assert_not_called()
 
-    def test_a_push_looks_for_private_names_and_leaves_the_rest_to_the_server(self):
+    def test_a_push_runs_the_fast_part_and_refuses_a_private_name(self):
         given = f"refs/heads/x {'b' * 40} refs/heads/x {'a' * 40}\n"
         with mock.patch("sys.argv", ["check.py", "--push"]), mock.patch.object(check, "run_tests") as tests, \
                 mock.patch.object(check, "read_terms", return_value=["invented"]), \
                 mock.patch.object(check, "find_in_push", side_effect=[[], ["a.md: term of line 1"]]):
             with mock.patch("sys.stdin", io.StringIO(given)):
                 check.main()
+            tests.assert_called_once_with("test_repository.py")
             with mock.patch("sys.stdin", io.StringIO(given)), self.assertRaisesRegex(SystemExit, "term of line 1"):
                 check.main()
-        tests.assert_not_called()
+            tests.assert_called_once()
 
 
 if __name__ == "__main__":

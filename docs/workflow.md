@@ -19,12 +19,12 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 1. Branch from `main` as `<type>/<issue>-<slug>`. One issue, one pull request; `main` changes
    in no other way.
 2. See that the hooks are on: `git config core.hooksPath` answers `.githooks`. If not: `README.md`, Set up.
-   They live in the branch, so one older than them needs `main` merged in first. A new worktree needs
-   `npm --prefix ui ci` before its first push.
-3. A commit runs the rules of the repository. A push looks for private names in each commit it would
-   publish; only this computer has the list, so nothing after it looks again. Never skip a hook.
+   They live in the branch, so one older than them needs `main` merged in first.
+3. A commit runs the rules of the repository. A push runs them again, and looks for private names in each
+   commit it would publish; only this computer has the list, so nothing after it looks again. Never skip a hook.
 4. Every check runs on GitHub, for each push of a pull request (`checks`). Run here the tests of what you
-   change; all of them, when you want to know before the push: `.\.venv\Scripts\python.exe tests/check.py`
+   change; all of them, when you want to know before the push: `.\.venv\Scripts\python.exe tests/check.py`,
+   which in a new worktree needs `npm --prefix ui ci` first.
 5. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
 
 ## Merge
@@ -34,6 +34,9 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
   A change of wording in documents that are not rules needs no separate reader.
 - **An agent merges by itself** when `main` has been merged in, `checks` is green on the last commit,
   the findings are settled and nothing on screen changed.
+- **A change from outside always waits for the owner,** also when `checks` is green: a fork brings its own tests and
+  its own workflow. Read it with `gh pr diff`, and never check it out here: the hooks and the tests of its branch
+  would run on this computer, beside the private files.
 - **The owner decides the rest.** For a change of look, the owner picks. A change to the rules
   (the `AGENTS.md` of the root, this file), to the checks (`.githooks`, `.github`, `tests/check.py`,
   `tests/private_names.py`, their tests, `tests/test_repository.py`) or to what may be published

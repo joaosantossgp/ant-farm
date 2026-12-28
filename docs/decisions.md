@@ -92,8 +92,8 @@ on a laptop of 8 GB, and each push waited for its turn there. One workflow runs 
 Windows machine, for each pull request and for `main`, never on a computer of ours: a pull request from anyone
 would run its code there. It only reads, has no secret, and each action is fixed to a commit.
 
-The server does not have the list of private names, so that test is skipped there. The hook of the push stays its
-only guard, and that is all it does.
+The server does not have the list of private names, so that test is skipped there. The hooks of the commit and of
+the push stay its only guard.
 
 While the repository is private, GitHub Free includes
 [12 USD of compute a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
@@ -101,7 +101,10 @@ for the whole account, about 1,200 minutes of Windows, and rulesets are
 [not available](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets):
 that a pull request waits for the check is kept by hand. **When it becomes public** both are free. Do then, together:
 
-- Before anything else, look for private names in the whole history, the issues and the pull requests.
+- Before anything else, look for private names in the whole history, the issues and the pull requests, and at the
+  names and addresses of who wrote each commit, which no check reads.
+- Approval before the workflows of anyone from outside run, and never a runner of ours in this repository: a fork
+  could ask for it by name.
 - Choose a licence.
 - A ruleset on `main`: only by pull request, with `checks` passed; no forced push, no deletion.
 
