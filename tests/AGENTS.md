@@ -50,7 +50,7 @@ by `test_kit.py` and `test_scene.py`.
 
 The one list is `denylist.local.txt` of the main checkout; a copy in a worktree is not read. Without it
 the test fails when there is a `config.local.json` there or here, and is skipped when there is none:
-`OK (skipped=1)` means that nothing was checked. An empty list fails. It looks for whole words, so a
+a skip that says `NOTHING WAS CHECKED` means just that, and `-v` shows the reason of each skip. An empty list fails. It looks for whole words, so a
 name written in another way passes.
 
 Run the tests alone: `.\.venv\Scripts\python.exe -m unittest discover -s tests`
