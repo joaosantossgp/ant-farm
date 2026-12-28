@@ -74,10 +74,9 @@ class Settings(Shared):
 
     def test_a_choice_is_kept_when_the_window_closes_at_once(self):
         script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, kept\n"
-                  "slow = kept.read\n"
-                  "kept.read = lambda *a: (time.sleep(0.5), slow(*a))[1]\n"
-                  "api = window.Api(Path(sys.argv[1]))\n"
-                  "threading.Thread(target=api.save_settings, args=({'mode': 'light'},), daemon=True).start(); time.sleep(0.2)")
+                  "slow, begun, api = kept.read, threading.Event(), window.Api(Path(sys.argv[1]))\n"
+                  "kept.read = lambda *a: (begun.set(), time.sleep(0.5), slow(*a))[2]\n"
+                  "threading.Thread(target=api.save_settings, args=({'mode': 'light'},), daemon=True).start(); begun.wait(10)")
         subprocess.run([sys.executable, "-c", script, str(self.folder / "demo.local.json")], cwd=ROOT, check=True, timeout=30)
         self.assertEqual(self.api.settings({}), {"mode": "light"})
 

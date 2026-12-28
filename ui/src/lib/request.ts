@@ -1,5 +1,5 @@
 import type { Land, Picture, Question } from "./bridge";
-import { stopOf } from "./projects.ts";
+import { sentBack, stopOf, WAITS } from "./projects.ts";
 import { minutesFor } from "./waiting.ts";
 
 /** One thing that waits for the person, said for who never saw the task: the same parts for every kind, by rules and with no AI. */
@@ -25,7 +25,6 @@ export const KINDS: Record<Kind, { name: string; icon: "thought" | "check" | "al
   question: { name: "Um agente pergunta", icon: "thought" }, look: { name: "Escolha de visual", icon: "grid" }, research: { name: "Uma pesquisa pergunta", icon: "search" }, final: { name: "Não tem volta", icon: "alert" },
   green: { name: "Pronta para entrar", icon: "check" }, stopped: { name: "Parou no meio", icon: "alert" }, label: { name: "Marcada para você", icon: "bell" },
 };
-const TITLES = { question: "Um agente fez uma pergunta", green: "Um trabalho ficou pronto. Pode entrar no projeto?", stopped: "Uma tarefa parou no meio. E agora?", label: "Uma tarefa espera uma decisão sua" };
 const STAYS = { question: "Esta tarefa fica parada. As outras seguem.", green: "Fica pronta e guardada. Nada quebra.", stopped: "Fica parada e guardada. As outras seguem.", label: "Ela não anda enquanto espera você. Nada quebra." };
 
 /** What an agent gets when the person asks for a better request. In English, for the agent. `ant_farm/acts.py` has the same words: a task without
@@ -37,7 +36,9 @@ const HELD: [RegExp, string][] = [
   [/^it changes the rules or the checks/, "Ela mexe nas regras do projeto, e essas só mudam com o seu sim."],
   [/^it changes more than documents and tests/, "Ela muda como o programa funciona. Sem você, só entram textos e testes."],
 ];
-function reasonOf({ kind, why, questions }: Wait): string {
+function reasonOf(wait: Wait): string {
+  const { kind, why, questions } = wait;
+  if (sentBack(wait)) return "O pedido veio incompleto e voltou para o agente. Você não precisa fazer nada.";
   if (questions.length) return "O agente ficou em dúvida, e a escolha é sua.";
   if (kind === "label") return "Alguém marcou esta tarefa para você, sem escrever a pergunta.";
   if (kind === "green") {
@@ -72,18 +73,13 @@ export function requestOf(wait: Wait, { name = null, says = null, place = 0, can
     ]),
   ];
   if (!ready && can.answer) choices.unshift({ does: "explain", name: "Pedir para explicar melhor", then: wait.conversation === null ? "O pedido fica escrito na tarefa, e ela continua nesta lista." : "O agente escreve em português o que falta, e pergunta de novo.", picture: null, recommended: true });
-  const title = question && !foreign ? question.text : name ?? TITLES[question ? "question" : wait.kind];
+  const title = question && !foreign ? question.text : name ?? WAITS[question ? "question" : wait.kind];
   return {
     kind: question ? question.kind ?? "question" : wait.kind, title,
     what: from?.what ?? says, reason: reasonOf(wait), changes: from?.changes ?? null, otherwise: from?.otherwise ?? STAYS[base],
     choices, why: ready || question ? from?.why ?? null : "Sem isso, não dá para saber o que a sua resposta faz.", gaps: ready ? [] : gaps.length ? gaps : ["tudo o que você precisa saber"],
     pictures: from?.pictures ?? [], time: ready ? timeOf(minutesFor(wait)) : "menos de 1 min",
   };
-}
-/** In a list, where it has to say which one this is. `original` comes with #175, and then `title` is in Portuguese. */
-export function shortOf(wait: Wait & { original?: string | null }): string {
-  const [question] = wait.questions;
-  return (wait.original ? wait.title : null) ?? (question && !wait.lacks.includes("text") ? question.text : (question ?? wait.request)?.what) ?? TITLES[question ? "question" : wait.kind];
 }
 const timeOf = (minutes: number) => (minutes < 1 ? "menos de 1 min" : `cerca de ${Math.ceil(minutes)} min`);
 /** Whether the person has what they need to decide it. */

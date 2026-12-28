@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { EXPLAIN, gapsOf, isReady, requestOf, shortOf } from "../ui/src/lib/request.ts";
+import { EXPLAIN, gapsOf, isReady, requestOf } from "../ui/src/lib/request.ts";
+import { waitOf } from "../ui/src/lib/projects.ts";
 import { aboutOf, unknownOf, waitingOf } from "../ui/src/lib/waiting.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
@@ -87,7 +88,7 @@ test("a question has its options, and one in English is not its own title", () =
   assert.deepEqual([ask.title, ask.kind, names(ask), ask.choices[0].picture], ["Onde?", "look", ["*Azul", "Verde"], "a.png"]);
   const foreign = requestOf({ ...one, lacks: ["text"] }, { can: CAN });
   assert.deepEqual([foreign.title, foreign.gaps, names(foreign)], ["Um agente fez uma pergunta", ["a pergunta em português"], ["*Pedir para explicar melhor", "*Azul", "Verde"]]);
-  assert.deepEqual([shortOf(one), shortOf({ ...one, lacks: ["text"] }), shortOf({ ...one, title: "Pintar", original: "Paint" })], ["Qual cor?", "A porta da loja.", "Pintar"]);
+  assert.deepEqual([waitOf(one), waitOf({ ...one, lacks: ["text"] }), waitOf({ ...one, title: "Pintar", original: "Paint" })], ["Qual cor?", "A porta da loja.", "Pintar"]);
 });
 
 test("the example has a whole one, and the words an agent gets are the ones Python knows", () => {

@@ -1,7 +1,7 @@
 import { Segments } from "@/components/Segments";
 import type { Act, Deed, Land } from "@/lib/bridge";
-import { agoOf, staleOf, unreadOf } from "@/lib/projects";
-import { isReady, KINDS, shortOf } from "@/lib/request";
+import { agoOf, fromOf, staleOf, unreadOf, waitOf } from "@/lib/projects";
+import { isReady, KINDS } from "@/lib/request";
 import { aboutOf, keyOf, unknownOf, waitingOf, type Waiting } from "@/lib/waiting";
 
 import { Desk } from "./Desk";
@@ -28,7 +28,7 @@ export function WaitingPanel({ projects, now, onTask, onClose, desk, onDesk, lat
     <Corner label="O que espera você" onClose={onClose}>
       <div className="flex items-center justify-between gap-[0.8rem]"><h2 className="text-name font-semibold">O que espera você</h2>{where}</div>
       {all.length ? <p className="text-note text-soft">{[ready.length ? `${ready.length} para decidir, ${aboutOf(ready)}` : "Nenhum pronto para decidir", dark ? `${dark} sem explicação` : ""].filter(Boolean).join(" · ")}</p> : null}
-      {all.length ? <div>{all.map((one) => <Item key={keyOf(one)} icon={KINDS[one.wait.questions[0]?.kind ?? one.wait.kind].icon} look={isReady(one.wait) ? "text-need" : undefined} title={shortOf(one.wait)} beside={one.wait.since ? agoOf(one.wait.since, now) : "sem data"} note={`${one.land.name}${isReady(one.wait) ? "" : ", falta explicação"}`} onOpen={() => onTask(one.land.index, one.wait.issue)} />)}</div>
+      {all.length ? <div>{all.map((one) => <Item key={keyOf(one)} icon={KINDS[one.wait.questions[0]?.kind ?? one.wait.kind].icon} look={isReady(one.wait) ? "text-need" : undefined} title={waitOf(one.wait)} original={one.wait.original} beside={one.wait.since ? agoOf(one.wait.since, now) : "sem data"} note={`${fromOf(one.land, one.wait)}${isReady(one.wait) ? "" : ", falta explicação"}`} onOpen={() => onTask(one.land.index, one.wait.issue)} />)}</div>
         : unknown.length < projects.length ? <Empty>Nada espera você agora</Empty> : null}
       {lost ? <p className="border-t border-rule pt-[0.6rem] text-note text-soft" title={unknown.map((land) => `${land.name}: ${[unreadOf(land), staleOf(land, now)].filter(Boolean).join(". ")}`).join("\n")}>{lost}</p> : null}
     </Corner>

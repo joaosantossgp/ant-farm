@@ -14,7 +14,7 @@ import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
 import { keyOf, type Waiting } from "@/lib/waiting";
-import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, unreadOf, unreadWhy } from "@/lib/projects";
+import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, underOf, unreadOf, unreadWhy } from "@/lib/projects";
 import { useActs, useBoard, useLand, useTasks } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
 import { SOILS } from "@/scene/soils";
@@ -280,7 +280,7 @@ export function Home() {
                     <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now} onLater={() => leaveIt({ land: here.land, wait })} />
                   ) : asked ? (
                     <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
-                      <h2 className="line-clamp-3 font-semibold wrap-anywhere">{titleOf(asked)}</h2>
+                      <h2 className="line-clamp-3 font-semibold wrap-anywhere" title={underOf(titleOf(asked), asked.original)}>{titleOf(asked)}</h2>
                       <p className="text-soft">Não espera mais você.</p>
                       <Ended land={here.land} lands={projects} board={board} issue={asked.issue} acts={requests} now={now} />
                       <p className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">

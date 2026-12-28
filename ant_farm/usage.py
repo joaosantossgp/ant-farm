@@ -42,7 +42,7 @@ class Usage:
         if time.monotonic() < self._due:
             return
         if self._told(limit):
-            self._due = time.monotonic() + AGAIN_S
+            self._due, self.failed = time.monotonic() + AGAIN_S, None  # the figures are fresh: an old failure says nothing of them
             self._take(_reading(_kept()))
         else:
             self.ask(clicked=False)

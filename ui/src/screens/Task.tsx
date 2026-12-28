@@ -9,7 +9,7 @@ import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, 
 import { formatDateTime } from "@/lib/format";
 import { move, placeOf, saidOf } from "@/lib/interview";
 import { EXPLAIN, requestOf } from "@/lib/request";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
 import { Explained, KindLine } from "./Request";
@@ -159,9 +159,9 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
   const running = of(board?.running), opened = onClose && board?.opened?.issue === issue ? board.opened : null;
   const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
-  const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
+  const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title), last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
-  const title = titleOf({ issue, title: last.current });
+  const title = titleOf({ issue, title: last.current?.title ?? null }), original = last.current?.original;
   const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), words = useRef<HTMLDivElement>(null);
   const writing = useDraft(idOf(land, issue)), place = wait ? placeOf(writing.draft, wait) : 0, [less, setLess] = useState({ place, by: 0 }), tight = less.place === place ? less.by : 0; // each question has its own room
   const can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
@@ -172,8 +172,8 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   });
   useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
   useFocusKept(words); // the option that was clicked goes away with its question
-  const need = needOf(board, issue), held = going || writing.sending, named175 = (wait as { original?: string | null } | undefined)?.original ? wait!.title : null; // #175 brings `original`: with it, `title` is in Portuguese
-  const ask = wait ? requestOf(wait, { name: named175, says: (need as { says?: string | null } | undefined)?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
+  const need = needOf(board, issue), held = going || writing.sending;
+  const ask = wait ? requestOf(wait, { name: wait.original ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
   const asked = need?.comment?.text.includes(EXPLAIN) ? need.comment.at : null, many = wait?.questions.length ?? 0, taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
   const see = (
     <>
@@ -186,7 +186,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
     <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={ask?.title ?? title} className={`part scroll-thin flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto bg-cave outline-none! ${big ? "h-full px-[2rem] py-[1.2rem]" : `rounded-panel border p-panel shadow-panel ${edge}`}`}>
       <header className={`flex shrink-0 items-start gap-[0.55rem] ${color}`}>
         {ask ? <KindLine ask={ask} project={land.name} since={wait!.since ? agoOf(wait!.since, now) : ""} /> : <><Icon name={live?.work ? WORKS[live.work].icon : icon} />
-        <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={title}>{title}</h2></>}
+        <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={underOf(title, original)}>{title}</h2></>}
         {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
       </header>
       {/* In a low window these words give their room to the steps, but not a question nor the whole text: then the card scrolls. */}
@@ -197,7 +197,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
             <Explained ask={ask} of={{ project: land.index, issue }} big={big} tight={tight} />
             {asked ? <p className="flex items-start gap-[0.5rem] text-soft"><Icon name="check" className="mt-[0.05em] shrink-0" />Você pediu para explicar melhor {agoOf(asked, now)}. Ninguém explicou ainda.</p> : null}
             {wait.kind === "green" && land.can_start && !need?.change ? <p className="text-soft">Ainda não dá para deixar entrar: {board ? "o que mudou não foi lido, ou veio de fora do projeto." : "lendo o que mudou."}</p> : null}
-            {whole ? <Behind wait={wait} need={need} title={named175 ? null : last.current} foreign={wait.lacks.includes("text") ? wait.questions[place]?.text ?? null : null} read={read} now={now} /> : null}
+            {whole ? <Behind wait={wait} need={need} title={wait.original ?? wait.title} foreign={wait.lacks.includes("text") ? wait.questions[place]?.text ?? null : null} read={read} now={now} /> : null}
           </>
         ) : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
@@ -210,6 +210,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está entre as tarefas lidas aqui: pode ser nova e ainda sem plano, ou já respondida, fechada ou antiga. O GitHub diz como está.</p> : null}
         {listed && listedAt && stateOfTask(land, board, issue) === "gone" ? <p className="text-note text-soft">Pela lista lida {agoOf(listedAt, now)}</p> : null}
+        {whole && original && !ask ? <p className="select-text wrap-anywhere text-note text-soft">No GitHub: {original}</p> : null}
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">

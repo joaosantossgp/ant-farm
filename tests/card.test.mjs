@@ -235,6 +235,14 @@ test("the list goes on to its end only after a click, with the end in sight and 
   assert.equal(goesOn(list(false, 40), true), false); // the end is not in sight
 });
 
+test("the card of a task with a name in Portuguese: its sentence, and the title of the issue only in the details", { skip }, () => {
+  const named = { title: "Cor da porta", original: "Pick a color" }, at = land(20, { waits: [wait({ ...named, kind: "label", conversation: null })] });
+  const html = (more) => card(at, { board: board({ needs: [{ issue: 5, ...named, kind: "label", why: null, comment: null, outsider: null, change: null, says: null, body: "### Em português\n\nCor da porta\n\n### Outcome\n\nIt is blue.", ...more }] }) });
+  assert.match(html({ says: "Você escolhe a cor." }), /Cor da porta<\/h3>.*Você escolhe a cor\./s);
+  for (const says of ["Você escolhe a cor.", null]) assert.doesNotMatch(html({ says }), /It is blue|Pick a color/);
+  assert.match(html({ says: "<b>x</b>" }), /&lt;b&gt;x&lt;\/b&gt;/);
+});
+
 // ---- The words of a nest
 const none = () => {}, leaf = (more) => ({ id: 5, title: "Paint", part: "Screens", state: "queued", work: null, ai: null, cut: 0, ...more }), said = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, words]) => words);
@@ -278,7 +286,7 @@ test("the ideas of a project: what became of each, and what was written stays wh
 test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
   const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none, desk: false, onDesk: none, later: new Set(), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
   const asks = wait({ kind: "question", questions: [{ text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null }] }), lost = land(2, { problem: "x" });
-  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você No lugar Mesa 2 para decidir, cerca de 4 min Blue or red? há 5 h P1 Uma tarefa parou no meio. E agora? sem data P0 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você No lugar Mesa 2 para decidir, cerca de 4 min Blue or red? há 5 h P1 Uma tarefa parou no meio. E agora? sem data P0, tarefa 5 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
   assert.equal(panel(land(0)), "O que espera você No lugar Mesa Nada espera você agora");
   assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você No lugar Mesa Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
   assert.equal(panel(lost), "O que espera você No lugar Mesa Nem tudo foi lido em P2: não se sabe o que mais espera lá");

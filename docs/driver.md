@@ -23,6 +23,16 @@ that it and the window agree on, the same for every project. This is **version 1
   `publishes` in the config says in words what each label makes of a merge, for the dialog that asks.
 - **Where its work lands**, for the parts in its nest: a section in each issue that names the files it touches (`file_sections`), and, when the
   folders do not say it well, `parts`. Both are optional.
+- **How each task is called for the person**, in a section of its issue. Optional: without it the window shows the title of the issue.
+
+      ### Em português
+
+      Nome curto da tarefa
+      Uma frase que diz o que muda para a pessoa.
+
+  The first line that is not empty is the name, 80 characters at most, and the next one the sentence, 200 at most: the window does not refuse a longer one,
+  it only cuts it on the screen. Any level of heading will do. A section in a block of code or in a comment that GitHub hides does not count. Both lines are
+  shown as text, with no Markdown.
 - **One check** that ends with 0 when the work is good. The driver runs it; the window only sees the checks on GitHub.
   A project that has none there says `ci: false`: then `held` is the word of the driver that the check and the review passed.
 
@@ -132,6 +142,10 @@ hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as
 
     ## Em português, para decidir
 
+    ### Título
+
+    O título em português
+
     Um ou mais parágrafos curtos.
 
     ### Pergunta
@@ -147,7 +161,7 @@ hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as
 
     - Título de uma tarefa: o que muda quando ela fica pronta
 
-Only the title is needed. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
+Only the title of the file is needed. The one under the first `### Título` is a single line, and the window shows it in place of the other. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
 nothing to choose. The title of a step has no colon. What comes after this part is free. A driver may ask for more than this.
 
 **A next step becomes a task with a click of the person:** the window files one issue in the `repo` of the config, with the title of the step, and as its

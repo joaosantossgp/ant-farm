@@ -1,4 +1,4 @@
-import type { Act, Board, Land } from "./bridge";
+import type { Act, Board, Land, MaybeTitled } from "./bridge";
 import { formatNext, formatTime } from "./format.ts";
 import { shortWhyOf, titleOf } from "./projects.ts";
 
@@ -34,7 +34,7 @@ const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too
   no_driver: "Este projeto não tem executor aqui", other_version: "O executor deste projeto é de outra versão", replay: "Isto é uma repetição, nada começa daqui", github: "O GitHub não respondeu, nada foi feito", disk: "Não deu para gravar neste computador",
   not_open: "A tarefa já foi fechada, sem entrega", too_old: "Ficou um dia na vez e saiu dela", running: "Já está rodando", not_running: "Já não está rodando", opening: "O executor ainda está abrindo, tente em um instante",
   held: "Está pronta e espera o seu “pode entrar”", asks: "O agente fez uma pergunta, responda primeiro", run_unreadable: "O que ficou guardado dela não pôde ser lido", waits_for_you: "Ela espera você, responda primeiro", not_ready: "Ainda não está marcada como pronta para começar",
-  not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Mudou desde que você viu. Confira de novo", no_text: "Falta escrever a resposta",
+  not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Entrou algo novo neste trabalho depois que você abriu, e nada foi feito. Olhe de novo e escolha", no_text: "Falta escrever a resposta",
   not_waiting: "Ela já não espera resposta", not_held: "Ela já não espera o seu sim", pr_closed: "A entrega dela já foi fechada", said_no: "Você cancelou, nada entrou", asking: "A pergunta do Windows já está aberta", driver_refused: "O executor não aceitou",
   driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
   limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso", no_git: "A pesquisa não pôde ser lida, nada foi feito",
@@ -114,10 +114,10 @@ export function changeOf({ title, body }: { title: string; body: string }, lead:
 /** A click that acts. The second one of a double click would fall on what came in its place. */
 export const oneClick = (act: () => void) => ({ detail }: { detail: number }) => { if (detail < 2) act(); };
 
-export type Asked = { land: string; issue: number; title: string | null };
+export type Asked = MaybeTitled & { land: string; issue: number };
 /** Which of the tasks that wait is on the card of a nest: the first, and then the same one for as long as it waits, whatever comes before
  * it. `wait` null with an `asked`: it waits no longer. Only a click brings another, or a button would change under the pointer. */
-export function askedOf<Wait extends { issue: number; title: string | null }>(asked: Asked | null, land: string, waits: Wait[]): { asked: Asked | null; wait: Wait | null } {
+export function askedOf<Wait extends MaybeTitled & { issue: number }>(asked: Asked | null, land: string, waits: Wait[]): { asked: Asked | null; wait: Wait | null } {
   const same = asked?.land === land, wait = (same ? waits.find(({ issue }) => issue === asked.issue) : waits[0]) ?? null;
-  return { asked: wait ? { land, issue: wait.issue, title: wait.title } : same ? asked : null, wait };
+  return { asked: wait ? { land, issue: wait.issue, title: wait.title, original: wait.original } : same ? asked : null, wait };
 }

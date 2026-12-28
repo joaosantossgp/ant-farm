@@ -1,4 +1,4 @@
-import type { Board, Fit, Land, Lands, Listed, Work } from "./bridge";
+import type { Board, Fit, Land, Lands, Listed, MaybeTitled, Work } from "./bridge";
 import { formatTime } from "./format.ts";
 
 /**
@@ -9,8 +9,11 @@ import { formatTime } from "./format.ts";
 /** "failed" is also what cannot be read: it needs a look, and must not seem calm. */
 export type State = "waits" | "failed" | "runs" | "quiet";
 
+/** Its driver gives a request that lacks a part back to its agent, so it is not the person's turn. Its card still opens and takes an answer. */
+export const sentBack = ({ returns, lacks, conversation }: Land["waits"][number]) => returns && lacks.length > 0 && conversation !== null;
+
 export function stateOf(land: Land): State {
-  if (land.waits.length) return "waits";
+  if (land.waits.some((wait) => !sentBack(wait))) return "waits";
   if (land.failed.length || land.problem !== null || land.driver === "unreadable" || land.driver === "dead") return "failed";
   return land.driver === "running" || land.running.length ? "runs" : "quiet";
 }
@@ -25,6 +28,10 @@ export const WORKS: Record<Work, { ant: string; does: string; icon: "flask" | "w
 
 /** `issue` 0: the driver is still picking one. */
 export const titleOf = (task: { issue: number; title: string | null }) => task.title ?? (task.issue ? `Tarefa ${task.issue}` : "Escolhendo uma tarefa");
+/** What is under the pointer: the title, whole, and the one of the issue, when that is another. */
+export const underOf = (title: string, original?: string | null) => (original ? `${title}\n${original}` : title);
+/** What a search looks at: it finds a task by both. */
+export const wordsOf = ({ title, original }: { title: string; original?: string | null }) => (original ? `${title} ${original}` : title);
 /** "Opus 5.6" for `claude-opus-5-6`, with or without the date that some ids end in. An id of another form stays as it came. */
 export function aiOf(ai: string | null): string {
   const [, family, major, minor] = ai?.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/) ?? [];
@@ -36,10 +43,15 @@ export function minutesOf(minutes: number | null): string {
   return minutes < 1 ? "agora" : whole < 60 ? `${whole} min` : `${Math.floor(whole / 60)} h ${String(whole % 60).padStart(2, "0")}`;
 }
 
+/** What waits, when nobody wrote it in Portuguese. The title in English is never the first thing one reads: it is under the pointer and in the details. */
+export const WAITS = { question: "Um agente fez uma pergunta", green: "Um trabalho ficou pronto. Pode entrar no projeto?", stopped: "Uma tarefa parou no meio. E agora?", label: "Uma tarefa espera uma decisão sua" };
+/** The name of what waits, in a list. */
 export function waitOf(wait: Land["waits"][number]): string {
-  if (wait.questions.length) return wait.questions[0].text;
-  return { question: "Pergunta sem texto: ", green: "Pronta: ", stopped: "Parou: ", label: "" }[wait.kind] + titleOf(wait);
+  const [question] = wait.questions;
+  return (wait.original ? wait.title : null) ?? (question && !wait.lacks.includes("text") ? question.text : (question ?? wait.request)?.what) ?? WAITS[question ? "question" : wait.kind];
 }
+/** The project of what waits, and its number when nothing else tells it from another one. */
+export const fromOf = (land: Land, wait: Land["waits"][number]) => land.name + (Object.values(WAITS).includes(waitOf(wait)) ? `, tarefa ${wait.issue}` : "");
 
 /** What cannot be read of this project, or null. */
 export function unreadOf(land: Land): string | null {
@@ -74,7 +86,7 @@ export function staleOf(land: Land, now: Date): string | null {
 
 /** The one line that says how the project is now. */
 export function nowOf(land: Land): string {
-  const { waits: [wait], failed: [failure], running, driver, queued, last } = land;
+  const wait = land.waits.find((one) => !sentBack(one)), { failed: [failure], running, driver, queued, last } = land;
   if (wait) return waitOf(wait);
   if (failure) return `${titleOf(failure)} falhou`;
   const unread = unreadOf(land);
@@ -85,6 +97,9 @@ export function nowOf(land: Land): string {
   if (queued === null) return "Parado, fila não lida";
   return queued ? "Parado, com fila" : last ? "Tudo em dia" : "Nada plantado";
 }
+
+/** The title of the issue that `nowOf` names. */
+export const originalOf = (land: Land) => (land.waits.find((one) => !sentBack(one)) ?? land.failed[0] ?? (unreadOf(land) ? undefined : land.running[0]))?.original;
 
 /** What an issue or a comment says, line by line, without the marks of GitHub. `head`: a heading, which alone says nothing. */
 export function linesOf(markdown: string): { text: string; head: boolean }[] {
@@ -401,14 +416,15 @@ function match(words: string, typed: string): number {
 }
 
 /** The tasks of a project that have a name on the page. */
-export type Task = { land: Land; issue: number; title: string; state: "waits" | "failed" | "runs" | "queued" | "done"; work: Work | null };
+export type Task = { land: Land; issue: number; title: string; original: string | null; state: "waits" | "failed" | "runs" | "queued" | "done"; work: Work | null };
 export function tasksOf(land: Land): Task[] {
-  const all: Task[] = [
-    ...land.waits.map((task) => ({ land, issue: task.issue, title: titleOf(task), state: "waits" as const, work: null })),
-    ...land.failed.map((task) => ({ land, issue: task.issue, title: titleOf(task), state: "failed" as const, work: null })),
-    ...land.running.filter((task) => task.issue).map((task) => ({ land, issue: task.issue, title: titleOf(task), state: "runs" as const, work: task.work })),
-    ...(land.next ? [{ land, issue: land.next.issue, title: land.next.title, state: "queued" as const, work: null }] : []),
-    ...(land.last ? [{ land, issue: land.last.issue, title: land.last.title, state: "done" as const, work: null }] : []),
+  const of = (task: MaybeTitled & { issue: number }, state: Task["state"], work: Work | null = null): Task => ({ land, issue: task.issue, title: titleOf(task), original: task.original, state, work });
+  const all = [
+    ...land.waits.map((task) => of(task, "waits")),
+    ...land.failed.map((task) => of(task, "failed")),
+    ...land.running.filter((task) => task.issue).map((task) => of(task, "runs", task.work)),
+    ...(land.next ? [of(land.next, "queued")] : []),
+    ...(land.last ? [of(land.last, "done")] : []),
   ];
   return all.filter((task, place) => all.findIndex((other) => other.issue === task.issue) === place); // one that failed is the next too
 }
@@ -416,7 +432,7 @@ export function tasksOf(land: Land): Task[] {
 /** The projects of the list, in order. The typed words look in the name, in what happens and in the tasks. */
 export function arrange(lands: Land[], { typed = "", filter = null, order = "now", back = false }: { typed?: string; filter?: Filter | null; order?: Order; back?: boolean }): Land[] {
   const found = lands.filter((land) => (!filter || FILTERS[filter](land))
-    && [land.name, nowOf(land), ...tasksOf(land).map((task) => task.title)].some((words) => match(words, typed)));
+    && [land.name, nowOf(land), ...tasksOf(land).map(wordsOf)].some((words) => match(words, typed)));
   found.sort((a, b) => ORDERS[order](a, b) || urgent(a, b));
   return back ? found.reverse() : found;
 }

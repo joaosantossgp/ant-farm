@@ -4,8 +4,8 @@ import { Icon } from "@/components/Icon";
 import { Key, OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
 import type { Act, Deed, Land } from "@/lib/bridge";
-import { agoOf } from "@/lib/projects";
-import { isReady, KINDS, shortOf } from "@/lib/request";
+import { agoOf, fromOf, waitOf } from "@/lib/projects";
+import { isReady, KINDS } from "@/lib/request";
 import { useBoard } from "@/lib/usePoll";
 import { aboutOf, keyOf, type Waiting } from "@/lib/waiting";
 
@@ -59,7 +59,7 @@ export function Desk({ all, lands, now, later, onLater, acts, unread, onAct, onA
             {list.map((item) => (
               <button key={keyOf(item)} type="button" aria-current={item === one || undefined} title={item.wait.title ?? undefined} onClick={() => setChosen(keyOf(item))} className="flex items-start gap-[0.6rem] rounded-control border border-transparent px-[0.6rem] py-[0.4rem] text-left hover:bg-wash aria-[current]:border-hot aria-[current]:bg-chosen">
                 <Icon name={KINDS[item.wait.questions[0]?.kind ?? item.wait.kind].icon} className="mt-[0.1em] shrink-0 text-need" />
-                <span className="min-w-0 flex-1"><b className="line-clamp-2 font-semibold">{shortOf(item.wait)}</b><small className="block truncate text-note text-soft">{item.land.name}{item.wait.since ? `, ${agoOf(item.wait.since, now)}` : ""}</small></span>
+                <span className="min-w-0 flex-1"><b className="line-clamp-2 font-semibold">{waitOf(item.wait)}</b><small className="block truncate text-note text-soft">{fromOf(item.land, item.wait)}{item.wait.since ? `, ${agoOf(item.wait.since, now)}` : ""}</small></span>
               </button>
             ))}
           </div>
