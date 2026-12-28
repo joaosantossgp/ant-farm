@@ -58,7 +58,8 @@ const Before = ({ count, onAll }: { count: number; onAll: () => void }) => (coun
 export const goesOn = (list: HTMLElement, byHand: boolean) => byHand && !list.querySelector('[data-group][aria-expanded="true"]') && list.scrollHeight - list.scrollTop - list.clientHeight <= 1;
 
 /** The thread stops following the run when a click opens something, and by itself goes on only after a scroll, which a list that fits never has.
- * So this makes it go on when `goesOn` says so. What opens by itself never stopped it. */
+ * So this makes it go on when `goesOn` says so. What opens by itself never stopped it. In a longer list, who scrolls to the end follows again,
+ * also with a group open: the thread does that without asking `goesOn`. */
 function useFollowing(open: boolean, byHand: boolean) {
   const thread = useThreadViewportStore(), was = useRef(open);
   useLayoutEffect(() => {
