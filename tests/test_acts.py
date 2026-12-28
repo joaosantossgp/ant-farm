@@ -213,6 +213,8 @@ class Start(Acts):
                 self.assertEqual(self.act("start", issue), ("refused", why))
         self.assertEqual(self.last["why"]["reason"], "it is a goal, not a task")
         self.assertEqual(self.act("start", 9), ("refused", "not_open"))  # no such issue, or it is a pull request
+        with mock.patch.object(github, "run", side_effect=RuntimeError("gh: Could not resolve to a Repository with the name 'demo/demo'.")):
+            self.assertEqual(self.act("start", 5), ("refused", "github"))  # that says nothing of the task
         self.gh.broken.add("graphql")
         self.assertEqual(self.act("start", 5), ("refused", "github"))
         self.assertEqual((self.opened(), self.api.acts({})), ([], []))

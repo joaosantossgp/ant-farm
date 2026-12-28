@@ -250,7 +250,7 @@ def _look(project: Project, entry: dict) -> dict:
     try:
         facts = github.look(project.config, entry["issue"], entry["pr"])
     except Exception as exc:
-        raise Refused("not_open" if "Could not resolve to a" in str(exc) else "github") from None
+        raise Refused("not_open" if re.search("Could not resolve to an? (Issue|PullRequest)", str(exc)) else "github") from None
     if not facts["open"]:
         raise Refused("not_open")
     return facts
