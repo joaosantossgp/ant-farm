@@ -764,12 +764,14 @@ class Limit(Acts):
         self.says = "refused: every place is taken\nrefused: the disk is full"
         self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))  # to wait would not help
 
-    def test_when_the_one_it_shares_a_file_with_ended_already_it_waits_a_minute(self):
-        self.says = "refused: it shares src/door.py with #7, which runs"
-        self.assertEqual(self.act("start"), ("sent", "shares_file"))
-        self.assertEqual(self.later(seconds=59), [("start", 1, "sent", "shares_file")])
-        self.driver_opened.assert_called_once()
-        self.assertEqual(self.later("stage 4 started: Author session", seconds=1), [("start", 1, "done", None)])
+    def test_when_the_one_in_the_way_ended_already_it_waits_a_minute(self):
+        for issue, words, code in ((1, "it shares src/door.py with #7, which runs", "shares_file"), (2, "every place is taken", "no_place")):
+            with self.subTest(code):
+                self.says = f"refused: {words}"
+                self.assertEqual(self.act("start", issue), ("sent", code))
+                self.assertEqual(self.later(seconds=59)[-1], ("start", issue, "sent", code))
+                self.assertEqual(self.driver_opened.call_count, 2 * issue - 1)
+                self.assertEqual(self.later("stage 4 started: Author session", seconds=1)[-1], ("start", issue, "done", None))
 
     def test_it_can_be_taken_out_and_then_never_starts(self):
         self.said(self.renewal)
@@ -1035,6 +1037,18 @@ class Answer(Acts):
         self.assertEqual(self.act("again", act=kept), ("done", None))  # it went on: nothing more is done
         receipt, = self.commands("receipts")
         self.assertEqual((receipt["text"], len(self.opened()), self.commands()), ("Blue", 1, []))
+
+    def test_an_old_answer_that_finds_no_room_waits_a_day_from_the_click_that_tried_it_again(self):
+        kept = self.kept()
+        self.older(2 * acts.DAY, at=(datetime.now().astimezone() - timedelta(days=8)).isoformat())
+        (self.root / "refuse").write_text("every place is taken")
+        self.act("again", act=kept)
+        self.until(("answer", 1, "sent", "no_place"))
+        self.assertEqual(self.states(), [("answer", 1, "sent", "no_place")])  # the next look leaves it there
+        (self.root / "refuse").unlink()
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
 
     def test_trying_again_opens_no_driver_without_the_answer(self):
         """The run is held: a start with no answer to take would be the yes."""

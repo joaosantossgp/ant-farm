@@ -61,7 +61,7 @@ it was opened. The window knows each by a few of its words, and any other refusa
 - `refused: 512 MB of memory is free, and a further run needs 700`, by "memory".
 
 The act goes back to the line, and the driver is opened again when a task that ran then in the project ends, or half an hour later; for the memory, 5 minutes later;
-for a shared file, when no task runs there any more, a minute later.
+for a shared file or a place, when no task runs there any more, a minute later.
 
 **The state of a run:** `issue`, `title`, `stage`, `worktree`. The rest may be missing, or null:
 

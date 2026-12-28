@@ -6,7 +6,8 @@ writes, one at a time: so nothing is sent twice, and an act goes on being looked
   line      waits for its turn: no more runs at once than its project and the computer allow, in the order of the clicks. With `not_before`:
             the driver refused it for the plan limit or for want of room, and until then the others go before. `beside`: the tasks that ran
             in its project at that refusal; when one of them ends it does not wait for that hour
-  opened    the driver was opened for it, as `pid`, at `moved`, and did not say yet that it has the task
+  opened    the driver was opened for it, as `pid`, at `moved`, and did not say yet that it has the task. `asked`: the click that had put it
+            in the line, from which its day counts if it goes back there: for an answer that is tried again, not `at`
   told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took. `because` in the `why`
             of that answer: what kept the last try
   sending   its comment, or the issue of a step, is on the way to GitHub; `label`: the comment is there, and the label is on its way off
@@ -542,6 +543,7 @@ def _turn(projects: list[Project]) -> None:
             elif why:
                 _put(found, "refused", None)["why"] = why
             else:
+                found["asked"] = found["moved"]
                 _put(found, "sent", "starting", "opened")["pid"] = None
                 _save(entries)  # before the driver: a window that dies now must not open it twice
                 try:
@@ -655,11 +657,10 @@ def _wait_for_room(entry: dict) -> bool:
         return False
     at, (_, code, again_s) = said[-1]
     beside = _active(records.read_locks(Path(entry["folder"])))
-    if code == "shares_file" and not beside:  # the one it shares with ended before this look
+    if code != "low_memory" and not beside:  # the one that was in the way ended before this look
         again_s = 60
     _put(entry, "sent", code, "line")
-    entry |= {"moved": entry["at"], "not_before": (at + timedelta(seconds=again_s)).isoformat(),  # its day counts from the click
-              "beside": beside}
+    entry |= {"moved": entry.get("asked", entry["at"]), "not_before": (at + timedelta(seconds=again_s)).isoformat(), "beside": beside}
     return True
 
 
