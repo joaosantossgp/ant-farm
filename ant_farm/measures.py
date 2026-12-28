@@ -212,11 +212,9 @@ def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool
     green = [line["at"] for line in lines if line["text"].startswith("green: ") and merged and line["at"] <= merged]
     found = [reading for row in own for reading in ((row["started"], row["quota"]), (row["ended"], row["quota_after"]))]
     found = sorted(found + (records.readings(lines) if whole else []), key=lambda reading: reading[0])
-    view = records.run_view(lines, None)
-    efforts = [session[3] for line in lines if (session := records._SESSION.match(line["text"])) and session[3]]
     row = {"project": repo, "number": issue, "pr": last["pr"] if type(last["pr"]) is int else None,
            "how": "merged by somebody else" if _by_other(last) else "merged",
-           "ai": next((row["ai"] for row in reversed(rows) if row["ai"]), None) or view["ai"], "effort": efforts[-1] if efforts else None,
+           **records.made_by(rows, lines),
            "started": runs[0][0].isoformat() if runs else None, "merged": merged and merged.isoformat(), "ended": last["ended"].isoformat(),
            "minutes": round(sum((ended - began).total_seconds() for began, ended in runs) / 60, 2) if runs else None,
            "green_minutes": round((merged - green[-1]).total_seconds() / 60, 2) if green else None,
