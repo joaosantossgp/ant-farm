@@ -235,6 +235,16 @@ test("the list goes on to its end only after a click, with the end in sight and 
   assert.equal(goesOn(list(false, 40), true), false); // the end is not in sight
 });
 
+test("the card of a task with a name in Portuguese: its sentence, and the title of the issue under the pointer", { skip }, () => {
+  const named = { title: "Cor da porta", original: "Pick a color" }, at = land(20, { waits: [wait({ ...named, kind: "label", conversation: null })] });
+  const html = (more) => card(at, { board: board({ needs: [{ issue: 5, ...named, kind: "label", why: null, comment: null, outsider: null, change: null, says: null, body: "### Em português\n\nCor da porta\n\n### Outcome\n\nIt is blue.", ...more }] }) });
+  assert.match(html({ says: "Você escolhe a cor." }), /title="Cor da porta\nPick a color">Cor da porta<\/h2>.*Você escolhe a cor\./s);
+  assert.doesNotMatch(html({ says: "Você escolhe a cor." }), /It is blue/);
+  assert.match(html(), /It is blue/); // only the name: the first words of the outcome, as before
+  assert.match(html({ body: "### Outcome\n\nThe Cor da porta is blue.\n\n### Em português\n\nCor da porta" }), /The Cor da porta is blue\./); // the name inside a sentence stays
+  assert.match(html({ says: "<b>x</b>" }), /&lt;b&gt;x&lt;\/b&gt;/);
+});
+
 // ---- The words of a nest
 const none = () => {}, leaf = (more) => ({ id: 5, title: "Paint", part: "Screens", state: "queued", work: null, ai: null, cut: 0, ...more }), said = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, words]) => words);

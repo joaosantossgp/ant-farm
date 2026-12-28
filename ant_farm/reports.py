@@ -15,16 +15,16 @@ import uuid
 from datetime import date
 from itertools import takewhile
 
+from ant_farm.github import FENCE
 from ant_farm.parts import git
 
 MAIN, FOLDER = "refs/remotes/origin/HEAD", "docs/research/"
 MOST = 256 * 1024  # bytes of one research
 OPTIONS = range(2, 7)  # how many a question can have
-PART, QUESTION, STEPS = "em português, para decidir", "pergunta", "próximos passos"  # the headings, in small letters
+PART, TITLE, QUESTION, STEPS = "em português, para decidir", "título", "pergunta", "próximos passos"  # the headings, in small letters
 RECOMMENDED = "Recomendada:"
 
 _DATE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(-|\.md$)")
-_FENCE = re.compile(r" {0,3}(`{3,}+(?!.*`)|~{3,})")
 _OPTION = re.compile(r"- \*\*(.+?)\*\*:\s*(.+)")
 _OWN = re.compile(r"\s*([-*+]\s|[0-9]+[.)]\s|[>|#]|`{3}|~{3}|[-=*_]{3}|$)| {4}|\t|" + RECOMMENDED)  # a line that does not go on with the one before
 
@@ -95,7 +95,8 @@ def _texts(root: str, shas: list[str]) -> dict[str, str]:
 def _research(name: str, text: str | None) -> dict:
     """What the list says of one. `text` is None when it is too large to be read: `why` says it, and what is in it is not known."""
     title, sections, _, _ = _headings(text or "")
-    return {"name": name, "date": _date(name), "title": title, "question": _question(sections.get(QUESTION, [])),
+    ours = "".join(sections.get(TITLE, []))
+    return {"name": name, "date": _date(name), "title": ours or title, "original": title if ours else None, "question": _question(sections.get(QUESTION, [])),
             "steps": _steps(name, sections.get(STEPS, [])), "why": "large" if text is None else None}
 
 
@@ -107,29 +108,37 @@ def _date(name: str) -> str | None:
 
 
 def _headings(text: str) -> tuple[str | None, dict[str, list[str]], list[str], list[str]]:
-    """The title, the lines of the question and of the next steps, the others of the part in Portuguese, and those outside it: no line is lost.
+    """The title, the lines of the question and of the next steps and the one of the title in Portuguese, the others of the part in Portuguese,
+    and those outside it: no line is lost.
     A heading inside a block of code is not one. A line that was broken by hand is joined to the one before."""
-    title, sections, part, rest, inside, under, fence, goes_on = None, {}, [], [], False, None, None, False
+    title, sections, part, rest, inside, under, naming, fence, goes_on = None, {}, [], [], False, None, False, None, False
     for line in text.split("\n"):
         mark, _, words = line.partition(" ")
         if fence:
             if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
                 fence = None
-        elif opened := _FENCE.match(line):
+        elif opened := FENCE.match(line):
             fence = opened[1]
         elif mark in ("#", "##", "###"):
-            words, under, known = words.strip(), None, False
+            words, under, naming, known = words.strip(), None, False, False
             if mark == "#":
                 inside, known = False, not title and bool(words)
                 title = title or words or None
             elif mark == "##":
                 inside = known = words.lower() == PART
+            elif inside and words.lower() == TITLE and not sections.get(TITLE):
+                sections[TITLE] = []
+                naming = known = True
             elif inside and words.lower() in (QUESTION, STEPS) and words.lower() not in sections:
                 under = sections[words.lower()] = []
                 known = True
             if known:  # the page says it in its own way
                 goes_on = False
                 continue
+        elif naming and line.strip():  # its first line alone: the others are of the part
+            sections[TITLE].append(line.strip())
+            naming = False
+            continue
         lines = under if under is not None else part if inside else rest
         if goes_on and not _OWN.match(line):
             lines[-1] += f" {line.strip()}"

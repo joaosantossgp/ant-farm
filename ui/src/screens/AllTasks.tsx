@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@/components/Icon";
 import { Key } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
 import type { AllTasks as Answer, Land, Listed } from "@/lib/bridge";
-import { agoOf, best, GROUPS, minutesOf, shortWhyOf, silentOf, stopsOf, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, best, GROUPS, minutesOf, shortWhyOf, silentOf, stopsOf, titleOf, underOf, whyOf, wordsOf, WORKS } from "@/lib/projects";
 
 const SIGN: Record<Listed["group"], { icon: IconName; color: string }> = {
   waits: { icon: "bell", color: "text-need" }, runs: { icon: "ant", color: "text-hot" }, queue: { icon: "leaf", color: "text-soft" }, unplanned: { icon: "minus", color: "text-faint" }, done: { icon: "check", color: "text-soft" },
@@ -17,7 +17,7 @@ function Row({ task, land, now }: { task: Listed; land: Land; now: Date }) {
   return (
     <>
       <Icon name={live?.work ? WORKS[live.work].icon : icon} className={color} />
-      <span className={`truncate ${task.group === "waits" ? "font-semibold" : ""}`} title={titleOf(task)}>{titleOf(task)}</span>
+      <span className={`truncate ${task.group === "waits" ? "font-semibold" : ""}`} title={underOf(titleOf(task), task.original)}>{titleOf(task)}</span>
       <span className={`truncate text-right text-note ${failure ? "text-bad" : "text-soft"}`} title={failure ? stopsOf(failure.why) : task.why ? whyOf(task.why) : undefined}>{why}</span>
       <span className="whitespace-nowrap text-right text-note text-soft tabular-nums">{live ? minutesOf(live.minutes) : task.at ? agoOf(task.at, now) : ""}</span>
     </>
@@ -48,7 +48,7 @@ export function AllTasks({ land, answer, failed, now, picked, style, onTask, onA
   const all = answer?.tasks;
   const groups = useMemo(() => GROUPS.map((group) => {
     const tasks = all?.filter((task) => task.group === group.id) ?? [];
-    return { ...group, count: tasks.length, shown: only && only !== group.id ? [] : typed.trim() ? best(tasks, (task) => `${titleOf(task)} ${task.issue}`, typed.replace("#", ""), Infinity) : tasks };
+    return { ...group, count: tasks.length, shown: only && only !== group.id ? [] : typed.trim() ? best(tasks, (task) => `${wordsOf({ ...task, title: titleOf(task) })} ${task.issue}`, typed.replace("#", ""), Infinity) : tasks };
   }), [all, typed, only]);
   const shown = groups.flatMap((group) => group.shown), inHand = shown.find(({ issue }) => issue === hand) ?? null;
   const back = () => { body.current?.scrollTo(0, 0); field.current?.focus({ preventScroll: true }); };

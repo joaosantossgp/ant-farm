@@ -33,16 +33,21 @@ export type Estimate = {
   more_low: number | null;
   more_high: number | null;
 };
+/** How a task is called, wherever one is named. `title`: its name in Portuguese, when its issue has one (docs/driver.md), and then `original` is the
+ * title of the issue. `original` null: `title` is that one already, or it is not known. Both are data: drawn as text, never followed. */
+export type Titled = { title: string; original: string | null };
+export type MaybeTitled = { title: string | null; original: string | null };
 /** `issue` 0: the driver is picking one. `now` is the clock of the run, which a replay sets back. */
-export type Running = { issue: number; title: string | null; view: RunFacts | null; now: string; estimate: Estimate | null };
-export type Need = {
+export type Running = MaybeTitled & { issue: number; view: RunFacts | null; now: string; estimate: Estimate | null };
+export type Need = Titled & {
   issue: number;
-  title: string;
   pr: number | null;
   since: string | null;
   kind: "green" | "stopped" | "label";
   why: string | null;
   body: string | null;
+  /** Of a `label` one, the sentence in Portuguese that says what changes for the person. null: its issue has none. */
+  says: string | null;
   /** The last one by somebody of the repository, among the newest 20: the only one that can say what the task asks. */
   comment: { at: string; by: string | null; text: string } | null;
   /** Somebody from outside wrote after that, or alone. Say who and when, and never show it as what the task asks: anyone can
@@ -52,10 +57,9 @@ export type Need = {
   change: { title: string; body: string } | null;
 };
 /** `why` null: it can start. "?": only GitHub can say, and it was not read. */
-export type Next = { issue: number; title: string; kept: boolean; why: string | null };
-export type Delivered = {
+export type Next = Titled & { issue: number; kept: boolean; why: string | null };
+export type Delivered = Titled & {
   issue: number;
-  title: string;
   pr: number | null;
   at: string;
   how: string | null;
@@ -64,9 +68,8 @@ export type Delivered = {
 };
 export type Reading = { share: number; at: string; over: boolean } | null;
 export type Notice = { key: string; variant: "error" | "warning"; title: string; message: string; details: string | null };
-export type Opened = {
+export type Opened = MaybeTitled & {
   issue: number;
-  title: string | null;
   live: boolean;
   view: (RunFacts & { stages: Stage[] }) | null;
   problem: string | null;
@@ -110,7 +113,7 @@ export type Board = {
   running: Running[];
   /** "alive" while any of them is. */
   lock: "none" | "alive" | "dead" | "unreadable";
-  last_run: { issue: number; title: string; result: string; ended: string; minutes: number } | null;
+  last_run: (Titled & { issue: number; result: string; ended: string; minutes: number }) | null;
   queue_end: { at: string; why: string } | null;
   next: Next[];
   delivered: Delivered[] | null;
@@ -145,10 +148,9 @@ export type Land = {
   /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
   cut: string[];
   /** `ai`: the last one that the log of this run named, or an earlier run of the task. */
-  running: { issue: number; title: string | null; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null }[];
-  waits: {
+  running: (MaybeTitled & { issue: number; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null })[];
+  waits: (MaybeTitled & {
     issue: number;
-    title: string | null;
     kind: "question" | "green" | "stopped" | "label";
     /** Goes back in an `answer`, as it came. */
     since: string | null;
@@ -159,13 +161,13 @@ export type Land = {
     conversation: string | null;
     /** Goes back in a `let_in`: the last commit of `pr` at the last look at GitHub. null: not read, so nothing can be let in. */
     commit: string | null;
-  }[];
+  })[];
   /** Stopped by the machine: nobody has to answer. The driver takes it up again, so it is counted in `queued` too. */
-  failed: { issue: number; title: string | null; why: string }[];
+  failed: (MaybeTitled & { issue: number; why: string })[];
   /** How many can start, and the first of them. `queued` null: GitHub or the records were not read. */
   queued: number | null;
-  next: { issue: number; title: string } | null;
-  last: { issue: number; title: string; at: string } | null;
+  next: (Titled & { issue: number }) | null;
+  last: (Titled & { issue: number; at: string }) | null;
   /** Deliveries of the last 7 days of this computer, today last. */
   week: (number | null)[];
   /** Of the same 7 days. `week`: nominal cost. `week_share`: about how much of the plan limit of 7 days that is, 1 being
@@ -193,7 +195,7 @@ export type Lands = {
 
 /** One of all the tasks of a project. `at`: since when it waits, when it got ready, or when it was written; null: not known.
  * `why`: what keeps one of the queue from starting, as in `Next`. `title` null: only its number is known. */
-export type Listed = { issue: number; title: string | null; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
+export type Listed = MaybeTitled & { issue: number; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
 /** `at` null: GitHub did not give the whole list yet, and only what the board knows is in `tasks`. `goals`: how many parents of
  * other tasks were left out. `done`: when what got ready was read, which takes longer and can fail alone. */
 export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; done: string | null; tasks: Listed[] };
@@ -285,9 +287,9 @@ export type Idea = { id: string; repo: string; text: string; at: string; became:
 
 /** A research of a project, as the list has it. `date` and `title` null: it says none. A `question` without `options` was not in the form, and all
  * its words are in `text`. `steps` null: it has words there, in another form; `mark`: goes back in a `file`, as it came. `why` "large": nothing in it was read, so the others are not known.
- * All of it is data: drawn as text, never followed. */
-export type Research = {
-  name: string; date: string | null; title: string | null; question: Question | null;
+ * `title` and `original`: as of a task, by the title in its part in Portuguese. All of it is data: drawn as text, never followed. */
+export type Research = MaybeTitled & {
+  name: string; date: string | null; question: Question | null;
   steps: { title: string; changes: string | null; mark: string }[] | null; why: "large" | null;
 };
 /** Of the main branch as this computer last fetched it. `said`: the words of git, when `why` is "failed". `list` is null when `why` is not. */
