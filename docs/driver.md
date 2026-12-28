@@ -68,6 +68,20 @@ works on, and by the second, without the network, what was delivered in each. Wi
 when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`
 (the used share of `five_hour` and `seven_day`, from 0 to 1). Without them the window says "not known", never zero.
 
+**What a run took**, in the same line. All of it may be missing or null, which is "not known". It is of that start only, so the lines of one
+task add up, while `usage` is of the issue so far:
+
+- `stages`, in the order they ran, the same stage again after a correction: `stage`, `kind` (of the session, stage 4), `seconds`; `quota_start` and
+  `quota_end`, the first and the last reading of its sessions, as in `quota_before`; `checks_s` and `review_s`, the waits inside stage 7;
+  `other_runs`, the most that lived meanwhile, on any project, also one that only waits: above 0, the points of the limit are not of
+  this task alone, and at 0 a chat can still have used some; `peak_mb` and `peak_private_mb`.
+- `memory`: `free_start_mb`; `peak_mb` (what is in memory, where what two programs share counts twice) and `peak_private_mb`, the peaks of the driver
+  and all that it started. It looks every few seconds: a shorter burst can be missed.
+- `change`: `files`, and the lines `added` and `removed`, of the whole pull request: the newest line counts, and they do not add up. `labels` of the issue at the start.
+- `refused`: how many calls of each tool were not let through, by the name of the tool.
+- `reviews`, one for each commit that a review session judged: `head`, `must_fix`, `should_fix`, `nice_to_have`, null when it gave no verdict, and
+  `usage`, with the keys of the other `usage`. A review is in one line only.
+
 ## What the window may ask
 
 Only after a click of the person, for one task. There are two ways, and no other.

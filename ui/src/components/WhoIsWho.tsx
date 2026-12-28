@@ -59,8 +59,6 @@ function drawGarden(context: CanvasRenderingContext2D, { x, ground, scale, chose
 }
 
 type Props = {
-  /** Who is shown first: the ant whose sign was clicked. */
-  first?: Work;
   /** Draws one ant. The bodies belong to the scene. */
   draw: (context: CanvasRenderingContext2D, figure: Figure) => void;
   /** Little motion: the figures stand still. */
@@ -69,8 +67,8 @@ type Props = {
 };
 
 /** "Quem é quem no formigueiro": the four ants in their real scale and the garden, what each does in nature and here. Arrows choose, Esc closes. */
-export function WhoIsWho({ first = "carrier", draw, still, onClose }: Props) {
-  const [at, setAt] = useState(() => ALL.findIndex((who) => who.work === first));
+export function WhoIsWho({ draw, still, onClose }: Props) {
+  const [at, setAt] = useState(() => ALL.findIndex((who) => who.work === "carrier"));
   const [sources, setSources] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null), names = useRef<HTMLDivElement>(null);
   const shown = useRef({ at, draw }); // the frames read the newest without starting again

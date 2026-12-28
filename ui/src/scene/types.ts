@@ -21,14 +21,31 @@ export type Plot = {
   dim: boolean;
 };
 
-/** A task inside a nest. "queued" is a leaf at the entrance, all others have a chamber. */
-export type Chamber = {
+/** A part of a project: a chamber of its nest. */
+export type Part = {
+  id: string;
+  name: string;
+  /** How big it is beside the others, in any unit. null: not known, and it is drawn as one of the middle. */
+  size: number | null;
+  /** Tasks let in that belong to it, since ever; and how many of them are recent. null: not known, so nothing grows there. */
+  delivered: number | null;
+  recent: number | null;
+};
+/** A task as a leaf. "called": the person clicked, and the driver gave no sign yet. "done": it was let in just now, and `delivered`
+ * of its part counts it already. */
+export type Leaf = {
   id: number;
   title: string;
-  state: "runs" | "waits" | "failed" | "queued" | "done";
+  /** The part it touches most; null when nobody knows. */
+  part: string | null;
+  state: "queued" | "called" | "runs" | "waits" | "failed" | "done";
   work: Body;
   ai: string | null;
+  /** 0 to 1: how much of it is built, 1 only when the building ended. */
+  cut: number;
 };
+/** What a nest holds. `lost`: what was delivered and belongs to no part. */
+export type Inside = { parts: Part[]; lost: Pick<Part, "delivered" | "recent">; leaves: Leaf[] };
 
 /** Space at each side of the window that something else covers, in pixels. */
 export type Margin = { left: number; top: number; right: number; bottom: number };
@@ -45,15 +62,22 @@ export type LandEvents = {
   onFail?(message: string): void;
 };
 export type NestEvents = {
-  /** A chamber or a leaf at the entrance was clicked. */
+  /** A leaf was clicked: outside, on its way or in its chamber. */
   onPick?(id: number): void;
-  /** The chambers of the nest, each with the empty box where the name of its task is drawn. The view places the boxes.
-   * `alone`: there is room for the sign only. */
-  onTags?(tags: Map<number, { box: HTMLElement; alone: boolean }>): void;
+  /** A chamber was clicked, where no leaf is. null: the one of what belongs nowhere. */
+  onPart?(id: string | null): void;
+  /** The leaf that is under the pointer, and where that is, in the window. */
+  onOver?(id: number | null, x: number, y: number): void;
+  /** The empty boxes for the words of a nest. The view places them, and puts the class `few` on the tasks of a chamber where only the first one
+   * fits, with how many more in an element `more`, and `alone` where only their signs do. */
+  onTags?(tags: NestTags): void;
   /** The person turned the wheel back. Esc belongs to the page. */
   onLeave?(): void;
   onFail?(message: string): void;
 };
+/** `parts`: for the name of each chamber and for the tasks that are in it; null is the one of what belongs nowhere. `leaves`: over
+ * each leaf on the ground that waits for its turn. */
+export type NestTags = { parts: Map<string | null, { name: HTMLElement; tasks: HTMLElement }>; leaves: Map<number, HTMLElement> };
 
 export interface LandView {
   /** What the bars and the list cover, so that the land uses what is left. */
@@ -73,8 +97,12 @@ export interface NestView {
   /** At the right and at the bottom the soil goes on, but nothing is dug there. */
   margin: Margin;
   /** Digs it ahead when nobody is inside yet. */
-  show(plot: Plot, chambers: Chamber[], look: Look): void;
-  /** Rings one chamber, or none. */
+  show(plot: Plot, inside: Inside, look: Look): void;
+  /** Keeps one task lit, or none. */
   focus(id: number | null): void;
+  /** Lights a task wherever it is, as the pointer does. */
+  point(id: number | null): void;
+  /** The page wrote the words in their boxes: puts each where it has room. */
+  fit(): void;
   stop(): void;
 }

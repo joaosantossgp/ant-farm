@@ -1,93 +1,78 @@
-/** Where the name of each task goes in a nest: near its chamber, never over another name. With no room, only its sign
- * stays. The boxes are empty: the page draws the names in them, and their size is what it drew. */
+/** Where the words of a nest go: the name of each chamber over it and its tasks under it, never over another name, the sign of a task,
+ * a leaf on the ground or the bar. Pure: no page and no drawing. */
 import { clamp } from "./math.ts";
-import type { NestPlan, Room } from "./nestPlaces.ts";
-import type { Chamber, Look, NestEvents } from "./types.ts";
+import type { Room } from "./nestPlaces.ts";
 
-type Rect = [number, number, number, number];
-type Tag = { box: HTMLElement; room: Room; state: Chamber["state"]; alone: boolean; text: string; width: number; height: number };
-const GAP = 7;
-/** Who needs the person chooses first. */
-const RANK: Record<Chamber["state"], number> = { waits: 0, failed: 1, runs: 2, done: 3, queued: 4 };
+export type Size = { width: number; height: number };
+export type Rect = [left: number, top: number, right: number, bottom: number];
+/** `tasks`: of those that are in this chamber, the size of each form they can be written in, from the one that says all to the least. null: nobody
+ * is there. `calls`: one of them waits for the person, so they go before the names of the parts. */
+export type Words = { room: Room; name: Size; tasks: Size[] | null; calls?: boolean };
+/** `name`: narrower than it is where it has to be cut short, and null with no room at all. `form`: the first one of the tasks that has room. */
+export type Spot = { name: Rect | null; tasks: Rect | null; form: number };
+
+const GAP = 6, APART = 3;
 const shared = (a: Rect, b: Rect) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+const wider = ([l, t, r, b]: Rect, by = APART): Rect => [l - by, t - by, r + by, b + by];
 
-export class NestTags {
-  #tags = new Map<number, Tag>();
-  #words: HTMLElement;
-  #tell: NonNullable<NestEvents["onTags"]>;
-  #told = "";
-  /** What else takes room there, and the size of the soil that is free. */
-  #taken: Rect[] = [];
-  #free = [0, 0];
-  #sizes = new ResizeObserver((list) => {
-    for (const tag of this.#tags.values()) if (!tag.alone && list.some((e) => e.target === tag.box)) [tag.width, tag.height] = [tag.box.offsetWidth, tag.box.offsetHeight];
-    this.#place();
-  });
-  constructor(words: HTMLElement, tell: NonNullable<NestEvents["onTags"]>) { this.#words = words; this.#tell = tell; }
-
-  set({ rooms, width, height }: NestPlan, chambers: Chamber[], taken: Rect[], { letter, spacing }: Look): void {
-    this.#taken = taken;
-    this.#free = [width, height];
-    const tasks = new Map(chambers.map((c) => [c.id, c])), old = this.#tags;
-    this.#tags = new Map(rooms.map((room) => {
-      const had = old.get(room.id), box = had?.box ?? document.createElement("div"), task = tasks.get(room.id)!, { state } = task, text = JSON.stringify([task, letter, spacing]);
-      if (!had) { box.className = "scene-tag"; this.#words.append(box); }
-      box.dataset.state = state;
-      // another name may be shorter, so it is drawn whole once more
-      return [room.id, { box, room, state, text, alone: had?.text === text && had.alone, width: had?.width ?? 0, height: had?.height ?? 0 }];
-    }));
-    for (const [id, { box }] of old) if (!this.#tags.has(id)) box.remove();
-    this.#sizes.disconnect();
-    this.#told = "";
-    this.#say();
-    for (const { box } of this.#tags.values()) this.#sizes.observe(box);
-  }
-  /** Names of what is done show for one chamber at a time. */
-  show(ids: (number | null)[]): void { for (const [id, { box }] of this.#tags) box.classList.toggle("on", ids.includes(id)); }
-  clear(): void {
-    this.#sizes.disconnect();
-    for (const { box } of this.#tags.values()) box.remove();
-    this.#tags.clear();
-    this.#told = "";
-  }
-
-  #say(): void {
-    const key = JSON.stringify([...this.#tags].map(([id, t]) => [id, t.alone]));
-    if (key === this.#told) return;
-    this.#told = key;
-    this.#tell(new Map([...this.#tags].map(([id, { box, alone }]) => [id, { box, alone }])));
-  }
-  #place(): void {
-    const [W, H] = this.#free, taken = [...this.#taken], tags = [...this.#tags.values()].filter((t) => t.width).sort((a, b) => RANK[a.state] - RANK[b.state]);
-    const homes = tags.map(({ room: r }): Rect => [r.x - r.half * 0.9, r.y - r.tall * 0.9, r.x + r.half * 0.9, r.y + r.tall * 0.5]);
-    tags.forEach((tag, own) => {
-      const { box, room: { x, y: middle, half, tall, floor }, state } = tag, y = middle - tall;
-      if (state === "done") return void put(box, clamp(x, tag.width / 2 + 8, W - tag.width / 2 - 8), y - GAP);
-      const find = (w: number, h: number) => {
-        let best: { x: number; y: number; at: Rect } | null = null, least = Infinity;
-        const spots = [
-          [x, y - GAP], [x, floor + h + GAP], [x - w * 0.36, y - GAP], [x + w * 0.36, y - GAP], [x + half + w / 2 + GAP, y + tall + h / 2], [x - half - w / 2 - GAP, y + tall + h / 2],
-          [x - w * 0.36, floor + h + GAP], [x + w * 0.36, floor + h + GAP], [x, y - GAP - h], [x, floor + h * 2 + GAP], [x + half + w / 2, y - GAP], [x - half - w / 2, y - GAP],
-        ];
-        spots.forEach(([wantX, wantY], n) => {
-          const X = clamp(wantX, w / 2 + 8, W - w / 2 - 8), Y = clamp(wantY, h + 6, H - 2), at: Rect = [X - w / 2 - 3, Y - h - 2, X + w / 2 + 3, Y + 2];
-          if (taken.some((t) => shared(t, at) > 0)) return;
-          const cost = n * 6 + homes.reduce((sum, home, j) => sum + shared(home, at) * (j === own ? 0.6 : 0.5), 0) * 0.12;
-          if (cost < least) { least = cost; best = { x: X, y: Y, at }; }
-        });
-        return best as { x: number; y: number; at: Rect } | null;
-      };
-      const whole = find(tag.width, tag.height), spot = whole ?? find(tag.height, tag.height) ?? { x, y: y - GAP, at: [x - 14, y - GAP - 28, x + 14, y - GAP] as Rect };
-      tag.alone = !whole;
-      taken.push(spot.at);
-      put(box, spot.x, spot.y);
+/** `free`: where words may be. `taken`: what else is there. `words`: who chooses first comes first. */
+export function placeWords(words: Words[], free: Rect, taken: Rect[]): Spot[] {
+  const spots = settle(words, free, taken);
+  // no part goes without its name for it
+  return spots.every(({ name }) => name) || !words.some(({ calls }) => calls) ? spots : settle(words.map((one) => ({ ...one, calls: false })), free, taken);
+}
+function settle(words: Words[], free: Rect, taken: Rect[]): Spot[] {
+  const bodies = words.map(({ room: r }): Rect => [r.x - r.half * 0.88, r.y - r.tall * 0.8, r.x + r.half * 0.88, r.floor]);
+  /** The best of these places for a box: its middle and its top. null: each would cover something. `own`: whose chamber it is. */
+  const best = ({ width: w, height: h }: Size, places: [x: number, y: number][], hard: Rect[], own: number): Rect | null => {
+    let found: Rect | null = null, least = Infinity;
+    places.forEach(([wantX, wantY], order) => {
+      const x = clamp(wantX, free[0] + w / 2, Math.max(free[0] + w / 2, free[2] - w / 2)), y = clamp(wantY, free[1], Math.max(free[1], free[3] - h)), at: Rect = [x - w / 2, y, x + w / 2, y + h], around = wider(at);
+      if (hard.some((one) => shared(one, around) > 0)) return;
+      const cost = order * 4 + Math.abs(x - wantX) + bodies.reduce((sum, body, i) => sum + shared(body, at) * (i === own ? 0.06 : 0.12), 0);
+      if (cost < least) [least, found] = [cost, at];
     });
-    this.#say();
+    return found;
+  };
+  const under = ({ x, floor }: Room, { width: w, height: h }: Size): [number, number][] => [0, -0.25, 0.25, -0.5, 0.5].flatMap((q): [number, number][] => [[x + q * w, floor + GAP], [x + q * w, floor + GAP + h * 0.5]]);
+  /** Where the tasks of a chamber go in this form. Over the chamber of another only their signs may be: more would hide what happens there. */
+  const fit = (i: number, form: number, hard: Rect[]): Rect | null => {
+    const { room, tasks } = words[i], at = best(tasks![form], under(room, tasks![form]), hard, i);
+    return at && (form === tasks!.length - 1 || bodies.every((body, j) => j === i || shared(body, at) < 120)) ? at : null;
+  };
+  const signs: (Rect | null)[] = [], forms: number[] = []; // where the sign of a task is, no name can be
+  words.forEach(({ room, tasks, calls }, i) => {
+    const there = [...taken, ...signs.filter((s) => s !== null)], last = (tasks?.length ?? 1) - 1;
+    let form = calls ? 0 : last;
+    while (tasks && form < last && !fit(i, form, there)) form++;
+    signs.push(tasks && (fit(i, form, there) ?? middle(room, tasks[last])));
+    forms.push(form);
+  });
+  const names: (Rect | null)[] = words.map(() => null), order = words.map((_, i) => i).sort((a, b) => words[b].name.width - words[a].name.width);
+  const place = (i: number, share: number): Rect | null => {
+    const { room: r, name } = words[i], w = name.width * share, h = name.height, over = r.y - r.tall - GAP - h, down = (signs[i]?.[3] ?? r.floor) + GAP, beside = r.half + w / 2 + GAP;
+    const places: [number, number][] = [0, -0.2, 0.2, -0.4, 0.4, -0.55, 0.55].flatMap((q): [number, number][] => [[r.x + q * w, over], [r.x + q * w, down], [r.x + q * w, over - h * 0.7], [r.x + q * w, over + h * 0.8]]);
+    for (const y of [r.y - h, r.floor - h, r.y - r.tall]) places.push([r.x - beside, y], [r.x + beside, y]);
+    return best({ width: w, height: h }, places, [...taken, ...signs.filter((s) => s !== null), ...names.filter((s) => s !== null)], i);
+  };
+  // who finds no place chooses first the next time; in the end a name is cut short, or left out
+  for (let tries = 0, shares = [1]; ; tries++) {
+    names.fill(null);
+    for (const i of order) names[i] = shares.reduce((at: Rect | null, share) => at ?? place(i, share), null);
+    const lost = order.find((i) => !names[i]);
+    if (lost === undefined || shares.length > 1) break;
+    if (tries === words.length) { shares = [1, 0.7, 0.5]; continue; }
+    order.splice(order.indexOf(lost), 1);
+    order.unshift(lost);
   }
+  const spots = words.map((_, i): Spot => ({ name: names[i], tasks: signs[i], form: forms[i] }));
+  spots.forEach((spot, i) => {
+    const others = [...taken, ...spots.flatMap(({ name, tasks }, j) => [name, j === i ? null : tasks]).filter((s) => s !== null)];
+    for (let form = 0; words[i].tasks && form < forms[i]; form++) {
+      const at = fit(i, form, others);
+      if (at) return void Object.assign(spot, { tasks: at, form });
+    }
+  });
+  return spots;
 }
-/** `x`: the middle of the box, `y`: its bottom. */
-function put(box: HTMLElement, x: number, y: number): void {
-  box.style.left = `${x}px`;
-  box.style.top = `${y}px`;
-  box.style.visibility = "inherit"; // never more than the layer it is in
-}
+const middle = ({ x, floor }: Room, { width: w, height: h }: Size): Rect => [x - w / 2, floor + GAP, x + w / 2, floor + GAP + h];

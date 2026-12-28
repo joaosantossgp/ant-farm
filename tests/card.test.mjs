@@ -1,4 +1,4 @@
-/** The card of a task, as React writes it. A click needs a browser; what it leaves is put where the card keeps it. */
+/** The card of a task and the words of a nest, as React writes them. A click needs a browser; what it leaves is put where the card keeps it. */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -10,6 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
+const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
@@ -49,6 +50,16 @@ test("what was written for one question is not sent to the next without a word",
   assert.ok(!lit(html) && buttons(html).includes("Mandar assim mesmo"));
   keep(idOf(at, 5), { draft: { picked: null, text: "For this one", of: two }, mine: null });
   assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
+});
+
+test("an answer that waits for the driver can be tried again without its text, and what keeps it there is said", { skip }, () => {
+  const see = (because, more) => card(land(9, { waits: [wait()], ...more }), { acts: [act({ project: 9, kind: "answer", why: { code: "waits_driver", because } })] });
+  assert.equal(buttons(see(null))[0], "Tentar agora");
+  assert.match(see(null), /Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia/);
+  assert.match(see("run_unreadable", { waits: [], problem: "the disk is away" }), /ainda não foi\. O que ficou guardado dela não pôde ser lido/);
+  const mute = see("no_driver", { can_start: false });
+  assert.match(mute, /ainda não foi\. Este projeto não tem executor aqui/);
+  assert.ok(!buttons(mute).includes("Tentar agora"));
 });
 
 test("a task that runs can be stopped, unless a stop is on its way", { skip }, () => {
@@ -110,4 +121,44 @@ test("the list goes on to its end only after a click, with the end in sight and 
   assert.equal(goesOn(list(true), true), false); // one of two groups closes, the other is still read
   assert.equal(goesOn(list(false), true), true); // the last group, or a stage, closes by hand
   assert.equal(goesOn(list(false, 40), true), false); // the end is not in sight
+});
+
+// ---- The words of a nest
+const none = () => {}, leaf = (more) => ({ id: 5, title: "Paint", part: "Screens", state: "queued", work: null, ai: null, cut: 0, ...more }), said = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, words]) => words);
+
+test("a part says how much was delivered, and never a zero for what nobody counted", { skip }, () => {
+  const name = (more) => renderToStaticMarkup(createElement(PartName, { name: "Screens", delivered: 31, tasks: 0, open: false, onOpen: none, ...more })), of = (more) => [said(name(more)), labels(name(more))[0]];
+  assert.deepEqual(of({ tasks: 2 }), ["Screens 31", "Screens, 31 entregas, 2 tarefas"]);
+  assert.deepEqual(of({ delivered: 0, tasks: 1 }), ["Screens 0", "Screens, 0 entregas, 1 tarefa"]);
+  assert.deepEqual(of({ delivered: null }), ["Screens ?", "Screens, entregas não lidas"]);
+  assert.deepEqual(of({ name: "Sem lugar certo", delivered: 0, lost: true }), ["Sem lugar certo", "Sem lugar certo"]);
+});
+
+test("each task of a nest is a button with its name and its state, a leaf outside too", { skip }, () => {
+  const of = (part, more) => renderToStaticMarkup(createElement(part, { leaf: leaf(more), picked: false, onOpen: none, onPoint: none }));
+  assert.deepEqual(labels(of(LeafName)), ["Paint: na fila"]);
+  assert.deepEqual(labels(of(LeafName, { state: "called" })), ["Paint: a vigia foi ver"]);
+  assert.deepEqual(["waits", "failed", "runs"].map((state) => labels(of(Tag, { state }))[0]), ["Paint: espera você", "Paint: parou", "Paint: rodando"]);
+  assert.match(said(of(Tag, { state: "runs", work: "scout", ai: "claude-opus-5-6" })), /pesquisando · Opus 5\.6/);
+});
+
+test("where there is room for one name only, the others are counted, and a click shows them all", { skip }, () => {
+  const html = renderToStaticMarkup(createElement(More, { leaves: [leaf({ state: "waits" }), leaf({ title: "Door", state: "runs" })], onOpen: none }));
+  assert.deepEqual([said(html), labels(html)[0]], ["mais 2", "mais 2: Paint, espera você; Door, rodando"]);
+});
+
+test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
+  const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
+  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
+  assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregas Paint espera você Door 1 ontem Door 2 ontem");
+  // a delivery is a pull request and a row is a task, so no share of one in the other; and the list of a driver has not the newest, only its own
+  assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Das entregas, só as que o executor registrou");
+  assert.match(panel({ delivered: 40, done: Array.from({ length: 31 }, (_, i) => past(i + 1)) }), /Door 30 ontem Das entregas, só as 30 últimas que o executor registrou$/);
+  assert.match(panel({ delivered: 40, land: { ...land(0), driver: "none" } }), /Door 2 ontem Das entregas, só as mais recentes do GitHub$/);
+  assert.equal(panel({ delivered: 40, done: [] }), "Screens 40 entregas O que já entrou aqui não está na lista de entregas");
+  assert.equal(panel({ delivered: 0, done: [] }), "Screens 0 entregas Nada aqui ainda");
+  for (const done of [[], null]) assert.match(panel({ delivered: null, done }), /O que já foi entregue aqui não foi lido$/);
+  assert.equal(panel({ delivered: 3, done: null }), "Screens 3 entregas A lista de entregas não foi lida"); // git was read, and the ledger was not
+  assert.match(panel({ behind: true }), /Door 2 ontem O GitHub tem entregas mais novas, que este computador ainda não baixou$/);
 });

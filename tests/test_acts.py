@@ -750,6 +750,73 @@ class Answer(Acts):
         self.until(("answer", 1, "done", None))
         self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
 
+    def kept(self, **more) -> str:
+        """The id of an answer that no start took, in a window that was opened after that."""
+        self.waiting(**more)
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()), mock.patch.object(records, "pid_alive", return_value=False):
+            self.answer()
+            self.assertEqual(self.states(), [("answer", 1, "sent", "waits_driver")])
+        self.api = window.Api(self.config)
+        return self.api.acts({})[0]["id"]
+
+    def test_after_the_window_opened_again_it_is_tried_without_its_text_and_goes_once(self):
+        kept = self.kept()
+        self.assertIn(self.act("again", act=kept), GOES)
+        self.assertEqual(self.last["id"], kept)
+        self.until(("answer", 1, "done", None))
+        self.assertEqual(self.act("again", act=kept), ("done", None))  # it went on: nothing more is done
+        receipt, = self.commands("receipts")
+        self.assertEqual((receipt["text"], len(self.opened()), self.commands()), ("Blue", 1, []))
+
+    def test_trying_again_opens_no_driver_without_the_answer(self):
+        """The run is held: a start with no answer to take would be the yes."""
+        kept = self.kept(held=True, question=None)
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.act("again", act=kept), ("sent", "in_line"))
+        inbox = self.records / "commands/inbox"
+        inbox.rename(inbox.with_name("taken"))
+        (self.records / "run.lock").unlink()
+        with mock.patch.object(acts, "_open_driver") as opened:
+            acts.look_after(self.api._projects)
+            self.assertEqual(self.act("again", act=kept), ("unknown", "no_sign"))
+        opened.assert_not_called()
+
+    def test_what_keeps_it_there_is_said_and_it_is_never_taken_for_lost(self):
+        kept, project = self.kept(), self.api._projects[0]
+
+        def because() -> str | None:
+            self.assertEqual(self.states(), [("answer", 1, "sent", "waits_driver")])
+            return self.api.acts({})[0]["why"]["because"]
+
+        self.assertIsNone(because())
+        with mock.patch.dict(project.config, driver=["C:/none/none.exe", "{issue}"]), contextlib.redirect_stderr(io.StringIO()):
+            self.act("again", act=kept)
+        self.assertEqual(because(), "no_driver")
+        state = self.records / "runs/1/state.json"
+        saved = state.read_text()
+        state.write_text("{")
+        self.act("again", act=kept)
+        self.assertEqual(because(), "run_unreadable")
+        state.write_text(saved)
+        away = self.records.rename(self.root / "away")
+        self.act("again", act=kept)
+        self.assertEqual(because(), "run_unreadable")
+        away.rename(self.records)
+        with mock.patch.dict(project.config):
+            del project.config["driver"]
+            self.assertEqual(because(), "no_driver")
+        self.assertEqual(len(self.commands()), 1)
+
+    def test_only_an_answer_of_that_task_is_tried_again(self):
+        kept = self.kept()
+        self.gh.issue(2, "ready", "size:s")
+        self.lock(os.getpid(), 7)
+        self.act("start", 2)
+        for wrong in ({"act": "x"}, {"act": kept, "issue": 2}, {"act": kept, "project": 1}, {"act": self.last["id"], "issue": 2}):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.act("again", **wrong)
+        self.assertEqual((len(self.commands()), self.states()), (1, [("answer", 1, "sent", "waits_driver"), ("start", 2, "sent", "in_line")]))
+
     def test_the_driver_is_never_opened_when_the_answer_is_gone(self):
         """Without an answer to take, it would take the start for a yes."""
         self.waiting(held=True, question=None)
@@ -1077,6 +1144,7 @@ class Asked(Acts):
                       {"kind": "answer", "text": "Blue"}, {"kind": "answer", "text": "Blue", "conversation": None}, {"kind": "answer", "text": None, "conversation": None, "since": None},
                       {"kind": "answer", "text": "Blue", "conversation": 1, "since": None}, {"kind": "answer", "text": "\ud800", "conversation": None, "since": None},
                       {"kind": "answer", "text": "Blue", "conversation": None, "since": 1}, {"kind": "answer", "text": "Blue", "conversation": None, "since": "today"},
+                      {"kind": "again"}, {"kind": "again", "act": 1}, {"kind": "again", "act": "x", "text": "Blue"},
                       {"kind": "let_in", "pr": 1, "commit": "main"}, {"kind": "let_in", "pr": "1", "commit": HEAD}, {"kind": "let_in", "pr": 1, "commit": HEAD + "\n"}):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.api.act(good | wrong)
@@ -1155,7 +1223,7 @@ class Asked(Acts):
         bridge = (ROOT / "ui/src/lib/bridge.ts").read_text(encoding="utf-8")
         codes = set(re.findall(r'"(\w+)"', "".join(re.findall(r"\bcode: ([^;}]+)", bridge))))
         shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "state": {"sent", "done", "refused", "unknown"},
-                  "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"waits_limit"}, "until": (TEXT, None)}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
+                  "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"waits_limit"}, "until": (TEXT, None)}, {"code": {"waits_driver"}, "because": (codes, None)}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
         example = json.loads((ROOT / "ui/src/lib/acts.example.json").read_text(encoding="utf-8"))
         self.assertEqual(misfits(example, shape), [])
         self.lock(os.getpid(), 7)
@@ -1167,7 +1235,8 @@ class Asked(Acts):
         self.assertEqual((misfits(answer, shape), [act["state"] for act in answer]), ([], ["sent", "refused"]))
         code = (ROOT / "ant_farm/acts.py").read_text(encoding="utf-8")
         said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | set(
-            re.findall(r'"(?:sent|done|refused|unknown)", "(\w+)"[,)]', code)) | set(re.findall(r'"code": "(\w+)"', code))
+            re.findall(r'"(?:sent|done|refused|unknown)", "(\w+)"[,)]', code)) | set(
+            re.findall(r'"code": "(\w+)"', code)) | set(re.findall(r'_keep\(\w+, "(\w+)"\)', code))
         self.assertEqual(said - codes - set(acts.OPEN), set())
 
 

@@ -1,4 +1,4 @@
-import type { Act, Deed, Land } from "./bridge";
+import type { Act, Land } from "./bridge";
 import { formatNext, formatTime } from "./format.ts";
 import { shortWhyOf, titleOf } from "./projects.ts";
 
@@ -13,11 +13,12 @@ function ofTask(lands: Land[], project: number, issue: number, here: number): st
   return project === here || !land ? title : `${title}, de ${land.name}`;
 }
 
-function sentOf(why: Code<"sent">, kind: Deed["kind"], lands: Land[], here: number): Told {
+function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: number): Told {
   if (why.code === "waits_limit") return { tone: "soft", line: true, text: why.until ? `Começa às ${formatTime(why.until)}, quando o limite renovar` : "Começa quando o limite renovar" };
+  if (why.code === "waits_driver") return why.because ? { tone: "bad", text: `Resposta guardada, ainda não foi. ${REFUSED[why.because]}` } : { tone: "soft", text: "Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia" };
   if (why.code !== "in_line") return {
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
-    waits_driver: { tone: "soft" as const, text: "Resposta guardada, vai quando o executor abrir de novo" }, sending: { tone: "soft" as const, text: "Enviando a resposta ao GitHub" },
+    sending: { tone: "soft" as const, text: "Enviando a resposta ao GitHub" },
     waits_github: { tone: "soft" as const, text: "Chegou a vez, falta o GitHub responder", line: true },
   }[why.code];
   const { front, ahead } = why, more = ahead ? `, e mais ${ahead} na frente` : "";
@@ -35,7 +36,7 @@ const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too
   driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
   limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso",
 };
-const KINDS: Record<Deed["kind"], string> = { first: "A ordem", start: "O começo", stop: "A parada", answer: "Uma resposta", let_in: "O “pode entrar”" };
+const KINDS: Record<Act["kind"], string> = { first: "A ordem", start: "O começo", stop: "A parada", answer: "Uma resposta", let_in: "O “pode entrar”" };
 const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As verificações falharam", none: "Ninguém verificou esta entrega" };
 
 function refusedOf(why: Code<"refused">): Told {

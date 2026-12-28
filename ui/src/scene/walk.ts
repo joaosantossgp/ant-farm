@@ -27,69 +27,88 @@ export class Path {
   }
 }
 
-type Way = { from: number; to: number; size: number; speed: number; seed: number; way: 1 | -1; calm?: boolean };
-/** Goes to and fro between two points, and rests now and then. `calm`: it rests long, and just mirrors to turn; another turns its body round. */
+type Way = { from: number; to: number; size: number; speed: number; seed: number; way: 1 | -1 };
+/** Who only passes: goes to and fro between two points, rests long, and just mirrors to turn. */
 export class Walker {
   at: number;
   phase = 0;
   still = 0;
   /** -1 to 1: the side it faces. */
   dir: number;
-  yaw?: number;
-  /** 0 to 1: how low it bows. */
-  bow = 0;
-  protected wait = 0;
-  protected until: number;
-  protected next: () => number;
-  protected way: 1 | -1;
+  #wait = 0;
+  #until: number;
+  #next: () => number;
+  #way: 1 | -1;
   #speed = 0;
   readonly o: Way;
   constructor(o: Way) {
     this.o = o;
-    this.way = this.dir = o.way;
-    this.next = chance(o.seed * 17 + 3);
-    this.at = lerp(o.from, o.to, this.next());
-    this.until = 1 + this.next() * 4;
+    this.#way = this.dir = o.way;
+    this.#next = chance(o.seed * 17 + 3);
+    this.at = lerp(o.from, o.to, this.#next());
+    this.#until = 1 + this.#next() * 4;
   }
   step(dt: number, t: number): void {
-    const { from, to, size, speed, seed, calm } = this.o;
-    this.until -= dt;
-    if (this.wait > 0) this.wait -= dt;
-    else if (this.until < 0) {
-      this.wait = (0.5 + this.next() * 1.5) * (calm ? 4 : 1);
-      this.until = calm ? this.wait + 1.5 + this.next() * 2 : 2.5 + this.next() * 5;
+    const { from, to, size, speed, seed } = this.o;
+    this.#until -= dt;
+    if (this.#wait > 0) this.#wait -= dt;
+    else if (this.#until < 0) {
+      this.#wait = (0.5 + this.#next() * 1.5) * 4;
+      this.#until = this.#wait + 1.5 + this.#next() * 2;
     }
-    const stop = this.wait > 0, want = stop ? 0 : speed * (0.82 + 0.3 * Math.sin(t * 0.8 + seed));
+    const stop = this.#wait > 0, want = stop ? 0 : speed * (0.82 + 0.3 * Math.sin(t * 0.8 + seed));
     this.#speed += (want - this.#speed) * Math.min(1, dt * (stop ? 9 : 4));
     this.still += (+stop - this.still) * Math.min(1, dt * 6);
     const go = this.#speed * dt * clamp(Math.abs(this.dir), 0, 1);
-    this.at += go * this.way;
+    this.at += go * this.#way;
     this.phase += go / (CYCLE * size);
-    if (this.at > to) { this.at = to; this.way = -1; }
-    if (this.at < from) { this.at = from; this.way = 1; }
-    this.dir += clamp(this.way - this.dir, -dt * 6, dt * 6);
-    if (calm) return;
-    const want2 = this.way > 0 ? 0 : Math.PI;
-    this.yaw ??= want2;
-    this.yaw += clamp(want2 - this.yaw, -dt * 4.2, dt * 4.2);
-    this.dir = Math.cos(this.yaw);
-    if (Math.abs(this.yaw - want2) > 0.05) { this.phase += dt * 1.5; this.still = 0.6; }
+    if (this.at > to) { this.at = to; this.#way = -1; }
+    if (this.at < from) { this.at = from; this.#way = 1; }
+    this.dir += clamp(this.#way - this.dir, -dt * 6, dt * 6);
   }
 }
 
-/** The scout has no body of its own, so it is known by what it does: it stops often, bows until the feelers touch the
- * ground, and turns back half of the times. */
-export class Sniffer extends Walker {
-  #sniff = 0;
-  #back = false;
-  step(dt: number, t: number): void {
-    super.step(dt, t);
-    if (this.wait > 0 && !this.#sniff) { this.#sniff = this.wait = 1.1 + this.next() * 1.2; this.#back = this.next() < 0.5; }
-    if (!this.#sniff) return;
-    this.bow = Math.sin(Math.PI * clamp(1 - Math.max(0, this.wait) / this.#sniff, 0, 1));
-    if (this.wait > 0) return;
-    if (this.#back) this.way = this.way > 0 ? -1 : 1;
-    this.#sniff = this.bow = 0;
-    this.until = 1 + this.next() * 1.8;
+/** Half a turn of the body: to the end of its way, or back to the start. */
+export const INWARD = 0, OUTWARD = Math.PI;
+/** Who goes from one place of its way to another. `d` is ground walked on it, so the step is that of the ground. */
+export class Goer {
+  d = 0;
+  yaw = INWARD;
+  /** 1 on its own wall of a tunnel, -1 on the other one. */
+  lane = 1;
+  phase = 0;
+  still = 0;
+  /** 0 to 1 and a little more: how low it bows. Under 0 it rears up. */
+  bow = 0;
+  #speed = 0;
+  /** `pace`: ground in a second for each unit of its size, and 71 is two steps of each leg. `own`: how large its kind is. True when it is there. */
+  protected go(to: number, pace: number, size: number, own: number, dt: number): boolean {
+    const left = to - this.d;
+    if (Math.abs(left) < 0.5) { this.#speed = 0; this.calm(1, dt); return true; }
+    this.bow *= Math.max(0, 1 - dt * 6);
+    if (!this.turn(left > 0 ? INWARD : OUTWARD, own, dt)) { this.#speed = 0; return false; }
+    this.calm(0, dt);
+    this.#speed += (pace * size * own - this.#speed) * Math.min(1, dt * 4);
+    const go = Math.min(this.#speed * dt, Math.abs(left));
+    this.d += go * Math.sign(left);
+    this.phase += go / (CYCLE * size);
+    return false;
+  }
+  /** Stops where it is. */
+  protected hold(dt: number): void { this.#speed = 0; this.calm(1, dt); }
+  protected calm(to: number, dt: number): void { this.still += (to - this.still) * Math.min(1, dt * 6); }
+  /** Turns its body round where it stands. True when it is done. */
+  protected turn(to: number, own: number, dt: number): boolean {
+    const left = to - this.yaw;
+    if (Math.abs(left) < 0.01) { this.yaw = to; return true; }
+    this.yaw += clamp(left, -dt * 4.2, dt * 4.2);
+    this.phase += dt * 1.5 * own;
+    this.still = 0.6;
+    return false;
+  }
+  /** Steps over to a wall. */
+  protected keep(side: 1 | -1, dt: number): void {
+    if (Math.abs(this.lane - side) > 0.01) this.phase += dt;
+    this.lane += clamp(side - this.lane, -dt * 4, dt * 4);
   }
 }
