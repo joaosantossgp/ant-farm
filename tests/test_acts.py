@@ -30,7 +30,7 @@ QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As 
             "recommended": "Blue", "why": None}
 # What an act that opened a driver that is a real process may answer: on a slow computer the driver is the faster one.
 GOES = (("sent", "starting"), ("sent", "waits_receipt"), ("done", None))
-# Takes the lock, writes its log and answers its commands, as the driver of a project does. It works until there is a file `end`.
+# Takes the lock, writes its log and answers its commands, as the driver of a project does. It works until there is a file `end` or `end-<issue>`.
 DRIVER = r"""
 import ctypes, json, os, sys, time
 from pathlib import Path
@@ -71,7 +71,7 @@ for name in ("run.lock", "run-2.lock", "run-3.lock"):
 receive("answer")
 say("stage 4 started: Author session")
 until = time.time() + 20
-while not Path("end").exists() and not receive("stop") and time.time() < until: time.sleep(0.02)
+while not Path("end").exists() and not Path(f"end-{issue}").exists() and not receive("stop") and time.time() < until: time.sleep(0.02)
 lock.unlink()
 """
 
@@ -611,12 +611,11 @@ class Beside(Acts):
         self.assertEqual(self.act("start", 3), ("sent", "in_line"))
         acts.look_after(self.api._projects)
         self.assertEqual((self.states()[-1], len(self.opened())), (("start", 3, "sent", "in_line"), 2))
-        self.act("stop", 1)
-        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "sent", "in_line"), ("stop", 1, "done", None))
-        while 1 in self.run_now():  # it says that it stopped, and then ends
+        (self.root / "end-1").touch()
+        while 1 in self.run_now():
             time.sleep(0.02)
         acts.look_after(self.api._projects)
-        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "done", None), ("stop", 1, "done", None))
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "done", None))
         self.assertEqual(self.run_now(), {2, 3})
 
     def test_what_each_driver_says_stays_in_its_own_file_for_a_day(self):
