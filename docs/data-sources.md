@@ -92,6 +92,7 @@ worst, and waits for what is read before it. When a look fails, the one before s
 | On screen | From |
 |---|---|
 | Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
+| Ready to be let in: what changed | The first sentence of the text of its pull request, which the agent wrote, with the commit of the same look at GitHub. Not shown, and no button, when it was not read or comes from another repository. Its pictures are only counted: the policy of the page loads none from outside |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 

@@ -73,7 +73,7 @@ class WithoutDriver(Demo):
     def test_github_is_read_without_a_folder(self):
         with mock.patch("ant_farm.github.fetch", return_value={}) as fetch:
             self.project._fetch()
-        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set()), None))
+        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set(), set()), None))
 
     def problem(self, **project) -> str | None:
         config = self.root / "demo.json"

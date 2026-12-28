@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { callBridge, type AllTasks, type Board, type Lands, type NoBoard } from "./bridge";
+import { isOpen } from "./acts";
+import { callBridge, type Act, type AllTasks, type Board, type Lands, type NoBoard } from "./bridge";
 import { keep, poll, type Heard, type Known } from "./poll";
 
 const EVERY_MS = 3000;
@@ -23,6 +24,17 @@ function usePoll<T extends { stamp: string }>(ask: ((stamp: string | null) => Pr
 /** Every project in short, asked again and again. */
 export const useLand = () => usePoll<Lands>(askLand, EVERY_MS);
 const askLand = (stamp: string | null) => callBridge("land", { stamp });
+
+/** What the person asked for in the last day, and what became of it. Only while something is on its way does it change by itself, or by
+ * another window. */
+export function useActs(): [Heard<{ stamp: string; acts: Act[] }>, () => void] {
+  const [open, setOpen] = useState(true), [heard, again] = usePoll(askActs, open ? EVERY_MS : 10 * EVERY_MS), waits = heard.answer?.acts.some(isOpen);
+  const last = useRef(heard);
+  if (heard.answer) last.current = heard; // the pace changed: the answer of before stays
+  useEffect(() => { if (waits !== undefined) setOpen(waits); }, [waits]);
+  return [heard.answer ? heard : { ...last.current, failed: heard.failed }, again];
+}
+const askActs = async () => { const acts = await callBridge("acts", {}); return { stamp: JSON.stringify(acts), acts }; };
 
 /** Every task of one project, asked only while the list is `open`, or a task `beside` it once it was read: asking is what reads GitHub. The
  * last one stays when both close, and goes when it is another project. */
