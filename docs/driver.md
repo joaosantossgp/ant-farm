@@ -35,7 +35,7 @@ window never holds one open against the driver.
 |---|---|---|
 | `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
-| `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
+| `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task. Stage 3 makes its branch and its work folder, once for each run: with it the window forgets what the log says of a run that was discarded | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
 | `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |

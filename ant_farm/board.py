@@ -220,13 +220,16 @@ class Project:
         active = _running(real)
         needs, following = self._needs(kept, gh, active), self._next(kept, gh, active)
         delivered = None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh)
-        built = {item["issue"]: 0.0 for item in (*needs, *following)} | self._built(rows or [], kept, folder, _running(lock), clock)
+        # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
+        begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
+        built = {item["issue"]: None if self.folder is None or unlisted or item["issue"] in begun else 0.0 for item in (*needs, *following)}
+        built |= self._built(rows or [], kept, folder, _running(lock), clock)
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),
             "needs": needs, "running": running, "lock": lock["state"],
             "last_run": {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": following, "delivered": delivered,
-            "parts": self.parts.answer(now, delivered or [], built),
+            "parts": self.parts.answer(now, delivered or [], built, waits=gh is not None or self.failed is None),
             "quota": records.quota(rows or [], self._logs(), now),
             "github": self.github_look(),
             "opened": opened and self._opened(opened, lock, folder, clock, titles),
@@ -273,8 +276,8 @@ class Project:
         for issue, place, clock, stage in runs:
             try:
                 found[issue] = records.built(self._log(place, issue), clock, building, past[len(past) // 2] if past else None, stage)
-            except OSError:
-                found[issue] = None if stage else 0.0  # its log is gone, or is not there yet
+            except OSError as exc:  # it is not there yet, or cannot be read, or is gone
+                found[issue] = 0.0 if clock and isinstance(exc, FileNotFoundError) else None
         return found
 
     def _queue_end(self) -> dict | None:

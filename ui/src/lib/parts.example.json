@@ -7,6 +7,7 @@
       { "id": "Avisos", "name": "Avisos", "size": 9, "delivered": 0, "recent": 0 }
     ],
     "lost": { "delivered": 4, "recent": 1 },
+    "behind": false,
     "reading": false,
     "why": null,
     "tasks": {
@@ -26,14 +27,16 @@
       { "id": "tools", "name": "Tools", "size": 5, "delivered": 2, "recent": 0 }
     ],
     "lost": { "delivered": 0, "recent": 0 },
+    "behind": true,
     "reading": false,
-    "why": "git exited with 128: fatal: not a git repository",
+    "why": "The folder of the project is not a git repository",
     "tasks": { "7": { "part": "shop/basket", "cut": 0 } },
     "done": []
   },
   "first_look": {
     "list": null,
     "lost": null,
+    "behind": null,
     "reading": true,
     "why": null,
     "tasks": { "7": { "part": null, "cut": 0 } },
@@ -45,6 +48,7 @@
       { "id": "Dados", "name": "Dados", "size": null, "delivered": null, "recent": null }
     ],
     "lost": null,
+    "behind": null,
     "reading": false,
     "why": "The folder of the project does not exist",
     "tasks": { "7": { "part": "Dados", "cut": 0 } },

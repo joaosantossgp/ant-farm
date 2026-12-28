@@ -48,10 +48,9 @@ def _parts(project: Project) -> list[str]:
     if "parts" not in project.config:
         return []
     try:
-        project.parts._read("origin/HEAD")
+        tree = project.parts.files()
     except (RuntimeError, OSError) as exc:
         return [f"its git cannot be read, so the paths of its parts were not looked at: {exc}"]
-    tree = project.parts.history["tree"]
     return [f"no file of today begins with {path}, a path of the part {part['name']}" for part in project.config["parts"]
             for path in part["paths"] if not any(f"{name}/".startswith(path) for name in tree)]
 

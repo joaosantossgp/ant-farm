@@ -49,6 +49,8 @@ class Api:
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
                 if other := set(project.get("works", {}).values()) - land.WORKS:
                     raise ValueError(f"works has {', '.join(map(str, other))}, and knows only {', '.join(sorted(land.WORKS))}")
+                if other := [stage for stage in project.get("works", {}) if not stage.isdecimal()]:
+                    raise ValueError(f"works has the stage {', '.join(other)}, and a stage is a number")
                 if why := _wrong_driver(project) or wrong(project):
                     raise ValueError(why)
             self._projects = [Project(project) for project in projects]

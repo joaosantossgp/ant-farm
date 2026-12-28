@@ -261,7 +261,7 @@ class Demo(unittest.TestCase):
             return {"issue": number, "title": f"Paint door {number}", "open": True, "labels": names, "blocked": [], "names": []}
 
         self.project.github = {
-            "at": datetime.now().astimezone(), "base": "main", "unreleased": None, "release": None, "waiting": [],
+            "at": datetime.now().astimezone(), "base": "main", "head": "0" * 40, "unreleased": None, "release": None, "waiting": [],
             "ready": [issue(number, names) for number, names in ready], "closing": {}, "heads": {}, "branches": {}, "cut": [], "merged": [],
             "issues": {number: issue(number, names) for number, names in (labels or {}).items()}, "prs": prs or {}} | more
 
