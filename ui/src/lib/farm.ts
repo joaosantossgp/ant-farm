@@ -66,13 +66,13 @@ export function nestOf(land: Land, answer: Board | NoBoard | null, called: numbe
   const found = new Map<number, Leaf>(), queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
   const failed = Boolean(board && (board.parts.why || !board.github.at)); // else GitHub only did not name a task yet
   let unread = false;
-  const add = (task: { issue: number; title: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
+  const add = (task: { issue: number; title: string | null; original?: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
     const said = tasks[task.issue], { part, cut = null } = said ?? {};
     if (part === undefined) {
       if (reading || (board && !said)) return; // the board names every task there is, so it is only some seconds behind
       unread = true;
     }
-    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), part: part && list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
+    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), original: task.original ?? null, part: part && list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
     for (const task of board.running) add(task, "runs", null, task.view?.ai);

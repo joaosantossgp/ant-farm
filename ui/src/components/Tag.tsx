@@ -28,7 +28,7 @@ export function Tag(props: Props) {
   const { leaf, picked, onOpen } = props, look = LOOK[leaf.state] ?? RUNS;
   return (
     <button
-      type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)}
+      type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} title={leaf.original ?? undefined} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)}
       className={`part group relative flex h-[max(24px,1.9rem)] max-w-[15rem] items-center justify-center gap-[0.45em] rounded-full border pl-[0.55rem] pr-[0.75rem] in-[.few]:max-w-[11rem] in-[.alone]:w-[max(24px,1.9rem)] in-[.alone]:px-0 aria-[current]:outline-2 aria-[current]:outline-offset-1 aria-[current]:outline-line ${look.box}`}
     >
       <Icon name={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : look.icon} className={`shrink-0 ${look.sign}`} />
@@ -56,7 +56,7 @@ export function More({ leaves, onOpen }: { leaves: Leaf[]; onOpen: () => void })
 export function LeafName(props: Props) {
   const { leaf, picked, onOpen } = props;
   return (
-    <button type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)} className="part group relative block h-full w-full rounded-control">
+    <button type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} title={leaf.original ?? undefined} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)} className="part group relative block h-full w-full rounded-control">
       <span className={`absolute left-1/2 top-[calc(100%+3px)] hidden -translate-x-1/2 group-hover:block group-focus-visible:block ${TIP}`}><Tip leaf={leaf} /></span>
     </button>
   );

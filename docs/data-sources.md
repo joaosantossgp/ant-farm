@@ -125,7 +125,7 @@ and only "Virar tarefa" writes: it files that step as an issue ("The acts", abov
 
 | On screen | From | When it is not known |
 |---|---|---|
-| The list, the newest first | The day in the name of each file, and its title | "sem data", and the name of the file for a title. No folder, a project not fetched and a git that failed have a sentence each |
+| The list, the newest first | The day in the name of each file, and its title: the one in its part in Portuguese, and then the one of the file is under the pointer | "sem data"; the title of the file, or its name when it has none. No folder, a project not fetched and a git that failed have a sentence each |
 | That there may be newer ones | `behind` of the parts (below) | "Não se sabe se o GitHub tem outras mais novas" |
 | "Espera você" | It has a question, and no pick `research/<name of the file>` that is one of its options. One without options to click waits always | No sign while the picks were not read, and a sentence when they cannot be |
 | The text | The file, in the order that serves to decide. Lines broken by hand are joined; the address of a link with a name is left out | Over 256 KB it is not read, and says so |
@@ -260,17 +260,25 @@ worst, and waits for what is read before it. When a look fails, the one before s
 |---|---|
 | Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
 | Ready to be let in: what changed | The first sentence of the text of its pull request, which the agent wrote, with the commit of the same look at GitHub. Not shown, and no button, when it was not read or comes from another repository. Its pictures are only counted: the policy of the page loads none from outside |
+| The name of a task, wherever one is named | The section "Em português" of its issue (`docs/driver.md`). The title of the issue is then under the pointer and in "Ver o texto todo", and a search finds both. With no section, an empty one, or an issue that was not read: the title, as GitHub, the ledger or the saved run has it. The dialog of Windows always says the title |
+| What a task with only the label changes for the person | The sentence of the same section. Without it, the first words of the issue |
 | The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 
 Up to 100 issues of each label are read. Past that, a warning says the list was cut.
 
+**What the names ask of GitHub:** nothing more for what waits, runs or is ready, whose text came already. For a delivery, the text of the issue that its pull request
+closes comes in the same call, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
+none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Tarefas" reads it. A delivery without a pull request,
+or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
+not a task, and to know its issue would ask for up to 100 more texts at each look.
+
 ### All the tasks of a project
 
 Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
 novo". The open ones are read first and show at once; then the ones that got ready, which take three times as long. One page
-of 100 at a time, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
+of 100 at a time, with the text of each issue for its name, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
 stays with its age when a new one fails, and the ones that got ready with their own. Without any, only what the board
 knows is there: what waits, runs or is next. Then the foot says that the others are missing.
 

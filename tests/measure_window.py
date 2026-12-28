@@ -57,19 +57,19 @@ def invent(root: Path, count: int) -> Path:
     return config
 
 
-def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset()) -> dict:
+def fetch(project: dict, issues: set[int], prs: set[int], held: set[int], unnamed: dict[int, int]) -> dict:
     def issue(number: int) -> dict:
         return {"issue": number, "title": TITLES[number % 6], "open": True, "labels": ["ready", "size:s"], "blocked": [], "names": []}
 
     return {"at": datetime.now().astimezone(), "base": "main", "head": "", "unreleased": None, "release": None, "waiting": [], "ready": [issue(n) for n in range(80, 88)],
             "issues": {n: issue(n) for n in issues}, "prs": {n: {"number": n, "state": "OPEN", "mergedAt": None, "baseRefName": "main", "headRefOid": "", "mergeCommit": None} for n in prs},
-            "merged": [{"issue": n, "title": TITLES[n % 6], "pr": n, "head": "", "at": NOW - timedelta(hours=9 * n)} for n in range(1, 30)], "closing": {}, "heads": {}, "branches": {}, "cut": []}
+            "merged": [{"issue": n, "title": TITLES[n % 6], "pr": n, "head": "", "at": NOW - timedelta(hours=9 * n)} for n in range(1, 30)], "names": {}, "closing": {}, "heads": {}, "branches": {}, "cut": []}
 
 
 def tasks(_: dict) -> list[dict]:
     """A long list: 300 tasks, most of them not planned yet."""
     return [
-        {"issue": n, "title": f"{TITLES[n % 6]} {n}", "open": True, "labels": ["ready", "size:s"] if n < 340 else [], "blocked": [], "parent": False,
+        {"issue": n, "title": f"{TITLES[n % 6]} {n}", "name": None, "open": True, "labels": ["ready", "size:s"] if n < 340 else [], "blocked": [], "parent": False,
          "at": NOW - timedelta(hours=n)} for n in range(300, 600)]
 
 

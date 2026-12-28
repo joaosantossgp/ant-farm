@@ -6,7 +6,7 @@ import { useFocusKept } from "@/components/useFocusBack";
 import { oneClick } from "@/lib/acts";
 import type { Board, Land, Lands } from "@/lib/bridge";
 import { saysOf, type partOf } from "@/lib/farm";
-import { agoOf, endsOf, percentOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, endsOf, percentOf, underOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Ideas } from "./Ideas";
 import { renewsOf, Room } from "./Limits";
@@ -27,18 +27,18 @@ export function Panel({ title, beside = "", children }: { title: string; beside?
 }
 export const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
 
-/** `look`: the color of its sign. `onFirst`: its sign is a button of its own, which puts the task first. */
-export function Item({ icon, look = "text-soft", title, beside, note, onFirst, onOpen }: { icon: IconName; look?: string; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
+/** `look`: the color of its sign. `original`: the title of its issue, when `title` is another. `onFirst`: its sign is a button of its own, which puts the task first. */
+export function Item({ icon, look = "text-soft", title, original, beside, note, onFirst, onOpen }: { icon: IconName; look?: string; title: string; original?: string | null; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
   if (onFirst) return (
     <div className="grid grid-cols-[1.8rem_minmax(0,1fr)] items-center">
       <button type="button" aria-label={`Pôr em primeiro: ${title}`} title="Pôr em primeiro" onClick={oneClick(onFirst)} className="grid h-[max(24px,1.8rem)] w-[max(24px,1.8rem)] -translate-x-[0.25rem] place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"><Icon name={icon} /></button>
-      <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] grid-cols-[minmax(0,1fr)_auto] items-center text-left -outline-offset-2!"><span className="truncate group-hover:text-hot" title={title}>{title}</span><small className="pl-[0.8rem] text-note text-soft">{beside}</small></button>
+      <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] grid-cols-[minmax(0,1fr)_auto] items-center text-left -outline-offset-2!"><span className="truncate group-hover:text-hot" title={underOf(title, original)}>{title}</span><small className="pl-[0.8rem] text-note text-soft">{beside}</small></button>
     </div>
   );
   return (
     <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] w-full grid-cols-[1.8rem_minmax(0,1fr)_auto] items-center text-left -outline-offset-2!">
       <Icon name={icon} className={look} />
-      <span className="truncate group-hover:text-hot" title={title}>{title}</span>
+      <span className="truncate group-hover:text-hot" title={underOf(title, original)}>{title}</span>
       <small className="pl-[0.8rem] text-note text-soft">{beside}</small>
       {note ? <small className="col-span-2 col-start-2 truncate text-note text-soft" title={note}>{note}</small> : null}
     </button>
@@ -54,10 +54,10 @@ function Queue({ land, board, now, onTask, onFirst }: { land: Land; board: Board
   return (
     <Panel title="Fila" beside={can.length ? `${can.length} ${alone ? (can.length === 1 ? "anotada" : "anotadas") : `${can.length === 1 ? "pode" : "podem"} começar`}` : ""}>
       {alone && can.length ? <p className="mb-[0.4rem] text-note text-soft">Aqui ninguém começa tarefas sozinho ainda</p> : null}
-      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place || alone ? "" : "é a próxima"} onFirst={place && onFirst ? () => onFirst(task.issue) : undefined} onOpen={() => onTask(task.issue)} />)}
+      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} original={task.original}beside={place || alone ? "" : "é a próxima"} onFirst={place && onFirst ? () => onFirst(task.issue) : undefined} onOpen={() => onTask(task.issue)} />)}
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
-      {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
+      {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} original={task.original}beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
       {foot}
     </Panel>
   );
@@ -69,9 +69,9 @@ function PartPanel({ part: { name, delivered, here, done, behind, reading }, dri
   const shown = done?.slice(0, SHOWN) ?? [];
   return (
     <Panel title={name} beside={delivered === null ? "" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`}>
-      {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
+      {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} original={leaf.original}beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
-      {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
+      {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} original={task.original}beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
       {shown.length ? null : delivered === null ? <Empty>{reading ? "Lendo o que já foi entregue aqui" : "O que já foi entregue aqui não foi lido"}</Empty> : !done ? <Empty>A lista de entregas não foi lida</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
       {shown.length && (shown.length < done!.length || shown.length < (delivered ?? 0)) ? <p className="mt-[0.4rem] text-note text-soft">{`Das entregas, só as ${driver === "none" ? "mais recentes do GitHub" : `${shown.length < done!.length ? `${SHOWN} últimas ` : ""}que o executor registrou`}`}</p> : null}
       {behind ? <p className="mt-[0.4rem] text-note text-soft">O GitHub tem entregas mais novas, que este computador ainda não baixou</p> : null}
@@ -83,7 +83,7 @@ function Delivered({ board, now, onTask }: { board: Board | null; now: Date; onT
   if (!list) return <Panel title="Entregas"><Empty>As entregas não foram lidas</Empty></Panel>;
   return (
     <Panel title="Entregas" beside={list.length > SHOWN ? `as últimas ${SHOWN} de ${list.length}` : ""}>
-      {list.slice(0, SHOWN).map((task) => <Item key={task.issue} icon="check" title={task.title} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
+      {list.slice(0, SHOWN).map((task) => <Item key={task.issue} icon="check" title={task.title} original={task.original}beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
       {list.length ? null : <Empty>Nada entregue ainda</Empty>}
     </Panel>
   );

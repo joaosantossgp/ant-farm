@@ -582,7 +582,7 @@ class Turns(Repository):
 
         def fetch(config, *_):
             order.append(f"github {config['name']}")
-            return self.project.github
+            return self.project.github | {"names": {}}
 
         def read(asked: parts.Parts, _):
             order.append(asked.root)

@@ -1,4 +1,4 @@
-import type { Act, Board, Land } from "./bridge";
+import type { Act, Board, Land, MaybeTitled } from "./bridge";
 import { formatNext, formatTime } from "./format.ts";
 import { shortWhyOf, titleOf } from "./projects.ts";
 
@@ -114,10 +114,10 @@ export function changeOf({ title, body }: { title: string; body: string }, lead:
 /** A click that acts. The second one of a double click would fall on what came in its place. */
 export const oneClick = (act: () => void) => ({ detail }: { detail: number }) => { if (detail < 2) act(); };
 
-export type Asked = { land: string; issue: number; title: string | null };
+export type Asked = MaybeTitled & { land: string; issue: number };
 /** Which of the tasks that wait is on the card of a nest: the first, and then the same one for as long as it waits, whatever comes before
  * it. `wait` null with an `asked`: it waits no longer. Only a click brings another, or a button would change under the pointer. */
-export function askedOf<Wait extends { issue: number; title: string | null }>(asked: Asked | null, land: string, waits: Wait[]): { asked: Asked | null; wait: Wait | null } {
+export function askedOf<Wait extends MaybeTitled & { issue: number }>(asked: Asked | null, land: string, waits: Wait[]): { asked: Asked | null; wait: Wait | null } {
   const same = asked?.land === land, wait = (same ? waits.find(({ issue }) => issue === asked.issue) : waits[0]) ?? null;
-  return { asked: wait ? { land, issue: wait.issue, title: wait.title } : same ? asked : null, wait };
+  return { asked: wait ? { land, issue: wait.issue, title: wait.title, original: wait.original } : same ? asked : null, wait };
 }

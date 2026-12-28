@@ -89,7 +89,7 @@ export function List({ heard, kept, behind, now, onOpen, ...sheet }: ListProps) 
         <div>
           {heard.list.map((one) => {
             const waits = one.question !== null && kept.all !== null && !answerOf(one, kept.all);
-            return <Item key={one.name} icon={waits ? "bell" : WORKS.scout.icon} look={waits ? "text-need" : undefined} title={one.title ?? one.name} beside={dayOf(one.date, now)} note={noteOf(one)} onOpen={() => onOpen(one.name)} />;
+            return <Item key={one.name} icon={waits ? "bell" : WORKS.scout.icon} look={waits ? "text-need" : undefined} title={one.title ?? one.name} original={one.original}beside={dayOf(one.date, now)} note={noteOf(one)} onOpen={() => onOpen(one.name)} />;
           })}
         </div>
       ) : <Empty>{NO_LIST.no_folder}</Empty>}
@@ -175,7 +175,7 @@ export function One({ heard, kept, now, onAnswer, acts, unread, onAct, onTask, .
       {!heard ? <p role="status" className="text-soft">Lendo a pesquisa</p> : heard.why ? <Nothing why={heard.why} says={NO_TEXT[heard.why]} said={heard.said} /> : null}
       {research ? (
         <>
-          <div><h2 className="select-text text-name font-semibold wrap-anywhere">{research.title ?? research.name}</h2><p className="text-note text-soft">{dayOf(research.date, now)}</p></div>
+          <div><h2 className="select-text text-name font-semibold wrap-anywhere" title={research.original ?? undefined}>{research.title ?? research.name}</h2><p className="text-note text-soft">{dayOf(research.date, now)}</p></div>
           {research.part ? <Whole text={research.part} /> : null}
           {research.question ? <Question research={research} question={research.question} kept={kept} now={now} onAnswer={onAnswer} /> : null}
           {research.next ? <Steps land={sheet.land} research={research} next={research.next} now={now} acts={acts} unread={unread} onAct={onAct} onTask={onTask} /> : null}

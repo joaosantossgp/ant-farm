@@ -55,10 +55,15 @@ _CHECKS = {None: "none", "SUCCESS": "green", "FAILURE": "failed", "ERROR": "fail
 
 SECTIONS = ("Files it touches", "Files and areas")  # what the section of an issue that names its files is called, without `file_sections` in the config
 _TITLE = re.compile(r"#+\s+(.*)")
+FENCE = re.compile(r" {0,3}(`{3,}+(?!.*`)|~{3,})")  # what opens a block of code
+# A comment, which GitHub does not show: to the end when nothing closes it, but only from the start of a line. In a line, it ends in its paragraph.
+# The group is what nothing closes in a line: it stays, and is taken whole, because to try again from each opening in it takes many seconds.
+HIDDEN = re.compile(r"^ {0,3}<!--.*?(?:-->|\Z)|<!--(?:(?!\n\s*\n).)*?-->|(<!--(?:(?!\n\s*\n|\n {0,3}<!--).)*)", re.DOTALL | re.MULTILINE)
 _NAME = re.compile(r"`([^`\n]+)`|((?<![\w.@-])[\w.@-]*[\\/][\w.@\\/*-]*)")  # without what may not be before, a long word takes minutes
 NAMES = 100  # shortcut: the files read of one issue; more when a task really names so many
 WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment on a public repository, and nothing more
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt headRefOid } }"
+_CLOSES = " closingIssuesReferences(first: 10) { nodes { number body } }"
 
 
 def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **place) -> str:
@@ -93,12 +98,12 @@ def git_in(root: str) -> Iterator[None]:
         raise
 
 
-def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset()) -> dict:
+def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset(), unnamed: dict[int, int] = {}) -> dict:
     """What GitHub knows of the project now, with the state of these issues and pull requests, and what those that are `held` for the
-    person say. Raises when a call fails."""
+    person say. `unnamed`: of some of the pull requests, the issue whose name is asked for too. Raises when a call fails."""
     at = datetime.now().astimezone()
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
-        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }}{' title body isCrossRepository' if number in held else ''} }}"
+        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }}{' title body isCrossRepository' if number in held else ''}{_CLOSES if number in unnamed else ''} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", *_names(project),
@@ -121,6 +126,9 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
         "ready": [task(node) for node in raw["ready"]["nodes"]],
         "issues": {number: task(raw[f"i{number}"]) for number in issues},
         "prs": {number: raw[f"p{number}"] for number in prs},
+        "names": {issue: next((called(node["body"])[0] for node in raw[f"p{pr}"]["closingIssuesReferences"]["nodes"] if node["number"] == issue), None)
+                  for pr, issue in unnamed.items()}
+        | {node["number"]: called(node["body"])[0] for node in (*raw["waiting"]["nodes"], *raw["ready"]["nodes"], *(raw[f"i{number}"] for number in issues))},
         "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
                    for pr in raw.get("merged", {"nodes": []})["nodes"]],
         "closing": {closed["number"]: pr["number"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
@@ -142,11 +150,30 @@ def named(text: str, titles: Iterable[str] = SECTIONS) -> list[str]:
     return [name for name in dict.fromkeys(found) if re.search(r"\w", name) and re.search(r"[/.]", name)][:NAMES]
 
 
+def called(text: str) -> tuple[str | None, str | None]:
+    """The name and the sentence for the person that an issue has in its section "Em português". None: it does not say it."""
+    found, inside, fence = [], False, None
+    for line in HIDDEN.sub(r"\1", text).splitlines():
+        words = line.strip()
+        if fence:
+            if words.startswith(fence) and not words.strip(fence[0]):
+                fence = None
+        elif opened := FENCE.match(line):
+            fence = opened[1]
+        elif title := _TITLE.match(line):
+            if inside:
+                break
+            inside = title[1].rstrip(" \t#:").casefold() == "em português"
+        elif inside and words.strip("_") not in ("", "No response"):  # what a form of GitHub writes for an empty field
+            found.append(words)
+    return (*found, None, None)[:2]
+
+
 _LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: String) {
   repository(owner: $owner, name: $name) {
     list: issues(first: 100, after: $endCursor, states: %s, filterBy: {since: $since}, orderBy: {field: CREATED_AT, direction: DESC}) {
       pageInfo { hasNextPage endCursor }
-      nodes { number title state createdAt closedAt stateReason labels(first: 50) { nodes { name } }
+      nodes { number title body state createdAt closedAt stateReason labels(first: 50) { nodes { name } }
               blockedBy(first: 20) { nodes { number state } } subIssuesSummary { total } }
     }
   }
@@ -167,14 +194,14 @@ def _pages(project: dict, query: str, *more: str) -> list[dict]:
 
 def opened(project: dict) -> list[dict]:
     """Every open issue, the newest first. Raises when the call fails."""
-    return [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
+    return [_issue(node) | {"name": called(node["body"])[0], "at":datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
             for node in _pages(project, _LIST % "OPEN")]
 
 
 def finished(project: dict) -> list[dict]:
     """The issues that got ready in the last days, the last first. Raises when the call fails."""
     since = datetime.now().astimezone() - timedelta(days=DONE_DAYS)
-    closed = [_issue(node) | {"at": datetime.fromisoformat(node["closedAt"]).astimezone()}
+    closed = [_issue(node) | {"name": called(node["body"])[0], "at":datetime.fromisoformat(node["closedAt"]).astimezone()}
               for node in _pages(project, _LIST % "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
     return sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)
 

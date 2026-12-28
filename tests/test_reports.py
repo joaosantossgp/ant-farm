@@ -55,7 +55,7 @@ class Researches(unittest.TestCase):
     def test_a_whole_research(self):
         self.fetched({f"docs/research/{NAME}": EXAMPLE})
         found = {
-            "name": NAME, "date": "2026-12-28", "title": "Where a small program keeps its settings", "why": None,
+            "name": NAME, "date": "2026-12-28", "title": "Where a small program keeps its settings", "original": None, "why": None,
             "question": {
                 "text": "Onde ficam as preferências do programa?",
                 "options": [
@@ -183,6 +183,18 @@ class Form(unittest.TestCase):
         self.assertEqual((title, sections), ("T", {"pergunta": ["", "Which?", ""]}))
         self.assertEqual("\n".join(inside), "One two\n\n- a b\n- c\n\n### Custo\n\nLow.\n\n### Pergunta\n\nAgain?")
         self.assertEqual("\n".join(outside), f"Before\n{rest}\n# Another")
+
+    def test_the_title_in_portuguese_goes_before_the_one_of_the_file(self):
+        start, title = "# Doors\n\n## Em português, para decidir\n\n", "### Título\n\nAs portas\n"
+        for name, text, found in (
+                ("both", start + title, ("As portas", "Doors")), ("none", f"{start}Words.", ("Doors", None)), ("empty", f"{start}### Título\n\n### Custo\n\nLow.", ("Doors", None)),
+                ("the first", f"{start}{title}\n### Título\n\nOutras", ("As portas", "Doors")), ("no title of the file", start.removeprefix("# Doors") + title, ("As portas", None)),
+                ("outside the part", f"# Doors\n\n{title}", ("Doors", None)), ("in a block", f"{start}```\n{title}```\n", ("Doors", None))):
+            with self.subTest(name):
+                research = self.read(text)
+                self.assertEqual((research["title"], research["original"]), found)
+        _, _, inside, _ = reports._headings(f"{start}{title}Uma frase.\n\n### Título\n\nOutras")
+        self.assertEqual("\n".join(inside).strip(), "Uma frase.\n\n### Título\n\nOutras")  # no other line is lost
 
     def test_a_step_that_does_not_say_what_changes(self):
         text = "# T\n## Em português, para decidir\n### Próximos passos\n- Do it\n- Look: at https://example.com\n"
