@@ -1,6 +1,9 @@
 /** What lies in a nest seen by its parts: the leaves outside, the cut pieces, and the fungus garden of each chamber. */
-import { chance, clamp, lerp, sheet, TAU, type Pen, type Point } from "./math.ts";
-import { GARDEN, INSIDE } from "./soils.ts";
+import type { Parts } from "./body.ts";
+import { add, cross, dot, onMound, unit, type Mound, type V3 } from "./cave.ts";
+import { chance, clamp, lerp, TAU, type Pen } from "./math.ts";
+import type { Room } from "./nestPlaces.ts";
+import { GARDEN } from "./soils.ts";
 
 export const greenOf = (id: number, light: boolean) => (light ? GARDEN.deep : GARDEN.greens)[id % GARDEN.greens.length];
 
@@ -39,84 +42,40 @@ export function drawLeaf(c: Pen, { x, y, dir, size, left, green, lit, turn = 0, 
 }
 
 // ---------------------------------------------------------------- the pieces in a chamber
-const HEAP: [x: number, y: number, r: number, turn: number][] = [[0, 0, 6.6, 0.2], [10.5, 0.4, 5.8, 1.4], [-10.5, 0.2, 6, -0.8], [5.4, -8.4, 5.9, 0.7], [-5.6, -8, 6, 2.2], [16.6, 0.6, 4.6, 0.3], [-17, 0.8, 4.7, 1.9], [0.4, -15, 5.2, -0.4]];
-/** Cut out in one round bite: a bow, and the bay of the bite before. */
-const PIECE = new Path2D("M-1 .35C-1.05-.55-.35-1.1 .35-1C1-.85 1.2-.1 .95 .55C.5 .25-.45 .3-1 .35Z"), VEIN = new Path2D("M-.75 .15Q0-.15 .8-.6M-.15 0L-.35-.7M.3-.22L.3-.8");
-const mix = (a: string, b: string, k: number) => { const [p, q] = [a, b].map((s) => s.split(",").map(Number)); return p.map((v, i) => Math.round(lerp(v, q[i], k))).join(); };
-/** `much`: how much of the leaf is there. `chewed`: 0 fresh pieces, 1 one pale ball. The middle of its foot is on x, y. */
-export function drawPile(c: Pen, x: number, y: number, size: number, much: number, chewed: number, green: string, alpha = 1): void {
-  const count = Math.max(1, Math.round(much * HEAP.length)), close = clamp(chewed * 1.15 - 0.15, 0, 1), color = mix(green, GARDEN.pulp, clamp(chewed * 1.2, 0, 0.9)), place = c.getTransform();
-  c.globalAlpha = alpha;
-  c.translate(x, y - 6.4 * size); c.scale(size, size);
-  for (let i = count - 1; i >= 0; i--) {
-    const [px, py, r, turn] = HEAP[i], at = c.getTransform(), R = lerp(r, r * 0.74, close);
-    c.translate(px * (1 - close * 0.52), py * (1 - close * 0.46) + close * 1.5); c.rotate(turn); c.scale(R, R);
-    c.strokeStyle = INSIDE.cut; c.lineWidth = 2 / R; c.stroke(PIECE);
-    c.fillStyle = `rgb(${color})`; c.fill(PIECE);
-    if (close < 0.7) { c.strokeStyle = `rgba(${GARDEN.vein},${0.55 * (1 - close)})`; c.lineWidth = 0.9 / R; c.stroke(VEIN); }
-    c.setTransform(at);
+const HEAP = (() => { const next = chance(12); return Array.from({ length: 14 }, (_, i) => { const row = i < 7 ? 0 : i < 11 ? 1 : 2, many = [7, 4, 3][row], n = i - [0, 7, 11][row]; return { x: (n - (many - 1) / 2) * 13 + (next() - 0.5) * 7, y: (next() - 0.5) * (26 - row * 8), z: 4 + row * 8.5, a: next() * TAU, tilt: (next() - 0.5) * 0.9, r: 10 + next() * 4 }; }); })();
+/** `much`: how much of the leaf is there. `chewed`: 0 fresh pieces, 1 one pale ball. The middle of its foot is `p`, on a floor. */
+export function pile(out: Parts, p: V3, size: number, much: number, chewed: number, green: string): void {
+  const close = clamp(chewed * 1.15 - 0.15, 0, 1), pulp = GARDEN.pulp.split(",").map(Number), color = green.split(",").map((v, i) => lerp(+v, pulp[i], clamp(chewed * 1.2, 0, 0.9))), pull = 1 - close * 0.62;
+  for (const h of HEAP.slice(0, Math.max(1, Math.round(much * HEAP.length)))) {
+    const f = unit([Math.cos(h.a), -h.tilt, -Math.sin(h.a)]), rise = unit([h.tilt * 0.8, -0.75, -1]), side = unit(add(rise, f, -dot(rise, f))), n = cross(f, side), r = h.r * size, thick = lerp(1.4 * size, r * 0.8, close);
+    const at: V3 = [p[0] + h.x * size * pull, p[1] - h.z * size * lerp(1, 0.9, close), p[2] - h.y * size * pull], by = (v: V3, q: number): V3 => [v[0] * q, v[1] * q, v[2] * q];
+    out.ball(at, by(f, r * lerp(1.3, 1, close)), by(side, r), by(n, thick), color);
+    if (close < 0.6) { const c = add(at, n, (n[2] > 0 ? 1.8 : -1.8) * size); out.rod(add(c, f, -r), add(c, f, r), 0.7 * size, 0.5 * size, color.map((v) => v * 0.55), 0); }
   }
-  c.setTransform(place);
-  c.globalAlpha = 1;
 }
 
 // ---------------------------------------------------------------- the garden
-/** Half its width, and its height, in a chamber `room` half wide: quick at first, and then ever slower. It is never so small that nothing is there. */
-export const gardenSize = (room: number, delivered: number) => { const k = 1 - Math.exp(-delivered / 45); return { half: Math.max(17, room * lerp(0.24, 0.48, k)), height: Math.max(13, room * lerp(0.17, 0.66, k)) }; };
-type Size = ReturnType<typeof gardenSize>;
-/** Its top, `u` from -1 to 1 across. */
-const crown = ({ height }: Size, u: number, seed: number) => height * Math.max(0, 1 - Math.abs(u) ** 2.6) ** 0.62 * (1 + 0.07 * Math.sin(u * 7 + seed) + 0.05 * Math.sin(u * 15 + seed * 2));
-/** The way over its back, for who tends it. */
-export const backOf = (size: Size, seed: number): Point[] => Array.from({ length: 25 }, (_, i): Point => { const u = lerp(-0.94, 0.94, i / 24); return [u * size.half, -crown(size, u, seed) + 1.5]; });
-/** Where the grain of the n-th task lies, from the middle of its foot. The place stays when more come. */
-export function grainAt(size: Size, seed: number, n: number): Point {
-  const u = (((n * 0.618 + seed * 0.13) % 1) * 2 - 1) * 0.86, deep = (n * 0.377 + 0.2) % 1;
-  return [u * size.half, -crown(size, u, seed) * lerp(0.97, 0.4, deep * deep)];
+/** 0 to 1, in steps, so that it is not painted again with each grain: quick at first, and then ever slower. */
+export const grownBy = (delivered: number) => Math.round((1 - Math.exp(-delivered / 45)) * 14) / 14;
+/** The cushion on the floor of a chamber. It is never so small that nothing is there. */
+export function moundOf(room: Room, grown: number): Mound {
+  const { half } = room, across = half * lerp(0.13, 0.2, grown);
+  return { x: room.x + half * 0.04, z: -(half * 0.11 + across), floor: room.floor - 1, half: half * lerp(0.26, 0.52, grown), across, tall: half * lerp(0.15, 0.36, grown) };
+}
+/** Where the grain of the n-th task lies. The place stays when more come. */
+export function grainAt(m: Mound, seed: number, n: number): { p: V3; up: V3 } {
+  const a = n * 2.4 + seed * 1.7, r = Math.sqrt(((n * 0.618 + 0.31) % 1) * 0.72), { p, up } = onMound(m, Math.cos(a) * r, Math.sin(a) * r * 0.8 + 0.18);
+  return { p, up };
 }
 /** As many grains as an eye can count; from there on only the recent ones are drawn, and the garden is what grew. */
 export const COUNTED = 24;
 const NEWEST = 14;
-
-/** A sponge, as the garden of these ants is: one pale mass full of holes, with the white fuzz of the fungus round it, greener at
- * the top, where the leaf is fresh, and brown at the foot, where it is spent. */
-export function paintGarden(size: Size, delivered: number, recent: number, seed: number, scale: number): OffscreenCanvas {
-  const pad = 8, W = (size.half + pad) * 2, H = size.height * 1.15 + pad * 2, [canvas, c] = sheet(W * scale, H * scale), next = chance(seed * 53 + 9);
-  c.scale(scale, scale); c.translate(W / 2, H - pad); c.lineCap = c.lineJoin = "round";
-  // the edge goes in and out as a cauliflower does
-  const lumps = Math.max(5, Math.round(size.half / 6)), body = new Path2D(), top = (u: number): Point => [u * size.half, -crown(size, u, seed)];
-  body.moveTo(-size.half, 0);
-  for (let i = 0; i < lumps; i++) {
-    const p = top(lerp(-1, 1, i / lumps)), q = top(lerp(-1, 1, (i + 1) / lumps)), dx = q[0] - p[0], dy = q[1] - p[1], out = 0.3 + next() * 0.2;
-    body.bezierCurveTo(p[0] + dx * 0.12 + dy * out, p[1] + dy * 0.12 - dx * out, q[0] - dx * 0.12 + dy * out, q[1] - dy * 0.12 - dx * out, q[0], q[1]);
-  }
-  body.closePath();
-  c.strokeStyle = `rgba(${GARDEN.fuzz},.55)`; c.lineWidth = 0.7; c.beginPath();
-  for (let i = 0; i < size.half * 2.4; i++) { const u = next() * 1.9 - 0.95, [x, y] = top(u), a = -Math.PI / 2 + u * 1.1 + (next() - 0.5) * 0.9, l = 4 + next() * 3.4; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); }
-  c.stroke();
-  const flesh = c.createLinearGradient(0, -size.height, 0, 0);
-  GARDEN.flesh.forEach((color, i) => flesh.addColorStop(i / 3, color));
-  c.strokeStyle = INSIDE.cut; c.lineWidth = 2.4; c.stroke(body);
-  c.fillStyle = flesh; c.fill(body);
-  c.save(); c.clip(body);
-  const gap = clamp(size.half * 0.16, 6.2, 9.5);
-  for (let row = 0; row * gap * 0.82 < size.height * 1.1; row++) for (let x = -size.half - gap; x < size.half + gap; x += gap) {
-    const X = x + (row % 2) * gap * 0.5 + (next() - 0.5) * gap * 0.55, Y = -3 - row * gap * 0.82 + (next() - 0.5) * gap * 0.5, r = gap * (0.13 + next() ** 1.4 * 0.27), long = 1 + next() * 0.9, turn = (next() - 0.5) * 1.6 + X / size.half, leaf = next();
-    if (leaf < 0.3 && -Y > size.height * 0.5) { // what was brought last is still green
-      c.fillStyle = `rgba(${GARDEN.deep[Math.floor(next() * 5)]},.75)`; c.beginPath(); c.ellipse(X, Y, r * 1.3, r * 0.8, turn, 0, TAU); c.fill();
-      continue;
-    }
-    c.fillStyle = `rgba(${GARDEN.fuzz},.6)`; c.beginPath(); c.ellipse(X + 0.7, Y + 1, r * long + 0.9, r + 0.9, turn, 0, TAU); c.fill();
-    c.fillStyle = GARDEN.hole; c.beginPath(); c.ellipse(X, Y, r * long, r, turn, 0, TAU); c.fill();
-  }
-  c.restore();
-  const fresh = Math.min(recent, NEWEST);
-  for (let n = delivered > COUNTED ? delivered - fresh : 0; n < delivered; n++) drawGrain(c, ...grainAt(size, seed, n), n >= delivered - fresh ? 1 : 0);
-  return canvas;
+/** One finished task. `fresh`: 1 when it is recent, and more while it glows. */
+export function grain(out: Parts, { p, up }: { p: V3; up: V3 }, size: number, fresh: number): void {
+  const r = size * (1 + fresh * 0.16), k = 0.92 + fresh * 0.3;
+  out.ball(add(p, up, r * 0.45), [r, 0, 0], [0, r, 0], [0, 0, r], [250 * k, 238 * k, 206 * k]);
 }
-/** One finished task. `fresh`: 1 when it is recent. */
-export function drawGrain(c: Pen, x: number, y: number, fresh: number, glow = 0): void {
-  const r = lerp(2.7, 3.3, fresh) + glow * 1.6;
-  if (fresh) { c.fillStyle = `rgba(${INSIDE.hot},${0.28 + glow * 0.3})`; c.beginPath(); c.arc(x, y, r + 2.4 + glow * 9, 0, TAU); c.fill(); }
-  c.fillStyle = fresh ? GARDEN.fresh : GARDEN.grain; c.strokeStyle = GARDEN.rim; c.lineWidth = 0.9;
-  c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke();
+export function grains(out: Parts, m: Mound, seed: number, size: number, delivered: number, recent: number): void {
+  const fresh = Math.min(recent, NEWEST);
+  for (let n = delivered > COUNTED ? delivered - fresh : 0; n < delivered; n++) grain(out, grainAt(m, seed, n), size, n >= delivered - fresh ? 1 : 0);
 }

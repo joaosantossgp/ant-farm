@@ -51,6 +51,8 @@ export const LEAF = "#8fb04e";
 
 /** What lives in a chamber keeps the dark of the inside of the ground in both modes. */
 export const INSIDE = { line: "232,212,184", cut: "#1a100a", hot: "255,184,92", need: "255,138,101", failed: "236,84,62" };
+/** The light inside a nest, as red, green and blue: the day that comes in, and the lamp of a chamber that works, calls for the person, or failed. */
+export const colorsOf = (light: boolean) => ({ day: light ? [1.04, 1, 0.96] : [0.74, 0.69, 0.66], runs: [1.32, 0.96, 0.66], waits: [1.6, 0.8, 0.56], failed: [1.5, 0.42, 0.32] });
 /** Leaves and gardens of a nest. `greens`: one for each task, on the ground, on the way and in its chamber; `deep` is for a pale ground.
  * It is a help, and never says a state. `flesh`: of a garden, from its top to its foot. */
 export const GARDEN = {
