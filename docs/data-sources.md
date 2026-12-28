@@ -79,7 +79,8 @@ change in the code:
 - in the log, the stages of `docs/driver.md`. The stage called `Author session` is
   where the agent works. A saved run at stage 3 never finished its start;
 - how the reason of a stop begins, for one short sentence about it (`STOPS` in `ui/src/lib/projects.ts`). With another
-  beginning no sentence is there, and the reason itself is under "Ver o texto todo", as all of them.
+  beginning the card says that the reason is under "Ver o texto todo", where all of them are. What waits to go in is let in
+  by its reasons, so there one without a sentence shows as it was written.
 
 ## GitHub
 
@@ -102,19 +103,19 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
 novo". The open ones are read first and show at once; then the ones that got ready, which take three times as long. One page
 of 100 at a time, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
-stays with its age when a new one fails. Without any, only what the board knows is there: what waits, runs or is next. Then
-the foot says that the others are missing.
+stays with its age when a new one fails, and the ones that got ready with their own. Without any, only what the board
+knows is there: what waits, runs or is next. Then the foot says that the others are missing.
 
 | Group | What is in it |
 |---|---|
 | Esperam você, Rodando | The same as in the short form below |
-| Na fila | Issues with the `ready` label, those that can start first, in the order of "Next". A line has a reason only when it cannot start |
-| Sem plano ainda | Every other open issue |
+| Na fila | Issues with the `ready` label, those that can start first, in the order of "Next". A line has a reason only when it cannot start. One whose saved run could not be read is here too |
+| Sem plano ainda | Every other open issue without the `ready` label. One with it got ready after the list was read, and is left out until the next reading |
 | Prontas | Issues closed as completed in the last 30 days, the newest first |
 
 An issue with other issues under it, or with the label of a goal, is not a task: it is left out, and the foot says how
 many. The text of a task and its last 30 comments are read when the person asks for them, one task at a time, and are
-kept nowhere.
+kept nowhere. Whoever wrote each is named, with "de fora do projeto" when they cannot write in the repository.
 
 ## Every project at once
 

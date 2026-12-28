@@ -151,10 +151,10 @@ export type Lands = {
  * `why`: what keeps one of the queue from starting, as in `Next`. `title` null: only its number is known. */
 export type Listed = { issue: number; title: string | null; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
 /** `at` null: GitHub did not give the whole list yet, and only what the board knows is in `tasks`. `goals`: how many parents of
- * other tasks were left out. `done`: whether what got ready was read too; it takes longer. */
-export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; done: boolean; tasks: Listed[] };
-/** `more`: how many comments are older than these. `outside`: by somebody who cannot write in the repository. */
-export type TaskText = { body: string; more: number; comments: { by: string | null; at: string; outside: boolean; text: string }[] };
+ * other tasks were left out. `done`: when what got ready was read, which takes longer and can fail alone. */
+export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; done: string | null; tasks: Listed[] };
+/** `more`: how many comments are older than these. `outside`: written by somebody who cannot write in the repository. */
+export type TaskText = { by: string | null; outside: boolean; body: string; more: number; comments: { by: string | null; at: string; outside: boolean; text: string }[] };
 
 /** What the person does to one task. Only a click may send one, and never what a title or a comment says.
  * `first`: in front of the others, in the window's own order. `start`: also takes up again a run that stopped. `stop`: the run

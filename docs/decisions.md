@@ -46,7 +46,7 @@ and is where a real conversation will go. It is loaded with the first task that 
 
 ## 2026-12-27: public code, private records
 
-The code is meant to be public. What is about a followed project (its records, scripts,
+The code is public. What is about a followed project (its records, scripts,
 names) stays in that project, and the app reads it in place through a config that git
 ignores. A test looks for private names in every file that could be published.
 
@@ -96,18 +96,17 @@ would run its code there. It only reads, has no secret, and each action is fixed
 The server does not have the list of private names, so that test is skipped there. The hooks of the commit and of
 the push stay its only guard.
 
-While the repository is private, GitHub Free includes
-[12 USD of compute a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
-for the whole account, about 1,200 minutes of Windows, and rulesets are
-[not available](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets):
-that a pull request waits for the check is kept by hand. **When it becomes public** both are free. Do then, together:
+## 2026-12-27: public, and without a licence for now
 
-- Before anything else, look for private names in the whole history, the issues and the pull requests, and at the
-  names and addresses of who wrote each commit, which no check reads.
-- Approval before the workflows of anyone from outside run, and never a runner of ours in this repository: a fork
+Public, because the checks are then free on GitHub and rules can hold `main`. Without a licence, by the owner's
+choice: anyone may read the code, or fork it on GitHub, whose terms allow that; for more, they ask. A licence can be added on any day; one
+that was given cannot be taken back from what was already published.
+
+- `main` changes only by pull request, with `checks` passed; no forced push, no deletion.
+- The workflows of anyone from outside run only after approval. Never a runner of ours in this repository: a fork
   could ask for it by name.
-- Choose a licence.
-- A ruleset on `main`: only by pull request, with `checks` passed; no forced push, no deletion.
+- The history began again on that day, without a personal address in who wrote each commit. The push now refuses one.
+  Issues kept their numbers; the pull requests of before are issues, closed, with what was said in them.
 
 ## 2026-12-27: a limit on what the page loads at start
 

@@ -26,7 +26,7 @@ class Command(unittest.TestCase):
     def test_a_push_runs_the_fast_part_and_refuses_a_private_name(self):
         given = f"refs/heads/x {'b' * 40} refs/heads/x {'a' * 40}\n"
         with mock.patch("sys.argv", ["check.py", "--push"]), mock.patch.object(check, "run_tests") as tests, \
-                mock.patch.object(check, "read_terms", return_value=["invented"]), \
+                mock.patch.object(check, "read_terms", return_value=["invented"]), mock.patch.object(check, "find_addresses", return_value=[]), \
                 mock.patch.object(check, "find_in_push", side_effect=[[], ["a.md: term of line 1"]]):
             with mock.patch("sys.stdin", io.StringIO(given)):
                 check.main()
@@ -34,6 +34,15 @@ class Command(unittest.TestCase):
             with mock.patch("sys.stdin", io.StringIO(given)), self.assertRaisesRegex(SystemExit, "term of line 1"):
                 check.main()
             tests.assert_called_once()
+
+    def test_a_push_refuses_a_personal_address(self):
+        given = f"refs/heads/x {'b' * 40} refs/heads/x {'a' * 40}\n"
+        with mock.patch("sys.argv", ["check.py", "--push"]), mock.patch.object(check, "run_tests") as tests, \
+                mock.patch.object(check, "read_terms", return_value=[]), mock.patch.object(check, "find_in_push", return_value=[]), \
+                mock.patch.object(check, "find_addresses", return_value=["commit abc: a personal address in its author"]), \
+                mock.patch("sys.stdin", io.StringIO(given)), self.assertRaisesRegex(SystemExit, "(?s)commit abc.*user.email"):
+            check.main()
+        tests.assert_not_called()
 
 
 if __name__ == "__main__":

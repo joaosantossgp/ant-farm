@@ -7,7 +7,7 @@ import { useFocusBack } from "@/components/useFocusBack";
 import { changeOf, isOpen } from "@/lib/acts";
 import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, stopOf, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, useDraft, type Writing } from "./Deeds";
 
@@ -27,11 +27,16 @@ function OpenOnGitHub({ path, quiet, onAway }: { path: string; quiet: boolean; o
 
 /** What the driver or a person wrote, as it is. */
 const Said = ({ className = "", children }: { className?: string; children: ReactNode }) => <p className={`select-text whitespace-pre-line wrap-anywhere text-soft ${className}`}>{children}</p>;
+/** Why a run stopped or was held, in short, and with the `whole` text also in the words of the driver. */
+function Why({ why, held, whole }: { why: string; held?: boolean; whole: boolean }) {
+  const short = stopsOf(why, held);
+  return <>{whole && short === UNKNOWN_STOP ? null : <p className="wrap-anywhere">{short}.</p>}{whole ? <Said>{whyOf(why)}</Said> : null}</>;
+}
 /** A whole text of GitHub. */
 const Whole = ({ text }: { text: string }) => <div className="select-text whitespace-pre-line wrap-anywhere text-soft">{linesOf(text).map(({ text, head }, place) => <p key={place} className={head ? "mt-[0.4rem] font-semibold text-line" : "min-h-[0.7em]"}>{text}</p>)}</div>;
 
 /** A comment that begins with a note no one sees was left by a program, under the login of the person it runs for. */
-const byOf = ({ by, text, outside }: { by: string | null; text: string; outside?: boolean }) => `${by ?? "Alguém"}${/^\s*<!--/.test(text) ? ", por um programa" : ""}${outside ? ", de fora do projeto" : ""}`;
+const byOf = ({ by, outside, text }: { by: string | null; outside: boolean; text: string }) => `${by ?? "Alguém"}${/^\s*<!--/.test(text) ? ", por um programa" : ""}${outside ? ", de fora do projeto" : ""}`;
 
 /** What the task says and its comments, asked of GitHub when the person wants them. */
 function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (read: boolean) => void }) {
@@ -45,6 +50,7 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
   if (!text) return <p role="status" className="text-note text-soft">Lendo o texto</p>;
   return (
     <>
+      <p className="text-note text-soft">Aberta por {byOf({ ...text, text: text.body })}</p>
       {text.body.trim() ? <Whole text={text.body} /> : <p className="text-soft">A tarefa não tem texto.</p>}
       {text.more > 0 ? <p className="text-note text-soft">{text.more === 1 ? "Há 1 comentário mais antigo" : `Há ${text.more} comentários mais antigos`} no GitHub</p> : null}
       {text.comments.map((comment) => <div key={comment.at + comment.by} className="border-t border-rule pt-[0.5rem]"><p className="text-note text-soft">{byOf(comment)}, {formatDateTime(comment.at)}</p><Whole text={comment.text} /></div>)}
@@ -77,7 +83,6 @@ function Asked({ land, board, issue, whole, read, tight, now, writing: { draft, 
     );
   }
   const said = leadOf(need?.comment?.text ?? ""), change = need?.change && changeOf(need.change, leadOf(need.change.body));
-  const stops = (wait.kind === "green" ? need?.why?.split("; ") ?? [] : [need?.why ?? ""]).map(stopOf).filter(Boolean).join(". "); // one that is held can have more than one reason
   return (
     <>
       <h3 className="text-[1.5rem]/[1.25] font-semibold">{{ question: "Pergunta sem texto", green: "Pronta para entrar", stopped: "Parou e espera você", label: "Marcada para você" }[wait.kind]}</h3>
@@ -87,8 +92,7 @@ function Asked({ land, board, issue, whole, read, tight, now, writing: { draft, 
           <p className="text-note text-soft">{[wait.pr ? `Pull request ${wait.pr}` : "Sem pull request", wait.commit ? `commit ${wait.commit.slice(0, 7)}` : "commit não lido", change ? change.pictures ? `${change.pictures === 1 ? "1 imagem" : `${change.pictures} imagens`} no GitHub` : "sem imagens" : ""].filter(Boolean).join(" · ")}</p>
         </>
       )}
-      {stops ? <p>{stops}.</p> : null}
-      {need?.why && whole ? <Said>{whyOf(need.why)}</Said> : null}
+      {need?.why ? <Why why={need.why} held={wait.kind === "green"} whole={whole} /> : null}
       {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">{byOf(need.comment)}, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
       {whole && need?.change?.body ? <Whole text={need.change.body} /> : null}
       {!read && need?.outsider ? <p className="text-note text-soft">{need.outsider.by ?? "Alguém"}, de fora do projeto, também comentou {agoOf(need.outsider.at, now)}.</p> : null}
@@ -182,7 +186,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       </header>
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[45%] shrink-0" : "min-h-0"}`} tabIndex={whole ? 0 : undefined}>
         {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} now={now} writing={writing} /> : null}
-        {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3>{stopOf(failure.why) ? <p>{stopOf(failure.why)}.</p> : null}{whole ? <Said>{whyOf(failure.why)}</Said> : null}{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
+        {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
         {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}
