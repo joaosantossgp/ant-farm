@@ -7,7 +7,7 @@ import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick, unsaidOf } from
 import { formatNext } from "../ui/src/lib/format.ts";
 import { decideRest, EMPTY as UNSAID, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write } from "../ui/src/lib/interview.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, underOf, unreadOf, unreadWhy, weekOf, whyOf, wordsOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, originalOf, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, underOf, unreadOf, unreadWhy, weekOf, whyOf, wordsOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -75,6 +75,8 @@ test("a task is found by its name in Portuguese and by the title of its issue, w
   assert.deepEqual([land, arrange(EXAMPLE, { typed: "permissao" })[0]].map(nowOf), ["Permissão para usar as fotos", "Permissão para usar as fotos"]);
   for (const typed of ["permissao", "photos"]) assert.deepEqual(best(EXAMPLE.flatMap(tasksOf), wordsOf, typed, 5).map(({ title }) => title), ["Permissão para usar as fotos"]);
   assert.equal(underOf(task.title, task.original), "Permissão para usar as fotos\nPermission to use the photos");
+  const run = { ...EMPTY, driver: "running", running: [{ issue: 5, title: "Porta", original: "Door" }] };
+  assert.deepEqual([run, { ...run, problem: "x" }].map((land) => [nowOf(land), originalOf(land)]), [["Porta", "Door"], ["Nem tudo foi lido", undefined]]); // only under the line that names it
   assert.deepEqual([underOf("Paint", null), wordsOf({ title: "Paint", original: null })], ["Paint", "Paint"]);
 });
 
@@ -282,9 +284,9 @@ test("a nest says which of its tasks did not start and why, and only what is sti
 });
 
 test("the task that waits and shows stays, whatever comes before it", () => {
-  const [a, b, c] = [1, 2, 3].map((issue) => ({ issue, title: `Paint door ${issue}` })), first = askedOf(null, "x", [a, b]);
+  const [a, b, c] = [1, 2, 3].map((issue) => ({ issue, title: `Paint door ${issue}`, original: `Door ${issue}` })), first = askedOf(null, "x", [a, b]);
   assert.deepEqual([first.wait, askedOf(first.asked, "x", [c, b, a]).wait], [a, a]);
-  assert.deepEqual(askedOf(first.asked, "x", [c, b]), { asked: { land: "x", issue: 1, title: "Paint door 1" }, wait: null }); // it left: nothing takes its place
+  assert.deepEqual(askedOf(first.asked, "x", [c, b]), { asked: { land: "x", issue: 1, title: "Paint door 1", original: "Door 1" }, wait: null }); // it left: nothing takes its place
   assert.deepEqual([askedOf(first.asked, "x", []).asked?.issue, askedOf(null, "x", [])], [1, { asked: null, wait: null }]);
   assert.equal(askedOf(first.asked, "y", [b]).wait, b); // the task 1 of another project is another task
 });

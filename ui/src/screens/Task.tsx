@@ -105,7 +105,7 @@ function Asked({ land, board, issue, whole, read, tight, held, now, writing: { d
       {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">{byOf({ ...need.comment, outside: false })}, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
       {whole && need?.change?.body ? <Whole text={need.change.body} /> : null}
       {!read && need?.outsider ? <p className="text-note text-soft">{need.outsider.by ?? "Alguém"}, de fora do projeto, também comentou {agoOf(need.outsider.at, now)}.</p> : null}
-      {read || need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{need.says ?? (leadOf((need.body ?? "").replace(need.original ? need.title : "", "")) || "A tarefa não tem texto.")}</Said>}
+      {read || need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{need.says ?? (leadOf((need.body ?? "").split("\n").filter((line) => !need.original || line.trim() !== need.title).join("\n")) || "A tarefa não tem texto.")}</Said>}
     </>
   );
 }

@@ -91,7 +91,7 @@ export function nowOf(land: Land): string {
 }
 
 /** The title of the issue that `nowOf` names. */
-export const originalOf = ({ waits: [wait], failed: [failure], running: [run] }: Land) => (wait ?? failure ?? run)?.original;
+export const originalOf = (land: Land) => (land.waits[0] ?? land.failed[0] ?? (unreadOf(land) ? undefined : land.running[0]))?.original;
 
 /** What an issue or a comment says, line by line, without the marks of GitHub. `head`: a heading, which alone says nothing. */
 export function linesOf(markdown: string): { text: string; head: boolean }[] {

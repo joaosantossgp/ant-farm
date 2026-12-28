@@ -241,6 +241,7 @@ test("the card of a task with a name in Portuguese: its sentence, and the title 
   assert.match(html({ says: "Você escolhe a cor." }), /title="Cor da porta\nPick a color">Cor da porta<\/h2>.*Você escolhe a cor\./s);
   assert.doesNotMatch(html({ says: "Você escolhe a cor." }), /It is blue/);
   assert.match(html(), /It is blue/); // only the name: the first words of the outcome, as before
+  assert.match(html({ body: "### Outcome\n\nThe Cor da porta is blue.\n\n### Em português\n\nCor da porta" }), /The Cor da porta is blue\./); // the name inside a sentence stays
   assert.match(html({ says: "<b>x</b>" }), /&lt;b&gt;x&lt;\/b&gt;/);
 });
 
