@@ -34,9 +34,11 @@ depois qual habilidade trabalhou nela.
 **Quanto custa.** As habilidades são grátis, com licenças que permitem copiar e mudar. O que se gasta é o limite do Claude. A prova da primeira pede 30 execuções
 de tarefas antigas. Não sabemos quanto do limite isso usa, porque os números medidos não estão nesta pesquisa. Por isso ela
 é feita uma tarefa por vez, e para quando chegar ao teto que você marcar. Se o ganho for pequeno, 30 execuções podem não bastar para vê-lo.
+Se a habilidade for pior, podem ser precisas até 15 a mais, para saber por quê. O tamanho das provas de corrigir e de revisar ainda não está definido.
 
 **O que arrisca.** Uma habilidade é uma ordem escrita por outra pessoa: uma versão nova pode mudar o que a IA faz. Por isso guardamos uma cópia fixa, lida
 antes, e nada se atualiza sozinho. O outro risco é piorar sem ninguém notar. Para construir, corrigir e revisar, uma prova em trabalho antigo protege disso.
+Se uma delas não passar na prova, só a fase dela fica sem habilidade; as outras fases seguem.
 Para ideia, plano e visual essa prova não existe: nenhum programa sabe dizer qual pergunta, plano ou tela é melhor, e quem julga é você, usando.
 
 **Como se volta atrás.** Tira-se a habilidade do mapa, e a próxima tarefa já roda sem ela. O que foi entregue passou pelas mesmas conferências de sempre.
@@ -252,11 +254,12 @@ Then one reader, who does not know which is which, looks only at the pairs where
 
 **How many.** Five tasks, with and without, three times each: 30 runs, in alternating order. Upstash saw large differences between equal runs even with five of each [18], so this shows a large effect and not a small one: a gain like the one in [47] could be missed. **Proposed bar, ours:** as many tasks right as without it, less one run at most; and then at least 15% less
 in cost or in lines. If it does worse, a third side gets a text of the same length about something else, as in [2]: that tells a bad skill from a prompt that is only too long.
+It is up to 15 runs more, five tasks three times each, so 45 in all.
 
 **What it uses of the limit.** Not known, and this repository holds no figure of it. `python -m ant_farm.measures` gives the points for each task of a project (`per_task`); multiplied by 30 that is a first estimate, too high because these runs have no review and no merge. Go task by task, 6 runs each, and stop at a share of the
 week that the owner sets.
 
-**The other phases:**
+**The other phases.** How many runs the trials for fix and review need is not set: it depends on how many old errors the list holds.
 
 - **Fix:** start from commits whose checks failed or whose review found a `must_fix`, and see whether the hidden correction passes.
 - **Review:** the list of old errors that `docs/research/2026-12-28-second-ai.md` proposes, "Reading first", serves here too. `/eval-builder` does something like it for `/code-review` only. It is in beta, needs Git Bash on Windows and telemetry on, reads each pull request three times, and advises 20 with a bug and 20 without [22].
@@ -273,7 +276,8 @@ Approve the map as the list of what may be tried. **Build, fix and review enter 
 4. **Prototype**, with no trial, at the next visual round: the owner sees the versions and picks.
 5. **None for deliver**, and the rules of the table above in its place.
 
-This is our reasoning from thin evidence. For five of the six skills nobody but the maker has published a measure that we found, and for four of them not even the maker. What would change the answer: a build trial that fails the bar. Then no skill is the default, and the rest waits.
+This is our reasoning from thin evidence. For five of the six skills nobody but the maker has published a measure that we found, and for four of them not even the maker. What would change the answer for a phase: a trial that fails.
+Then that phase has no skill, and the other phases go on as said above. A failed trial for build says nothing about a skill that asks questions.
 
 **Pinning.** Keep the text, its licence and the full commit above in the place where the driver keeps its own files, with a sum of the text that is checked before each run. MIT asks for its notice to go with the copy [10], and Apache 2.0 for the licence and the notices [13]. A new version is a change like any other: read, then tried again. One author advises to test skills again also when the
 model changes [4].
@@ -298,7 +302,7 @@ model changes [4].
 - Which tools and rules the session that writes code has.
 - The exact tokens of each text, and that the pinned versions have the same size as the main branch.
 - That the skill of planning, once adapted, still does what its maker intended.
-- How much of the limit the trial uses.
+- How much of the limit the trial for build uses, and how large the trials for fix and review have to be.
 - That Ponytail-review finds more than the review of today, or that it brings less noise.
 - That any of the skills for idea, plan, look or fix has an effect: we found no measure of them.
 
