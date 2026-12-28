@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -92,6 +92,15 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("needs one ships:* label, has 0"), "Precisa de uma etiqueta ships:* e tem 0");
   assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
   assert.equal(whyOf("the disk is full"), "the disk is full");
+});
+
+test("the first paragraph of an issue that says something", () => {
+  const issue = "<!-- a form -->\n## Parent\r\n\r\n#1088\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
+  assert.equal(leadOf(issue), "The price of each carrier shows before the payment.");
+  assert.equal(leadOf("**Problem**\nPart of example-org/oficina#12, #13\nNone\nLinks:\nhttps://example.com/a\n- Only this"), "Only this");
+  assert.equal(leadOf("Is `C#` enough for #12 to go on?"), "Is C# enough for #12 to go on?");
+  for (const nothing of ["", "## Outcome", "#1088", "\n\n---\n"]) assert.equal(leadOf(nothing), "");
+  assert.deepEqual(linesOf("## Outcome\n- [x] Done").map(({ text, head }) => [text, head]), [["Outcome", true], ["• Done", false]]);
 });
 
 test("what was never chosen is not sent", async () => {

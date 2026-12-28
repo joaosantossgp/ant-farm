@@ -60,6 +60,23 @@ export function nowOf(land: Land): string {
   return queued ? "Parado, com fila" : last ? "Tudo em dia" : "Nada plantado";
 }
 
+/** What an issue or a comment says, line by line, without the marks of GitHub. `head`: a heading, which alone says nothing. */
+export function linesOf(markdown: string): { text: string; head: boolean }[] {
+  return markdown.replace(/<!--.*?-->/gs, "").replace(/\r/g, "").split("\n").filter((line) => !/^\s*(```|~~~|([-*_]\s*){3,}$)/.test(line)).map((line) => ({
+    head: /^\s*(#{1,6}\s|(\*\*|__)[^*_]+(\*\*|__):?\s*$)/.test(line),
+    text: line.replace(/^\s*(#{1,6}|>)\s+/, "").replace(/^(\s*)[-*+]\s+(\[[ xX]\]\s+)?/, "$1• ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "").trimEnd(),
+  }));
+}
+/** Its first paragraph that says something: not a heading, nor only the number of another task. "" when there is none. */
+export function leadOf(markdown: string): string {
+  const found: string[] = [];
+  for (const { text, head } of linesOf(markdown)) {
+    const words = text.replace(/^\s*• /, "").trim(), empty = head || !/\p{L}/u.test(words) || /^([\p{L} ]{0,20}:?\s*)?([\w./-]*#\d+[\s,.;]*)+$/u.test(words) || /^(none|nenhum|nenhuma|n\/a)\.?$/i.test(words) || /^(https?:\S+|[\p{L} ]{1,30}:)$/u.test(words);
+    if (!empty) found.push(words); else if (found.length) break;
+  }
+  return found.join(" ");
+}
+
 /** What the driver writes in English about a task that cannot start or that stopped, in ant_farm/board.py. */
 const REASONS: [RegExp, string][] = [
   [/^waits for you$/, "Espera você"],

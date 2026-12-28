@@ -15,7 +15,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     defaultBranchRef { name }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
       totalCount
-      nodes { ...facts bodyText comments(last: 1) { nodes { createdAt bodyText } }
+      nodes { ...facts body comments(last: 1) { nodes { createdAt body } }
               timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } } }
     }
     ready: issues(first: 100, states: OPEN, labels: $ready, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -81,7 +81,7 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     return {
         "at": at, "base": base, "unreleased": unreleased,
         "release": release and {"tag": release["tagName"], "pre": release["isPrerelease"]},
-        "waiting": [_issue(node) | {"since": _labelled(node, labels["waits"]), "body": node["bodyText"][:600],
+        "waiting": [_issue(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"],
                                     "comment": _comment(node)} for node in raw["waiting"]["nodes"]],
         "ready": [_issue(node) for node in raw["ready"]["nodes"]],
         "issues": {number: _issue(raw[f"i{number}"]) for number in issues},
@@ -110,5 +110,5 @@ def _labelled(node: dict, label: str) -> datetime | None:
 
 def _comment(node: dict) -> dict | None:
     last = node["comments"]["nodes"]
-    return {"at": datetime.fromisoformat(last[0]["createdAt"]).astimezone(), "text": last[0]["bodyText"][:600]} \
+    return {"at": datetime.fromisoformat(last[0]["createdAt"]).astimezone(), "text": last[0]["body"]} \
         if last else None
