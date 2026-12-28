@@ -18,6 +18,7 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `worktrees` | Where the driver makes its worktrees, inside `root`. A folder there means that its issue was started, and paths are shown without it |
 | `stages` | How many stages a run has |
 | `driver` | Optional, with `records`. The command that opens the driver for a task, as a list: the whole path of an `.exe`, then its arguments, one with `{issue}` where the number goes. It runs in `root`, and never through a shell. Without it the window starts, stops and lets in nothing in this project, and says so |
+| `at_once` | Optional, a whole number. How many tasks may run at the same time in this project. Without it: 1 |
 | `publishes` | Optional. By label, the words that the dialog says of what a merge publishes. With no label of these on the task it says that nobody knows |
 | `ci` | Optional. `false`: GitHub runs no check for this project, so work can be let in without one, on the word of the driver that holds it, and the dialog says so. Without this key, no check on GitHub is a refusal |
 | `works` | Optional. The kind of work of a stage, by its number: `carrier` builds, `gardener` tests, `soldier` reviews, `scout` researches. A stage that is not here has no kind on screen |
@@ -28,6 +29,9 @@ Read once, when the window opens. Every key is needed but the ones marked option
 
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
 GitHub is shown then, and a notice says so.
+
+**On top, beside `projects`: `at_once`**, optional too: how many tasks may run at the same time on the whole computer, of all the projects together.
+Without it: 1. A start goes only when both numbers allow it.
 
 ## The settings
 
@@ -53,13 +57,14 @@ kept, and the file stays as it was until the person corrects or deletes it.
 `%USERPROFILE%\.ant-farm\acts.json`: what the person clicked, for every window of this computer. The text of an answer is not in it,
 only a mark to know the same one again, nor that of a step of a research. Ended ones stay a day, but the last 100 steps that were filed stay; the others up to 7 days, and so does a start that was refused
 after its click until the person saw it: the nest says it until its card shows, the task is asked for again, or it runs or is delivered all the same. What the last driver said while it was opened
-is in `driver.log` beside it. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
+is in `driver-<repo>-<issue>.log` beside it, one for each task, for a day at least. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
 
 | On screen | From | When it is not known |
 |---|---|---|
-| In the line, and who is in front | The locks of the followed projects and of the acts of the last day. **The line moves only while a window is open**, every 5 seconds. It goes on at the next opening, but a click older than a day starts nothing. A project whose GitHub does not answer keeps its place and lets the next one go | A lock that cannot be read is waited for |
+| In the line, and who is in front | The locks of the followed projects and of the acts of the last day, and the drivers that were just opened, against the two `at_once` of the config. A project that is full lets those of the others go. **The line moves only while a window is open**, every 5 seconds. It goes on at the next opening, but a click older than a day starts nothing. A project whose GitHub does not answer keeps its place and lets the next one go | A lock that cannot be read is waited for |
 | A start, or work let in | Done when the log of the task passed stage 2 since the driver was opened, or the ledger got a line that says it was merged. Refused when the driver ended before that, or an hour after it was opened without the lock: by then its process number may be of another program | The driver is open for 2 minutes and says nothing |
 | A start that waits for the limit, and its hour | The log says that the driver refused it only for the plan limit; the hour is the renewal in the last answer of the AI (below), when it is of the same window. It is opened again then, and those of the line go before meanwhile. A renewal more than a day after the click ends it (`limit_far`) | "Começa quando o limite renovar", and it is tried every half hour, up to a day from the click |
+| That the driver had no room: a shared file, every place taken, little memory | The log, by the words in `docs/driver.md`. It is opened again when a task that ran then in the project ends, or half an hour later (memory: 5 minutes; a shared file or a place, when no task runs there any more: a minute), up to a day from the click that put it in the line, and those of the line go before meanwhile | Other words are a refusal like any other, "O executor não aceitou" |
 | Before a click, that a start would wait | The newest reading of the plan limit is above the newest `cap` that a refusal in the logs of the project names. The driver writes it only when it refuses, so one that was changed since is not seen: the note says that it is of the last refusal | The button says nothing of the limit: the driver never said what it accepts |
 | A stop, an answer to a run | The receipt of the driver. An answer is refused before it is sent when the run was saved again since it was on screen: it may ask something else | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), or at once for a stop when the task runs again, and a new click can go |
 | An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
