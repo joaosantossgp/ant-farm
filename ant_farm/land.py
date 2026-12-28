@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from ant_farm import failures, records, shared
 from ant_farm.records import DAYS
-from ant_farm.board import ONE_UNREAD, Project, _active, _died, _one_unread, _split, _state, _titles, _waits
+from ant_farm.board import ONE_UNREAD, Project, _active, _closed, _died, _one_unread, _split, _state, _titles, _waits
 
 LOGS_EVERY_S = 30
 WORKS = {"carrier", "gardener", "soldier", "scout"}
@@ -126,7 +126,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     found = {
         "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in active],
         "waits": _waiting(project, kept, gh, active),
-        "failed": [{"issue": run["issue"], "title": run["title"], "why": why} for run in kept if (why := _failure(run, locks))]}
+        "failed": [{"issue": run["issue"], "title": run["title"], "why": why} for run in kept if (why := _failure(run, locks, gh))]}
     if gh and not unlisted:
         ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
         found |= {"queued": len(ready), "next": {key: ready[0][key] for key in ("issue", "title")} if ready else None}
@@ -172,9 +172,9 @@ def _waiting(project: Project, kept: list[dict], gh: dict | None, active: list[i
     return found
 
 
-def _failure(run: dict, locks: list[dict]) -> str | None:
-    """Why a saved run stopped, when it was the machine and not a doubt for the person."""
-    if _waits(run):
+def _failure(run: dict, locks: list[dict], gh: dict | None) -> str | None:
+    """Why a saved run stopped, when it was the machine and not a doubt for the person. One whose task is closed has nothing to try again."""
+    if _waits(run) or _closed(run, gh):
         return None
     return run["stopped"] or ("its process is gone" if any(lock["state"] == "dead" and lock["issue"] == run["issue"] for lock in locks) else None)
 

@@ -284,6 +284,21 @@ class Land(Demo):
         answer = self.land()
         self.assertEqual((answer["waits"], answer["failed"]), ([], [{"issue": 1, "title": "Paint door 1", "why": "the disk is full"}]))
 
+    def test_a_run_whose_task_is_closed_did_not_fail(self):
+        for issue in (1, 2):
+            self.save(issue, stopped="the disk is full", stopped_machine=True)
+        self.save(3)
+        self.lock(0, 3)
+        failed = lambda: sorted(item["issue"] for item in self.land()["failed"])  # noqa: E731
+        with mock.patch("ant_farm.records.pid_alive", return_value=False):
+            self.assertEqual(failed(), [1, 2, 3])  # GitHub was not read: nothing is left out
+            self.github(labels={2: ["size:s"]})
+            self.assertEqual(failed(), [1, 2, 3])  # nor what it did not tell of
+            self.github(labels={issue: ["size:s"] for issue in (1, 2, 3)})
+            for issue in (1, 3):
+                self.project.github["issues"][issue]["open"] = False
+            self.assertEqual(failed(), [2])
+
     def test_what_cannot_be_read_is_said(self):
         self.ledger(self.delivery(1, NOW), "{broken")
         (self.records / "runs/9").mkdir()

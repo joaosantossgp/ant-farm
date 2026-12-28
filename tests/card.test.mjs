@@ -55,6 +55,18 @@ test("how a task ended stays said after it left the screen, until it waits again
   assert.match(card(gone, { acts: [no("merged")] }), /Já entrou/); // it waited in the line, and no card was open when its turn came
 });
 
+test("a task that was delivered does not say an older ending too", { skip }, () => {
+  const at = (hour) => `2030-01-08T${hour}:00:00Z`, past = { issue: 5, title: "Paint", at: at(13) }, listed = { ...past, group: "done", why: null };
+  for (const kind of ["let_in", "answer", "start"]) for (const code of ["merged", "not_open", "pr_closed"]) for (const hour of [10, 14]) {
+    const acts = [act({ project: 15, kind, at: at(hour), state: "refused", why: { code } })], ends = /Já entrou|já foi fechada/;
+    assert.match(card(land(15), { acts }), ends);
+    for (const html of [card(land(15, { last: past }), { acts }), card(land(15), { acts, listed, listedAt: at(14) })]) {
+      assert.match(html, /Pronta há 2 h/);
+      assert.doesNotMatch(html, ends);
+    }
+  }
+});
+
 test("why a start was refused is on the card whatever the task is by now, until it is delivered", { skip }, () => {
   const no = (code) => ({ acts: [act({ project: 12, state: "refused", why: { code } })] }), at = land(12);
   const delivered = (at) => board({ delivered: [{ issue: 5, title: "Paint", pr: 9, at, how: null, minutes: 1, published: { state: "unknown" } }] });

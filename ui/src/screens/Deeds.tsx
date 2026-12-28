@@ -76,10 +76,10 @@ function Came({ act, told, now }: { act: Act; told: Told; now: Date }) {
 }
 
 /** How a task ended, when the last click on it was refused for that: the same refusal takes the task, and its `Deeds`, off the screen. And why
- * a start was refused, whatever the task is by now: the nest stops saying it when the card shows. */
-export function Ended({ land, lands, board, issue, acts, now }: Pick<Props, "land" | "lands" | "issue" | "acts" | "now"> & { board: Board | null }) {
+ * a start was refused, whatever the task is by now: the nest stops saying it when the card shows. `done`: the card says already that it was delivered. */
+export function Ended({ land, lands, board, issue, acts, now, done = false }: Pick<Props, "land" | "lands" | "issue" | "acts" | "now"> & { board: Board | null; done?: boolean }) {
   const { mine, over } = useKept(idOf(land, issue)), last = mine && follow({ ...mine, moment: null }, acts, ""), act = lastOfTask(acts, land.index, issue, last?.act ?? null, over);
-  return act?.state === "refused" && (["merged", "not_open", "pr_closed"].includes(act.why.code) || (act.kind === "start" && !wentOn(act, land, board))) ? <Came act={act} told={actOf(act, lands, land.index)} now={now} /> : null;
+  return act?.state === "refused" && !wentOn(act, land, board) && (["merged", "not_open", "pr_closed"].includes(act.why.code) ? !done : act.kind === "start") ? <Came act={act} told={actOf(act, lands, land.index)} now={now} /> : null;
 }
 
 /** What the person can do with a task, and what became of the last thing they did. Only a click does any of it. */
