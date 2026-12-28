@@ -10,7 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
-const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {};
+const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {}, { List, One } = can ? await vite.ssrLoadModule("/src/screens/Reports.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
@@ -237,6 +237,44 @@ test("the ideas of a project: what became of each, and what was written stays wh
   assert.match(panel({}), /<textarea[^>]*>Sell rain<\/textarea>.*title="the disk is full".*Não deu para guardar/s);
   assert.doesNotMatch(panel({}, land(1)), /Sell rain|Não deu/);
   for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));
+});
+
+const question = { text: "Which door?", options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };
+const research = (more) => ({ name: "2030-01-06-door.md", date: "2030-01-06", title: "Doors", question, steps: [], why: null, ...more }), noted = (variant, by = "owner") => ({ "research/2030-01-06-door.md": { variant, comment: "", picked_at: "2030-01-08T14:00:00Z", by, branch: null } });
+const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false };
+
+test("the researches of a project: which one waits for the person, and why there is none", { skip }, () => {
+  const list = (heard, picks = kept({}), more) => renderToStaticMarkup(createElement(List, { ...here, kept: picks, onOpen: none, heard: heard && { why: null, said: null, list: null, ...heard }, ...more })), says = (...of) => said(list(...of)).replace("Pesquisas Esc ", "");
+  const all = { list: [research({ name: "a.md", title: "Paint", date: "2030-01-08", question: null }), research(), research({ name: "b.md", title: null, date: null, question: null, why: "large" })] };
+  assert.equal(says(all), "Paint hoje Doors há 2 dias Espera você b.md sem data Grande demais para ler aqui, passa de 256 KB");
+  assert.equal(list(all).match(/text-need/g).length, 1);
+  assert.match(says(all, kept(noted("Red"))), /Doors há 2 dias Respondida: Red/);
+  assert.doesNotMatch(list(all, kept(noted("Red"))), /text-need/);
+  assert.match(says(all, kept(noted("Green"))), /Espera você/); // the question changed, and has no such option now
+  assert.doesNotMatch(says(all, kept(null)), /Espera você|Respondida/); // the answers are on their way
+  assert.match(says(all, kept(null, "broken")), /O que você já respondeu não pôde ser lido broken/);
+  assert.equal(says(null), "Lendo as pesquisas");
+  for (const none of [{ list: [] }, { why: "no_folder" }]) assert.equal(says(none), "Nenhuma pesquisa neste projeto ainda");
+  assert.equal(says({ why: "no_branch" }), "Este computador ainda não baixou este projeto do GitHub");
+  assert.equal(says({ why: "failed", said: "git timed out" }), "As pesquisas não foram lidas git timed out");
+  assert.match(says({ list: [] }, kept({}), { behind: true }), /O GitHub tem mudanças mais novas/);
+});
+
+test("a research shows first what is needed to decide, as text, and its answer can be changed", { skip }, () => {
+  const one = (more, picks = kept({}), heard) => renderToStaticMarkup(createElement(One, { ...here, kept: picks, onBack: none, onAnswer: none, heard: { why: null, said: null, research: research({ part: "Two doors.", next: "- Paint it: it is seen", rest: "## Sources\n\n[A guide](https://example.com/a) and https://example.com/b <b>x</b>", ...more }), ...heard } }));
+  const html = one(), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);
+  assert.match(said(html), /^Pesquisas Esc Doors há 2 dias Two doors\. Which door\? Blue It is cold Red · recomendada It is warm It is seen\. Responder Fica neste computador, para um agente ler\. Não vai ao GitHub e não aprova nada\. Próximos passos • Paint it: it is seen Sources A guide and https:\/\/example\.com\/b &lt;b&gt;x&lt;\/b&gt;$/);
+  assert.doesNotMatch(html, /<a |href/);
+  assert.ok(!lit(html) && !/aria-pressed="true"/.test(html)); // nothing is chosen for the person
+  const answered = one({}, kept(noted("Blue")));
+  assert.match(said(answered), /Você respondeu: Blue , há 1 h/);
+  assert.match(answered, /aria-pressed="true"(?:(?!<\/button>).)*Blue/s);
+  assert.ok(buttons(answered).includes("Responder") && !lit(answered)); // it is lit when another option is clicked
+  assert.match(said(one({}, kept(noted("Blue", "agent")))), /Um agente anotou: Blue/);
+  assert.match(said(one({ question: { text: "Which?\n\n- A: one", options: [], recommended: null, why: null } })), /Which\? • A: one A pergunta veio sem opções para clicar/);
+  assert.match(said(one({ part: "", question: null, next: "" })), /não tem a parte em português, para decidir\. Sources/);
+  for (const [why, words] of [["large", "Grande demais para ler aqui, passa de 256 KB"], ["no_such", "Esta pesquisa não está mais no projeto"], ["failed", "A pesquisa não foi lida no git"]])
+    assert.equal(said(one({}, kept({}), { why, said: why === "failed" ? "no git" : null, research: null })), `Pesquisas Esc ${words}`);
 });
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {

@@ -1,7 +1,8 @@
-"""Dev mode only: the owner's picks, the queue of decisions, and how an agent's command reaches the page.
+"""The owner's picks, the queue of decisions, and how an agent's command reaches the page. For dev mode, but for the answer to a research,
+which is a pick too.
 
 In the folder of `ant_farm.shared`:
-  picks.json                         {prototype: {"variant", "comment", "picked_at", "by", "branch"}}
+  picks.json                         {prototype, or "research/<name of the file>": {"variant", "comment", "picked_at", "by", "branch"}}
   queue.json                         {"items": [{"id", "title", "note"?, "prototype"?, "state"}]}
   lock                               empty, held by the process that changes one of these or takes a command
   windows/<pid>/window.json          {"root", "config"} of an open window, written by `listen` in __main__.py
