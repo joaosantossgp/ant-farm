@@ -220,10 +220,28 @@ class Land(Demo):
         self.assertIn("line 2", answer["problem"])
         self.assertIn("#9", answer["problem"])
         self.assertEqual(answer["week"][-1], 1)
-        (self.records / "ledger.jsonl").unlink()
+
+    def test_no_ledger_before_the_first_run_ends_is_not_a_failure(self):
+        self.lock(os.getpid(), 7)
+        answer, shown = self.land(seven_day=0.01), self.project.board()
+        self.assertEqual((answer["driver"], answer["problem"], answer["last"], answer["week"]), ("running", None, None, [0] * 7))
+        self.assertEqual(answer["spent"], {"week": 0, "week_share": None, "tasks": 0})
+        self.assertEqual((shown["notices"], shown["delivered"], shown["last_run"]), ([], [], None))
+
+    def test_no_records_folder_is_said_without_its_path(self):
+        self.project.folder = self.root / "gone"
         answer = self.land()
-        self.assertIn("ledger could not be read", answer["problem"])
-        self.assertEqual((answer["week"], answer["last"], answer["spent"]["week"]), ([None] * 7, None, None))
+        self.assertEqual((answer["problem"], self.project.board()["error"]), ("The records folder does not exist",) * 2)
+        self.assertEqual((answer["driver"], answer["week"]), ("unreadable", [None] * 7))
+
+    def test_a_ledger_that_cannot_be_read_is_said_without_its_path(self):
+        locked = PermissionError(13, "Access is denied", str(self.records / "ledger.jsonl"))
+        with mock.patch.object(self.project.files, "get", side_effect=locked):
+            answer, shown = self.land(), self.project.board()
+        self.assertEqual((answer["problem"], answer["week"], answer["last"], answer["spent"]["week"]),
+                         ("The ledger could not be read: Access is denied", [None] * 7, None, None))
+        self.assertEqual([(notice["title"], notice["details"]) for notice in shown["notices"]], [("The ledger could not be read", "Access is denied")])
+        self.assertIsNone(shown["delivered"])
 
     def test_a_list_that_was_cut_is_said(self):
         self.ledger("")

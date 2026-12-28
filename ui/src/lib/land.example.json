@@ -181,7 +181,7 @@
       "about": "Trilhas a pé",
       "driver": "unreadable",
       "can_start": true,
-      "problem": "The records folder does not exist: X:\\mapa\\logs",
+      "problem": "The records folder does not exist",
       "cut": [],
       "running": [],
       "waits": [
