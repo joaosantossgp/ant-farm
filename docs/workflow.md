@@ -28,7 +28,12 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 4. Every check runs on GitHub, for each push of a pull request (`checks`). Run here the tests of what you
    change; all of them, when you want to know before the push: `.\.venv\Scripts\python.exe tests/check.py`,
    which in a new worktree needs `npm --prefix ui ci` first.
-5. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
+5. A pull request that changes `ui/` also gets pictures of the page (`pictures`): the land, the land from near and a nest with its card, in
+   both modes, in the smallest and the usual window, always with invented projects. They are a file to download at the end
+   of that run, and an error in the page fails it. **What only the laptop shows, and is still looked at there:** the real window
+   (what Python answers, the private address, the dialog of Windows), its memory (`tests/measure_window.py`), and how the movement feels.
+   A state that no picture has is looked at there too.
+6. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
 
 ## Merge
 
@@ -36,6 +41,7 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
   and not the author's opinion. The findings go in the pull request, each one corrected or answered.
   A change of wording in documents that are not rules needs no separate reader.
 - **An agent merges by itself** when `main` has been merged in, `checks` is green on the last commit,
+  and so is `pictures` when the pull request changes a path that starts it (`.github/workflows/pictures.yml`),
   the findings are settled and nothing on screen changed.
 - **A change from outside always waits for the owner,** also when `checks` is green: a fork brings its own tests and
   its own workflow. Read it with `gh pr diff`, and never check it out here: the hooks and the tests of its branch
