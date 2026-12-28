@@ -3,13 +3,14 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { Failure } from "@/components/Failure";
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
-import { useFocusBack } from "@/components/useFocusBack";
-import { changeOf, isOpen } from "@/lib/acts";
-import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Running, type TaskText } from "@/lib/bridge";
+import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
+import { changeOf, isOpen, oneClick } from "@/lib/acts";
+import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Question, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
+import { move, pick, placeOf, saidOf } from "@/lib/interview";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
-import { Deeds, Ended, idOf, useDraft, type Writing } from "./Deeds";
+import { Deeds, Ended, idOf, Quiet, useDraft, type Writing } from "./Deeds";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -58,13 +59,13 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
   );
 }
 
-/** The options of a question. A click picks one, and a second click on it lets it go (null). `whole` and `tight`: as in `Asked`. */
-export function Options({ question, picked, whole, tight = 0, onPick }: { question: NonNullable<Land["waits"][number]["question"]>; picked: string | null; whole: boolean; tight?: number; onPick: (name: string | null) => void }) {
+/** The options of a question. `onPick` hears each click, also on the one that is picked. `whole`, `tight` and `held`: as in `Asked`. */
+export function Options({ question, picked, whole, tight = 0, held, onPick }: { question: Question; picked: string | null; whole: boolean; tight?: number; held?: boolean; onPick: (name: string) => void }) {
   return (
     <ul aria-label="Opções" className="grid gap-[0.5rem]">
       {question.options.map(({ name, meaning }) => (
         <li key={name}>
-          <button type="button" aria-pressed={name === picked} onClick={() => onPick(name === picked ? null : name)} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
+          <button type="button" aria-pressed={name === picked} disabled={held} onClick={oneClick(() => onPick(name))} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors enabled:hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
             <i aria-hidden="true" className={`mt-[0.3em] grid h-[0.95rem] w-[0.95rem] shrink-0 place-items-center rounded-full border ${name === picked ? "border-hot" : "border-edge"}`}>{name === picked ? <i className="h-[0.45rem] w-[0.45rem] rounded-full bg-hot" /> : null}</i>
             <span className="min-w-0"><b className="font-semibold">{name}</b>{name === question.recommended ? <span className="text-hot"> · recomendada</span> : null}
               {meaning && (whole || tight < 2) ? <span className={`text-soft ${whole ? "block" : tight ? "line-clamp-1" : "line-clamp-2"}`}>{meaning}</span> : null}</span>
@@ -76,15 +77,16 @@ export function Options({ question, picked, whole, tight = 0, onPick }: { questi
 }
 
 const LINES = ["line-clamp-3", "line-clamp-2", "line-clamp-2"];
-/** What waits for the person, at a glance, or `whole`. A click on an option picks it for the answer. `tight`: how much less room there is, 0 to 2.
- * `read`: the text of the task and its comments are below, whole, so they are not here. */
-function Asked({ land, board, issue, whole, read, tight, now, writing: { draft, write } }: { land: Land; board: Board | null; issue: number; whole: boolean; read: boolean; tight: number; now: Date; writing: Writing }) {
-  const wait = land.waits.find((task) => task.issue === issue)!, need = needOf(board, issue), { question } = wait, lines = whole ? "" : LINES[tight];
+/** What waits for the person, at a glance, or `whole`: of several questions, one. A click on an option picks it for the answer. `tight`: how much less room there is, 0 to 2.
+ * `read`: the text of the task and its comments are below, whole, so they are not here. `held`: an act is on its way, and nothing can be said until it ends. */
+function Asked({ land, board, issue, whole, read, tight, held, now, writing: { draft, write } }: { land: Land; board: Board | null; issue: number; whole: boolean; read: boolean; tight: number; held: boolean; now: Date; writing: Writing }) {
+  const wait = land.waits.find((task) => task.issue === issue)!, need = needOf(board, issue), place = placeOf(draft, wait), question = wait.questions[place], { picked, taken } = saidOf(draft, wait)[place], lines = whole ? "" : LINES[tight];
   if (question) {
     return (
       <>
+        {wait.questions.length > 1 ? <div className="flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {wait.questions.length}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => write(move(draft, wait, -1))}>Anterior</Quiet> : null}</div> : null}
         <h3 className={`select-text text-[1.5rem]/[1.25] font-semibold wrap-anywhere ${lines}`}>{question.text}</h3>
-        <Options question={question} picked={draft.picked} whole={whole} tight={tight} onPick={(picked) => write({ picked })} />
+        <Options key={place} question={question} picked={picked} whole={whole} tight={tight} held={held} onPick={(name) => write(pick(draft, wait, name))} />
         {question.why && whole ? <Said>{question.why}</Said> : null}
       </>
     );
@@ -172,13 +174,16 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current });
-  const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), [tight, setTight] = useState(0), words = useRef<HTMLDivElement>(null);
-  const writing = useDraft(idOf(land, issue), wait), can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
+  const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), words = useRef<HTMLDivElement>(null);
+  const writing = useDraft(idOf(land, issue)), place = wait ? placeOf(writing.draft, wait) : 0, [less, setLess] = useState({ place, by: 0 }), tight = less.place === place ? less.by : 0; // each question has its own room
+  const can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
   const going = acts.some((act) => act.project === land.index && act.issue === issue && isOpen(act)); // and then it can be taken out of the line, whatever the task is by now
   const acting = !board?.replay && issue > 0 && (going || (wait ? land.can_start || wait.conversation === null : state === "queued" ? can : land.can_start && (state === "runs" || state === "failed")));
   useLayoutEffect(() => { // at a glance nothing scrolls: in a low window, or with large letters, less of it shows
-    if (wait && !whole && tight < 2 && words.current!.scrollHeight > words.current!.clientHeight + 1) setTight(tight + 1);
+    if (wait && !whole && tight < 2 && words.current!.scrollHeight > words.current!.clientHeight + 1) setLess({ place, by: tight + 1 });
   });
+  useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
+  useFocusKept(words); // the option that was clicked goes away with its question
   const see = (
     <>
       <OpenOnGitHub quiet={acting} onAway={onAway} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
@@ -193,8 +198,8 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
       </header>
       {/* In a low window these words give their room to the steps, but not a question nor the whole text: then the card scrolls. */}
-      <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : undefined}>
-        {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} now={now} writing={writing} /> : null}
+      <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : wait && wait.questions.length > 1 ? -1 : undefined}>
+        {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} held={going || writing.sending} now={now} writing={writing} /> : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}

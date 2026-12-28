@@ -122,6 +122,7 @@ export type NoBoard = { stamp: string; error: string; projects: string[] };
 
 /** What an agent does in a stage, by the table `works` of the config. */
 export type Work = "carrier" | "gardener" | "soldier" | "scout";
+export type Question = { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null };
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
  * every state is in ui/src/lib/land.example.json. */
 export type Land = {
@@ -149,8 +150,8 @@ export type Land = {
     /** Goes back in an `answer`, as it came. */
     since: string | null;
     pr: number | null;
-    /** Of the saved run, or, with no run, the one written in the last comment by somebody of the repository. */
-    question: { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null } | null;
+    /** The one of the saved run, or, with no run, the 1 to 8 written in the last comment by somebody of the repository, in their order. Empty: none. */
+    questions: Question[];
     /** Goes back in an `answer`: which conversation of the saved run asks. null: there is no run, and an answer goes to GitHub. */
     conversation: string | null;
     /** Goes back in a `let_in`: the last commit of `pr` at the last look at GitHub. null: not read, so nothing can be let in. */
@@ -271,7 +272,7 @@ export type Idea = { id: string; repo: string; text: string; at: string; became:
  * its words are in `text`. `steps` null: it has words there, in another form. `why` "large": nothing in it was read, so the others are not known.
  * All of it is data: drawn as text, never followed. */
 export type Research = {
-  name: string; date: string | null; title: string | null; question: Land["waits"][number]["question"];
+  name: string; date: string | null; title: string | null; question: Question | null;
   steps: { title: string; changes: string | null }[] | null; why: "large" | null;
 };
 /** Of the main branch as this computer last fetched it. `said`: the words of git, when `why` is "failed". `list` is null when `why` is not. */
