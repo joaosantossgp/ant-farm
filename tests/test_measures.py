@@ -205,6 +205,16 @@ class Measures(unittest.TestCase):
             rows, problems = measures.measure([mine, other])
         self.assertEqual((rows[0]["overlapped"], problems), (None, ["two: the log of #3 could not be read: Access is denied"]))
 
+    def test_a_log_that_could_not_be_read_once_leaves_no_short_figure_for_good(self):
+        killed = "08:00:00 --- 2030-01-01, issue #7\n08:00:00 stage 7 started: Wait for the checks\n08:10:00 stage 7 done\n"  # it left no line
+        project = self.project(TOOK, {7: killed + LOG})
+        with mock.patch.object(project, "_log", side_effect=PermissionError(13, "Access is denied")):
+            (row,), _ = measures.update([project])
+        short = ("memory_mb", "checks_minutes", "refused", "findings", "points_five_hour")
+        self.assertEqual(([row[name] for name in short], row["files"]), ([None] * 5, 6))
+        (row,), _ = measures.update([project])
+        self.assertEqual((row["output"], row["starts"], row["memory_mb"], row["points_five_hour"]), (80, 3, None, None))
+
     def test_a_broken_line_and_a_project_without_a_driver_leave_the_others(self):
         rows, problems = measures.measure([self.project(["{broken", *TWO], {7: LOG}), Project(self.config("quiet", driver=False))])
         self.assertEqual([(row["number"], row["overlapped"]) for row in rows], [(7, None)])  # nobody knows when the broken one ran

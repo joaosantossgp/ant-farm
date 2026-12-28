@@ -137,7 +137,8 @@ of the ledger is not in it up to its end (5 minutes of slack). Then every figure
 
 **Where the ledger and the log say the same thing, the ledger wins:** `ai`, `stages`, `refused`, `refused_by_tool` and `reviews`. The log is for what the ledger does not say, as in
 the lines of before 2026-12-28. What a run took (`docs/driver.md`) is of that run alone, so a figure of the whole task needs it in the line of every run: without one, or with a start that
-was killed and left no line, the ledger does not say it. A row kept before these fields has none of them, and that is "not known" too. `usage` of the ledger is not used here: it does not say whether the reviews are in it.
+was killed and left no line, the ledger does not say it. While the log is there and cannot be read, nobody knows of such a start: these figures and the points
+are null, and the next command that can read it replaces the row. A row kept before these fields has none of them, and that is "not known" too. `usage` of the ledger is not used here: it does not say whether the reviews are in it.
 
 | Field | From | Null when |
 |---|---|---|

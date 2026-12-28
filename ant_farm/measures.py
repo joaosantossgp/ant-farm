@@ -194,13 +194,14 @@ def _points(window: str, runs: list[tuple[datetime, datetime]], found: list[tupl
     return round(points, 1) if runs else None
 
 
-def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool | None) -> dict:
+def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool | None, unread: bool) -> dict:
+    """`unread`: its log is there and could not be read, so nobody knows of a killed start."""
     own, starts = [row for row in rows if not _by_other(row)], _starts(lines)
     last, runs = [row for row in rows if row["result"].startswith("merged")][-1], _runs(rows, starts)
     # Every run of the ledger must be in the log up to its end. Else its figures would be short, and none is given.
     whole = bool(starts) and all(any(start[0]["at"] < row["ended"] <= start[-1]["at"] + SLACK for start in starts) for row in own)
     # A killed start is only in the log. With one, what the lines of the ledger add up to is short.
-    lined = all(any(start[0]["at"] < row["ended"] and row["started"] <= start[-1]["at"] for row in own) for start in starts)
+    lined = not unread and all(any(start[0]["at"] < row["ended"] and row["started"] <= start[-1]["at"] for row in own) for start in starts)
     said = {name: value for name, value in _of_ledger(rows, own if lined else []).items() if value is not None}
     if _by_other(last):  # when the driver saw it: the log has no other hour
         merged = next((line["at"] for line in reversed(lines) if line["text"].startswith("merged: PR #")), None)
@@ -220,7 +221,7 @@ def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool
            "green_minutes": round((merged - green[-1]).total_seconds() / 60, 2) if green else None,
            "starts": max(len(starts), len(own)) or None,
            **dict.fromkeys((*OF_LOG, *OF_LEDGER)), **(_of_log(starts) if whole else {}), **said,  # the ledger wins
-           **{name: _points(window, runs, found) for window, name in POINTS.items()},
+           **{name: None if unread else _points(window, runs, found) for window, name in POINTS.items()},
            "overlapped": None if alone is None else not alone}
     part = [] if whole else ["part of the log" if starts else "log"]
     return row | {"missing": part + [name for name, value in row.items() if value is None]}
@@ -230,6 +231,7 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
     """The row of each finished task whose records are there, and what could not be read."""
     tasks: dict[tuple[str, int], tuple[list[dict], list[dict]]] = {}
     problems, unread = [], False
+    closed: set[tuple[str, int]] = set()  # the tasks whose log is there and could not be read
     for project in projects:
         name = project.config["name"]
         if project.folder is None:
@@ -254,6 +256,7 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
                 why = records.reason(exc) if isinstance(exc, OSError) else "it has a time that does not exist"
                 problems.append(f"{name}: the log of #{issue} could not be read: {why}")
                 lines, unread = [], True  # a killed start is only there
+                closed.add((project.config["repo"], issue))
             tasks[project.config["repo"], issue] = [row for row in rows if row["issue"] == issue], lines
     runs = {task: _runs(rows, _starts(lines)) for task, (rows, lines) in tasks.items()}
 
@@ -264,7 +267,7 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
             return False
         return None if unread or not runs[task] else True
 
-    return [_row(*task, rows, lines, alone(task)) for task, (rows, lines) in tasks.items()
+    return [_row(*task, rows, lines, alone(task), task in closed) for task, (rows, lines) in tasks.items()
             if any(row["result"].startswith("merged") for row in rows)], problems
 
 
