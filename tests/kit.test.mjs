@@ -308,6 +308,10 @@ test("what was said to other questions is never taken for an answer to these wit
     assert.deepEqual([isOlder(draft, now), placeOf(draft, now)], [true, 0]);
     assert.ok(isOlder(pick(draft, now, "Blue"), now)); // one new answer does not make the other new
   }
+  // taken from a recommendation that is another one now: it is open again, and what the person chose stays
+  const rest = decideRest(pick(UNSAID, before, "Blue"), before), turned = asks(["A?", "B?"].map((text) => question(text, "Red")));
+  assert.deepEqual(saidOf(rest, turned).map(({ picked, taken }) => [picked, taken]), [["Blue", false], [null, false]]);
+  assert.deepEqual([textOf(rest, turned), saidOf(decideRest(rest, turned), turned)[1].picked], [null, "Red"]);
   const other = asks([{ ...question("D?"), options: [{ name: "Yes", meaning: "Yes" }], recommended: null }]);
   assert.ok(!isOlder(draft, other) && !isOlder(pick(draft, other, "Yes"), other)); // nothing of before is left
 });

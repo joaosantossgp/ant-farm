@@ -16,10 +16,11 @@ const isBlank = ({ picked, text }: Said) => !picked && !text.trim();
 
 /** Which question is on the card. Others that came in their place begin at the first. */
 export const placeOf = ({ at }: Draft, wait: Wait) => (at?.on === keyOf(wait) ? at.place : 0);
-/** What was said to each of the questions that wait now. An option that a question does not have was picked for another one. */
+/** What was said to each of the questions that wait now. An option that a question does not have was picked for another one,
+ * and one that was taken holds only while it is the recommended one. */
 export const saidOf = ({ said }: Draft, { questions }: Wait): Said[] => Array.from({ length: questions.length || 1 }, (_, place) => {
-  const one = said[place] ?? BLANK;
-  return questions[place]?.options.some(({ name }) => name === one.picked) ? one : { ...BLANK, text: one.text };
+  const one = said[place] ?? BLANK, asked = questions[place];
+  return asked?.options.some(({ name }) => name === one.picked) && (!one.taken || one.picked === asked.recommended) ? one : { ...BLANK, text: one.text };
 });
 /** It was said to what waited before, so only a click that says so sends it. The questions count too: in a comment they can change while the label, and
  * so `since`, stays. */

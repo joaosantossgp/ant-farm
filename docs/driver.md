@@ -149,8 +149,9 @@ A task without a run has no driver to answer to: the answer is a comment on its 
 In place of the one, the block may hold a list of 1 to 8 of them, `[{...}, {...}]`: the window shows one at a time, in their order, and sends all the
 answers in one comment. The state of a run holds one question, never a list.
 
-It counts only in the newest comment by somebody who may write in the repository, once and whole, each question of a list too: else the task shows
-as one with only the label. The answer begins with the text of the question, quoted. To a list, each answer comes under its question,
+It counts only in the newest comment by somebody who may write in the repository, once and whole, each question of a list too, and with
+at most 8,000 characters in their `text` together, because the answer quotes it: else the task shows as one with only the label. The answer begins
+with the text of the question, quoted. To a list, each answer comes under its question,
 `Question 2 of 5`, and a last line names the ones whose option was taken from the recommendation and not chosen by the person. A new question needs
 the label to be put on again: after an answer it is gone.
 

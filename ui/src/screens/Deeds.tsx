@@ -28,9 +28,12 @@ function useKept(id: string): Kept {
 /** The answers sent from here whose end was not seen yet, by the id of the act. */
 const answers = new Set<string>();
 
-/** What was said and not sent. Its steps are in `ui/src/lib/interview.ts`. */
-export type Writing = { draft: Draft; write: (draft: Draft) => void };
-export const useDraft = (id: string): Writing => ({ draft: useKept(id).draft, write: (draft) => keep(id, { draft }) });
+/** What was said and not sent. Its steps are in `ui/src/lib/interview.ts`. `sending`: a click made here is on its way, maybe with it. */
+export type Writing = { draft: Draft; sending: boolean; write: (draft: Draft) => void };
+export function useDraft(id: string): Writing {
+  const { draft, busy, mine } = useKept(id);
+  return { draft, sending: busy !== null || (mine !== null && isOpen(mine.act)), write: (draft) => keep(id, { draft }) };
+}
 
 type Clicked = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & { onClick: () => void };
 export const Quiet = ({ onClick, ...rest }: Clicked) => <button type="button" onClick={oneClick(onClick)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px] disabled:text-soft disabled:no-underline" {...rest} />;

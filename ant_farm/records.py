@@ -35,6 +35,7 @@ _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 
 VERSION = 1  # of the standard in docs/driver.md
 QUESTIONS = 8  # the most that one comment can ask
+ASKED_LIMIT = 8_000  # characters of their texts together: the answer quotes them, and must fit in TEXT_LIMIT of acts.py
 DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
 WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
 START_STAGE = 3  # makes the branch and the work folder, once for each run: one that goes on does not pass it again
@@ -442,7 +443,7 @@ def _question(asked: object) -> dict | None:
 
 
 def written_questions(comment: str) -> list[dict]:
-    """The questions in a comment, as docs/driver.md writes them, when their block is there once and each one is whole."""
+    """The questions in a comment, as docs/driver.md writes them, when their block is there once, each one is whole and an answer can quote them."""
     lines = [line.rstrip() for line in comment.split("\n")]  # what is indented stays so: GitHub draws it as an example
     if lines.count("```question") != 1:
         return []
@@ -452,7 +453,7 @@ def written_questions(comment: str) -> list[dict]:
     except (ValueError, RecursionError):  # it never ends, or it is no JSON
         return []
     found = [_question(one) for one in (asked if isinstance(asked, list) else [asked])]
-    return found if len(found) <= QUESTIONS and all(found) else []
+    return found if len(found) <= QUESTIONS and all(found) and sum(len(one["text"]) for one in found) <= ASKED_LIMIT else []
 
 
 def run_folders(folder: Path) -> dict[int, str]:

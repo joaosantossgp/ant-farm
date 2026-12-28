@@ -95,6 +95,14 @@ test("of several questions the card has one, and only the last one sends", { ski
   assert.match(third, /disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s);
   assert.deepEqual(acts(show(full)), ["Anterior", "Responder"]);
   assert.doesNotMatch(card(at), /disabled=""/);
+  // on its way: nothing of it changes, by the click alone or by the list of acts
+  const sent = act({ project: 14, kind: "answer" }), still = (html) => !buttons(html).includes("Anterior") && html.match(/<button[^>]*aria-pressed[^>]*>/g).every((button) => button.includes('disabled=""'));
+  assert.ok(!still(card(at)) && still(card(at, { acts: [sent] })));
+  for (const more of [{ busy: "answer" }, { busy: null, mine: { act: sent, listed: false, moment: null } }]) {
+    keep(idOf(at, 5), more);
+    assert.ok(still(card(at)));
+  }
+  keep(idOf(at, 5), { mine: null });
   // others in their place: from the first again, and nothing goes without a word
   const others = show(full, land(14, { can_start: false, driver: "none", waits: [{ ...asks, questions: ["Lamp?", "Bell?"].map(question) }] }));
   assert.match(others, /Pergunta 1 de 2.*Lamp\?.*As perguntas agora são outras/s);

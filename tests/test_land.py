@@ -197,6 +197,11 @@ class Land(Demo):
             found = self.written(f"```question\n{json.dumps(asked)}\n```")
             self.assertEqual((found["kind"], found["questions"]), ("question", asked), count)
 
+    def test_questions_too_long_for_the_answer_to_quote_are_none(self):
+        for last, kind in ((1_000, "question"), (1_001, "label")):
+            asked = [QUESTION | {"text": "x" * size} for size in [1_000] * 7 + [last]]
+            self.assertEqual(self.written(f"```question\n{json.dumps(asked)}\n```")["kind"], kind)
+
     def test_a_written_question_that_is_not_whole_or_not_of_the_project_is_none(self):
         whole = f"```question\n{json.dumps(QUESTION)}\n```"
         lost = {key: value for key, value in QUESTION.items() if key != "options"}

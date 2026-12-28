@@ -61,18 +61,18 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
 
 const LINES = ["line-clamp-3", "line-clamp-2", "line-clamp-2"];
 /** What waits for the person, at a glance, or `whole`: of several questions, one. A click on an option picks it for the answer. `tight`: how much less room there is, 0 to 2.
- * `read`: the text of the task and its comments are below, whole, so they are not here. */
-function Asked({ land, board, issue, whole, read, tight, now, writing: { draft, write } }: { land: Land; board: Board | null; issue: number; whole: boolean; read: boolean; tight: number; now: Date; writing: Writing }) {
+ * `read`: the text of the task and its comments are below, whole, so they are not here. `held`: an act is on its way, and nothing can be said until it ends. */
+function Asked({ land, board, issue, whole, read, tight, held, now, writing: { draft, write } }: { land: Land; board: Board | null; issue: number; whole: boolean; read: boolean; tight: number; held: boolean; now: Date; writing: Writing }) {
   const wait = land.waits.find((task) => task.issue === issue)!, need = needOf(board, issue), place = placeOf(draft, wait), question = wait.questions[place], { picked, taken } = saidOf(draft, wait)[place], lines = whole ? "" : LINES[tight];
   if (question) {
     return (
       <>
-        {wait.questions.length > 1 ? <div className="flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {wait.questions.length}{taken ? ", pela recomendação" : ""}</p>{place ? <Quiet onClick={() => write(move(draft, wait, -1))}>Anterior</Quiet> : null}</div> : null}
+        {wait.questions.length > 1 ? <div className="flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {wait.questions.length}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => write(move(draft, wait, -1))}>Anterior</Quiet> : null}</div> : null}
         <h3 className={`select-text text-[1.5rem]/[1.25] font-semibold wrap-anywhere ${lines}`}>{question.text}</h3>
         <ul aria-label="Opções" className="grid gap-[0.5rem]">
           {question.options.map(({ name, meaning }) => (
             <li key={`${place} ${name}`}>
-              <button type="button" aria-pressed={name === picked} onClick={oneClick(() => write(pick(draft, wait, name)))} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
+              <button type="button" aria-pressed={name === picked} disabled={held} onClick={oneClick(() => write(pick(draft, wait, name)))} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors enabled:hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
                 <i aria-hidden="true" className={`mt-[0.3em] grid h-[0.95rem] w-[0.95rem] shrink-0 place-items-center rounded-full border ${name === picked ? "border-hot" : "border-edge"}`}>{name === picked ? <i className="h-[0.45rem] w-[0.45rem] rounded-full bg-hot" /> : null}</i>
                 <span className="min-w-0"><b className="font-semibold">{name}</b>{name === question.recommended ? <span className="text-hot"> · recomendada</span> : null}
                   {meaning && (whole || tight < 2) ? <span className={`text-soft ${whole ? "block" : tight ? "line-clamp-1" : "line-clamp-2"}`}>{meaning}</span> : null}</span>
@@ -192,7 +192,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       </header>
       {/* In a low window these words give their room to the steps, but not a question nor the whole text: then the card scrolls. */}
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : wait && wait.questions.length > 1 ? -1 : undefined}>
-        {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} now={now} writing={writing} /> : null}
+        {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} held={going || writing.sending} now={now} writing={writing} /> : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
