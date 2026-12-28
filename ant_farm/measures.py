@@ -21,6 +21,7 @@ from ant_farm import kept, records, shared
 from ant_farm.board import Project
 
 FEW = 5  # tasks: under it a summary says nothing
+DAYS = 30  # of `lately`, today included, and of the days before that it is compared with
 SLACK = timedelta(minutes=5)  # how long before the end of its run a whole log can have its last line
 AUTHOR = "Author session"
 TOKENS = ("input", "cache_read", "cache_write", "output")
@@ -260,9 +261,12 @@ def _group(rows: list[dict]) -> dict:
     again = [row["starts"] > 1 for row in rows if row.get("starts") is not None]
     either = [bool(row.get("corrections")) or (row.get("starts") or 0) > 1 for row in rows
               if row.get("corrections") is not None and row.get("starts") is not None]
+    # Without a whole log nobody knows whether a task waited, and one that somebody else merged has not the hour of its merge.
+    waits = [row.get("green_minutes") for row in rows if row.get("how") == "merged" and (row.get("green_minutes") is not None or row.get("stages") is not None)]
     return found | {
+        "beside": sum(row["overlapped"] is True for row in rows), "waited": _spread([wait for wait in waits if wait is not None]) | {"of": len(waits)},
         "stages": {"tasks": len(staged), "parts": {number: minutes / whole for number, minutes in sorted(total.items(), key=lambda one: int(one[0]))}
-                   if len(staged) >= FEW and whole else None},
+                   if len(staged) >= FEW and whole else None, "minutes": whole / len(staged) if len(staged) >= FEW else None},
         **{name: {"tasks": sum(those), "of": len(those)} for name, those in (("corrected", corrected), ("started_again", again), ("either", either))}}
 
 
@@ -276,6 +280,26 @@ def summary(rows: list[dict]) -> dict:
     rows = [row | {"weight": row[COST] / middle[row["project"]] if row.get(COST) is not None and middle[row["project"]] else None} for row in rows]
     return {name: {key: _group([row for row in rows if of(row) == key]) for key in sorted({of(row) for row in rows})}
             for name, of in (("projects", lambda row: row["project"]), ("months", lambda row: _day(row)[:7]))}
+
+
+def lately(projects: list[Project], project: Project, now: datetime) -> dict:
+    """Brings the table up to date, and gives the summary of `project` for the last DAYS days and for the DAYS before. `stages`: their names, by the newest
+    log that says each. `problems`: what of its records was not read. `others`: the projects of which nobody knows what ran beside, for the same reason."""
+    rows, problems = update(projects)
+    rows = [row for row in rows if row["project"] == project.config["repo"]]
+    first, before = ((now.date() - timedelta(days=days - 1)).isoformat() for days in (DAYS, 2 * DAYS))
+    names: dict[str, str] = {}
+    for row in rows:
+        try:
+            lines = project._log(project.folder, row["number"])
+        except (OSError, ValueError):
+            continue  # it is gone, or `problems` says why
+        names |= {stage[1]: stage[2] for line in lines if (stage := records._STAGE.match(line["text"]))}
+    own = f"{project.config['name']}: "
+    return {"at": now.isoformat(), "last": _group([row for row in rows if _day(row) >= first]), "before": _group([row for row in rows if before <= _day(row) < first]),
+            "stages": names, "problems": [problem.removeprefix(own) for problem in problems if problem.startswith(own)],
+            "others": [name for one in projects if one.folder and (name := one.config["name"]) != project.config["name"]
+                       and any(problem.startswith(f"{name}: ") for problem in problems)]}
 
 
 def usual_minutes(text: str) -> dict[str, dict]:
