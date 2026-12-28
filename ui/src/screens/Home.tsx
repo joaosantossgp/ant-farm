@@ -241,7 +241,7 @@ export function Home() {
         {here ? (
           <>
             {picked !== null || asked || unread || here.land.driver === "none" ? (
-              <aside ref={aside} tabIndex={-1} aria-live="polite" className={`pointer-events-none outline-none! absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
+              <aside ref={aside} tabIndex={-1} aria-live="polite" className={`pointer-events-none outline-none! absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+clamp(12px,100%-36rem,4.5rem))] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
                 {picked !== null ? <Task key={`${here.id} ${picked}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
                     <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now}>
