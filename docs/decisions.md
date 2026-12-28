@@ -223,6 +223,25 @@ Between two frames, 95% are under 10 to 30 ms, with other work going on in the l
 A minimized window makes its page invisible, which stops the drawing and the questions to Python. That was not measured:
 a hidden window does not say that it was minimized.
 
+## 2026-12-27: every task in the nest, and the limit always in sight
+
+- **The list of tasks is read only when it is opened.** The land stays as light with 300 tasks as with none.
+- **The limit is asked of the AI's own program, by the app itself while the window is seen.** The owner compares it with the Claude app: a reading
+  of a run, 25 minutes old, said 37% where Claude said 39% of the week and 54% of the 5 hours, and the header did not name which one it was. It
+  now names both. Every 10 minutes keeps them close without a program that is always there. The other documented way, the status line, would need a
+  change in the person's own settings, and only speaks while a session is open. The pages behind the program are not
+  documented and need its token: not used. The price: 257 to 263 MB reserved (some 180 in use) for
+  about 5 seconds every 10 minutes, outside the window and not in its 400 MB. The drawing keeps its pace meanwhile: 95% of the frames under
+  10 to 20 ms, with that program started again and again. It starts in a folder without git, or it would start `git` too.
+  Asked on 2026-12-28 whether the app may pass 400 MB for it, the owner answered that tasks may run side by side because
+  there is plenty of memory. It was taken as a yes, told to them as such, and written in hard rule 5.
+- **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
+- **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
+- **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.
+- **Memory with the list open:** `tests/measure_window.py`, 300 tasks beside a task and its nest, one window for each case. The
+  list takes 3 to 17 MB more than the same nest without it. Peak: 346 MB with 3 projects, and **411** with 40, against 342 and
+  409 in the table above: with 40 projects the limit of 400 is still passed for a moment.
+
 ## 2026-12-27: the window acts, at a click, through the driver
 
 It replaces "read-only over the followed projects". The owner: staying on GitHub to approve and to start will not do. What it may do is

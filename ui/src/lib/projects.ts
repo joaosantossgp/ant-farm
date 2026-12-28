@@ -1,4 +1,4 @@
-import type { Board, Land, Work } from "./bridge";
+import type { Board, Land, Lands, Listed, Work } from "./bridge";
 
 /**
  * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
@@ -49,7 +49,7 @@ const SILENT: [RegExp, string][] = [
   [/Could not resolve to a Repository|HTTP 404/, "o projeto não foi achado com este login"],
 ];
 /** The same reason for all of them, or none is said. */
-export function silentOf(lands: Land[]): string {
+export function silentOf(lands: { github: { why: string | null } }[]): string {
   const [why, ...others] = new Set(lands.map(({ github }) => SILENT.find(([form]) => form.test(github.why ?? ""))?.[1]));
   return `GitHub não respondeu${why && !others.length ? `: ${why}` : ""}`;
 }
@@ -125,6 +125,7 @@ const REASONS: [RegExp, string][] = [
   [/^A run ended without cleaning up\. Process \d+ of issue #(\d+) is gone, .+$/, "O executor parou na tarefa $1 e não está mais aberto"],
   [/^The lock of the driver cannot be read\. .+$/, "Não dá para saber se o executor está trabalhando"],
   [/^\?$/, "O GitHub não foi lido, e só ele diz"],
+  [/^the records were not read$/, "Os registros não foram lidos, e só eles dizem"],
 ];
 /** What cannot be taken apart stays as it came. */
 export function whyOf(why: string): string {
@@ -132,20 +133,95 @@ export function whyOf(why: string): string {
   return why.replace(form, words);
 }
 
+/** Why a run stopped or was held, in one short sentence, by how the words of the driver begin. The words themselves are of the agent or
+ * the driver, and show with the whole text. "" when none of them is known. */
+const STOPS: [RegExp, string][] = [
+  [/^no reason was saved/, "O motivo não foi guardado"],
+  [/^the author is blocked/, "O agente parou e precisa de algo"],
+  [/^stopped by the owner/, "Parou porque você pediu"],
+  [/^review limit reached/, "A revisão chegou ao limite"],
+  [/^still a (must|should)_fix after/, "A revisão ainda vê problemas depois de duas tentativas"],
+  [/^the review (gave no verdict|job is not)/, "A revisão não respondeu"],
+  [/^(still red after|the local check failed|a check still fails)/, "As verificações falharam"],
+  [/^the wait for CI/, "As verificações demoraram demais"],
+  [/^author session cap reached/, "O agente já tentou o máximo de vezes"],
+  [/^the author session reached its time cap/, "O tempo da tentativa acabou"],
+  [/^(the author changed nothing|the branch has no commit)/, "O agente terminou sem mudar nada"],
+  [/^the author left uncommitted/, "O agente deixou o trabalho pela metade"],
+  [/^(conflict|the author session (did not finish the merge|left conflict))/, "Bateu com outra mudança do projeto"],
+  [/^changes the gates/, "Muda as regras do projeto: só você deixa entrar"],
+  [/^(the session ended with no answer|invalid answer)/, "O agente parou sem dizer por quê"],
+  [/quota is used/, "O executor chegou ao teto de uso dele"], // under what the plan gives, and the next one is the plan itself
+  [/hit your .*limit|\b(usage|session|weekly|5-hour) limit/i, "O limite da IA acabou por agora"],
+  [/^the branch is behind main again/, "O projeto mudou de novo enquanto ela esperava"],
+  [/^a text for GitHub (still )?holds a private name/, "Um texto para o GitHub tem um nome privado"],
+  [/^another run is active/, "Outra tarefa estava rodando"],
+  [/^gh is not logged in/, "O GitHub pede que você entre de novo"],
+  [/^no runner with/, "A máquina que verifica está desligada"],
+  [/could not be installed/, "Faltou instalar algo neste computador"],
+  [/^PR #\d+ is merged/, "A entrega dela já entrou"],
+  [/^PR #\d+ is closed/, "A entrega dela foi fechada"],
+  [/^its process is gone/, "O executor parou no meio dela"],
+  [/^it changes a screen/, "Muda uma tela"],
+  [/publishes: the merge/, "Publica uma versão"],
+  [/^it has no ships:/, "Não diz se publica uma versão"],
+  [/^it changes the rules or the checks of the project/, "Muda as regras ou as verificações do projeto"],
+  [/^it changes more than documents and tests/, "Muda mais que textos e testes"],
+  [/^it deletes /, "Apaga um arquivo"],
+  [/^what it changes is not known/, "Não se sabe o que ela muda"],
+  [/^\d+ should_fix finding/, "A revisão ainda tem pontos abertos"],
+];
+export function stopOf(why: string): string {
+  const words = why.replace(/^at stage \d+: /, "").trim();
+  return STOPS.find(([form]) => form.test(words))?.[1] ?? "";
+}
+export const UNKNOWN_STOP = "O motivo está no texto todo";
+/** The same, and never empty. One that is `held` for the person can have more than one reason, and there what is not known stays as it came:
+ * the person lets the work in by it. */
+export function stopsOf(why: string, held = false): string {
+  return held ? why.split("; ").map((part) => stopOf(part) || part).join(". ") : stopOf(why) || UNKNOWN_STOP;
+}
+
+/** What keeps a task from starting, in the few words that fit in a line of the list. */
+const SHORT: [RegExp, string][] = [
+  [/^waits for you$/, "espera você"],
+  [/^blocked by #\d+$/, "depende de outra"],
+  [/^blocked by /, "depende de outras"],
+  [/discard it first$/, "precisa ser descartada"],
+  [/^its pull request is merged$|already closes it$/, "já tem entrega"],
+  [/^its pull request is closed$/, "a entrega foi fechada"],
+  [/^needs one /, "falta uma etiqueta"],
+  [/^already started by someone/, "alguém já começou"],
+  [/^\?$/, "falta ler o GitHub"],
+  [/^the records were not read$/, "registros não lidos"],
+];
+export const shortWhyOf = (why: string) => SHORT.find(([form]) => form.test(why))?.[1] ?? whyOf(why);
+
+/** The groups of all the tasks, in the order of who needs what. */
+export const GROUPS: { id: Listed["group"]; name: string; one: string; many: string }[] = [
+  { id: "waits", name: "Esperam você", one: "espera você", many: "esperam você" },
+  { id: "runs", name: "Rodando", one: "rodando", many: "rodando" },
+  { id: "queue", name: "Na fila", one: "na fila", many: "na fila" },
+  { id: "unplanned", name: "Sem plano ainda", one: "sem plano", many: "sem plano" },
+  { id: "done", name: "Prontas nos últimos 30 dias", one: "pronta", many: "prontas" },
+];
+
 /** What of the records was not read, or how the driver ended: one line each. GitHub has its own line in the header. */
 export function unreadWhy(land: Land, board: Board | null): string {
   const lines = land.problem?.split("; ") ?? board?.notices.filter(({ title }) => !/GitHub|no driver/.test(title)).map(({ title, message }) => `${title}. ${message}`) ?? [];
   return lines.map(whyOf).join("\n");
 }
 
-/** What a task of a nest is now. "gone": in none of the lists any more, and nobody here knows how it ended. */
-export function stateOfTask(land: Land, board: Board | null, issue: number): "waits" | "failed" | "runs" | "queued" | "done" | "gone" {
+/** What a task of a nest is now. "gone": in none of the lists any more, and nobody here knows how it ended. `listed`: what the
+ * list of all the tasks said of it, which may be older. */
+export function stateOfTask(land: Land, board: Board | null, issue: number, listed?: Listed): "waits" | "failed" | "runs" | "queued" | "unplanned" | "done" | "gone" {
   const has = (...list: ({ issue: number } | null | undefined)[]) => list.some((task) => task?.issue === issue);
   if (has(...land.waits)) return "waits";
   if (has(...land.failed)) return "failed";
   if (has(board?.running) || (!board?.replay && has(...land.running))) return "runs";
   if (has(land.next, ...(board?.next ?? []))) return "queued";
-  return has(land.last, ...(board?.delivered ?? [])) ? "done" : "gone";
+  if (has(land.last, ...(board?.delivered ?? []))) return "done";
+  return !listed ? "gone" : listed.group === "queue" ? "queued" : listed.group;
 }
 
 /** How many run, or null when the records were not read. */
@@ -159,6 +235,14 @@ export function weekOf(land: Land): string {
   const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
   return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", faltam dias" : "");
 }
+export const WINDOWS = [["five_hour", "5 h"], ["seven_day", "semana"]] as const;
+/** The window of the limit that is nearer its end, by what is known of now: one that renewed after its reading is not. */
+export function nearestOf(limit: Lands["limit"]): (typeof WINDOWS)[number][0] | null {
+  const known = WINDOWS.map(([window]) => window).filter((window) => limit[window] && !limit[window].over);
+  return known.sort((a, b) => limit[b]!.share - limit[a]!.share)[0] ?? null;
+}
+/** A share of the limit, in short. */
+export const percentOf = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : `${Math.round(share * 100)}%`);
 /** About how much of the limit of the week this project used, short. null: not enough is known. */
 export function shareOf({ spent: { week_share: share } }: Land): string | null {
   if (share === null) return null;
@@ -167,7 +251,7 @@ export function shareOf({ spent: { week_share: share } }: Land): string | null {
 /** The same in words, and what it rests on. */
 export function shareWords(land: Land): string {
   const share = shareOf(land);
-  return share === null ? "Limite usado: sem conta" : share === "<1%" ? "menos de 1% do limite" : share === "0%" ? "0% do limite" : `cerca de ${share} do limite`;
+  return share === null ? "Uso do limite ainda não medido" : share === "<1%" ? "menos de 1% do limite" : share === "0%" ? "0% do limite" : `cerca de ${share} do limite`;
 }
 export function shareBasis(land: Land): string {
   const { tasks, week_share } = land.spent;

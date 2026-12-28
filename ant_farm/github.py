@@ -1,14 +1,16 @@
-"""A look at a project's GitHub, which changes nothing: two calls of `gh` and one of `git`, or `look` at one task. What does
-change something there is in `ant_farm/acts.py`, through `run`."""
+"""A look at a project's GitHub, which changes nothing: `fetch` for the board, `opened` and `finished` for the whole list, `text` and `look` for
+one task. What does change something there is in `ant_farm/acts.py`, through `run`."""
 from __future__ import annotations
 
 import contextlib
 import json
 import re
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 
 LIMIT = 100  # what one page of the query holds
+LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
+DONE_DAYS = 30
 CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
@@ -50,11 +52,11 @@ WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt } }"
 
 
-def run(command: list[str], timeout: float = CALL_S, said: str | None = None) -> str:
-    """What the command says to `said`, its input. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
-    then waits without a limit for whoever else holds its output."""
+def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **place) -> str:
+    """What the command says to `said`, its input. `place`: its `cwd` and `env`, if not ours. At the limit it is ended with all it started.
+    `subprocess.run` ends only the command, and then waits without a limit for whoever else holds its output."""
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL if said is None else subprocess.PIPE,
-                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
+                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW, **place)
     try:
         answer, wrong = child.communicate(said, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -73,13 +75,12 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     """What GitHub knows of the project now, with the state of these issues and pull requests. Raises when a call
     fails."""
     at = datetime.now().astimezone()
-    owner, _, name = project["repo"].partition("/")
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
         f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
-    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", "-f", f"owner={owner}",
-                          "-f", f"name={name}", "-f", f"waits[]={labels['waits']}", "-f",
+    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", *_names(project),
+                          "-f", f"waits[]={labels['waits']}", "-f",
                           f"ready[]={labels['ready']}"]))["data"]["repository"]
     base = raw["defaultBranchRef"]["name"]
     release = next((found for found in raw["releases"]["nodes"] if not found["isDraft"] and found["tagCommit"]), None)
@@ -105,12 +106,67 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     }
 
 
+_LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    list: issues(first: 100, after: $endCursor, states: %s, filterBy: {since: $since}, orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title state createdAt closedAt stateReason labels(first: 50) { nodes { name } }
+              blockedBy(first: 20) { nodes { number state } } subIssuesSummary { total } }
+    }
+  }
+}"""
+
+
+def _pages(project: dict, state: str, *more: str) -> list[dict]:
+    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_LIST % state}", *_names(project), *more], LIST_S)
+    return [node for page in json.loads(said) for node in page["data"]["repository"]["list"]["nodes"]]
+
+
+def opened(project: dict) -> list[dict]:
+    """Every open issue, the newest first. Raises when the call fails."""
+    return [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
+            for node in _pages(project, "OPEN")]
+
+
+def finished(project: dict) -> list[dict]:
+    """The issues that got ready in the last days, the last first. Raises when the call fails."""
+    since = datetime.now().astimezone() - timedelta(days=DONE_DAYS)
+    closed = [_issue(node) | {"at": datetime.fromisoformat(node["closedAt"]).astimezone()}
+              for node in _pages(project, "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
+    return sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)
+
+
+_TEXT = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    task: issueOrPullRequest(number: $number) { ... on Issue { %s } ... on PullRequest { %s } }
+  }
+}""" % (("body authorAssociation author { login } comments(last: 30) { totalCount nodes { createdAt body authorAssociation author { login } } }",) * 2)
+
+
+def text(project: dict, number: int) -> dict:
+    """What a task says and who opened it, and its last comments, the newest last. `more`: how many older ones there are. `outside`: by
+    somebody who cannot write in the repository. In a project without a driver what got ready is a pull request, and its number is of that."""
+    issue = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TEXT}", *_names(project), "-F", f"number={int(number)}"])
+                       )["data"]["repository"]["task"]
+    said, by = issue["comments"]["nodes"], lambda node: {"by": (node["author"] or {}).get("login"), "outside": node["authorAssociation"] not in WRITERS}
+    return by(issue) | {"body": issue["body"], "more": issue["comments"]["totalCount"] - len(said),
+            "comments": [by(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone().isoformat(),
+                          "text": node["body"]} for node in said]}
+
+
+def _names(project: dict) -> list[str]:
+    owner, _, name = project["repo"].partition("/")
+    return ["-f", f"owner={owner}", "-f", f"name={name}"]
+
+
+def _parent(node: dict) -> bool:
+    return node["subIssuesSummary"]["total"] > 0
+
+
 def look(project: dict, issue: int, pr: int | None = None) -> dict:
     """One task as it is on GitHub now, and a pull request. `fork`: it comes from another repository, which is anyone's. Raises when either
     is not there."""
-    owner, _, name = project["repo"].partition("/")
-    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", "-f", f"owner={owner}",
-                          "-f", f"name={name}"]))["data"]["repository"]
+    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", *_names(project)]))["data"]["repository"]
     found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "pr": None}
     if pr:
         last = raw["pr"]["commits"]["nodes"][0]["commit"]
