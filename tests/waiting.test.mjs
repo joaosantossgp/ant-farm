@@ -44,7 +44,7 @@ test("the sum is about, rounded up only once, and nothing is said of nothing", (
 test("a project that was not read, or only in part, is one where nobody knows what waits", () => {
   const github = { at: "2030-01-08T10:00:00Z", failed: "2030-01-08T11:00:00Z" };
   const bad = [{ problem: "the folder" }, { driver: "unreadable" }, { github: { at: null, failed: null } }, { github }, { cut: ["waiting"] }].map((more, index) => land(index, [], more));
-  assert.deepEqual(unknownOf([...bad, land(8, []), land(9, [], { driver: "dead", cut: ["refs"] })]), bad);
+  assert.deepEqual(unknownOf([...bad, land(8, []), land(9, [], { driver: "dead", cut: ["refs"] }), land(10, [], { problem: "A run ended without cleaning up. Process 1 of issue #5 is gone, and its lock is still there." })]), bad);
   assert.deepEqual(unknownOf([]), []);
 });
 

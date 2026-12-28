@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { brokeOf } from "../ui/src/lib/failures.ts";
 import { calledOf, nestOf, partOf, placesOf, plotsOf } from "../ui/src/lib/farm.ts";
 import { keep, poll } from "../ui/src/lib/poll.ts";
-import { stageOf } from "../ui/src/lib/projects.ts";
+import { runningOf, stageOf, stateOfTask, tasksOf } from "../ui/src/lib/projects.ts";
 import { countOf, rowsOf } from "../ui/src/lib/steps.ts";
 import { SOILS } from "../ui/src/scene/soils.ts";
 
@@ -156,7 +156,7 @@ test("what a project shows on the land", () => {
 // ---- The nest
 const task = (issue, more = {}) => ({ issue, title: `T${issue}`, ...more });
 const { read: READ, no_git: NO_GIT, first_look: FIRST_LOOK } = JSON.parse(readFileSync(new URL("../ui/src/lib/parts.example.json", import.meta.url), "utf8"));
-const BOARD = { error: null, replay: null, running: null, next: [], delivered: [], parts: { ...READ, tasks: {}, done: [] } };
+const BOARD = { error: null, replay: null, running: [], next: [], delivered: [], parts: { ...READ, tasks: {}, done: [] } };
 const told = ({ leaves }) => leaves.map(({ id, state, part, cut }) => [id, state, part, cut].join(" "));
 
 test("every task is a leaf in its state and in its part, once, and as what asks more of the person", () => {
@@ -202,8 +202,16 @@ test("a project without a driver: nobody runs, and what GitHub knows is there", 
 });
 
 test("a replay is what runs, in place of the live one", () => {
-  const nest = nestOf(land(0, { ...quiet, running: [task(1, { minutes: 3 })] }), { ...BOARD, replay: { issue: 9 }, running: { ...task(9), view: { minutes: 65, ai: "demo-1" } } }, []);
+  const nest = nestOf(land(0, { ...quiet, running: [task(1, { minutes: 3 })] }), { ...BOARD, replay: { issue: 9 }, running: [{ ...task(9), view: { minutes: 65, ai: "demo-1" } }] }, []);
   assert.deepEqual(told(nest), ["9 runs  0"]);
+});
+
+test("two that run have each their ants, their leaf and their place in the search", () => {
+  const two = land(0, { ...quiet, driver: "running", running: [task(1, { work: "carrier", ai: "demo-1" }), task(2, { work: "gardener", ai: null })] });
+  assert.deepEqual(plotsOf(placesOf([two], {}))[0].running, [{ work: "carrier", ai: "demo-1" }, { work: "gardener", ai: null }]);
+  assert.deepEqual(told(nestOf(two, { ...BOARD, running: [task(1), task(2)] }, [])), ["1 runs  0", "2 runs  0"]);
+  assert.deepEqual([tasksOf(two).map(({ issue, state }) => `${issue} ${state}`), runningOf(two)], [["1 runs", "2 runs"], 2]);
+  assert.deepEqual([1, 2].map((issue) => stateOfTask(two, { ...BOARD, running: [task(1), task(2)] }, issue)), ["runs", "runs"]);
 });
 
 test("called: from the click until the driver answers, and never one that waits for its turn or was refused", () => {

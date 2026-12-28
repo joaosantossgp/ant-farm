@@ -132,7 +132,7 @@ What each file and field means: `docs/driver.md`. Their format is at the top of 
 
 | On screen | From | When it fails |
 |---|---|---|
-| Running now, stage, last step, attempts | `run.lock` and the log of that issue | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known" |
+| Running now, stage, last step, attempts | `run.lock`, every `run-<number>.lock`, and the log of each issue they name | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known", and the other runs still show |
 | Time so far | The log: from the first to the last line of each start, added up; of a live run, up to now. The time between starts is out, and so is a start that never passed stage 2 | "Not known" |
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened. One is left out when GitHub says that its task is closed, or the pull request that waits for the yes, although the driver did not end it yet. An act refused for that reads GitHub again at once | A warning names the issue. While GitHub was not read, none is left out |

@@ -44,8 +44,9 @@ export function waitOf(wait: Land["waits"][number]): string {
 /** What cannot be read of this project, or null. */
 export function unreadOf(land: Land): string | null {
   if (land.driver === "unreadable") return "Os registros não foram lidos";
-  if (land.problem !== null) return "Nem tudo foi lido";
-  return land.driver === "dead" && !land.failed.length ? "O executor parou no meio" : null;
+  const died = land.problem?.split("; ").every((one) => one.startsWith("A run ended ")); // beside one that is alive: all was read
+  if (land.problem !== null && !died) return "Nem tudo foi lido";
+  return died || (land.driver === "dead" && !land.failed.length) ? "O executor parou no meio" : null;
 }
 
 /** Why GitHub did not answer, from what `gh` says. What is not known here shows whole under the pointer. */
@@ -151,6 +152,7 @@ const REASONS: [RegExp, string | ((...found: string[]) => string)][] = [
   [/^A run ended without cleaning up\. Process \d+ of issue #0 is gone, .+$/, "O executor parou enquanto escolhia uma tarefa e não está mais aberto"],
   [/^A run ended without cleaning up\. Process \d+ of issue #(\d+) is gone, .+$/, "O executor parou na tarefa $1 e não está mais aberto"],
   [/^The lock of the driver cannot be read\. .+$/, "Não dá para saber se o executor está trabalhando"],
+  [/^A lock of the driver cannot be read\. .+$/, "Não dá para saber se mais uma tarefa está rodando"],
   [/^\?$/, "O GitHub não foi lido, e só ele diz"],
   [/^the records were not read$/, "Os registros não foram lidos, e só eles dizem"],
 ];
@@ -279,7 +281,7 @@ export function stateOfTask(land: Land, board: Board | null, issue: number, list
   const has = (...list: ({ issue: number } | null | undefined)[]) => list.some((task) => task?.issue === issue);
   if (has(...land.waits)) return "waits";
   if (has(...land.failed)) return "failed";
-  if (has(board?.running) || (!board?.replay && has(...land.running))) return "runs";
+  if (has(...(board?.running ?? [])) || (!board?.replay && has(...land.running))) return "runs";
   if (has(land.next, ...(board?.next ?? []))) return "queued";
   if (has(land.last, ...(board?.delivered ?? []))) return "done";
   return !listed ? "gone" : listed.group === "queue" ? "queued" : listed.group;

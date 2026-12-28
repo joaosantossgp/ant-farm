@@ -169,7 +169,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
   const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
-  const running = board?.running?.issue === issue ? board.running : null, opened = onClose && board?.opened?.issue === issue ? board.opened : null;
+  const running = of(board?.running), opened = onClose && board?.opened?.issue === issue ? board.opened : null;
   const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
   const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name

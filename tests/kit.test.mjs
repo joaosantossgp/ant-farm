@@ -36,6 +36,13 @@ test("what cannot be read never seems calm", () => {
   }
 });
 
+test("a run that died beside a live one is told as that, and not as something unread", () => {
+  const died = "A run ended without cleaning up. Process 1 of issue #5 is gone, and its lock is still there.";
+  const land = { ...EMPTY, driver: "running", running: [{ issue: 9, title: null }], problem: `${died}; ${died}` };
+  assert.deepEqual([stateOf(land), nowOf(land)], ["failed", "O executor parou no meio"]);
+  assert.equal(unreadOf({ ...land, problem: `The ledger could not be read: x; ${died}` }), "Nem tudo foi lido");
+});
+
 test("nothing read is not the same as something missing, and a long GitHub is healthy", () => {
   assert.equal(unreadOf({ ...EMPTY, driver: "unreadable", problem: "the folder" }), "Os registros não foram lidos");
   const long = { ...EMPTY, driver: "idle", cut: ["refs"], github: { at: NOW.toISOString(), failed: null, reading: false } };
@@ -363,7 +370,7 @@ test("a long line of an issue does not stop the page", () => {
 test("a task that is in no list is not said to be ready", () => {
   const land = { ...EMPTY, waits: [{ issue: 1 }], failed: [{ issue: 2 }], running: [{ issue: 3 }], next: { issue: 4 }, last: { issue: 5 } };
   assert.deepEqual([1, 2, 3, 4, 5, 6].map((issue) => stateOfTask(land, null, issue)), ["waits", "failed", "runs", "queued", "done", "gone"]);
-  const board = { next: [{ issue: 7 }], delivered: [{ issue: 8 }], running: null, replay: null };
+  const board = { next: [{ issue: 7 }], delivered: [{ issue: 8 }], running: [], replay: null };
   assert.deepEqual([7, 8, 9].map((issue) => stateOfTask(land, board, issue)), ["queued", "done", "gone"]);
   assert.equal(stateOfTask(land, { ...board, replay: {} }, 3), "gone"); // what runs is not what the replay shows
   assert.deepEqual(["queue", "unplanned", "done"].map((group) => stateOfTask(land, board, 9, { issue: 9, group })), ["queued", "unplanned", "done"]);
@@ -380,6 +387,7 @@ test("why GitHub is silent, and what of the records was not read", () => {
   const notices = [["GitHub could not be read", "x"], ["A run ended without cleaning up", "Process 12 of issue #7 is gone, and its lock is still there."]].map(([title, message]) => ({ title, message }));
   assert.equal(unreadWhy(EMPTY, { notices }), "O executor parou na tarefa 7 e não está mais aberto");
   assert.equal(whyOf("A run ended without cleaning up. Process 12 of issue #0 is gone, and its lock is still there."), "O executor parou enquanto escolhia uma tarefa e não está mais aberto");
+  assert.equal(unreadWhy({ ...EMPTY, problem: "A lock of the driver cannot be read. Whether one more task runs now is not known.; A run ended without cleaning up. Process 12 of issue #7 is gone, and its lock is still there." }, null), "Não dá para saber se mais uma tarefa está rodando\nO executor parou na tarefa 7 e não está mais aberto");
 });
 
 test("what was never chosen is not sent", async () => {

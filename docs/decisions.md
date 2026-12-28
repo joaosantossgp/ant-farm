@@ -313,3 +313,14 @@ Measured in the whole app, 40 invented projects with seven parts each, one windo
 in the dark and 338 in the light, 57 to 60 frames a second, 430 and 548 ms from the click to the first nest. With 14 parts and 9 tasks a
 frame takes the page 1.8 to 2.1 ms (95% under 4), and none is drawn when the page is told that nobody sees it. That is not a minimized
 window: the note above still holds.
+
+## 2026-12-28: the lock of a further run stays in version 1 of the standard
+
+`run-<number>.lock` is one exception to the rule that a change an older side would misread takes a new number. It replaces what
+`docs/research/2026-12-28-how-many-at-once.md` says of the version.
+
+- **A new number would stop more than it protects.** The window asks nothing of a driver with another number, so a driver that said 2 would lose
+  every button, also with one run. And a driver writes the second lock already (#81).
+- **The price:** a window from before this change gives no warning. It shows the second run as left behind, and opens its saved state while it runs, which can
+  make the driver's own replace fail. The window has no installer and runs from this repository, so the way out is to update it.
+- **The next such change takes a new number**, as `docs/driver.md` says.
