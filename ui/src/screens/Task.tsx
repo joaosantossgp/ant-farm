@@ -79,7 +79,7 @@ function Progress({ running, stages }: { running: Running; stages: number }) {
 
 const LOOK: Record<string, { icon: IconName; color: string; edge: string }> = {
   waits: { icon: "bell", color: "text-need", edge: "border-need" }, failed: { icon: "alert", color: "text-bad", edge: "border-bad" }, runs: { icon: "ant", color: "text-hot", edge: "border-frame" },
-  queued: { icon: "leaf", color: "text-soft", edge: "border-frame" }, done: { icon: "check", color: "text-soft", edge: "border-frame" },
+  queued: { icon: "leaf", color: "text-soft", edge: "border-frame" }, done: { icon: "check", color: "text-soft", edge: "border-frame" }, gone: { icon: "minus", color: "text-soft", edge: "border-frame" },
 };
 
 type Props = {
@@ -89,7 +89,7 @@ type Props = {
   now: Date;
   /** The person asked for this task: its steps are here too, and it can be closed. */
   onClose?: () => void;
-  /** Beside the name: which of the questions this is. */
+  /** At the foot: which of the questions this is. */
   children?: ReactNode;
 };
 
@@ -100,15 +100,16 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
   const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : undefined);
   const running = board?.running?.issue === issue ? board.running : null, opened = onClose && board?.opened?.issue === issue ? board.opened : null;
-  const state = wait ? "waits" : failure ? "failed" : live || running ? "runs" : next ? "queued" : "done", { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
-  const title = titleOf({ issue, title: [wait, failure, live, running, next, ready, opened].find((task) => task?.title)?.title ?? null });
+  const state = wait ? "waits" : failure ? "failed" : live || running ? "runs" : next ? "queued" : ready ? "done" : "gone", { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
+  const named = [wait, failure, live, running, next, ready, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
+  if (named) last.current = named; // one that leaves the lists while it is open keeps its name
+  const title = titleOf({ issue, title: last.current });
   const stages = opened?.view?.stages ?? [];
   return (
     <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={title} className={`part flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border bg-cave p-panel shadow-panel outline-none! ${edge}`}>
-      <header className={`flex shrink-0 items-center gap-[0.55rem] ${color}`}>
+      <header className={`flex shrink-0 items-start gap-[0.55rem] ${color}`}>
         <Icon name={live?.work ? WORKS[live.work].icon : icon} />
-        <h2 className="min-w-0 flex-1 truncate font-semibold" title={title}>{title}</h2>
-        {children}
+        <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={title}>{title}</h2>
         {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
       </header>
       <div className={`scroll-thin grid content-start gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[60%] shrink-0" : "min-h-0"}`}>
@@ -118,15 +119,17 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
         {running ? <Progress running={running} stages={board!.stages} /> : null}
         {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{whyOf(queued.why)}</Said></> : <p className="text-soft">Na fila, espera a vez.</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
+        {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
         <div className="grid justify-items-start gap-[0.5rem]">
           <OpenOnGitHub path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
           {wait ? <p className="text-note text-soft">A resposta é dada lá.</p> : null}
         </div>
+        {children}
       </div>
       {!onClose ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>
         : stages.length ? <Failure key={issue}><Suspense fallback={<p role="status" className="text-note text-soft">Lendo os passos</p>}><Steps stages={stages} /></Suspense></Failure>
-        : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : "Nenhum agente começou esta tarefa ainda."}</p>}
+        : state === "gone" ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : "Nenhum agente começou esta tarefa ainda."}</p>}
     </section>
   );
 }

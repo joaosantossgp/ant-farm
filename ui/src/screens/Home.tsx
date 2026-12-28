@@ -31,6 +31,9 @@ const SIGN: Record<string, { icon: IconName; color: string }> = {
   waits: { icon: "bell", color: "text-need" }, failed: { icon: "alert", color: "text-bad" }, runs: { icon: "ant", color: "text-hot" }, quiet: { icon: "nest", color: "text-soft" },
 };
 
+/** In a nest the words come when the cut has opened: before that they would lie over the land. */
+const COMES = "transition-opacity delay-300 starting:opacity-0";
+
 /** One thing that the person has to know about what is on the screen. Whole under the pointer. */
 function Said({ icon = "alert", bad = false, raw, children }: { icon?: IconName; bad?: boolean; raw?: string | null; children: string }) {
   return <p role="status" title={[children, raw].filter(Boolean).join("\n")} className={`flex h-control min-w-0 items-center gap-[0.5rem] rounded-control border bg-cave px-[0.8rem] ${bad ? "border-bad text-bad" : "border-frame text-soft"}`}><Icon name={icon} /><span className="truncate">{children}</span></p>;
@@ -119,11 +122,11 @@ export function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-  const went = useRef(inside);
+  const went = useRef(`${inside} ${picked}`);
   useEffect(() => { // the keys go on from the way in or out, when what had them went away
-    if (went.current !== inside && document.activeElement === document.body) page.current?.querySelector<HTMLElement>("header button")?.focus({ preventScroll: true });
-    went.current = inside;
-  }, [inside]);
+    if (went.current !== `${inside} ${picked}` && document.activeElement === document.body) page.current?.querySelector<HTMLElement>("header button")?.focus({ preventScroll: true });
+    went.current = `${inside} ${picked}`;
+  }, [inside, picked]);
   useEffect(() => {
     const onWheel = () => setUsed(true);
     window.addEventListener("wheel", onWheel, { once: true, passive: true });
@@ -137,8 +140,9 @@ export function Home() {
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
+  const hint = !used && !open && !here, raised = hint && size < 98 * look.letter; // no room beside the legend
   const margins = {
-    land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: 50 },
+    land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
     nest: { left: 0, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
   };
 
@@ -170,7 +174,7 @@ export function Home() {
           {here ? <OutlineButton icon="arrow-left" hotkey="Esc" onClick={leave}>Terreno</OutlineButton> : null}
           {places.length ? <OutlineButton icon="list" hotkey="L" aria-expanded={open === "list"} onClick={() => toggle("list")}>Lista</OutlineButton> : null}
           {here && state ? (
-            <div className="flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap">
+            <div className={`flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap ${COMES}`}>
               <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
               <h1 className="truncate text-[1.32rem] font-semibold" title={here.land.name}>{here.land.name}</h1>
               <button type="button" aria-pressed={here.starred} aria-label="No centro do terreno" title={here.starred ? "Tirar do centro do terreno" : "Pôr no centro do terreno"} onClick={() => star(here)} className={`grid h-[max(24px,2.3rem)] w-[max(24px,2.3rem)] shrink-0 place-items-center rounded-[0.5rem] hover:bg-wash ${here.starred ? "text-line" : "text-line/42"}`}><Icon name="star" /></button>
@@ -179,7 +183,7 @@ export function Home() {
           ) : null}
           <div className="pointer-events-none! flex min-w-0 flex-1 justify-center gap-[0.6rem] *:pointer-events-auto">
             {replay ? <Said icon="history" bad>{`Repetição de uma tarefa passada, não é agora: ${replay.speed} vezes mais rápido`}</Said> : null}
-            {failed && lands ? <Said bad raw={failed}>{`A última leitura falhou, a tela é de ${at ? agoOf(at.toISOString(), now) : "antes"}`}</Said> : null}
+            {failed && lands ? <Said bad raw={failed}>{`A última leitura falhou, a tela é de ${agoOf(at!.toISOString(), now).replace("agora", "há menos de 1 min")}`}</Said> : null}
             {broken ? <Said bad raw={broken}>Uma parte do desenho falhou</Said> : null}
             {problem ? <Said bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null}
             {here ? (stale ? <Said icon="history">{stale}</Said> : null) : silent ? <Said icon="history">{silent}</Said> : null}
@@ -195,17 +199,17 @@ export function Home() {
         {here ? (
           <>
             {picked !== null || wait || unread || here.land.driver === "none" ? (
-              <aside aria-live="polite" className="pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto" style={{ width: `${picked !== null ? 32 : 27}rem` }}>
+              <aside aria-live="polite" className={`pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
                 {picked !== null ? <Task key={picked} land={here.land} board={board} issue={picked} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
                     <Task key={`w${wait.issue}`} land={here.land} board={board} issue={wait.issue} now={now}>
-                      {here.land.waits.length > 1 ? <span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span> : null}
+                      {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
                     </Task>
                   ) : null}
                 {picked === null && unread ? (
                   <section className="part rounded-panel border border-bad bg-cave p-panel">
                     <h2 className="flex items-center gap-[0.55rem] font-semibold text-bad"><Icon name="alert" />{unread}</h2>
-                    <p className="mt-[0.4rem] select-text wrap-anywhere text-note text-soft">{here.land.problem ?? (answer?.error || board?.notices.map(({ title, message }) => `${title}. ${message}`).join("\n"))}</p>
+                    <p className="mt-[0.4rem] select-text whitespace-pre-line wrap-anywhere text-note text-soft empty:hidden">{here.land.problem ?? (answer?.error || board?.notices.map(({ title, message }) => `${title}. ${message}`).join("\n"))}</p>
                   </section>
                 ) : null}
                 {picked === null && here.land.driver === "none" ? <p className="part flex items-center gap-[0.55rem] rounded-panel border border-frame bg-cave px-panel py-[0.6rem] text-soft"><Icon name="nest" />Ninguém trabalha aqui sozinho ainda</p> : null}
@@ -221,7 +225,7 @@ export function Home() {
                   : <><span><i className="h-[6px] w-[7px] rounded-[50%] bg-hot" /><i className="h-[9px] w-[12px] rounded-[50%] bg-hot" /><i className="h-[14px] w-[18px] rounded-[50%] bg-hot" />mais tarefas rodando, maior</span><span><i className="h-[10px] w-[13px] rounded-[50%] bg-need" />espera você</span></>}
               </p>
             )}
-            {used || open ? null : <p className={`pointer-events-none absolute left-1/2 z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap ${size < 98 * look.letter ? "bottom-[calc(24px+2.9rem)]" : "bottom-[12px]"}`}>Roda do mouse aproxima, um clique entra, L abre a lista, M abre o mapa</p>}
+            {hint ? <p className={`pointer-events-none absolute left-1/2 z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap ${raised ? "bottom-[calc(24px+2.9rem)]" : "bottom-[12px]"}`}>Roda do mouse aproxima, um clique entra, L abre a lista, M abre o mapa</p> : null}
             <Bar label="Tamanho do terreno" className="absolute! bottom-[12px] right-screen z-10">
               <BarButton icon="minus" aria-label="Afastar" onClick={() => scene.current?.land.zoom(1 / 1.5)} /><BarButton icon="plus" aria-label="Aproximar" onClick={() => scene.current?.land.zoom(1.5)} /><BarButton hotkey="0" onClick={() => scene.current?.land.whole()}>Ver tudo</BarButton>
             </Bar>
