@@ -93,7 +93,8 @@ type Props = { plans: Plan[]; projects: Land[]; /** The project the person is in
 export const LimitPanel = ({ plans, projects, inside, now, onAsk }: Props) => (
   <Sheet
     title="Limite" icon="coins" inner="grid gap-[1.4rem] p-panel"
-    beside={plans.map(({ ai, limit: { five_hour: short, seven_day: week } }) => { const at = [short, week].flatMap((fit) => fit?.at ?? []).sort((a, b) => Date.parse(a) - Date.parse(b))[0]; return `${ai}, ${at ? `lido ${agoOf(at, now)}` : "ainda não lido"}`; }).join("; ")}
+    // the age of the oldest figure that shows: one that renewed since shows none
+    beside={plans.map(({ ai, limit: { five_hour: short, seven_day: week } }) => { const at = [short, week].flatMap((fit) => fit ?? []).sort((a, b) => Number(a.over) - Number(b.over) || Date.parse(a.at) - Date.parse(b.at))[0]?.at; return `${ai}, ${at ? `lido ${agoOf(at, now)}` : "ainda não lido"}`; }).join("; ")}
   >
     {plans.map(({ ai, limit, usage }) => {
       const { five_hour: short, seven_day: week } = limit;

@@ -282,7 +282,7 @@ export function Home() {
     if (view.name === "task") return <Task {...shared} steps land={here.land} issue={view.id as number} listed={tasks?.tasks.find(({ issue }) => issue === view.id)} listedAt={tasks?.at ?? null} onLater={pickedWait && (() => leaveIt({ land: here.land, wait: pickedWait }))} onDesk={pickedWait && (() => seeOnDesk(pickedWait.issue))} />;
     if (view.name === "queue") return <Queue land={here.land} board={board} now={now} onTask={openTask} onFirst={board?.replay ? null : putFirst} />;
     if (view.name === "part") return nest && <PartPanel part={partOf(nest.inside, board, view.id as string | null)} driver={here.land.driver} now={now} onTask={openTask} />;
-    if (view.name === "tasks") return <AllTasks land={here.land} answer={tasks} failed={untold} now={now} picked={null} onAgain={readAllNow} onTask={({ issue }) => openTask(issue)} />;
+    if (view.name === "tasks") return <AllTasks land={here.land} answer={tasks} failed={untold} now={now} onAgain={readAllNow} onTask={({ issue }) => openTask(issue)} />;
     if (view.name === "reports") return <Reports land={here.land} name={stack[at + 1]?.name === "research" ? stack[at + 1].id as string : null} behind={board?.parts.behind ?? null} now={now} acts={requests} unread={unasked} onAct={act} onTask={openTask} onOpen={(name) => sheets.into({ name: "research", id: name })} />;
     if (view.name === "management") return <Management land={here.land} now={now} />;
     if (view.name === "unread") return (

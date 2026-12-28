@@ -45,15 +45,14 @@ export const STATES = [
   { name: "list", find: "Projetos", words: ["Em ordem: Quem precisa de você", "Próxima: Trocar xícaras por gramas"] },
   { name: "limit", find: "Limite", words: ["Quem usou a semana", "Livre"] },
   { name: "who-is-who", find: "Quem é quem", words: ["Na natureza", "O jardim"] },
-  { name: "queue", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Guardar o carrinho", words: ["é a próxima"], gone: "Pergunta 1 de 3" }] },
+  { name: "queue", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "d", on: "Qual cor", words: ["Andando"] }, { click: "Guardar o carrinho", words: ["é a próxima"], gone: "Pergunta 1 de 3" }] },
   { name: "back-step-by-step", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
     { click: "Mais", words: ["Quem é quem", "Gestão"] }, { click: "Todas as tarefas", words: ["Sem plano ainda"] }, { press: "ArrowDown", on: "", words: [] }, { press: "Enter", on: "", words: ["Pergunta 1 de 3"], gone: "Sem plano ainda" },
     { press: "Escape", on: "", words: ["Sem plano ainda"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "Todas as tarefas", words: ["Quem é quem"] },
   ] },
   { name: "sheet-closed", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "l", on: "", words: ["Em ordem"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: [], gone: "Em ordem" }] },
-  { name: "all-tasks", find: "Loja", at: "nest", words: ["As de antes"], then: [{ click: "As de antes", words: ["Sem plano ainda", "2 objetivos fora da lista"] }] },
-  { name: "management", find: "Loja", at: "nest", words: ["As de antes"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
-  { name: "research", find: "Loja", at: "nest", words: ["As de antes"], then: [{ click: "Mais", words: ["Pesquisas"] }, { click: "Pesquisas", words: ["Como outras lojas mostram o frete"] }, { click: "Como outras lojas", words: ["Próximos passos", "Virar tarefa"] }] },
+  { name: "management", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
+  { name: "research", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Pesquisas"] }, { click: "Pesquisas", words: ["Como outras lojas mostram o frete"] }, { click: "Como outras lojas", words: ["Próximos passos", "Virar tarefa"] }] },
   { name: "search-found", typed: "foto", words: ["Projetos", "Tarefas", "Entregas", "Girar a foto deitada", "Fotos maiores na página do produto"] },
   {
     name: "settings-not-kept", find: "Do seu jeito", words: ["Corrija ou apague o arquivo settings.local.json"],

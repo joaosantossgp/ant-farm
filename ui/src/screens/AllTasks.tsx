@@ -31,14 +31,13 @@ type Props = {
   failed: string | null;
   now: Date;
   /** The task that is open over the list. */
-  picked: number | null;
   onTask: (task: Listed) => void;
   /** Read GitHub again now. */
   onAgain: () => void;
 };
 
 /** Every task of a project, in groups: the field has the focus, the arrows walk, Enter opens. */
-export function AllTasks({ land, answer, failed, now, picked, onTask, onAgain }: Props) {
+export function AllTasks({ land, answer, failed, now, onTask, onAgain }: Props) {
   const [typed, setTyped] = useState(""), [only, setOnly] = useState<Listed["group"] | null>(null), [hand, setHand] = useState<number | null>(null);
   const id = useId(), field = useRef<HTMLInputElement>(null), body = useRef<HTMLDivElement>(null), walkedAt = useRef(0);
   const all = answer?.tasks;
@@ -99,9 +98,9 @@ export function AllTasks({ land, answer, failed, now, picked, onTask, onAgain }:
             <p aria-hidden="true" className="sticky top-0 z-10 flex h-[max(24px,2.2rem)] items-center gap-[0.6rem] border-b border-rule bg-cave px-[1rem] text-note text-soft">{name}<b className="font-semibold tabular-nums text-line">{shown.length}</b></p>
             {shown.map((task) => (
               <div
-                key={task.issue} id={`${id}-${task.issue}`} role="option" aria-selected={task === inHand || task.issue === picked}
+                key={task.issue} id={`${id}-${task.issue}`} role="option" aria-selected={task === inHand}
                 onClick={() => onTask(task)} onPointerMove={(event) => { if (event.movementX || event.movementY) setHand(task.issue); }}
-                className={`relative grid min-h-[max(30px,calc(1.7rem+0.7rem*var(--air)))] cursor-pointer scroll-mt-[2.4rem] grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-[0.6rem] px-[1rem] after:absolute after:bottom-0 after:left-[3.1rem] after:right-[1rem] after:h-px after:bg-hair after:content-[''] ${task === inHand || task.issue === picked ? "bg-chosen" : ""} ${task.issue === picked ? "before:absolute before:inset-y-0 before:left-0 before:w-[2px] before:bg-hot before:content-['']" : ""}`}
+                className={`relative grid min-h-[max(30px,calc(1.7rem+0.7rem*var(--air)))] cursor-pointer scroll-mt-[2.4rem] grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-x-[0.6rem] px-[1rem] after:absolute after:bottom-0 after:left-[3.1rem] after:right-[1rem] after:h-px after:bg-hair after:content-[''] ${task === inHand ? "bg-chosen" : ""}`}
               >
                 <Row task={task} land={land} now={now} />
               </div>
