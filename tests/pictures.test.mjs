@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { faultOf, standIn } from "./stand_in.mjs";
+import { faultOf, standIn, STATES } from "./stand_in.mjs";
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../ui/src/lib/${name}`, import.meta.url), "utf8")), EXAMPLE = read("land.example.json"), PARTS = read("parts.example.json").read, HOUR = "2030-01-08T15:00:00-03:00";
 class FakeWorker extends EventTarget { postMessage() {} }
@@ -20,6 +20,28 @@ test("the page hears the invented examples, at their hour", async () => {
   assert.deepEqual((await api.read({ project: 9 })).next, []);
   assert.ok(Math.abs(new window.Date() - Date.parse(HOUR)) < 5000 && Math.abs(window.Date.now() - Date.parse(HOUR)) < 5000);
   assert.equal(new window.Date(0).getTime(), 0);
+});
+
+test("each state has a name for its file and words that prove it, and leaves the example as it was", async (t) => {
+  const { window } = globalThis, answers = {};
+  t.after(() => { globalThis.window = window; });
+  for (const { name, change, fails, words } of STATES) {
+    assert.match(name, /^[a-z-]+$/);
+    assert.ok(words.length && words.every(Boolean), name);
+    globalThis.window = { Date, Worker: FakeWorker };
+    (0, eval)(`(${standIn})(${JSON.stringify(change ? change(EXAMPLE) : EXAMPLE)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails ?? {})})`);
+    answers[name] = globalThis.window.pywebview.api;
+  }
+  assert.equal(Object.keys(answers).length, STATES.length); // no name twice
+  assert.deepEqual(EXAMPLE, read("land.example.json"));
+
+  const landOf = async (name) => (await answers[name].land({})).projects;
+  assert.deepEqual([(await landOf("no-project")).length, (await landOf("one-project")).length], [0, 1]);
+  assert.ok((await landOf("github-silent-and-old")).every(({ github }) => github.failed && github.at < github.failed));
+  await assert.rejects(answers["first-reading-failed"].land({}), /Access is denied/);
+  await assert.rejects(answers["settings-not-kept"].settings({}), /was left as it is/);
+  const { needs, opened } = await answers["ready-to-let-in"].read({ project: 3, opened: 98 });
+  assert.deepEqual([needs.map(({ issue, pr }) => [issue, pr]), opened.issue], [[[98, 99]], 98]);
 });
 
 test("a question with no answer is an error, and not only a line on the screen", async (t) => {

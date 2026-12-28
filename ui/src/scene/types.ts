@@ -36,6 +36,8 @@ export type Part = {
 export type Leaf = {
   id: number;
   title: string;
+  /** The title of its issue, when `title` is another. */
+  original?: string | null;
   /** The part it touches most; null when nobody knows. */
   part: string | null;
   state: "queued" | "called" | "runs" | "waits" | "failed" | "done";
