@@ -90,6 +90,7 @@ def measure(window) -> None:
         show(window, True)
         time.sleep(5)
         js(f"window.stage = document.querySelector('.scene'); {WATCH}")
+        print("the page can ask for a collection:", js("typeof gc === 'function'"))
         print("size", js("[innerWidth, innerHeight, devicePixelRatio, document.hidden, stage.innerText.length].join(' ')"), "| said:", js("[...document.querySelectorAll('[role=status]')].map((e) => e.textContent).join(' | ')") or "nothing")
         say("land", 5)
         js("window.turn = setInterval(() => document.querySelector('.scene-land').dispatchEvent(new WheelEvent('wheel', { deltaY: Math.sin(Date.now() / 700) > 0 ? -120 : 120, clientX: 600, clientY: 400, bubbles: true, cancelable: true })), 60)")
