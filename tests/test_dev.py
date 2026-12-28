@@ -103,13 +103,15 @@ class Picks(Shared):
 import threading, time
 from pathlib import Path
 from ant_farm import __main__ as window, dev
+begun = threading.Event()
 def slow(*_):
+    begun.set()
     time.sleep(1)
     raise TimeoutError
 dev.run = slow
 click = {"prototype": "bell", "variant": "loud"}
 threading.Thread(target=window.Api(Path("none.json")).dev_pick, args=(click,), daemon=True).start()
-time.sleep(0.3)
+begun.wait(10)
 """
         done = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual((done.stderr, dev.picks()["bell"]["variant"]), ("", "loud"))
@@ -318,10 +320,15 @@ class Command(Shared):
 
     def test_a_window_that_closes_is_said_at_once(self):
         folder = self.write(f"windows/{os.getpid()}/window.json", '{"root": "C:/work", "config": "C:/work/a.json"}').parent
-        closing = threading.Timer(0.3, shutil.rmtree, (folder,))
-        closing.start()
-        _, _, err = self.control("enter")
-        closing.join()
+        load = dev.load
+
+        def closing(path):
+            if path.name.endswith(".answer.json"):  # the command is sent, and its answer is looked for
+                shutil.rmtree(folder)
+            return load(path)
+
+        with mock.patch.object(dev, "load", closing):
+            _, _, err = self.control("enter")
         self.assertIn("The window closed", err)
 
     def test_a_page_that_says_nothing_is_an_error(self):
@@ -366,13 +373,10 @@ class Command(Shared):
         self.assertEqual(self.control("enter", "--pid", str(os.getpid()))[0], 0)
 
     def test_waiting_ends_with_the_next_pick_of_that_prototype(self):
-        picking = [threading.Timer(after, dev.save_pick, (name, "blue", "", "owner", ROOT))
-                   for after, name in ((0.2, "bell"), (1.2, "door-color"))]
-        for timer in picking:
-            timer.start()
-        code, out, _ = self.control("picks", "--wait", "door-color")
-        for timer in picking:
-            timer.join()
+        picking = iter(("bell", "door-color"))  # one more between each two looks
+        between = SimpleNamespace(sleep=lambda _: dev.save_pick(next(picking), "blue", "", "owner", ROOT))
+        with mock.patch.object(dev_control, "time", between):
+            code, out, _ = self.control("picks", "--wait", "door-color")
         self.assertEqual((code, set(json.loads(out))), (0, {"bell", "door-color"}))
 
     def test_it_runs_by_its_path_from_any_folder_with_no_window(self):
@@ -418,10 +422,14 @@ folder, closed, loaded = shared() / "windows" / str(os.getpid()), threading.Even
 loaded.set()
 page = SimpleNamespace(events=SimpleNamespace(loaded=loaded), run_js=lambda script: None)
 threading.Thread(target=window.listen, args=(page, folder, Path("a.json"), closed)).start()
-time.sleep(1.2)
+until = time.monotonic() + 20
+while not (folder / "window.json").exists() and time.monotonic() < until:
+    time.sleep(0.02)
+time.sleep(1.2)  # it looks twice, and nothing is there
 before = "ant_farm.dev" in sys.modules
 (folder / "1-1.command.json").write_text('{"do": "enter"}')
-time.sleep(1.2)
+while "ant_farm.dev" not in sys.modules and time.monotonic() < until:
+    time.sleep(0.02)
 closed.set()
 print(before, "ant_farm.dev" in sys.modules)
 """
