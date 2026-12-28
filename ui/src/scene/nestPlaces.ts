@@ -46,7 +46,7 @@ function smooth(points: Point[], step = 7): Point[] {
 function digTunnels(width: number, height: number, base: number, size: number, below: number, next: () => number): { tunnels: Tunnel[]; mouth: number } {
   const depth = height - base, shafts = clamp(Math.round(Math.sqrt((size * width) / (6.4 * depth)) - 0.15), 1, 9);
   const w = Math.min((width - 52) / shafts, 1e4), left = (width - w * shafts) / 2;
-  const off = (q: number) => (next() - 0.5) * 2 * q, thick = size > 20 ? 12.2 : shafts > 1 ? 15 : 19;
+  const off = (q: number) => (next() - 0.5) * 2 * q, thick = size > 20 ? 15 : shafts > 1 ? 20 : 25;
   const deeper = (line: Point[]): Point[] => [...line, [line.at(-1)![0], height + below]];
   if (shafts === 1) {
     const across = width > depth * 1.6 ? [0.4, 0.385, 0.45, 0.555, 0.545, 0.63] : [0.42, 0.45, 0.56, 0.47, 0.55, 0.5];
@@ -106,7 +106,7 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
   const least = Math.max(9, kept.length ? max * 0.55 : 0); // a chamber dug later is not much smaller than the others
   let won: Spot[] | null = null;
   for (let q = up ? above * 1.06 : max; q > least && q < max * 1.03; q *= up ? 1.06 : 0.94) {
-    const next = chance(seed * 7 + 1), thick = clamp(q * 0.16, 4, 9) * 1.36, gap = Math.max(8, q * 0.24), side = Math.max(13, q * 0.42), found: Candidate[] = [];
+    const next = chance(seed * 7 + 1), thick = clamp(q * 0.16, 4, 11) * 1.25, gap = Math.max(8, q * 0.24), side = Math.max(13, q * 0.42), found: Candidate[] = [];
     for (let i = 0; i < (named ? 1500 : 3000); i++) {
       const tall = q * (0.56 + next() * 0.12), flat = q - tall, x = 14 + q + next() * (width - 28 - 2 * q), y = lerp(base + tall + 18, height - 14 - q * FLOOR, next());
       if (y - tall < base + 18 + (named ? 8 : 0) || y + q * FLOOR > height - 12 - UNDER) continue;

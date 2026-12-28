@@ -28,7 +28,7 @@ export function drawAntAbove(c: Pen, a: AboveAnt): void {
   c.save();
   c.translate(a.x, a.y); c.rotate(a.angle + Math.sin(p * TAU) * 0.03); c.scale(s, s);
   c.globalAlpha *= a.alpha; c.lineCap = c.lineJoin = "round"; c.strokeStyle = a.thread;
-  const alpha = c.globalAlpha; // no `save` inside: see antSide.ts
+  const alpha = c.globalAlpha; // no `save` inside: it keeps more than a kilobyte each time, and ants are drawn all the time
   if (a.sharp > 0) {
     c.globalAlpha = alpha * a.sharp;
     c.lineWidth = Math.max(1.8, px * 0.72); c.beginPath();

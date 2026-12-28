@@ -32,6 +32,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | Name | Chosen | Turned down, and why | Date | Told |
 |---|---|---|---|---|
 | From the side | The nest is a cut through the ground, seen from the side | | 2026-12-27 | #3 |
+| Depth | Newer: painted, with depth and light, seen through a glass, and ants that move as real ones | A flat cut: in two dimensions it looked strange, and the ants stayed in the chambers | 2026-12-28 | #151 |
 | Contour lines | Contour lines around the tunnels, their color by depth | | 2026-12-27 | #3 |
 | Fine lines | Fine lines, few things, the colors of soil and of a lamp | Cartoon | 2026-12-27 | #3 |
 | Chamber | Newer: a chamber is a part of the project, with its name, there also when nothing runs. A larger part has a larger chamber | One tunnel for each task, with nine agents grouped by stage in larger chambers (2026-12-27, #3): empty when nothing ran, and it never said what the project is made of | 2026-12-28 | #65 |
@@ -51,6 +52,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 |---|---|---|---|---|
 | Leafcutter | A leafcutter ant, filled. Who only strolls is in outline | | 2026-12-27 | #3 |
 | Turning | An ant turns its body round, and is never flat | | 2026-12-27 | #3 |
+| As in nature | Ants always do what ants really do, and live where they really live. Something may be stylised, as the sizes are | | 2026-12-28 | hard rule 8; design, "As in nature" |
 | Body and color | The body says the work; the color says the AI, and is always a color that real ants have | | 2026-12-27 | #3 |
 | Unknown AI | A neutral color of its own | The color of Claude: it said something false | 2026-12-27 | decisions, "how the drawing works" |
 | Real scale | The species keep their real sizes beside each other | | 2026-12-27 | #18 |

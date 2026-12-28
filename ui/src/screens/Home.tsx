@@ -213,16 +213,20 @@ export function Home() {
   const [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   // The list of the day is narrow, and at a width that no card changes, or the chambers would jump. Where a nest and its card would have no room beside it, only its counts show.
-  const dayWide = Math.round(Math.min(22 * look.letter, 0.26 * size)), dayRoom = dayWide + 14, dayFolds = here !== null && size - dayRoom - 36 - SHEET * look.letter < Math.max(28 * look.letter, 440), dayShut = dayFolds && open !== "day";
+  const dayWide = Math.round(Math.min(22 * look.letter, 0.26 * size)), dayRoom = dayWide + 14, narrow = size - dayRoom - 36 - SHEET * look.letter < Math.max(28 * look.letter, 440), dayFolds = here !== null && narrow, dayShut = dayFolds && open !== "day";
   /** The keys go to the first line of the list of the day, or to its field, when what is open went away. With no line, to the list itself. */
   const toDay = (to = "[data-lines] button") => { setUsed(true); setMap(null); setOpen(dayFolds ? "day" : null); window.setTimeout(() => (day.current?.querySelector<HTMLElement>(to) ?? day.current)?.focus()); };
   const hint = !used && !here, raised = hint && size - dayRoom < 67 * look.letter; // no room beside the buttons
   const sheeted = Math.min(SHEET * look.letter, size - 36), legend = size - dayRoom - (layers.length ? sheeted + 12 : 0) >= (hint ? 98 : 58) * look.letter;
-  // What the bars, the list and the sheet cover. In a nest the room of a sheet that opened once stays while the person is inside, or the chambers would jump.
-  if (here) opened.current = { id: here.id, once: layers.length > 0 || (opened.current.id === here.id && opened.current.once) };
+  // What the bars, the list and the sheet cover. In a nest the room of a sheet that opened once stays while the person is inside, or the chambers would jump;
+  // and whether one will open by itself is known before the person goes in, so the nest is dug only once.
+  const nestLeft = narrow ? 0 : 18 + dayRoom, wide = Math.min(sheeted + 18, size - 340), comes = ahead && (here ? layers.length > 0 : unreadOf(ahead.land) !== null || (!desk && waitsIn(ahead.land).length > 0));
+  // A part is seen from near, beside its sheet and what was opened from there, where there is room for both. The others stay as they are under it.
+  const about = stack.find(({ name }) => name === "part"), chamber = here && about && size - nestLeft - wide > 19 * look.letter ? { part: about.id as string | null, right: wide } : null;
+  if (ahead) opened.current = { id: ahead.id, once: (comes === true && !chamber) || (opened.current.id === ahead.id && opened.current.once) };
   const margins = {
     land: { left: 18 + dayRoom + 3 * look.letter, top: 64, right: layers.length ? Math.max(18, Math.min(sheeted + 30, size - dayRoom - 250)) : 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
-    nest: { left: dayFolds ? 0 : 18 + dayRoom, top: 64, right: opened.current.once ? Math.min(sheeted + 18, size - 340) : 0, bottom: dayFolds ? Math.round(16 + Math.max(34, 3.3 * look.letter)) : 12 },
+    nest: { left: nestLeft, top: 64, right: opened.current.once ? wide : 0, bottom: narrow ? Math.round(16 + Math.max(34, 3.3 * look.letter)) : 12 },
   };
 
   const plans = lands && places.length ? plansOf(lands) : [];
@@ -298,8 +302,8 @@ export function Home() {
       {dev ? <Suspense><DevBar project={here?.land.index ?? 0} replay={replay} onChange={() => { sheets.put(null); readBoard(); }} onLeave={leaveDev} /></Suspense> : null}
       <main ref={page} className="part relative min-h-0 flex-1 overflow-hidden bg-sky">
         <Farm
-          scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} part={top?.name === "part" ? top.id as string | null : undefined} margins={margins}
-          onNear={onNear} onClose={setClose} onEnter={goIn} onLeave={leave} onPick={(issue) => { if (desk && here?.land.waits.some((wait) => wait.issue === issue)) return toDesk(here.land.index, issue); leaf(issue); show({ name: "task", id: issue }); }}
+          scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} part={top?.name === "part" ? top.id as string | null : undefined} chamber={chamber} margins={margins}
+          onNear={onNear} onClose={setClose} onEnter={goIn} onLeave={leave} onPick={(issue) => { if (desk && here?.land.waits.some((wait) => wait.issue === issue)) return toDesk(here.land.index, issue); leaf(issue); if (chamber && issue !== picked) openTask(issue); else show({ name: "task", id: issue }); }}
           onPart={(id) => show({ name: "part", id })}
           onStar={(id) => { const place = places.find((one) => one.id === id); if (place) star(place); }} onFail={setBroken}
         />
@@ -308,7 +312,7 @@ export function Home() {
           {here ? <OutlineButton icon="arrow-left" hotkey={layers.length ? undefined : "Esc"} onClick={leave}>Terreno</OutlineButton>
             : places.length ? <h1 className="flex h-control shrink-0 items-center gap-[0.5rem] rounded-control bg-cave px-control-side text-name font-semibold"><Icon name="nest" className="text-soft" />Terreno</h1> : null}
           {here && state ? (
-            <div className={`flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap ${COMES}`}>
+            <div className={`flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap ${chamber ? "rounded-control border border-edge bg-cave px-[0.7rem]" : ""} ${COMES}`}>
               <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
               <h1 className="truncate text-[1.32rem] font-semibold" title={here.land.name}>{here.land.name}</h1>
               <button type="button" aria-pressed={here.starred} aria-label="No centro do terreno" title={here.starred ? "Tirar do centro do terreno" : "Pôr no centro do terreno"} onClick={() => star(here)} className={`grid h-[max(24px,2.3rem)] w-[max(24px,2.3rem)] shrink-0 place-items-center rounded-[0.5rem] hover:bg-wash ${here.starred ? "text-line" : "text-line/42"}`}><Icon name="star" /></button>

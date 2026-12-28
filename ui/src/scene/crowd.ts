@@ -1,6 +1,6 @@
 /** The ants out on the land. Where each one is follows from the time alone, so nothing piles up while the page sleeps. */
 import { drawAntAbove } from "./antAbove.ts";
-import { SIZES } from "./antSide.ts";
+import { SIZES } from "./body.ts";
 import { chance, clamp, lerp, seedOf, soft, TAU, type Pen, type Point } from "./math.ts";
 import { stateOf, type State } from "./plates.ts";
 import { coatOf, LEAF, readable } from "./soils.ts";
