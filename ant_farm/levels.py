@@ -31,13 +31,33 @@ def _named(pattern: str, lacks: str):
     return look
 
 
+def _page(words: str, like: str):
+    """A page with these words in its name or, only in docs/, in the name of its folder: elsewhere that is a folder of code."""
+    return _named(rf"((.+/)?[^/]*{words}[^/]*|docs/(.+/)?[^/]*{words}[^/]*/.+)\.md", f"no page with such a name, like {like}")
+
+
+def _events(on: str) -> list[str]:
+    """What is under `on:` of a workflow, one text for each event, with its name first."""
+    if re.match(r"\s*[\[{]| *\S", on):
+        # shortcut: in {braces} an inner name counts as an event too, read it as YAML when a project writes it so
+        return re.split(r"[\s\[\]{},]+", on)
+    first = re.search(r"^ *(?=\S)", on, re.MULTILINE)
+    return re.split(rf"^{first[0]}(?=\S)", on, flags=re.MULTILINE) if first else []
+
+
+def _by_a_change(event: str) -> bool:
+    """A push with tags and no branches starts only for a tag."""
+    return bool(re.match(r"""(- *)?["']?(pull_request|push)\b""", event)
+                and (re.search(r"\bbranches(-ignore)?\s*:", event) or not re.search(r"\btags(-ignore)?\s*:", event)))
+
+
 def _checks(folder: Path, files: list[str]) -> tuple[bool, str]:
     """A workflow that a pull request or a push starts. That it checks something useful is not seen."""
     for name in files:
         if re.fullmatch(r"\.github/workflows/[^/]+\.ya?ml", name):
             text = re.sub(r"#.*", "", (folder / name).read_text(encoding="utf-8", errors="replace"))
             starts = re.search(r"""^(?:on|"on"|'on')\s*:(.*?)(?=^[^\s-]|\Z)""", text, re.DOTALL | re.MULTILINE)
-            if starts and re.search(r"\b(pull_request|push)\b", starts[1]):
+            if starts and any(map(_by_a_change, _events(starts[1]))):
                 return True, name
     return False, "no file in .github/workflows starts with a pull request or a push"
 
@@ -59,14 +79,13 @@ ASKS = {
         ("checks that run on GitHub", _checks),
     ),
     "standard": (
-        ("decisions written in docs/", _named(r"docs/(.+/)?([^/]*decision[^/]*|adrs?)(/.+)?\.md", "no page with such a name, like docs/decisions.md")),
+        ("decisions written in docs/", _named(r"docs/(.+/)?([^/]*decision[^/]*|adrs?([-_][^/]*)?)(/.+)?\.md", "no page with such a name, like docs/decisions.md")),
         ("a file of context, AGENTS.md, in each folder of code", _contexts),
         ("a reviewer who is not the author", None),
     ),
     "critical": (
-        ("a page on where the data comes from", _named(r"(.+/)?[^/]*data[-_ ]?sources?[^/]*\.md", "no page with such a name, like docs/data-sources.md")),
-        ("a page on how to go back after a failure",
-         _named(r"(.+/)?[^/]*(roll[-_ ]?back|recover|restor|go(ing)?[-_ ]back)[^/]*\.md", "no page with such a name, like docs/rollback.md")),
+        ("a page on where the data comes from", _page(r"data[-_ ]?sources?", "docs/data-sources.md")),
+        ("a page on how to go back after a failure", _page(r"(roll[-_ ]?back|recover|restor|go(ing)?[-_ ]back)", "docs/rollback.md")),
         ("a review of security", None),
     ),
 }

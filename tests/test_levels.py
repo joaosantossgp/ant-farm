@@ -71,10 +71,23 @@ class Folder(unittest.TestCase):
     def test_only_a_workflow_that_a_change_starts_is_a_check(self):
         self.write(WHOLE)
         for text, counts in (("on: push\n", True), ("on: [push, pull_request]\n", True), ("'on':\n- pull_request\n", True), ("on:\n  # said\n  push:\n", True),
+                             ("on:\n  [push]\n", True), ("on:\n  schedule:\n    - cron: '0 0 * * *'\n\n  push:\n    tags: ['v*']\n    branches: [main]\n", True),
+                             ("on:\n  push:\n    paths: ['tags/**']\n", True), ("on:\n  push:\n    tags: ['v*']\n  pull_request:\n", True),
+                             ("on:\n  workflow_dispatch:\n    inputs:\n      push:\n        type: boolean\n", False), ("on:\n  push:\n    tags: ['v*']\n", False),
                              ("on:\n  schedule:\njobs:\n  a:\n    steps:\n      - run: git push\n", False), ("on: workflow_dispatch # not push\n", False), ("", False)):
             with self.subTest(text):
                 self.write({".github/workflows/checks.yml": text})
                 self.assertEqual(self.missing(), [] if counts else ["checks that run on GitHub"])
+
+    def test_other_names_of_a_page(self):
+        for page, names in (("docs/decisions.md", {"docs/adr-0001-paint.md": True, "docs/adr/0001-paint.md": True, "docs/adrift.md": False}),
+                            ("docs/data-sources.md", {"docs/data-sources/till.md": True, "shop/data_source/AGENTS.md": False}),
+                            ("docs/rollback.md", {"docs/recovery/README.md": True, "shop/restore/README.md": False})):
+            for name, counts in names.items():
+                with self.subTest(name), tempfile.TemporaryDirectory() as place:
+                    self.folder = Path(place)
+                    self.write({each: text for each, text in WHOLE.items() if each != page} | {name: "Said"})
+                    self.assertEqual(len(self.missing()), 0 if counts else 1)
 
     def test_what_git_ignores_is_not_looked_at(self):
         subprocess.run(["git", "init", "-q", str(self.folder)], check=True)
