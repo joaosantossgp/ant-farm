@@ -8,9 +8,10 @@ import { callBridge, type Land, type Verdict } from "@/lib/bridge";
 
 import { idOf, Quiet } from "./Deeds";
 
-/** `verdict` undefined: not read yet. `text`: what was written and not kept; null: nothing. `unread`, `failed`: why it was not read, or not kept. */
-type Kept = { verdict: Verdict | null | undefined; text: string | null; busy: boolean; unread: string | null; failed: string | null };
-const BLANK: Kept = { verdict: undefined, text: null, busy: false, unread: null, failed: null };
+/** `verdict` undefined: not read yet. `text`: what was written and not kept; null: nothing. `told`: the idea that `missing` became, until an answer is kept.
+ * `unread`, `failed`: why it was not read, or not kept. */
+type Kept = { verdict: Verdict | null | undefined; text: string | null; told: { id: string; missing: string | null } | null; busy: boolean; unread: string | null; failed: string | null };
+const BLANK: Kept = { verdict: undefined, text: null, told: null, busy: false, unread: null, failed: null };
 /** Of each task, while the window is open, and not of its card: a sheet closes. */
 const tasks = new Map<string, Kept>(), hears = new Set<() => void>();
 export function keep(id: string, part: Partial<Kept>) {
@@ -20,25 +21,34 @@ export function keep(id: string, part: Partial<Kept>) {
 const hear = (one: () => void) => { hears.add(one); return () => void hears.delete(one); };
 const whyOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** One touch on a delivered task: it was useful, or it was not, and then what was missing. */
-export function Useful({ land, issue, title }: { land: Land; issue: number; title: string }) {
+type Of = { land: Land; issue: number; title: string };
+/** Keeps the answer; `useful` null takes it back. `becomes`: `missing` is told as an idea first, and only once when the answer is tried again. */
+export async function judgeTask({ land, issue, title }: Of, useful: boolean | null, missing: string | null = null, becomes = false) {
+  const id = idOf(land, issue), { busy, told } = tasks.get(id) ?? BLANK;
+  if (busy) return;
+  keep(id, { busy: true, failed: null });
+  try {
+    let idea = told?.missing === missing ? told.id : null;
+    if (becomes && !idea) {
+      idea = (await callBridge("tell_idea", { project: land.index, text: `${missing} (faltou na tarefa ${issue}, ${title})` })).id;
+      keep(id, { told: { id: idea, missing } });
+    }
+    keep(id, { verdict: await callBridge("judge", { project: land.index, issue, useful, missing, idea }), text: null, told: null, busy: false });
+  } catch (error) {
+    keep(id, { busy: false, failed: whyOf(error) });
+  }
+}
+
+/** One touch on a delivered task: it was useful, or it was not, and then what was missing. `reading`: its part is still to come, and the answer is kept with it. */
+export function Useful({ land, issue, title, reading }: Of & { reading: boolean }) {
   const id = idOf(land, issue), now = () => tasks.get(id) ?? BLANK, { verdict, text, busy, unread, failed } = useSyncExternalStore(hear, now, now), holder = useRef<HTMLDivElement>(null);
   useFocusKept(holder);
   useEffect(() => {
     if (now().verdict === undefined) callBridge("verdict", { project: land.index, issue }).then((verdict) => keep(id, { verdict, unread: null }), (error: unknown) => keep(id, { unread: whyOf(error) }));
   }, [id]); // eslint-disable-line -- once for each task
-  const judge = async (useful: boolean | null, missing: string | null = null, becomes = false) => {
-    if (now().busy) return;
-    keep(id, { busy: true, failed: null });
-    try {
-      const idea = becomes ? (await callBridge("tell_idea", { project: land.index, text: `${missing} (faltou na tarefa ${issue}, ${title})` })).id : null;
-      keep(id, { verdict: await callBridge("judge", { project: land.index, issue, useful, missing, idea }), text: null, busy: false });
-    } catch (error) {
-      keep(id, { busy: false, failed: whyOf(error) });
-    }
-  };
+  const judge = (useful: boolean | null, missing?: string | null, becomes?: boolean) => judgeTask({ land, issue, title }, useful, missing, becomes);
   if (unread) return <p role="alert" title={unread} className="flex items-center gap-[0.5rem] text-note text-bad"><Icon name="alert" />O que você disse dela não pôde ser lido</p>;
-  const off = busy || verdict === undefined, said = verdict?.useful, words = text ?? verdict?.missing ?? "", missing = words.trim() || null, changed = missing !== (verdict?.missing ?? null);
+  const off = busy || reading || verdict === undefined, said = verdict?.useful, words = text ?? verdict?.missing ?? "", missing = words.trim() || null, changed = missing !== (verdict?.missing ?? null);
   return (
     <div ref={holder} role="group" aria-label="Esta entrega serviu?" tabIndex={-1} className="flex flex-col gap-[0.5rem] outline-none!">
       <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">

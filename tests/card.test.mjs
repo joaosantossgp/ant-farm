@@ -22,7 +22,7 @@ const land = (index, more) => ({
 const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], request: null, lacks: [], returns: false, why: null, conversation: "c1", commit: null, ...more });
 const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
 const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
-const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, ...more });
+const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, parts: { reading: false }, ...more });
 const act = (more) => ({ id: "a1", project: 0, issue: 5, kind: "start", at: "2030-01-08T14:00:00Z", state: "sent", why: { code: "starting" }, ...more });
 const card = (at, more) => renderToStaticMarkup(createElement(Task, { land: at, lands: [at], board: board(), issue: 5, now, acts: [], unread: null, onAct: () => {}, onAway: () => {}, ...more }));
 const buttons = (html) => [...html.matchAll(/<button(?![^>]*data-close)[^>]*>(.*?)<\/button>/gs)].map(([, words]) => words.replace(/<[^>]+>/g, ""));
@@ -375,7 +375,8 @@ test("a delivered task asks whether it was useful, keeps what was said, and no o
   const said = (useful, more) => ({ verdict: { repo: at.repo, issue: 5, useful, part: null, ai: null, effort: null, missing: null, idea: null, at: past.at, ...more } }), first = (html) => buttons(html).slice(0, 5).filter((words) => !/^Ver|^Abrir/.test(words));
   assert.match(see({}), /disabled=""[^>]*>(?:(?!<button).)*Serviu/s); // until what was said before is read
   assert.deepEqual(first(see({ verdict: null })), ["Serviu", "Não serviu"]);
-  assert.doesNotMatch(see({ verdict: null }), /aria-pressed="true"|<textarea/);
+  assert.doesNotMatch(see({ verdict: null }), /aria-pressed="true"|<textarea|disabled=""/);
+  assert.equal(see({ verdict: null }, { board: board({ delivered: [past], parts: { reading: true } }) }).match(/disabled=""/g).length, 2); // until its part is known
   const yes = see(said(true)), no = see(said(false));
   assert.deepEqual([first(yes), first(no)], [["Serviu", "Não serviu", "Desfazer"], ["Serviu", "Não serviu", "Desfazer"]]);
   assert.match(yes, /aria-pressed="true"(?:(?!<\/button>).)*>Serviu/s);
@@ -389,6 +390,19 @@ test("a delivered task asks whether it was useful, keeps what was said, and no o
   assert.match(unread, /title="broken".*O que você disse dela não pôde ser lido/s);
   assert.ok(!buttons(unread).includes("Serviu"));
   for (const html of [card(land(50, { waits: [wait()] }), on), card(land(50, { driver: "none" }), on), card(at), card(at, { board: board({ delivered: [past], replay: { issue: 1, speed: 1, done: false } }) })]) assert.ok(!buttons(html).includes("Serviu"));
+});
+
+test("what was missing becomes one idea, also when the answer is kept only at the second try", { skip }, async (t) => {
+  const { judgeTask } = await vite.ssrLoadModule("/src/screens/Useful.tsx"), of = { land: land(51), issue: 5, title: "Paint" }, told = [], judged = [];
+  window.pywebview = { api: {
+    read: none, tell_idea: async ({ text }) => ({ id: `idea ${told.push(text)}` }),
+    judge: async (asked) => { if (judged.push(asked) === 1) throw new Error("the disk is full"); return asked; },
+  } };
+  t.after(() => { delete window.pywebview; });
+  window.dispatchEvent(new Event("pywebviewready"));
+  for (const missing of ["A handle", "A handle", "A lock"]) await judgeTask(of, false, missing, true);
+  assert.deepEqual(told, ["A handle (faltou na tarefa 5, Paint)", "A lock (faltou na tarefa 5, Paint)"]);
+  assert.deepEqual(judged.map(({ idea }) => idea), ["idea 1", "idea 1", "idea 2"]);
 });
 
 test("the panel of the work of a project: seven lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {

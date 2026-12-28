@@ -94,7 +94,9 @@ computer. It goes to no followed project and to no GitHub. The fields: the top o
 - An answer in the place of another replaces it, and "Desfazer" deletes it, with what was written.
 - **The part, the AI and the effort are of the moment of the click:** the part as the nest has it, the AI by the ledger and then the log, the effort by the log. What an older driver
   does not write is null, "IA não informada". A later answer about the same task keeps what the records of then do not say any more.
+  While the parts are read for the first time, the two buttons wait.
 - What was missing (up to 300 characters) is data, and no order. "Virar ideia" tells it as an idea too (above), with the number and the name of the task, and only then an agent reads it.
+  When the answer could not be kept after that, a new try with the same words uses the same idea, while the window is open.
 - The file holds 256 KB, some 500 answers. When it is full, or the disk refuses, the card says "Não deu para guardar" and what was written stays in the field.
 - When the file is broken nothing is kept or changed, the card says that it could not be read, and it stays as it was.
 
