@@ -164,6 +164,8 @@ export type Land = {
   running: (MaybeTitled & { issue: number; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null })[];
   waits: (MaybeTitled & {
     issue: number;
+    /** `title` is the name in Portuguese that its issue has, also when the title of the issue is the same and `original` is null. */
+    named: boolean;
     kind: "question" | "green" | "stopped" | "label";
     /** Goes back in an `answer`, as it came. */
     since: string | null;

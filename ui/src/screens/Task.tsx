@@ -168,7 +168,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
   useFocusKept(words); // the option that was clicked goes away with its question
   const need = needOf(board, issue), held = going || writing.sending || left;
-  const ask = wait ? requestOf(wait, { name: wait.original ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
+  const ask = wait ? requestOf(wait, { name: wait.named ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
   const asked = wait?.explained ?? null, many = wait?.questions.length ?? 0, rest = wait && decideRest(writing.draft, wait), taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
   const see = (
     <>

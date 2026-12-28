@@ -172,7 +172,7 @@ def _waiting(project: Project, kept: list[dict], gh: dict | None, active: list[i
         run = runs.get(need["issue"]) if need["kind"] != "label" else None
         questions = [run["question"]] if need["kind"] == "stopped" and run["question"] else records.written_questions(need["comment"]["text"]) if need["comment"] else []
         found.append(project.titled({key: need[key] for key in ("issue", "title", "since", "pr", "version", "explained")})
-                     | {"kind": "question" if questions else need["kind"], "questions": questions,
+                     | {"named": bool(project.names.get(need["issue"])), "kind": "question" if questions else need["kind"], "questions": questions,
                         "request": run["request"] if run else None, "why": need["why"],
                         "returns": whole, "lacks": run["lacks"] if run else records.written_lacks(need["comment"]["text"] if need["comment"] else ""),
                         "conversation": (run["conversation"] or "") if run else None,
