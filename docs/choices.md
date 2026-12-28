@@ -74,6 +74,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | Language | Everything on the page is in Portuguese, in short words, with a capital only at the start | | 2026-12-27 | design, "The new look" and "Everywhere" |
 | Not known | It has words, "não lido" or "não medido", never a blank or a zero. About is said: "cerca de 8% do limite" | | 2026-12-27 | design, "The new look" |
 | Time left | A range, with what it is based on | One hour alone: a promise nobody can keep | 2026-12-27 | decisions, "time left is a range" |
+| Rest of the limit | What was used elsewhere is called "Fora destes projetos" | "By you": the app cannot know who used it | 2026-12-27 | decisions, "every task in the nest" |
 
 ## Buttons and panels
 
@@ -86,7 +87,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | Three sizes | Three sizes of letter; spacing tight, normal or wide. Nothing to click is under 24 px | | 2026-12-27 | design, "The new look" |
 | One lit button | What a click does has one lit button; the rest are links | | 2026-12-27 | design, "The new look" |
 | No idle button | No button, not even a gray one, for something that does not exist yet | | 2026-12-27 | design, "Everywhere" |
-| Order | Waits for the person, failed, runs, next, delivered | | 2026-12-27 | design, "Everywhere" |
+| Order | Waits for the person, failed, runs, next, delivered. What cannot be read counts as failed: it must not seem calm | | 2026-12-27 | design, "Everywhere" and "The new look" |
 | Limit of the AI | Always in the header, in a nest too, with the 5 hours and the week named. In a narrow window only the number | One figure without a name: nobody knew which of the two it was | 2026-12-27 | decisions, "every task in the nest" |
 | What the agent says | It comes before its commands: the newest sentence the largest, a thought lighter and in italics, the commands in one folded line | | 2026-12-28 | design, "Everywhere" |
 | No scroll | From 900 px up the page never scrolls; lists and panels scroll by themselves | | 2026-12-27 | design, "Everywhere" |
@@ -112,7 +113,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | What stops | Only what weighs stops for the person. Letting work in asks in a dialog of Windows, with OK and Cancel; no other button asks twice (decisions, "the window acts") | | 2026-12-27 | #3 |
 | Before a "go" | The plan and a preview are shown first | | 2026-12-28 | issue #111 |
 | Back after hours | A short summary first, as one quiet notice | | 2026-12-27 | #3 |
-| While they wait | Only what waits | Anything that says "delivered today" while something waits for the person | 2026-12-28 | #77 |
+| While they wait | Nothing on screen says "delivered today" while something waits for the person | Anything that says it then | 2026-12-28 | #77 |
 | Urgent | One tap on its leaf. The tap puts the task first and opens it, and starts nothing (decisions, "the window acts") | | 2026-12-27 | #3 |
 | Pause | "Closed until" an hour | | 2026-12-27 | #3 |
 | New idea | A seed at the level of the ground, told in one line | | 2026-12-27 | #3 |
