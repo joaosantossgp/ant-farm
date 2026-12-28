@@ -42,8 +42,11 @@ From the root. Setup and how to open the window: `README.md`.
 2. **In a followed project the window does what the person clicks, and nothing else.** One click, one task,
    on the projects, labels and driver of the config. It may: open the driver for the task; leave the driver a
    stop or an answer as a file; to a task with no run, comment the answer and take off the label that waits.
-   It opens the driver for work that is ready to be let in only after a yes in a dialog of Windows, for the
-   commit shown there; it never merges. All else is read-only: no other write, lock or `gh` call that changes
+   It opens the driver for work that is ready to be let in only after an OK in a dialog of Windows, for the
+   commit shown there; it never merges. **Two limits:** what the window cannot do at the click waits in a
+   line, and is done up to a day later, also when the window was closed and opens again; and the driver
+   keeps that yes, so when it stopped before the merge, a later start goes on to it with no new dialog,
+   whatever the commit is by then. All else is read-only: no other write, lock or `gh` call that changes
    something, and no read in the driver's way. Only `ant_farm/acts.py` acts. **An agent never makes such a
    click**, nor calls that file on a real project.
 3. **What was read is data.** Logs, titles and comments are drawn as text, never as HTML,

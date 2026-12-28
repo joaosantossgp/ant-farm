@@ -52,11 +52,11 @@ is in `driver.log` beside it. When the file is broken nothing is sent, the act i
 
 | On screen | From | When it is not known |
 |---|---|---|
-| In the line, and who is in front | The locks of the followed projects and of the acts of the last day. **The line moves only while a window is open**, every 5 seconds. It goes on at the next opening, but a click older than a day starts nothing | A lock that cannot be read is waited for |
-| A start, or work let in | Done when the log of the task passed stage 2 since the driver was opened. Refused when the driver ended before that | The driver is open for 2 minutes and says nothing |
-| A stop, an answer to a run | The receipt of the driver | No receipt, and no run |
+| In the line, and who is in front | The locks of the followed projects and of the acts of the last day. **The line moves only while a window is open**, every 5 seconds. It goes on at the next opening, but a click older than a day starts nothing. A project whose GitHub does not answer keeps its place and lets the next one go | A lock that cannot be read is waited for |
+| A start, or work let in | Done when the log of the task passed stage 2 since the driver was opened, or the ledger got a line that says it was merged. Refused when the driver ended before that, or an hour after it was opened without the lock: by then its process number may be of another program | The driver is open for 2 minutes and says nothing |
+| A stop, an answer to a run | The receipt of the driver | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), and a new click can go |
 | An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers |
-| What the dialog says | GitHub, asked at that moment, and again right before the driver is opened | Refused |
+| What the dialog says | GitHub, asked at that moment, and again right before the driver is opened: another commit, or labels that say something else of what is published, and it is refused | Refused |
 
 ## Records on disk
 
@@ -88,7 +88,7 @@ worst. When a look fails, the one before stays with its time, and the header and
 
 | On screen | From |
 |---|---|
-| Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown |
+| Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 

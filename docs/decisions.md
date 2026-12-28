@@ -231,8 +231,8 @@ hard rule 2 of `AGENTS.md`. How, and why so:
 
 - **The driver does the work and the merge.** The window opens it with the command of the config, without a shell, and puts in only
   the number of the task. So a page, a title or a comment can choose no program, repository, label or path.
-- **The yes is asked by Windows, not by the page.** A page that was fooled can ask for the dialog, but not answer it, and its
-  answer to the Enter key is no. The yes is for the commit it names: the head on GitHub is looked at again right before the driver opens.
+- **The yes is asked by Windows, not by the page.** A page that was fooled can ask for the dialog, but not answer it. It has OK and
+  Cancel, and Enter is Cancel. Not Yes and No: a letter alone presses those, and the person may be typing when it opens. The yes is for the commit it names: the head on GitHub is looked at again right before the driver opens.
   **A limit:** between that and the merge the driver goes by its own checks. It may bring the main branch in, and a commit
   pushed in those minutes can go in with it.
 - **One run at a time on the computer**, because of its memory. The others stand in a line that lives in the shared folder, so two windows

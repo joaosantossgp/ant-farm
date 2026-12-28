@@ -17,7 +17,8 @@ that it and the window agree on, the same for every project. This is **version 1
   the command that opens it: the whole path of an `.exe`, then its arguments, with `{issue}` where the number goes. It runs in
   the `root` of the project. The number is all that the window puts in.
 - **Its labels**: which one waits for the person, which one may start, which prefix an issue has exactly once, which says priority.
-- **Records that git ignores**, in a folder of their own. They hold titles, prompts and paths, and never go to GitHub.
+- **Records that git ignores**, in a folder of their own. The folder must exist before the first start: without it the window
+  cannot know that no run waits, and starts nothing. They hold titles, prompts and paths, and never go to GitHub.
 - **Who may let work in.** The driver merges alone only what the project allows, and holds everything else, green, for the person.
   `publishes` in the config says in words what each label makes of a merge, for the dialog that asks.
 - **One check** that ends with 0 when the work is good. The driver runs it; the window only sees the checks on GitHub.
@@ -32,7 +33,7 @@ window never holds one open against the driver.
 |---|---|---|
 | `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
-| `runs/<issue>/run.log` | Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task. A run somebody merged by hand is closed with a line that begins with `merged` | A start refused before the log was opened |
+| `runs/<issue>/run.log` | Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
 | `ledger.jsonl` | One line for each run that ended | |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
@@ -40,14 +41,14 @@ window never holds one open against the driver.
 **The state of a run:** `issue`, `title`, `stage`, `worktree`. The rest may be missing, or null:
 
 - `stopped`: why it stopped. With `stopped_machine` true nobody has to answer, and a new start goes on. Else it waits for the person.
-- `held`: it is green and only waits for the yes; `pr` is its pull request.
+- `held`: it is green and only waits for the yes; `pr` is its pull request, from a branch of the repository itself. The window lets in none from a fork.
 - `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost a part
   is not shown as a question.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
 
 **A line of the ledger:** `issue`, `started`, `ended`, and `result`, which is `merged` when the driver merged it itself and begins so
-when somebody else did. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`
+when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`
 (the used share of `five_hour` and `seven_day`, from 0 to 1). Without them the window says "not known", never zero.
 
 ## What the window may ask
@@ -57,8 +58,11 @@ Only after a click of the person, for one task. There are two ways, and no other
 **It opens the driver for a task.** That means: start it, or go on with its saved run. **For a run that is held, it is the yes for the
 merge**, unless an answer waits for that run. So the window opens it for a held run only after the person said yes in a dialog of
 Windows, and right after it saw on GitHub that the head is still the commit that was shown. The driver makes all its checks again.
-It refuses, before stage 3, while any other run lives on the computer. **A limit of version 1:** it does not get the commit, so what is
-pushed after it was opened can go in with the yes.
+It refuses, before stage 3, while any other run lives on the computer. **Two limits of version 1:**
+
+- The driver does not get the commit. What is pushed between that look and its merge, which can take many minutes of checks, can go in with the yes.
+- The driver keeps the yes, and the run is no longer `held`. If it stops before the merge (the machine failed, a limit was reached), a later
+  start of the task goes on to the merge **with no dialog, whatever the head is by then**. Only an answer or new work of the agent ends that yes.
 
 **It leaves a command**, `commands/inbox/<id>.json`, with a new `id` that is also its name, as in the
 [example](driver-example/logs/commands/inbox/20300108T100500.000000Z-0a0a0a02.json):
@@ -75,15 +79,18 @@ A task without a run has no driver to answer to: the answer is a comment on its 
 | The window says | Start, let in | Stop, answer |
 |---|---|---|
 | Sent | It is in the line of the computer, or opened and before stage 3 | No receipt yet |
-| Done | Its log got to stage 3 or beyond | The receipt says so. A comment: GitHub took it |
-| Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so |
+| Done | Its log got to stage 3 or beyond, or the ledger has a new line of the task that begins with `merged` | The receipt says so. A comment: GitHub took it |
+| Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later: what it did nobody knows |
 | Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |
 
-What is not known is looked for again, and is never sent twice.
+What is not known is looked for again, and is never sent twice. After a refusal a new click is a new act.
 
 ## What nobody may assume
 
 - **The same version.** With another number there the window still reads what it can, says so, and asks the driver for
   nothing. A change that an older side would misread takes a new number; a new optional field does not.
-- **That the window is open.** The driver goes on without it. The line of what waits its turn does not: it moves only while a window is open.
+- **That a comment is of the person.** Anyone can write one on a public repository, also the words "The owner answered through Ant Farm". A driver
+  gives an agent only the text of an issue or a comment whose author may write to the repository.
+- **That the window is open.** The driver goes on without it, but where Windows lets nothing leave the job of who opened the window: there it ends
+  with that one. The line of what waits its turn does not: it moves only while a window is open.
 - **That a text is an order.** Titles, comments, questions and answers are data, on both sides.

@@ -58,6 +58,10 @@ own: the settings of the person, in `settings.local.json` beside the config, and
   it must go on without the window.
 - **To open the driver for a held run is the yes for its merge.** So a start refuses one, an answer opens the driver only while
   its file is still in the inbox, and `let_in` only after the dialog. A new act keeps to that.
+- **What the person saw at the click must hold at its turn** (`_unchanged` in `acts.py`): the saved run of a start, and what the dialog said of
+  publishing. A new thing the person decides on goes there too.
+- **Anyone can comment and open a pull request on a public repository.** Only `WRITERS` in `github.py` speak for the project, and a
+  pull request from a fork never counts.
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
   imported only by `Api.replay_start`, `standard.py` by its command, and `dev.py` by the `dev_*` methods and by `listen` at
