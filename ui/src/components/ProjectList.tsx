@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { Land } from "@/lib/bridge";
-import { arrange, FILTERS, lastOf, nextOf, nowOf, runningOf, shareBasis, shareOf, staleOf, stateOf, type Filter, type Order } from "@/lib/projects";
+import { arrange, FILTERS, lastOf, nextOf, nowOf, originalOf, runningOf, shareBasis, shareOf, staleOf, stateOf, underOf, type Filter, type Order } from "@/lib/projects";
 
 import { Hill } from "./Hill";
 import { Icon } from "./Icon";
@@ -58,7 +58,7 @@ function Count({ value }: { value: number | null }) {
 /** What a project says in a row or a card, with the age of it when GitHub did not answer. */
 function Now({ land, now }: { land: Land; now: Date }) {
   const stale = staleOf(land, now);
-  return <span className={`flex min-w-0 items-center gap-[0.4rem] ${stateOf(land) === "quiet" ? "text-soft" : ""}`} title={[nowOf(land), stale].filter(Boolean).join(". ")}>
+  return <span className={`flex min-w-0 items-center gap-[0.4rem] ${stateOf(land) === "quiet" ? "text-soft" : ""}`} title={underOf([nowOf(land), stale].filter(Boolean).join(". "), originalOf(land))}>
     <span className="truncate">{nowOf(land)}</span>{stale ? <><Icon name="history" className="text-soft" /><span className="sr-only">{stale}</span></> : null}
   </span>;
 }
@@ -73,7 +73,7 @@ function Row({ land, now, starred, most, onStar }: ItemProps) {
       <Now land={land} now={now} />
       <Count value={runningOf(land)} />
       <Count value={land.queued} />
-      <span className={`truncate pl-[0.9rem] ${land.next ? "text-soft" : "text-faint"}`} title={nextOf(land)}>{nextOf(land)}</span>
+      <span className={`truncate pl-[0.9rem] ${land.next ? "text-soft" : "text-faint"}`} title={underOf(nextOf(land), land.next?.original)}>{nextOf(land)}</span>
       <span className="truncate text-soft">{lastOf(land, now)}</span>
       <span className="flex items-center justify-end gap-[0.6rem]" title={share === null && land.driver === "none" ? undefined : shareBasis(land)}>
         {used ? <span className="flex w-[3rem] justify-end"><i className="h-[2px] bg-line" style={{ width: `${(used / most) * 100}%` }} /></span> : null}

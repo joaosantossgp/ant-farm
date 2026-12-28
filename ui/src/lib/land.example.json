@@ -12,15 +12,15 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 41, "title": "Mostrar o frete antes de pagar", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 18}
+        {"issue": 41, "title": "Mostrar o frete antes de pagar", "original": null, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 18}
       ],
       "waits": [
-        {"issue": 38, "title": "Escolher a cor do botão de comprar", "kind": "question", "since": "2030-01-08T13:20:00-03:00", "pr": null, "questions": [{"text": "Qual cor fica no botão de comprar?", "options": [{"name": "Azul", "meaning": "Igual ao resto da loja", "picture": null}, {"name": "Verde", "meaning": "Chama mais atenção", "picture": null}, {"name": "Laranja", "meaning": "Igual ao cartaz da promoção", "picture": null}], "recommended": "Azul", "why": "É a cor que a loja já usa", "what": "O botão que leva à página de pagamento, em todas as portas da loja.", "changes": "A cor do botão que você vê ao abrir uma porta.", "otherwise": "Continua cinza como hoje.", "seen": true, "pictures": [{"file": "botao.png", "name": null, "spot": [0.6, 0.7, 0.3, 0.12]}], "kind": "look"}, {"text": "Onde fica o botão?", "options": [{"name": "Embaixo da foto", "meaning": "Aparece antes do texto", "picture": null}, {"name": "No fim da página", "meaning": "Quem chega nele já leu tudo", "picture": null}], "recommended": "Embaixo da foto", "why": null, "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null}, {"text": "O que o botão diz?", "options": [{"name": "Comprar", "meaning": "Uma palavra só", "picture": null}, {"name": "Levar esta porta", "meaning": "Mais no jeito da loja", "picture": null}], "recommended": "Comprar", "why": "É o que todo mundo procura", "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null}], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "seen"], "why": null, "conversation": null, "commit": null}
+        {"issue": 38, "title": "Escolher a cor do botão de comprar", "original": null, "kind": "question", "since": "2030-01-08T13:20:00-03:00", "pr": null, "questions": [{"text": "Qual cor fica no botão de comprar?", "options": [{"name": "Azul", "meaning": "Igual ao resto da loja", "picture": null}, {"name": "Verde", "meaning": "Chama mais atenção", "picture": null}, {"name": "Laranja", "meaning": "Igual ao cartaz da promoção", "picture": null}], "recommended": "Azul", "why": "É a cor que a loja já usa", "what": "O botão que leva à página de pagamento, em todas as portas da loja.", "changes": "A cor do botão que você vê ao abrir uma porta.", "otherwise": "Continua cinza como hoje.", "seen": true, "pictures": [{"file": "botao.png", "name": null, "spot": [0.6, 0.7, 0.3, 0.12]}], "kind": "look"}, {"text": "Onde fica o botão?", "options": [{"name": "Embaixo da foto", "meaning": "Aparece antes do texto", "picture": null}, {"name": "No fim da página", "meaning": "Quem chega nele já leu tudo", "picture": null}], "recommended": "Embaixo da foto", "why": null, "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null}, {"text": "O que o botão diz?", "options": [{"name": "Comprar", "meaning": "Uma palavra só", "picture": null}, {"name": "Levar esta porta", "meaning": "Mais no jeito da loja", "picture": null}], "recommended": "Comprar", "why": "É o que todo mundo procura", "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null}], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "seen"], "why": null, "conversation": null, "commit": null}
       ],
       "failed": [],
       "queued": 6,
-      "next": {"issue": 42, "title": "Guardar o carrinho por um mês"},
-      "last": {"issue": 37, "title": "Fotos maiores na página do produto", "at": "2030-01-08T11:42:00-03:00"},
+      "next": {"issue": 42, "title": "Guardar o carrinho por um mês", "original": null},
+      "last": {"issue": 37, "title": "Fotos maiores na página do produto", "original": null, "at": "2030-01-08T11:42:00-03:00"},
       "week": [2, 1, 0, 3, 2, 4, 2],
       "spent": {"week": 61.4, "week_share": 0.078, "tasks": 14},
       "usual": {"minutes": {"low": 12.4, "high": 31.2, "tasks": 23}, "week_share": {"low": 0.012, "high": 0.031, "tasks": 23}},
@@ -36,13 +36,13 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 12, "title": "Procurar textos repetidos", "stage": {"number": 2, "name": "Look around"}, "work": "scout", "ai": null, "minutes": 3}
+        {"issue": 12, "title": "Procurar textos repetidos", "original": null, "stage": {"number": 2, "name": "Look around"}, "work": "scout", "ai": null, "minutes": 3}
       ],
       "waits": [],
       "failed": [],
       "queued": 2,
-      "next": {"issue": 13, "title": "Lista de assuntos"},
-      "last": {"issue": 11, "title": "Busca que aceita acentos", "at": "2030-01-07T23:30:00-03:00"},
+      "next": {"issue": 13, "title": "Lista de assuntos", "original": null},
+      "last": {"issue": 11, "title": "Busca que aceita acentos", "original": null, "at": "2030-01-07T23:30:00-03:00"},
       "week": [0, 0, 1, 0, 0, 1, 0],
       "spent": {"week": 9.2, "week_share": 0.012, "tasks": 2},
       "usual": {"minutes": null, "week_share": {"low": 0.004, "high": 0.008, "tasks": 6}},
@@ -58,13 +58,13 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 7, "title": "Girar a foto deitada", "stage": {"number": 5, "name": "Local checks"}, "work": "gardener", "ai": "Demo B", "minutes": 44}
+        {"issue": 7, "title": "Girar a foto deitada", "original": null, "stage": {"number": 5, "name": "Local checks"}, "work": "gardener", "ai": "Demo B", "minutes": 44}
       ],
       "waits": [],
       "failed": [],
       "queued": 0,
       "next": null,
-      "last": {"issue": 6, "title": "Abrir álbuns grandes sem travar", "at": "2030-01-06T16:05:00-03:00"},
+      "last": {"issue": 6, "title": "Abrir álbuns grandes sem travar", "original": null, "at": "2030-01-06T16:05:00-03:00"},
       "week": [1, 0, 0, 0, 1, 0, 0],
       "spent": {"week": 12.75, "week_share": 0.016, "tasks": 2},
       "usual": {"minutes": {"low": 20.5, "high": 48, "tasks": 9}, "week_share": {"low": 0.006, "high": 0.014, "tasks": 8}},
@@ -80,16 +80,16 @@
       "problem": null,
       "cut": ["refs"],
       "running": [
-        {"issue": 103, "title": "Calcular porções", "stage": {"number": 7, "name": "Checks and review"}, "work": "soldier", "ai": "Demo A", "minutes": 61},
-        {"issue": 104, "title": "Imprimir em uma folha só", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 9}
+        {"issue": 103, "title": "Calcular porções", "original": null, "stage": {"number": 7, "name": "Checks and review"}, "work": "soldier", "ai": "Demo A", "minutes": 61},
+        {"issue": 104, "title": "Imprimir em uma folha só", "original": null, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 9}
       ],
       "waits": [
-        {"issue": 98, "title": "Capa nova do caderno", "kind": "green", "since": "2030-01-08T09:10:00-03:00", "pr": 99, "questions": [], "request": {"what": "A capa do caderno, com a foto do bolo no lugar do desenho.", "changes": "A primeira página que abre passa a ter foto.", "otherwise": "Fica guardada, e a capa antiga continua.", "seen": true, "pictures": [{"file": "capa-antes.png", "name": "Antes", "spot": null}, {"file": "capa-agora.png", "name": "Agora", "spot": [0.2, 0.1, 0.6, 0.5]}], "kind": null, "recommended": "let_in", "why": "Outro agente revisou, e as conferências passaram."}, "returns": true, "lacks": [], "why": "it changes a screen", "conversation": "b1946ac9-0000-4000-8000-000000000098", "commit": "6262626262626262626262626262626262626262"}
+        {"issue": 98, "title": "Capa nova do caderno", "original": null, "kind": "green", "since": "2030-01-08T09:10:00-03:00", "pr": 99, "questions": [], "request": {"what": "A capa do caderno, com a foto do bolo no lugar do desenho.", "changes": "A primeira página que abre passa a ter foto.", "otherwise": "Fica guardada, e a capa antiga continua.", "seen": true, "pictures": [{"file": "capa-antes.png", "name": "Antes", "spot": null}, {"file": "capa-agora.png", "name": "Agora", "spot": [0.2, 0.1, 0.6, 0.5]}], "kind": null, "recommended": "let_in", "why": "Outro agente revisou, e as conferências passaram."}, "returns": true, "lacks": [], "why": "it changes a screen", "conversation": "b1946ac9-0000-4000-8000-000000000098", "commit": "6262626262626262626262626262626262626262"}
       ],
       "failed": [],
       "queued": 3,
-      "next": {"issue": 105, "title": "Trocar xícaras por gramas"},
-      "last": {"issue": 97, "title": "Tempo de forno ao lado do nome", "at": "2030-01-08T08:02:00-03:00"},
+      "next": {"issue": 105, "title": "Trocar xícaras por gramas", "original": null},
+      "last": {"issue": 97, "title": "Tempo de forno ao lado do nome", "original": null, "at": "2030-01-08T08:02:00-03:00"},
       "week": [3, 2, 2, 0, 1, 5, 1],
       "spent": {"week": 88, "week_share": 0.112, "tasks": 15},
       "usual": {"minutes": {"low": 14, "high": 72.5, "tasks": 41}, "week_share": {"low": 0.005, "high": 0.012, "tasks": 41}},
@@ -106,13 +106,13 @@
       "cut": [],
       "running": [],
       "waits": [
-        {"issue": 21, "title": "Juntar as duas agendas", "kind": "stopped", "since": "2030-01-07T19:47:00-03:00", "pr": 22, "questions": [], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "recommended", "seen"], "why": "at stage 4: the author is blocked: two rules say the opposite", "conversation": "b1946ac9-0000-4000-8000-000000000021", "commit": null},
-        {"issue": 24, "title": "Decidir o nome do aviso", "kind": "question", "since": "2030-01-05T10:00:00-03:00", "pr": null, "questions": [{"text": "Como o aviso se chama?", "options": [{"name": "Lembrete", "meaning": "O nome que a agenda já usa", "picture": null}, {"name": "Alarme", "meaning": "Parece mais urgente", "picture": null}], "recommended": "Lembrete", "why": null, "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null}], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "seen"], "why": "at stage 4: the author asks", "conversation": "b1946ac9-0000-4000-8000-000000000024", "commit": null}
+        {"issue": 21, "title": "Juntar as duas agendas", "original": null, "kind": "stopped", "since": "2030-01-07T19:47:00-03:00", "pr": 22, "questions": [], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "recommended", "seen"], "why": "at stage 4: the author is blocked: two rules say the opposite", "conversation": "b1946ac9-0000-4000-8000-000000000021", "commit": null},
+        {"issue": 24, "title": "Decidir o nome do aviso", "original": null, "kind": "question", "since": "2030-01-05T10:00:00-03:00", "pr": null, "questions": [{"text": "Como o aviso se chama?", "options": [{"name": "Lembrete", "meaning": "O nome que a agenda já usa", "picture": null}, {"name": "Alarme", "meaning": "Parece mais urgente", "picture": null}], "recommended": "Lembrete", "why": null, "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null}], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "seen"], "why": "at stage 4: the author asks", "conversation": "b1946ac9-0000-4000-8000-000000000024", "commit": null}
       ],
       "failed": [],
       "queued": 1,
-      "next": {"issue": 25, "title": "Aviso uma hora antes"},
-      "last": {"issue": 20, "title": "Semana começa na segunda", "at": "2030-01-04T15:15:00-03:00"},
+      "next": {"issue": 25, "title": "Aviso uma hora antes", "original": null},
+      "last": {"issue": 20, "title": "Semana começa na segunda", "original": null, "at": "2030-01-04T15:15:00-03:00"},
       "week": [0, 0, 1, 0, 0, 0, 0],
       "spent": {"week": 3.1, "week_share": 0.004, "tasks": 1},
       "usual": {"minutes": {"low": 8.2, "high": 15.9, "tasks": 5}, "week_share": null},
@@ -130,11 +130,11 @@
       "running": [],
       "waits": [],
       "failed": [
-        {"issue": 5, "title": "Baixar a lista à noite", "why": "the disk is full"}
+        {"issue": 5, "title": "Baixar a lista à noite", "original": null, "why": "the disk is full"}
       ],
       "queued": 2,
-      "next": {"issue": 5, "title": "Baixar a lista à noite"},
-      "last": {"issue": 4, "title": "Volume igual entre as músicas", "at": "2030-01-08T02:30:00-03:00"},
+      "next": {"issue": 5, "title": "Baixar a lista à noite", "original": null},
+      "last": {"issue": 4, "title": "Volume igual entre as músicas", "original": null, "at": "2030-01-08T02:30:00-03:00"},
       "week": [0, 0, 0, 0, 0, 0, 1],
       "spent": {"week": 4.6, "week_share": 0.006, "tasks": 1},
       "usual": {"minutes": null, "week_share": null},
@@ -152,11 +152,11 @@
       "running": [],
       "waits": [],
       "failed": [
-        {"issue": 16, "title": "Medir a umidade", "why": "its process is gone"}
+        {"issue": 16, "title": "Medir a umidade", "original": null, "why": "its process is gone"}
       ],
       "queued": 1,
-      "next": {"issue": 16, "title": "Medir a umidade"},
-      "last": {"issue": 15, "title": "Calendário das mudas", "at": "2030-01-03T17:20:00-03:00"},
+      "next": {"issue": 16, "title": "Medir a umidade", "original": null},
+      "last": {"issue": 15, "title": "Calendário das mudas", "original": null, "at": "2030-01-03T17:20:00-03:00"},
       "week": [0, 1, 0, 0, 0, 0, 0],
       "spent": {"week": 2, "week_share": 0.003, "tasks": 1},
       "usual": {"minutes": null, "week_share": null},
@@ -176,7 +176,7 @@
       "failed": [],
       "queued": 0,
       "next": null,
-      "last": {"issue": 30, "title": "Chuva em milímetros", "at": "2030-01-07T12:00:00-03:00"},
+      "last": {"issue": 30, "title": "Chuva em milímetros", "original": null, "at": "2030-01-07T12:00:00-03:00"},
       "week": [0, 0, 0, 0, 0, 1, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
       "usual": {"minutes": null, "week_share": null},
@@ -193,7 +193,7 @@
       "cut": [],
       "running": [],
       "waits": [
-        {"issue": 9, "title": "Permissão para usar as fotos", "kind": "label", "since": "2030-01-02T08:30:00-03:00", "pr": null, "questions": [], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "recommended", "seen"], "why": null, "conversation": null, "commit": null}
+        {"issue": 9, "title": "Permissão para usar as fotos", "original": "Permission to use the photos", "kind": "label", "since": "2030-01-02T08:30:00-03:00", "pr": null, "questions": [], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "recommended", "seen"], "why": null, "conversation": null, "commit": null}
       ],
       "failed": [],
       "queued": null,
@@ -235,12 +235,12 @@
       "cut": [],
       "running": [],
       "waits": [
-        {"issue": 2, "title": "Escolher as palavras proibidas", "kind": "label", "since": null, "pr": null, "questions": [], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "recommended", "seen"], "why": null, "conversation": null, "commit": null}
+        {"issue": 2, "title": "Escolher as palavras proibidas", "original": null, "kind": "label", "since": null, "pr": null, "questions": [], "request": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "recommended", "seen"], "why": null, "conversation": null, "commit": null}
       ],
       "failed": [],
       "queued": 4,
-      "next": {"issue": 3, "title": "Dica depois de um minuto"},
-      "last": {"issue": 1, "title": "Teclado na tela", "at": "2030-01-05T18:20:00-03:00"},
+      "next": {"issue": 3, "title": "Dica depois de um minuto", "original": null},
+      "last": {"issue": 1, "title": "Teclado na tela", "original": null, "at": "2030-01-05T18:20:00-03:00"},
       "week": [0, 0, 0, 1, 0, 0, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
       "usual": {"minutes": null, "week_share": null},
@@ -256,7 +256,7 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 8, "title": null, "stage": null, "work": null, "ai": null, "minutes": null}
+        {"issue": 8, "title": null, "original": null, "stage": null, "work": null, "ai": null, "minutes": null}
       ],
       "waits": [],
       "failed": [],
