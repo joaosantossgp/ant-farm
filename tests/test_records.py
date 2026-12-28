@@ -365,6 +365,24 @@ class Folder(Demo):
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]],
                          [(1, "waits for you"), (2, "waits for you"), (3, None), (5, None)])
 
+    def test_a_run_whose_task_is_closed_on_github_asks_nothing(self):
+        for issue, more in ((1, {"held": True}), (2, {"pr": None}), (3, {"held": True}), (4, {"held": True})):
+            self.save(issue, stopped="look at it", **more)
+        waits = lambda: [item["issue"] for item in self.project.board()["needs"]]
+        self.assertEqual(waits(), [1, 2, 3, 4])  # GitHub was not read: nothing is hidden
+        label = {"since": None, "body": "", "comment": None, "outsider": None}
+        self.github(labels={issue: ["mine", "size:s"] for issue in (1, 2, 3, 4)},
+                    prs={101: {"state": "OPEN"}, 103: {"state": "CLOSED"}, 104: {"state": "OPEN"}},
+                    waiting=[label | {"issue": issue, "title": f"Paint door {issue}"} for issue in (3, 4)])
+        for issue in (1, 2):
+            self.project.github["issues"][issue]["open"] = False
+        self.assertEqual(waits(), [4])  # the task 3 is open, but there is nothing to let in, and its label asked for just that
+        self.assertEqual({item["issue"]: item["why"] for item in self.project.board()["next"]},
+                         {1: "it is closed", 2: "it is closed", 3: "its pull request is closed", 4: "waits for you"})
+        self.assertEqual([task["issue"] for task in self.project.tasks()["tasks"] if task["group"] == "waits"], [4])
+        found, = window.land.every([self.project], datetime.now().astimezone())["projects"]
+        self.assertEqual([item["issue"] for item in found["waits"]], [4])
+
     def test_the_order_and_the_reasons_of_what_comes_next(self):
         (self.root / ".trees/6-door").mkdir(parents=True)
         self.github([(1, ["size:s"]), (2, ["size:s", "p1"]), (3, ["p0"]), (4, ["size:s", "mine"]), (5, ["size:s"]), (6, ["size:s"])],

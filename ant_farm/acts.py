@@ -263,10 +263,18 @@ def _look(project: Project, entry: dict) -> dict:
     try:
         facts = github.look(project.config, entry["issue"], entry["pr"])
     except Exception as exc:
-        raise Refused("not_open" if re.search("Could not resolve to an? (Issue|PullRequest)", str(exc)) else "github") from None
-    if not facts["open"]:
-        raise Refused("not_open")
-    return facts
+        if not re.search("Could not resolve to an? (Issue|PullRequest)", str(exc)):
+            raise Refused("github") from None
+        facts = None
+    state = facts and facts["pr"] and facts["pr"]["state"]
+    if facts and facts["open"] and state in (None, "OPEN"):
+        return facts
+    project.look_at_github(now=True)  # what is on the screen is older than this
+    if facts and (facts["merged"] or state == "MERGED"):
+        raise Refused("merged")
+    if facts and facts["open"]:
+        raise Refused("pr_closed")
+    raise Refused("not_open")
 
 
 def _check(project: Project, entry: dict) -> dict | None:
@@ -308,8 +316,6 @@ def _check(project: Project, entry: dict) -> dict | None:
         facts = _look(project, entry)
         if facts["pr"]["fork"]:
             raise Refused("from_fork")
-        if facts["pr"]["state"] != "OPEN":
-            raise Refused("pr_closed")
         if facts["pr"]["commit"] != entry["said"]:
             raise Refused("changed")
         if facts["pr"]["checks"] != "green" and not (facts["pr"]["checks"] == "none" and project.config.get("ci") is False):
