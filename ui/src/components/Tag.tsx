@@ -1,3 +1,4 @@
+import { oneClick } from "@/lib/acts";
 import type { Work } from "@/lib/bridge";
 import { WORKS } from "@/lib/projects";
 
@@ -45,7 +46,7 @@ export function Tag({ title, state, work, ai, time, alone = false, onWork, onOpe
       {kind && onWork
         ? <button type="button" aria-label={`${WORKS[kind].does}: quem é a ${WORKS[kind].ant}`} title={`${WORKS[kind].does}. Quem é ela?`} onClick={() => onWork(kind)} className="relative z-10 grid min-h-[24px] min-w-[24px] place-items-center rounded-full">{sign}</button>
         : sign}
-      {onOpen ? <button type="button" aria-label={title} title={title} onClick={onOpen} className="absolute inset-0 rounded-full" /> : null}
+      {onOpen ? <button type="button" aria-label={title} title={title} onClick={oneClick(onOpen)} className="absolute inset-0 rounded-full" /> : null}
       <span className={`${rest} min-w-0`}><span className="truncate">{title}</span></span>
       {runs ? <span className={`${rest} gap-[0.55em] text-note text-soft`}>{ai ? <span>{ai}</span> : null}{time ? <span className="tabular-nums">{time}</span> : null}</span> : null}
     </div>

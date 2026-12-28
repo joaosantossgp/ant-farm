@@ -40,6 +40,17 @@ test("what Python said after the card closed is there when it opens again", { sk
   assert.match(card(at), /O GitHub não respondeu, nada foi feito/);
 });
 
+test("what was written for one question is not sent to the next without a word", { skip }, () => {
+  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z` })), at = land(5, { waits: [wait({ ...two, kind: "question", question: { text: "Another?", options: [], recommended: null, why: null } })] });
+  const no = act({ project: 5, kind: "answer", state: "refused", why: { code: "changed" } }), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);
+  keep(idOf(at, 5), { draft: { picked: null, text: "For the first", of: one }, mine: { act: no, listed: false, moment: `waits ${one.since} false`, since: one.since } });
+  const html = card(at);
+  assert.match(html, /A pergunta agora é outra/);
+  assert.ok(!lit(html) && buttons(html).includes("Mandar assim mesmo"));
+  keep(idOf(at, 5), { draft: { picked: null, text: "For this one", of: two }, mine: null });
+  assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
+});
+
 test("a task that runs can be stopped, unless a stop is on its way", { skip }, () => {
   const at = land(3, { driver: "running", running: [run] }), has = (more) => buttons(card(at, { acts: more ? [act({ project: 3, ...more })] : [] })).includes("Parar");
   assert.deepEqual([has(), has({ state: "unknown", why: { code: "no_sign" } }), has({ kind: "answer", why: { code: "waits_receipt" } }), has({ kind: "stop", why: { code: "waits_receipt" } })], [true, true, true, false]);

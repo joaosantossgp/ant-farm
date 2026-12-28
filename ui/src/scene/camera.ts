@@ -7,6 +7,8 @@ export type Eye = { x: number; y: number; z: number };
 export type Rect = [left: number, top: number, right: number, bottom: number];
 /** The name and card of a project are read from here on; the wheel stops at MOST. */
 export const NEAR = [2, 2.55] as const, MOST = 3.2;
+/** How far the land may be moved off its place, at the most, as a share of the free part of the window. */
+const LOOSE = 0.46;
 /** The cards are open from here on. */
 const CARDS = 2.3;
 /** Room around the mouths for the names, in units of the land; and for the cards, in pixels, next to their own size. */
@@ -67,11 +69,19 @@ export class Camera {
   within(eye: Eye): Eye {
     const [a, b, c, d] = this.box, f = this.free, near = eye.z / this.whole().z;
     const axis = (at: number, side: number, from: number, to: number, start: number, size: number) => {
-      const long = (to - from) * eye.z, slack = clamp(near - 1, 0, 0.46) * size, middle = (size - long) / 2, edge = side / 2 + (from - at) * eye.z - start;
+      const long = (to - from) * eye.z, slack = clamp(near - 1, 0, LOOSE) * size, middle = (size - long) / 2, edge = side / 2 + (from - at) * eye.z - start;
       return at + (edge - clamp(edge, Math.min(size - long, middle) - slack, Math.max(0, middle) + slack)) / eye.z;
     };
     return { x: axis(eye.x, this.width, a, c, f.left, f.width), y: axis(eye.y, this.height, b, d, f.top, f.height), z: eye.z };
   }
+  /** All that the window may show, wherever the camera stops. The farthest are seen from as far as it goes, and from where `within` gives no more room. */
+  get reach(): Rect {
+    const { z } = this.whole(), stops = [z, Math.min(MOST, z * (1 + LOOSE))].flatMap((near) => [-1e6, 1e6].map((far) => this.within({ x: far, y: far, z: near })));
+    const ends = (way: 1 | -1) => [stops.map((e) => e.x + (way * this.width) / 2 / e.z), stops.map((e) => e.y + (way * this.height) / 2 / e.z)], [lefts, tops] = ends(-1), [rights, bottoms] = ends(1);
+    return [Math.min(...lefts), Math.min(...tops), Math.max(...rights), Math.max(...bottoms)];
+  }
+  /** Whether the window may now show more than `had`, a `reach` of before. */
+  seesPast(had: Rect): boolean { const [a, b, c, d] = this.reach; return a < had[0] || b < had[1] || c > had[2] || d > had[3]; }
   #outside(): boolean { const b = this.within(this.eye); return Math.hypot(b.x - this.eye.x, b.y - this.eye.y) * this.eye.z > 0.3; }
 
   halt(): void { this.#flight = this.#zoom = this.#glide = null; }
