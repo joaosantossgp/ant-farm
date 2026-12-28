@@ -26,7 +26,7 @@ KEYS = {"name", "repo", "root", "labels"}
 DRIVER_KEYS = {"records", "worktrees", "stages"}  # all of them, or none in a project without a driver
 LOOK_S = 0.5  # how often the window looks for a command of an agent
 # Less memory: no drawing by the graphics card, and one page process.
-BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1"
+BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1 --js-flags=--max-semi-space-size=1,--expose-gc"
 
 
 class Api:
@@ -148,6 +148,18 @@ def _stamped(answer: dict, asked: dict) -> dict:
     return {"stamp": stamp} if stamp == asked.get("stamp") else json.loads(text) | {"stamp": stamp}
 
 
+def address(config: Path) -> tuple[str, str]:
+    """The page with the look that was chosen, which ui/public/look.js puts on it before the first paint, and the color of
+    the window until then. A broken file is said by the page itself."""
+    try:
+        found = settings.load(config)
+    except (OSError, ValueError):
+        found = {}
+    look = "&".join(f"{name}={found[name]}" for name in settings.LOOK if name in found)
+    colors = re.findall(r"--color-ground: (#\w+)", TOKENS.read_text(encoding="utf-8"))  # the dark one comes first
+    return f"{ADDRESS}#{look}", colors[found.get("mode") == "light"]
+
+
 def own_page(address: str) -> bool:
     return address.partition("#")[0] == ADDRESS
 
@@ -155,6 +167,7 @@ def own_page(address: str) -> bool:
 def guard(window) -> None:
     """Give the window its page, and keep it there: any page it shows could call the methods of `Api`."""
     from Microsoft.Web.WebView2.Core import CoreWebView2HostResourceAccessKind  # pywebview has loaded it by now
+    from System import Action
 
     def serve(view, _) -> None:
         view.CoreWebView2.SetVirtualHostNameToFolderMapping(HOST, str(PAGE.parent), CoreWebView2HostResourceAccessKind.Deny)
@@ -163,9 +176,16 @@ def guard(window) -> None:
         if not own_page(str(navigation.Uri)):
             navigation.Cancel = True
 
+    def look(seen: bool) -> None:
+        """A page in a minimized window is not told, and would go on drawing and asking."""
+        window.native.BeginInvoke(Action(lambda: setattr(view, "Visible", seen)))
+
     view = window.native.browser.webview
     view.CoreWebView2InitializationCompleted += serve
     view.NavigationStarting += check
+    window.events.minimized += lambda: look(False)
+    window.events.restored += lambda: look(True)
+    window.events.maximized += lambda: look(True)
 
 
 def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
@@ -207,9 +227,9 @@ def main() -> None:
 
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False  # a new window is a navigation, which `guard` cancels
     webview.settings["ALLOW_FILE_URLS"] = False
-    background = re.search(r"--color-surface-1: (#\w+)", TOKENS.read_text(encoding="utf-8"))[1]
-    window = webview.create_window("Ant Farm", url=ADDRESS, js_api=api, width=1100, height=760,
-                                   min_size=(560, 480), background_color=background)
+    page, background = address(args.config.resolve())
+    window = webview.create_window("Ant Farm", url=page, js_api=api, width=1366, height=768, maximized=True,
+                                   min_size=(900, 600), background_color=background)
     window.events.before_show += guard
     folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
     threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()

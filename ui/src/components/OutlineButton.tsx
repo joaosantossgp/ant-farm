@@ -19,7 +19,7 @@ export function OutlineButton({ icon, hotkey, className = "", children, ...rest 
   return (
     <button
       type="button"
-      className={`flex h-control min-w-control items-center justify-center gap-[0.6em] whitespace-nowrap rounded-control border border-edge bg-cave transition-colors hover:border-line hover:bg-[color-mix(in_srgb,var(--color-line)_9%,var(--color-cave))] aria-expanded:border-hot aria-expanded:text-hot aria-pressed:border-hot aria-pressed:text-hot ${children || hotkey ? "px-control-side" : ""} ${className}`}
+      className={`flex h-control min-w-control shrink-0 items-center justify-center gap-[0.6em] whitespace-nowrap rounded-control border border-edge bg-cave transition-colors hover:border-line hover:bg-[color-mix(in_srgb,var(--color-line)_9%,var(--color-cave))] aria-expanded:border-hot aria-expanded:text-hot aria-pressed:border-hot aria-pressed:text-hot ${children || hotkey ? "px-control-side" : ""} ${className}`}
       {...rest}
     >
       {icon ? <Icon name={icon} /> : null}

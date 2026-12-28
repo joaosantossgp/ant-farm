@@ -8,7 +8,8 @@ import type { Nest } from "./nest.ts";
 import { tones, triple } from "./soils.ts";
 import type { Look } from "./types.ts";
 
-const LASTS = 0.4;
+/** Seconds. After a wait for the nest the ground opens faster, never under the second number, to be inside in time. */
+const LASTS = [0.4, 0.24] as const, IN_TIME = 0.56;
 /** A nest that takes longer than this to dig says so with a ring that beats around its mouth, in milliseconds. */
 const PATIENCE = 180;
 
@@ -21,7 +22,7 @@ export class Cut {
   #stage: HTMLElement;
   /** The land stands still while the ground opens: one picture of it is enough. */
   #photo = document.createElement("canvas");
-  #way: { t: number; to: 0 | 1; X: number; Y: number } | null = null;
+  #way: { t: number; to: 0 | 1; X: number; Y: number; lasts: number } | null = null;
   #want: { id: string; since: number } | null = null;
   /** Where the land was looked at from before the person went in; null: all of it. */
   #eye: Eye | null = null;
@@ -68,6 +69,7 @@ export class Cut {
   #giveUp(): void { this.#want = null; if (this.inside === null && !this.#way) this.#nest.close(); }
   #open(id: string): void {
     const land = this.#land, { camera } = land, from = this.inside;
+    const waited = this.#want ? (performance.now() - this.#want.since) / 1000 : 0;
     this.#want = null;
     land.letGo();
     if (this.#way && from === null && this.#closing === id) { this.inside = id; this.#way.to = 1; return; } // still closing: it opens again from where it is
@@ -81,19 +83,20 @@ export class Cut {
     this.#nest.open();
     if (from !== null || this.#still) return this.#rest();
     this.#portrait(0);
-    this.#begin(id, 1);
+    this.#begin(id, 1, clamp(IN_TIME - waited, LASTS[1], LASTS[0]));
   }
   /** `dt`: time for the land to settle first, when it was not on the screen. */
   #portrait(dt: number): void { if (dt) this.#land.portrait(this.#photo, dt); this.#land.portrait(this.#photo, 0); }
-  #begin(id: string, to: 0 | 1): void {
+  #begin(id: string, to: 0 | 1, lasts: number = LASTS[0]): void {
     const at = this.#land.where(id);
     if (!at) return this.#rest(); // the project is not there any more
     this.#closing = id;
-    this.#way = { t: 1 - to, to, X: at[0], Y: at[1] };
+    this.#way = { t: 1 - to, to, X: at[0], Y: at[1], lasts };
     clearTimeout(this.#ahead);
     this.#land.loop.stop();
     this.#nest.loop.stop();
     this.#stage.dataset.at = "cut";
+    this.#land.seen = true;
     this.#loop.start();
   }
   /** Stands still on one side or the other. */
@@ -106,12 +109,14 @@ export class Cut {
       this.#photo.width = this.#photo.height = 0;
       if (!this.#want) nest.close();
       land.away = false;
+      land.seen = true;
       this.#stage.dataset.at = "land";
       land.loop.start();
       return;
     }
     this.#stage.dataset.at = "nest";
     land.loop.stop();
+    land.seen = false;
     nest.loop.start();
     if (!this.#still) this.#prepare(500);
   }
@@ -125,7 +130,7 @@ export class Cut {
   #step(dt: number): void {
     const way = this.#way;
     if (!way) return;
-    way.t = clamp(way.t + ((way.to ? 1 : -1) * dt) / LASTS, 0, 1);
+    way.t = clamp(way.t + ((way.to ? 1 : -1) * dt) / way.lasts, 0, 1);
     if (way.t === way.to) return this.#rest();
     this.#nest.paint(dt);
     this.#draw(way.t * way.t * (3 - 2 * way.t), way.X, way.Y);

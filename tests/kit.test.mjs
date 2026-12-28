@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, silentOf, staleOf, stateOf, stateOfTask, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -15,7 +15,7 @@ const EMPTY = {
 const say = (land) => [nowOf(land), nextOf(land), lastOf(land, NOW), weekOf(land), shareWords(land), shareBasis(land), staleOf(land, NOW) ?? "", unreadOf(land) ?? ""].join("|");
 
 test("what is not known has words, and never a zero", () => {
-  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|sem registro|dias sem registro|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
+  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|não lido|dias não lidos|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
   assert.equal(shareOf(EMPTY), null);
   assert.equal(runningOf({ ...EMPTY, driver: "unreadable" }), null);
   const lost = { ...EMPTY, driver: "idle", problem: "the ledger" };
@@ -83,6 +83,65 @@ test("a choice changes only itself", async () => {
   two.change({ motion: "little" }); // it still shows the dark mode
   await settle();
   assert.deepEqual(file.has, { letter: 17.6, mode: "light", motion: "little", stars: { "a/b": true, "c/d": true }, soils: {} });
+});
+
+test("why a task cannot start is in Portuguese, and what nobody knows stays as it came", () => {
+  assert.equal(whyOf("blocked by #42"), "Espera a tarefa 42");
+  assert.equal(whyOf("blocked by #42, #43"), "Espera as tarefas #42, #43");
+  assert.equal(whyOf("at stage 4: Two repairs were not enough.\nSee #7."), "Na etapa 4: Two repairs were not enough.\nSee #7.");
+  assert.equal(whyOf("needs one size:* label, has 0"), "Precisa de uma etiqueta size:* e tem 0");
+  assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
+  assert.equal(whyOf("the disk is full"), "the disk is full");
+});
+
+test("the first paragraph of an issue that says something", () => {
+  const issue = "<!-- a form -->\n## Parent\r\n\r\n#12\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
+  assert.equal(leadOf(issue), "The price of each carrier shows before the payment.");
+  assert.equal(leadOf("**Problem**\nPart of example-org/oficina#12, #13\nNone\nLinks:\nhttps://example.com/a\n- Only this"), "Only this");
+  assert.equal(leadOf("Is `C#` enough for #12 to go on?"), "Is C# enough for #12 to go on?");
+  for (const nothing of ["", "\n\n---\n", "<!-- a form -->\n"]) assert.equal(leadOf(nothing), "");
+  assert.deepEqual(linesOf("## Outcome\n- [x] Done").map(({ text, head }) => [text, head]), [["Outcome", true], ["• Done", false]]);
+});
+
+test("a text with no such paragraph still says its first line", () => {
+  const said = { "### Qual cor usar no site?": "Qual cor usar no site?", "**Escolher entre A e B?**": "Escolher entre A e B?", "Fazer igual ao #12": "Fazer igual ao #12", "https://example.com/a": "https://example.com/a", "\n## Outcome\n\n#12": "Outcome" };
+  for (const [text, line] of Object.entries(said)) assert.equal(leadOf(text), line);
+});
+
+test("a long line of an issue does not stop the page", () => {
+  for (const part of ["a#12", "#1.", "#1, ", "[", "[](", "<!--", "**a", "- "]) {
+    const text = part.repeat(2000) + "é", at = performance.now();
+    leadOf(text);
+    assert.ok(performance.now() - at < 50, part);
+  }
+  assert.equal(leadOf("a <!-- b --> c [d](https://example.com) <!-- e"), "a  c d <!-- e");
+});
+
+test("a task that is in no list is not said to be ready", () => {
+  const land = { ...EMPTY, waits: [{ issue: 1 }], failed: [{ issue: 2 }], running: [{ issue: 3 }], next: { issue: 4 }, last: { issue: 5 } };
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((issue) => stateOfTask(land, null, issue)), ["waits", "failed", "runs", "queued", "done", "gone"]);
+  const board = { next: [{ issue: 7 }], delivered: [{ issue: 8 }], running: null, replay: null };
+  assert.deepEqual([7, 8, 9].map((issue) => stateOfTask(land, board, issue)), ["queued", "done", "gone"]);
+  assert.equal(stateOfTask(land, { ...board, replay: {} }, 3), "gone"); // what runs is not what the replay shows
+});
+
+test("why GitHub is silent, and what of the records was not read", () => {
+  const silent = (why) => ({ ...EMPTY, github: { at: null, failed: "2030-01-08T14:00:00-03:00", why, reading: false } });
+  assert.equal(staleOf(silent("gh exited with 4: To get started, please run:  gh auth login"), NOW), "GitHub não respondeu: o login venceu");
+  assert.equal(staleOf(silent("something new"), NOW), "GitHub não respondeu");
+  assert.equal(silentOf([silent("gh timed out after 20 s"), silent("HTTP 401")]), "GitHub não respondeu");
+  assert.equal(unreadWhy({ ...EMPTY, problem: "The ledger has lines that cannot be read: line 3; The saved runs cannot be listed: refused" }, null), "O histórico tem linhas que não dá para ler: 3\nAs tarefas guardadas não foram listadas: refused");
+  const notices = [["GitHub could not be read", "x"], ["A run ended without cleaning up", "Process 12 of issue #7 is gone, and its lock is still there."]].map(([title, message]) => ({ title, message }));
+  assert.equal(unreadWhy(EMPTY, { notices }), "O executor parou na tarefa 7 e não está mais aberto");
+  assert.equal(whyOf("A run ended without cleaning up. Process 12 of issue #0 is gone, and its lock is still there."), "O executor parou enquanto escolhia uma tarefa e não está mais aberto");
+});
+
+test("what was never chosen is not sent", async () => {
+  const page = opened({ has: {} });
+  await settle();
+  page.change({ mode: "light" });
+  await settle();
+  assert.deepEqual(page.sent, [{ mode: "light" }]);
 });
 
 test("a choice made before the first answer holds, and loses none of the others", async () => {

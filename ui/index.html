@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Only what the build made: no other host, no inline script or style element, no eval. `data:` is the arrow of a Select. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'none'" />
     <title>Ant Farm</title>
+    <!-- Not a module: it has to run before the first paint. -->
+    <script src="./look.js"></script>
   </head>
   <body>
     <div id="root"></div>

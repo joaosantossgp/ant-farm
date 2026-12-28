@@ -64,7 +64,7 @@ export function ProjectCard({ land, now, onEnter }: Props) {
       {running === 0 && land.queued === 0 ? null : <div className="flex items-center gap-[0.5rem]">
         {land.driver === "none" ? null : <Count icon="ant" value={running} name="rodando" look="text-hot" />}
         <Count icon="leaf" value={land.queued} name="na fila" look="text-soft" />
-        {land.queued === null ? null : <span className="min-w-0 flex-1 truncate text-soft" title={`A próxima: ${nextOf(land)}`}>{nextOf(land)}</span>}
+        {land.queued === null ? null : <span className="min-w-0 flex-1 truncate text-soft" title={`${land.driver === "none" ? "Anotada" : "A próxima"}: ${nextOf(land)}`}>{nextOf(land)}</span>}
       </div>}
       {land.last ? <Line icon="check" end={agoOf(land.last.at, now)}>{land.last.title}</Line> : last === "nada ainda" ? null : <Line icon="check">{`Entregou: ${last}`}</Line>}
       <div className="flex items-center justify-between gap-[0.5rem] text-soft"><Week week={land.week} /><span className="shrink-0">{weekOf(land)}</span></div>

@@ -12,7 +12,8 @@ host in Python reads the records directly. No engine is shipped with the app.
 `--disable-gpu`, `--in-process-gpu` and `--renderer-process-limit=1`. They take about 140 MB
 off what the window reserves (table below). Turning off SmartScreen and extensions saved
 nothing that could be measured, so both stay as Windows has them. Microsoft may change what
-a flag does: measure again after an update of the engine.
+a flag does: measure again after an update of the engine. (Later the same day `--js-flags` came too: see "one screen, the
+land, in place of the lists".)
 
 Measured on an 8 GB laptop with 0.7 to 1.5 GB free, dev mode off, all processes together, in MB.
 Two runs each. Windows takes idle memory back when it is short, so the peak is the fair
@@ -38,7 +39,7 @@ opened from a file read every other file. So:
 
 ## 2026-12-27: ready parts instead of our own
 
-Buttons, fields, banners and the side panel came from another app of the same owner, cut to
+Buttons, fields, banners and the side panel were adapted from earlier work of ours, cut to
 what this one uses. The step list is assistant-ui 0.16.0, at an exact version and in one
 file (`ui/src/screens/Steps.tsx`): it follows the end of a run while the end is in sight,
 and is where a real conversation will go. It is loaded with the first task that is opened.
@@ -154,27 +155,71 @@ The land and the nest are drawn on two canvases by plain TypeScript, with no lib
 
 - **Seats grow from the middle.** The trial had 40 places set by hand. Here they come from a sum with a fixed
   start, so any number fits and one more project moves none of the others.
+- **Few projects fill the window.** Up to six are seen from so near that every card is open: up to three in one row,
+  whatever stars they have, and more in two rows, which need a window about 770 points high. When the cards do not fit
+  (a smaller window, larger letters), all of the names are shown instead, from farther away. The price: going from six to
+  seven moves everybody once, but the first three stars, and going from three to four moves who has no star.
 - **An unknown AI has a color of its own, neutral.** The trial gave it the color of Claude, which said something false.
 - **Tests in TypeScript run in Node itself**, which reads the types away (22.18 or newer). No new tool.
 
 Measured with `tests/measure_scene.py`: the window of the app with the scene alone, 1538 by 812 points at 125%, 40
-invented projects, dark and light, without the graphics card. Two people measured, on the same laptop, and the ranges
-hold what both saw:
+invented projects, dark and light, without the graphics card. The builder and the reader of the change measured, on the
+same laptop, and the ranges hold what both saw:
 
 | | Dark | Light | Limit |
 |---|---|---|---|
-| Reserved at rest, MB | 250 to 253 | 247 | |
-| Reserved at the peak, MB | 330 to 351 | 356 | 400 |
-| Between two frames at rest, ms (95% under) | 10.1 | 10.4 | 16 |
+| Reserved at rest, MB | 250 to 253 | 247 to 252 | |
+| Reserved at the peak, MB | 330 to 351 | 356 to 376 | 400 |
+| Between two frames at rest, ms (95% under) | 10.1 | 10.4 to 11.6 | 16 |
 | Same, while the wheel turns | 29.9 | 30.1 | |
-| Click to the nest of 12, dug ahead, with the cut, ms | 382 to 468 | 386 to 426 | 600 |
-| Same, clicked at once, ms | 543 to 700 | 557 to 732 | 600 |
+| Click to the nest of 12, dug ahead, with the cut, ms | 382 to 468 | 379 to 426 | 600 |
+| Same, clicked at once, before the change below, ms | 543 to 700 | 557 to 732 | 600 |
+| Same, after it, ms | | 517 to 543 | 600 |
 
-A click at the same instant the pointer arrives can pass the limit of 600 ms. When the window tells its page that
+When the click comes before the nest is dug, the ground opens faster by what the person already waited: from 0.4 down to
+0.24 of a second. With the digging held back on purpose, up to some 260 ms of waiting stayed under 560 ms in all; the
+very first nest after the page opens took 700 once. When the window tells its page that
 nobody sees it, the scene draws no frame; that was measured by telling it so, and not with a minimized window. The
 rest of the page is not in these numbers: measure again when it is.
 
-## Open
+## 2026-12-27: one screen, the land, in place of the lists
 
-- Which layout stays, A or B. When it is chosen, the tabs, `ui/src/screens/Desk.prototype.ts`
-  and the other layout go away.
+The two layouts of the first screen went away with their question: the land chosen in the rounds is the screen, and a
+project is a nest in it.
+
+- **A task opens beside its nest.** Its question is there as text, and it is answered on GitHub until the window can do it.
+- **The look goes with the address of the page**, after the `#`, so that the first paint is already in the chosen mode
+  and the content policy stays as it was.
+- **A project without a driver** takes its deliveries from the merged pull requests of GitHub, the last 100.
+- **After the week of the plan turned**, and until a new reading, no screen says what share a project used.
+- **Windows' own setting of motion is not asked.** Only the choice in the settings stops the ants.
+- **Weight at start:** 447,913 bytes of the 810,000.
+
+Measured with `tests/measure_window.py`, invented projects, 1538 by 812 points at 125%, three windows for each case, the
+**highest** of the three (lowest to highest at the peak):
+
+| Reserved, MB | At rest, with the land | A nest with a task open | Peak | Limit |
+|---|---|---|---|---|
+| 3 projects, dark | 226 | 329 | 342 (328 to 342) | 400 |
+| 3 projects, light | 224 | 330 | 339 (336 to 339) | 400 |
+| 40 projects, dark | 253 | 383 | **409** (375 to 409) | 400 |
+| 40 projects, light | 250 | 378 | 392 (378 to 392) | 400 |
+
+One of the three windows with 40 projects in the dark passed the limit by 9 MB, for a moment. Light and dark take the
+same: the difference seen before was between one window and the next. Before the cuts below the peak was 461 MB.
+
+- **It does not keep a picture of each nest visited.** What went up from nest to nest was memory already let go and not
+  collected: each `save` of a canvas leaves more than a kilobyte, there were 6,690 a second in a nest, and the browser
+  waits for about 60 MB before it collects. The ants are now drawn with some 1,000 `save` a second, and the page asks for a
+  collection every 3 s (`ui/src/main.tsx`), which takes about 10 ms. Still pictures before and after are the same.
+- **The canvas of the land has no size while the person is in a nest**, and the sheets of the worker go as soon as their
+  picture is taken.
+- **The newest 60 steps of a stage come first**, the others by a click, and V8 has little room for new objects
+  (`--js-flags` in `BROWSER`, `ant_farm/__main__.py`, which also gives the page its `gc`).
+- **Tried and left out:** a collection every 1.5 s, five windows, whose range overlaps with the one above (372 to 400), and a
+  smaller first heap for V8, one window for each of two sizes, with no clear gain.
+
+Between two frames, 95% are under 10 to 30 ms, with other work going on in the laptop. From the click to the nest it took
+389 to 515 ms, and 606 once.
+A minimized window makes its page invisible, which stops the drawing and the questions to Python. That was not measured:
+a hidden window does not say that it was minimized.

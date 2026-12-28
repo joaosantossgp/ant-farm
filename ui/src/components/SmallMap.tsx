@@ -20,7 +20,7 @@ export function SmallMap({ open, onOpen, held = false, waits, children }: Props)
   useEffect(() => () => window.clearTimeout(closing.current), []);
   return (
     <div
-      className="part relative"
+      className="part relative shrink-0"
       onPointerEnter={(event) => { window.clearTimeout(closing.current); if (event.pointerType === "mouse") onOpen(true); }}
       onPointerLeave={(event) => { if (event.pointerType === "mouse" && !held) closing.current = window.setTimeout(() => onOpen(false), 180); }}
     >

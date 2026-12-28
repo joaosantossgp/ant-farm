@@ -1,4 +1,4 @@
-import type { Land, Work } from "./bridge";
+import type { Board, Land, Work } from "./bridge";
 
 /**
  * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
@@ -39,9 +39,25 @@ export function unreadOf(land: Land): string | null {
   return land.driver === "dead" && !land.failed.length ? "O executor parou no meio" : null;
 }
 
+/** Why GitHub did not answer, from what `gh` says. What is not known here shows whole under the pointer. */
+const SILENT: [RegExp, string][] = [
+  [/auth login|HTTP 401|Bad credentials/i, "o login venceu"],
+  [/error connecting|internet connection|no such host|dial tcp/i, "sem internet"],
+  [/timed out/, "demorou demais"],
+  [/rate limit/i, "pedidos demais por agora"],
+  [/WinError 2\b/, "falta o programa gh"],
+  [/Could not resolve to a Repository|HTTP 404/, "o projeto não foi achado com este login"],
+];
+/** The same reason for all of them, or none is said. */
+export function silentOf(lands: Land[]): string {
+  const [why, ...others] = new Set(lands.map(({ github }) => SILENT.find(([form]) => form.test(github.why ?? ""))?.[1]));
+  return `GitHub não respondeu${why && !others.length ? `: ${why}` : ""}`;
+}
+
 /** GitHub did not answer, and how old what is on screen is, or it has more than was read. null: it said all. */
-export function staleOf({ github, cut }: Land, now: Date): string | null {
-  if (github.failed) return github.at ? `GitHub não respondeu, visto ${agoOf(github.at, now)}` : "GitHub não respondeu";
+export function staleOf(land: Land, now: Date): string | null {
+  const { github, cut } = land;
+  if (github.failed) return silentOf([land]) + (github.at ? `, visto ${agoOf(github.at, now)}` : "");
   if (github.at) return cut.length ? "Do GitHub, só os 100 primeiros" : null;
   return github.reading ? "Lendo o GitHub" : "GitHub ainda não lido";
 }
@@ -60,14 +76,85 @@ export function nowOf(land: Land): string {
   return queued ? "Parado, com fila" : last ? "Tudo em dia" : "Nada plantado";
 }
 
+/** What an issue or a comment says, line by line, without the marks of GitHub. `head`: a heading, which alone says nothing. */
+export function linesOf(markdown: string): { text: string; head: boolean }[] {
+  // Here and in `leadOf` a text can be anything: no form may try the same letters in many ways, or a long line stops the page.
+  const end = markdown.lastIndexOf("-->") + 3; // after it no comment closes
+  return (markdown.slice(0, end).replace(/<!--.*?-->/gs, "") + markdown.slice(end)).replace(/\r/g, "").split("\n").filter((line) => !/^\s*(```|~~~|([-*_]\s*){3,}$)/.test(line)).map((line) => ({
+    head: /^\s*(#{1,6}\s|(\*\*|__)[^*_]+(\*\*|__):?\s*$)/.test(line),
+    text: line.replace(/^\s*(#{1,6}|>)\s+/, "").replace(/^(\s*)[-*+]\s+(\[[ xX]\]\s+)?/, "$1• ").replace(/!?\[([^[\]]*)\]\([^)[]*\)/g, "$1").replace(/\*\*|__|`/g, "").trimEnd(),
+  }));
+}
+/** Its first paragraph that says something: not a heading, nor only the number of another task. With none, its first line that is not empty. "" when it says nothing at all. */
+export function leadOf(markdown: string): string {
+  const found: string[] = [];
+  let first = "";
+  for (const { text, head } of linesOf(markdown)) {
+    const words = text.replace(/^\s*• /, "").trim(), empty = head || !/\p{L}/u.test(words) || /^([\p{L} ]{0,20}:?\s*)?((?:[\w/-][\w./-]*)?#\d+(?!\d)[\s,.;]*)+$/u.test(words) || /^(none|nenhum|nenhuma|n\/a)\.?$/i.test(words) || /^(https?:\S+|[\p{L} ]{1,30}:)$/u.test(words);
+    first ||= words;
+    if (!empty) found.push(words); else if (found.length) break;
+  }
+  return found.join(" ") || first;
+}
+
+/** What Python writes in English about a task that cannot start or that stopped, and about what it could not read, in
+ * ant_farm/board.py and ant_farm/land.py. */
+const REASONS: [RegExp, string][] = [
+  [/^waits for you$/, "Espera você"],
+  [/^blocked by #(\d+)$/, "Espera a tarefa $1"],
+  [/^blocked by (#.+)$/, "Espera as tarefas $1"],
+  [/^its start never finished: discard it first$/, "O começo dela não terminou: descarte primeiro"],
+  [/^its work folder is gone: discard it first$/, "A pasta de trabalho dela sumiu: descarte primeiro"],
+  [/^its pull request is merged$/, "A entrega dela já entrou"],
+  [/^its pull request is closed$/, "A entrega dela foi fechada"],
+  [/^it is closed$/, "Já está fechada"],
+  [/^it is a goal, not a task$/, "É um objetivo, não uma tarefa"],
+  [/^needs one (\S+) label, has (\d+)$/, "Precisa de uma etiqueta $1 e tem $2"],
+  [/^pull request #(\d+) already closes it$/, "A entrega $1 já resolve isto"],
+  [/^already started by someone: branch (.+)$/s, "Alguém já começou, na versão $1"],
+  [/^already started by someone: work folder (.+)$/s, "Alguém já começou, na pasta $1"],
+  [/^at stage (\d+): no reason was saved$/, "Na etapa $1, sem motivo guardado"],
+  [/^at stage (\d+): (.+)$/s, "Na etapa $1: $2"],
+  [/^its process is gone$/, "O executor parou no meio dela"],
+  [/^The records folder does not exist: (.+)$/s, "A pasta dos registros não existe: $1"],
+  [/^The ledger has lines that cannot be read: line (.+)$/, "O histórico tem linhas que não dá para ler: $1"],
+  [/^The ledger could not be read: (.+)$/s, "O histórico não foi lido: $1"],
+  [/^The saved runs cannot be listed: (.+)$/s, "As tarefas guardadas não foram listadas: $1"],
+  [/^A saved run cannot be read, and may wait for you: (.+)$/, "Uma tarefa guardada não foi lida, e pode esperar você: $1"],
+  [/^A run ended without cleaning up\. Process \d+ of issue #0 is gone, .+$/, "O executor parou enquanto escolhia uma tarefa e não está mais aberto"],
+  [/^A run ended without cleaning up\. Process \d+ of issue #(\d+) is gone, .+$/, "O executor parou na tarefa $1 e não está mais aberto"],
+  [/^The lock of the driver cannot be read\. .+$/, "Não dá para saber se o executor está trabalhando"],
+  [/^\?$/, "O GitHub não foi lido, e só ele diz"],
+];
+/** What cannot be taken apart stays as it came. */
+export function whyOf(why: string): string {
+  const [form, words] = REASONS.find(([form]) => form.test(why)) ?? [/^$/, ""];
+  return why.replace(form, words);
+}
+
+/** What of the records was not read, or how the driver ended: one line each. GitHub has its own line in the header. */
+export function unreadWhy(land: Land, board: Board | null): string {
+  const lines = land.problem?.split("; ") ?? board?.notices.filter(({ title }) => !/GitHub|no driver/.test(title)).map(({ title, message }) => `${title}. ${message}`) ?? [];
+  return lines.map(whyOf).join("\n");
+}
+
+/** What a task of a nest is now. "gone": in none of the lists any more, and nobody here knows how it ended. */
+export function stateOfTask(land: Land, board: Board | null, issue: number): "waits" | "failed" | "runs" | "queued" | "done" | "gone" {
+  const has = (...list: ({ issue: number } | null | undefined)[]) => list.some((task) => task?.issue === issue);
+  if (has(...land.waits)) return "waits";
+  if (has(...land.failed)) return "failed";
+  if (has(board?.running) || (!board?.replay && has(...land.running))) return "runs";
+  if (has(land.next, ...(board?.next ?? []))) return "queued";
+  return has(land.last, ...(board?.delivered ?? [])) ? "done" : "gone";
+}
+
 /** How many run, or null when the records were not read. */
 export const runningOf = (land: Land) => (land.driver === "unreadable" ? null : land.running.length);
 export const nextOf = (land: Land) => land.next?.title ?? (land.queued === null ? "não lida" : land.queued ? "sem nome" : "nada");
-/** The ledger of a project that has one could not be read. Without a driver there is none: nobody noted when something got ready. */
+/** Neither the ledger nor, in a project without a driver, its GitHub said when something got ready. */
 const unreadLedger = (land: Land) => land.week.every((day) => day === null);
-export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : land.driver === "none" ? "sem registro" : unreadLedger(land) ? "não lido" : "nada ainda");
+export const lastOf = (land: Land, now: Date) => (land.last ? agoOf(land.last.at, now) : unreadLedger(land) ? "não lido" : "nada ainda");
 export function weekOf(land: Land): string {
-  if (land.driver === "none") return "dias sem registro";
   if (unreadLedger(land)) return "dias não lidos";
   const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
   return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", faltam dias" : "");
@@ -120,6 +207,7 @@ export type Order = keyof typeof ORDERS;
 
 export const FILTERS = {
   waits: (land: Land) => stateOf(land) === "waits",
+  failed: (land: Land) => stateOf(land) === "failed",
   runs: (land: Land) => land.running.length > 0 || stateOf(land) === "runs", // one that waits can run too
   quiet: (land: Land) => stateOf(land) === "quiet",
 };

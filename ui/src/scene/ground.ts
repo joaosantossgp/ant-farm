@@ -1,7 +1,7 @@
 /** The ground from above: flat bands of soil between level lines, with light on one edge and shade on the other. Runs in
  * the helper. `raise` turns the heights into closed lines once; a view is then only a few fills, sharp at any zoom. */
 import { boxOf, isInside, rings, sliver, trace, type Box, type Grid, type Ring } from "./contours.ts";
-import { chance, sheet, type Pen } from "./math.ts";
+import { chance, pictureOf, sheet, type Pen } from "./math.ts";
 import { LAND } from "./places.ts";
 import { SOILS } from "./soils.ts";
 import type { Soil } from "./types.ts";
@@ -137,7 +137,7 @@ export function paintView(view: View): ImageBitmap {
   });
   for (const trail of land.trails) paintTrail(c, trail, hand);
   for (const thing of land.things) paintThing(c, thing, hand);
-  return out.transferToImageBitmap();
+  return pictureOf(out);
 }
 
 /** A shallow bed walked clean: lighter earth, a shade on the edge near the light, wide at the mouth and thin at its end. */

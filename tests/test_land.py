@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import board, land
+from ant_farm import board, land, records
 from ant_farm.board import Project
 from test_records import LOG, Demo, ledger_line
 
@@ -31,7 +31,7 @@ LAND = {
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
     "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
-    "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "reading": bool}}
+    "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
 FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT}, None)
 ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT}}
 
@@ -153,10 +153,13 @@ class Land(Demo):
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
         self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
-        project.github = self.project.github
+        self.assertEqual((self.land(project=project)["week"], project.board()["delivered"]), ([None] * 7, None))  # GitHub was not read
+        project.github = self.project.github | {"merged": [
+            {"issue": pr, "title": f"Door {pr}", "pr": pr, "at": NOW - timedelta(days=days)} for pr, days in ((5, 9), (6, 1), (7, 1))]}
         answer = self.land(project=project)
+        self.assertEqual([item["issue"] for item in project.board()["delivered"]], [6, 7, 5])
         self.assertEqual((answer["driver"], answer["problem"], answer["about"], answer["week"], answer["last"]),
-                         ("none", None, "Sells doors", [None] * 7, None))
+                         ("none", None, "Sells doors", [0] * 5 + [2, 0], {"issue": 6, "title": "Door 6", "at": NOW - timedelta(days=1)}))
         self.assertEqual(answer["spent"], {"week": None, "week_share": None, "tasks": 0})
         self.assertEqual((answer["queued"], answer["next"]), (1, {"issue": 1, "title": "Paint door 1"}))
         self.assertEqual([(item["issue"], item["kind"]) for item in answer["waits"]], [(8, "label")])
@@ -195,7 +198,7 @@ class Land(Demo):
     def test_queue_is_unknown_before_github(self):
         self.save(1, stopped="the disk is full", stopped_machine=True)
         answer = self.land()
-        self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "reading": False}))
+        self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "why": None, "reading": False}))
         self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]})
         self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1"}))
 
@@ -291,6 +294,18 @@ class Land(Demo):
             self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (1, 1))
         after = land.every([ação, blog], NOW + timedelta(hours=6))["limit"]["five_hour"]
         self.assertEqual((after["over"], after["fits"]), (True, None))  # that window ended: what is left now is not known
+
+    def test_a_project_never_used_more_than_all(self) -> None:
+        for share, all_used, says in ((0.6, 0.05, None), (0.21, 0.2, 0.2), (0.1, 0.2, 0.1), (None, 0.2, None)):
+            self.assertEqual(land._within(share, {"share": all_used}), says)
+        self.assertIsNone(land._within(0.1, None))
+
+    def test_no_share_of_a_week_that_turned_after_the_reading(self):
+        self.ledger(self.delivery(1, NOW, usage={"cost_usd": 10}, quota_before={"seven_day": 0.4}, quota_after={"seven_day": 0.5}))
+        share = lambda now: land.every([self.project], now)["projects"][0]["spent"]["week_share"]  # noqa: E731
+        self.assertAlmostEqual(share(NOW), 0.1)
+        with mock.patch.dict(records.WINDOWS, {"seven_day": timedelta(hours=1)}):
+            self.assertIsNone(share(NOW + timedelta(hours=2)))
 
     def test_land_same_stamp_is_short(self):
         self.save(1, stopped="a decision is missing", question=QUESTION)

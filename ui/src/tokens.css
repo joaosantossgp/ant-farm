@@ -8,7 +8,7 @@
   src: url("/fonts/AtkinsonHyperlegibleNext-Variable.woff2") format("woff2");
 }
 
-/* `static`: every value is on the root, for the drawings to read too. Python reads the first `surface-1`, as hex, for the window. */
+/* `static`: every value is on the root, for the drawings to read too. Python reads `ground`, as hex, for the window. */
 @theme static {
   --font-sans: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, sans-serif;
 
@@ -63,55 +63,8 @@
 
   --shadow-panel: 0 16px 50px rgb(0 0 0 / 0.45);
 
-  /* From here on, the names of the screen of today (`Desk`). They go away with it. */
-  --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
-
-  --color-surface-1: #1f1711;
-  --color-surface-2: color-mix(in srgb, var(--color-line) 4%, var(--color-ground));
-  --color-surface-3: color-mix(in srgb, var(--color-line) 8%, var(--color-ground));
-  --color-surface-4: color-mix(in srgb, var(--color-line) 12%, var(--color-ground));
-
-  --color-border-subtle: color-mix(in srgb, var(--color-line) 10%, var(--color-ground));
-  --color-border-default: color-mix(in srgb, var(--color-line) 20%, var(--color-ground));
-  --color-border-strong: color-mix(in srgb, var(--color-line) 42%, var(--color-ground));
-  --color-border-focus: var(--color-hot);
-
-  --color-text-primary: var(--color-line);
-  --color-text-secondary: color-mix(in srgb, var(--color-line) 88%, var(--color-ground));
-  --color-text-tertiary: color-mix(in srgb, var(--color-line) 74%, var(--color-ground));
-  --color-text-inverse: var(--color-on-need);
-
-  --color-state-ok: #4ade80;
-  --color-state-warn: #fbbf24;
-  --color-state-err: var(--color-bad);
-
-  --color-action-primary: var(--color-hot);
-
-  --spacing-0: 0;
-  --spacing-px: 1px;
-  --spacing-1: 4px;
-  --spacing-2: 8px;
-  --spacing-3: 12px;
-  --spacing-4: 16px;
-  --spacing-5: 20px;
-  --spacing-6: 24px;
-  --spacing-8: 32px;
-  --spacing-group: 32px; /* between two groups */
-
   --default-transition-duration: 150ms;
   --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  --text-xs: 11px;
-  --text-xs--line-height: 16px;
-  --text-sm: 12px;
-  --text-sm--line-height: 18px;
-  --text-base: 13px;
-  --text-base--line-height: 20px;
-  --text-lg: 16px;
-  --text-lg--line-height: 22px;
-
-  --radius-sm: 2px;
-  --radius-md: 4px;
 }
 
 /* What the person chose (`lib/look.ts` puts it on the root). Without a choice: dark, small letter, wide. */
@@ -134,13 +87,4 @@
   --color-on-need: #fff8ec;
   --color-faint: color-mix(in srgb, var(--color-line) 70%, transparent);
 
-  --color-surface-1: #f1e8da;
-  --color-state-ok: #166534;
-  --color-state-warn: #8a4200;
-}
-
-/* Of the screen of today too. */
-:root {
-  --state-fill: 0%; /* how much a state color tints its box */
-  --field-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23a08f7a' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.75 3 3 3-3'/%3E%3C/svg%3E");
 }

@@ -11,9 +11,11 @@ by `test_kit.py` and `test_scene.py`.
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
+- `window.test.mjs`: asking again and again, and from what Python reads to what the scene draws. Also run by `test_kit.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `scene.test.ts`: from where the land is looked at, and the helper when one of its jobs breaks. No page.
+- `measure_window.py`: the same for the whole app, with 40 invented projects, or as many as it is told, and an invented GitHub. By hand too.
 - `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.

@@ -60,8 +60,8 @@ class Project:
         return ([], []) if self.folder is None else self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
 
     def github_look(self) -> dict:
-        """When the last look that worked was, when the last one failed if it did, and whether one is on its way."""
-        return {"at": self.github and self.github["at"], "failed": self.failed and self.failed["at"], "reading": self.reading}
+        """When the last look that worked was, when the last one failed and why if it did, and whether one is on its way."""
+        return {"at": self.github and self.github["at"], "failed": self.failed and self.failed["at"], "why": self.failed and self.failed["why"], "reading": self.reading}
 
     def _saved_runs(self) -> tuple[dict, list[dict], list[int], str | None]:
         """The lock, the runs that are not over, the issues whose saved state could not be read, and why there is no list
@@ -87,8 +87,8 @@ class Project:
             notices.append({"key": title, "variant": variant, "title": title, "message": message, "details": details})
 
         if self.folder is None:
-            notice("warning", "This project has no driver here", "What runs, what was delivered and the plan limit are "
-                   "not known. Only its GitHub is shown.")
+            notice("warning", "This project has no driver here", "What runs and the plan limit are not known. Only its "
+                   "GitHub is shown.")
         try:
             rows, bad = self._ledger()
         except OSError as exc:
@@ -128,7 +128,7 @@ class Project:
             "needs": self._needs(kept, gh, active), "running": running, "lock": lock["state"],
             "last_run": {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": self._next(kept, gh, active),
-            "delivered": None if rows is None else self._delivered(rows, unrecorded, gh),
+            "delivered": None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh),
             "quota": records.quota(rows or [], self._logs(), now),
             "github": self.github_look(),
             "opened": opened and self._opened(opened, lock, folder, clock, titles),
@@ -291,7 +291,9 @@ class Project:
                 for item in self._merged(rows, unrecorded, gh)]
 
     def _merged(self, rows: list[dict], unrecorded: list[dict], gh: dict | None) -> list[dict]:
-        """The issues that were delivered, the newest first."""
+        """The issues that were delivered, the newest first; without a driver, the last pull requests that were merged."""
+        if self.folder is None:
+            return sorted((pr | {"how": None} for pr in gh["merged"]), key=lambda item: item["at"], reverse=True) if gh else []
         merged = {row["issue"]: {"issue": row["issue"], "title": row["title"], "pr": row["pr"], "at": row["ended"],
                                  "how": None if row["result"] == "merged" else row["result"]}
                   for row in rows if row["result"].startswith("merged")}

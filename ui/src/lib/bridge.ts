@@ -76,7 +76,7 @@ export type Board = {
   next: Next[];
   delivered: Delivered[] | null;
   quota: { five_hour: Reading; seven_day: Reading };
-  github: { at: string | null; failed: string | null; reading: boolean };
+  github: Land["github"];
   opened: Opened | null;
   replay: { issue: number; speed: number; done: boolean } | null;
 };
@@ -117,9 +117,11 @@ export type Land = {
   /** Deliveries of the last 7 days of this computer, today last. */
   week: (number | null)[];
   /** Of the same 7 days. `week`: nominal cost. `week_share`: about how much of the plan limit of 7 days that is, 1 being
-   * all of it; more than 1 is possible when the limit was renewed in between. `tasks`: how many tasks say their cost. */
+   * all of it, and never more than all used by the last reading. It is null when the window turned after that reading,
+   * or was renewed inside the 7 days. `tasks`: how many tasks say their cost. */
   spent: { week: number | null; week_share: number | null; tasks: number };
-  github: { at: string | null; failed: string | null; reading: boolean };
+  /** `why`: what `gh` said when it failed, as it came. */
+  github: { at: string | null; failed: string | null; why: string | null; reading: boolean };
 };
 /** How many more tasks fit in what is left, if they are dear and if they are cheap. null: not enough is known, or the
  * reading is older than its window (`over`). `tasks`: how many past ones it rests on. */
@@ -133,7 +135,7 @@ export type Bridge = {
   refresh(asked: { project: number }): null;
   /** Fails when the file is broken, and then the other fails too: it is never written over. */
   settings(asked: Record<string, never>): Settings;
-  /** What is not in `asked` stays. A map takes the place of the whole one before. */
+  /** What is not in `asked` stays, in the two maps too. */
   save_settings(asked: Settings): null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];

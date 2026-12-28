@@ -4,20 +4,20 @@ import { test } from "node:test";
 
 import { chance } from "../ui/src/scene/math.ts";
 import { placeNest, type NestPlan } from "../ui/src/scene/nestPlaces.ts";
-import { farness, placeLand, ROOM } from "../ui/src/scene/places.ts";
+import { farness, FEW, placeLand, ROOM } from "../ui/src/scene/places.ts";
 
 const COUNTS = [1, 2, 6, 12, 40];
 const plots = (count: number, stars: number[] = []) => Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: stars.includes(i) ? stars.indexOf(i) : null }));
 const chambers = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 100 + i * 7 }));
 
-for (const count of COUNTS) {
-  test(`land of ${count}: nobody covers another, and one more moves nobody`, () => {
+for (const count of [1, 2, 4, 5, 6, 7, 12, 40]) {
+  test(`land of ${count}: nobody covers another, and one more moves nobody${count === FEW ? " with a star" : ""}`, () => {
     const places = placeLand(plots(count, [3, 0])), at = [...places.values()];
     assert.equal(at.length, count);
     for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++)
       assert.ok(Math.abs(at[i][0] - at[j][0]) >= ROOM.width * 2 || Math.abs(at[i][1] - at[j][1]) >= ROOM.height * 2, `${i} covers ${j}`);
     const more = placeLand(plots(count + 1, [3, 0]));
-    for (const [id, place] of places) assert.deepEqual(more.get(id), place);
+    for (const [id, place] of places) if (count !== FEW || id === "invented-0" || id === "invented-3") assert.deepEqual(more.get(id), place);
     assert.deepEqual(placeLand(plots(count, [3, 0])), places);
   });
 }

@@ -15,7 +15,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     defaultBranchRef { name }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
       totalCount
-      nodes { ...facts bodyText comments(last: 1) { nodes { createdAt bodyText } }
+      nodes { ...facts body comments(last: 1) { nodes { createdAt body } }
               timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } } }
     }
     ready: issues(first: 100, states: OPEN, labels: $ready, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -36,6 +36,9 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
 fragment facts on Issue {
   number title state labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
+
+
+_MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt } }"
 
 
 def run(command: list[str], timeout: float = CALL_S) -> str:
@@ -64,7 +67,7 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     owner, _, name = project["repo"].partition("/")
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
         f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName mergeCommit {{ oid }} }}"
-        for number in sorted(prs)]
+        for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}", "-f", f"owner={owner}",
                           "-f", f"name={name}", "-f", f"waits[]={labels['waits']}", "-f",
@@ -78,11 +81,13 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     return {
         "at": at, "base": base, "unreleased": unreleased,
         "release": release and {"tag": release["tagName"], "pre": release["isPrerelease"]},
-        "waiting": [_issue(node) | {"since": _labelled(node, labels["waits"]), "body": node["bodyText"][:600],
+        "waiting": [_issue(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"],
                                     "comment": _comment(node)} for node in raw["waiting"]["nodes"]],
         "ready": [_issue(node) for node in raw["ready"]["nodes"]],
         "issues": {number: _issue(raw[f"i{number}"]) for number in issues},
         "prs": {number: raw[f"p{number}"] for number in prs},
+        "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
+                   for pr in raw.get("merged", {"nodes": []})["nodes"]],
         "closing": {closed["number"]: pr["number"] for pr in raw["open"]["nodes"]
                     for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
@@ -105,5 +110,5 @@ def _labelled(node: dict, label: str) -> datetime | None:
 
 def _comment(node: dict) -> dict | None:
     last = node["comments"]["nodes"]
-    return {"at": datetime.fromisoformat(last[0]["createdAt"]).astimezone(), "text": last[0]["bodyText"][:600]} \
+    return {"at": datetime.fromisoformat(last[0]["createdAt"]).astimezone(), "text": last[0]["body"]} \
         if last else None

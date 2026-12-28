@@ -32,6 +32,10 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 
 ## What breaks silently
 
+- **Few projects are another land:** up to six sit in two rows, and seen whole their cards are open. With the seventh,
+  all but the first three stars walk once to the seats of a land that can grow. `Camera.whole` is the one answer to
+  "all of it": the start, `land.whole()`, the way out of a nest and the map use it. It reckons with room for the
+  card of the page, not its tallest (`Camera.card`, set in `land.ts`): change it when `ui/src/components/ProjectCard.tsx` grows.
 - **Places are kept:** one more project or chamber moves none of the others. A change in the sums of
   `places.ts` or in the order of the random numbers moves every project of the owner.
 - **Random numbers have an order.** The drawing was compared point by point with the one the owner approved. A call

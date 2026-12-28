@@ -24,9 +24,21 @@ def every(projects: list[Project], now: datetime) -> dict:
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
         with suppress(Exception):  # the other readings of the limit count then
             logs += project._logs(LOGS_EVERY_S)
-    rates = {window: records.share_per_cost(rows, window) for window in records.WINDOWS}
-    return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)],
-            "limit": limit(rows, logs, now)}
+    left = limit(rows, logs, now)
+    # The window turned after the last reading: nobody knows how much of the new one is used, by all or by one project.
+    rates = {window: None if left[window] and left[window]["over"] else records.share_per_cost(rows, window) for window in records.WINDOWS}
+    found = [land(project, index, now, rates) for index, project in enumerate(projects)]
+    for one in found:
+        one["spent"]["week_share"] = _within(one["spent"]["week_share"], left["seven_day"])
+    return {"projects": found, "limit": left}
+
+
+def _within(share: float | None, read: dict | None) -> float | None:
+    """The share of one project, never above what all used. Far above it, the limit was renewed inside the 7 days that
+    were added up, and nobody knows how much came after."""
+    if share is None or read is None or share > read["share"] * 1.25:
+        return None
+    return min(share, read["share"])
 
 
 def land(project: Project, index: int, now: datetime, rates: dict[str, float | None]) -> dict:
@@ -71,16 +83,19 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
         found |= {"queued": len(ready), "next": {key: ready[0][key] for key in ("issue", "title")} if ready else None}
     if project.folder is None:
-        return found
+        return found | (_delivered(project._merged([], [], gh), now) if gh else {})
     found["driver"] = {"alive": "running", "none": "idle"}.get(lock["state"], lock["state"])
     if rows is not None:
-        merged = project._merged(rows, unrecorded, gh)
-        days = [item["at"].date() for item in merged]
-        first = now.date() - timedelta(days=DAYS - 1)
-        found |= {"last": {key: merged[0][key] for key in ("issue", "title", "at")} if merged else None,
-                  "week": [days.count(first + timedelta(days=day)) for day in range(DAYS)],
-                  "spent": _spent(rows, datetime.combine(first, time()).astimezone(), rates["seven_day"])}
+        since = datetime.combine(now.date() - timedelta(days=DAYS - 1), time()).astimezone()
+        found |= _delivered(project._merged(rows, unrecorded, gh), now) | {"spent": _spent(rows, since, rates["seven_day"])}
     return found
+
+
+def _delivered(merged: list[dict], now: datetime) -> dict:
+    """`merged`: the newest first."""
+    days = [item["at"].date() for item in merged]
+    return {"last": {key: merged[0][key] for key in ("issue", "title", "at")} if merged else None,
+            "week": [days.count(now.date() - timedelta(days=DAYS - 1 - day)) for day in range(DAYS)]}
 
 
 def _at_work(project: Project, lock: dict, now: datetime, rows: list[dict], titles: dict) -> list[dict]:
