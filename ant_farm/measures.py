@@ -11,8 +11,9 @@ import json
 import re
 import statistics
 import sys
+from bisect import bisect_left
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from itertools import zip_longest
 from pathlib import Path
@@ -27,8 +28,13 @@ AUTHOR = "Author session"
 TOKENS = ("input", "cache_read", "cache_write", "output")
 POINTS = {window: f"points_{window}" for window in records.WINDOWS}
 COST = "nominal_cost_usd"  # what the tokens would cost by the list price. Nobody pays it: it only weighs one task against another
-FIGURES = ("minutes", "weight", *TOKENS, *POINTS.values())  # what a summary has the median and the percentiles of
-OF_LOG = ("stages", "ai_minutes", "github_minutes", "sessions", "corrections", "rounds", "reviews", "refused", *TOKENS, "turns", COST)
+FIGURES = ("minutes", "weight", *TOKENS, *POINTS.values(), "files", "lines", "memory_mb")  # what a summary has the median and the percentiles of
+OF_LOG = ("stages", "ai_minutes", "github_minutes", "sessions", "corrections", "rounds", "reviews", "refused", "refused_by_tool", *TOKENS, "turns", COST)
+SIZE = ("files", "added", "removed")
+OF_LEDGER = (*SIZE, "memory_mb", "checks_minutes", "review_minutes", "findings", "labels")  # what no log has
+WAITS = 7  # the stage of the ledger with the waits for the checks and for the review
+WEIGHTS = ("must_fix", "should_fix", "nice_to_have")
+SIZES = (100, 400)  # lines changed: up to where a task is small, and then middle. Chosen by hand, the same for every project
 
 
 def _by_other(row: dict) -> bool:
@@ -73,7 +79,7 @@ def _of_log(starts: list[list[dict]]) -> dict:
     waited: list[float] = []
     ended: list[str] = []  # the lines of the sessions that ended
     reviews: list[str] = []
-    kinds: Counter = Counter()
+    commands, refused = 0, Counter()  # the refused ones by tool
     rounds, fresh = 0, True  # work that no review has seen
     for start in starts:
         for stage, minutes in _stages(start):
@@ -82,7 +88,8 @@ def _of_log(starts: list[list[dict]]) -> dict:
             sessions = [found for text in texts if (found := records._SESSION.match(text))]
             ended += [found.string for found in sessions]
             reviews += [text for text in texts if re.match(r"review: \d+ turns", text)]
-            kinds.update(step["kind"] for step in stage["steps"])
+            commands += sum(step["kind"] in ("tool", "refused") for step in stage["steps"])
+            refused.update(step["tool"] for step in stage["steps"] if step["kind"] == "refused")
             if stage["name"] == AUTHOR:
                 worked.append(minutes)
             else:
@@ -108,8 +115,72 @@ def _of_log(starts: list[list[dict]]) -> dict:
             "github_minutes": round(sum(waited), 2) if waited else None,
             "sessions": view["sessions"] or None, "corrections": view["repairs"] if view["sessions"] else None,
             "rounds": rounds or None, "reviews": len(reviews) or None,
-            "refused": kinds["refused"] if kinds["refused"] or kinds["tool"] else None,  # some drivers write no commands
+            "refused": refused.total() if commands else None, "refused_by_tool": dict(refused) if commands else None,  # some drivers write no commands
             **{kind: total(kind) for kind in TOKENS}, "turns": total("turns"), COST: None if cost is None else round(cost, 4)}
+
+
+def _count(value: object) -> int | None:
+    return None if (number := records._number(value)) is None else int(number)
+
+
+def _minutes_of(took: dict, key: str, only: int | None = None) -> Counter | None:
+    """The minutes that `key` says of each stage in one line of the ledger, or of the stage `only`."""
+    if not isinstance(took["stages"], list):
+        return None
+    total: Counter = Counter()
+    for stage in map(records._dict, took["stages"]):
+        if type(stage.get("stage")) is not int:
+            return None
+        if only in (None, stage["stage"]):
+            if (seconds := records._number(stage.get(key))) is None:
+                return None
+            total[str(stage["stage"])] += seconds / 60
+    return total
+
+
+def _refused_of(took: dict) -> Counter | None:
+    """The refused calls of one line of the ledger, by tool. A name of more than one word may be a text of the task, and is not kept."""
+    calls = took["refused"]
+    if not isinstance(calls, dict) or not all(re.fullmatch(r"[\w.:-]+", tool) and _count(times) is not None for tool, times in calls.items()):
+        return None
+    return Counter({tool: int(times) for tool, times in calls.items()})
+
+
+def _findings_of(took: dict) -> list[dict] | None:
+    """What each review of one line of the ledger found."""
+    if not isinstance(took["reviews"], list):
+        return None
+    return [{weight: _count(records._dict(review).get(weight)) for weight in WEIGHTS} for review in took["reviews"]]
+
+
+def _of_ledger(rows: list[dict], runs: list[dict]) -> dict:
+    """What the ledger says of the task. `runs`: the lines of its runs, empty when one of them left no line. A figure of all the runs
+    is None when one line does not say it: it would be short."""
+
+    def each(read: Callable[[dict], object]) -> list | None:
+        found = [read(row["took"]) for row in runs]
+        return found if found and None not in found else None
+
+    def total(read: Callable[[dict], Counter | None]) -> dict:
+        summed: Counter = Counter()
+        for one in each(read) or ():
+            summed.update(one)
+        return dict(summed)
+
+    sizes = [{name: _count(records._dict(row["took"]["change"]).get(name)) for name in SIZE} for row in rows]
+    labels = [found for row in rows if isinstance(found := row["took"]["labels"], list) and all(isinstance(label, str) for label in found)]
+    stages = total(lambda took: _minutes_of(took, "seconds"))
+    checks, review = (total(lambda took: _minutes_of(took, key, WAITS)).get(str(WAITS)) for key in ("checks_s", "review_s"))
+    refused = total(_refused_of) if each(_refused_of) else None
+    memory = each(lambda took: records._number(records._dict(took["memory"]).get("peak_private_mb")))
+    reviews = each(_findings_of)
+    findings = None if reviews is None else [one for found in reviews for one in found]
+    return {**next((size for size in reversed(sizes) if None not in size.values()), {}),  # of the whole pull request: they do not add up
+            "stages": {number: round(stages[number], 2) for number in sorted(stages, key=int)} or None,
+            "refused": None if refused is None else sum(refused.values()), "refused_by_tool": refused,
+            "memory_mb": round(max(memory)) if memory else None,
+            "checks_minutes": None if checks is None else round(checks, 2), "review_minutes": None if review is None else round(review, 2),
+            "reviews": None if findings is None else len(findings), "findings": findings, "labels": labels[-1] if labels else None}
 
 
 def _points(window: str, runs: list[tuple[datetime, datetime]], found: list[tuple[datetime, dict]]) -> float | None:
@@ -124,11 +195,15 @@ def _points(window: str, runs: list[tuple[datetime, datetime]], found: list[tupl
     return round(points, 1) if runs else None
 
 
-def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool | None) -> dict:
+def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool | None, unread: bool) -> dict:
+    """`unread`: its log is there and could not be read, so nobody knows of a killed start."""
     own, starts = [row for row in rows if not _by_other(row)], _starts(lines)
     last, runs = [row for row in rows if row["result"].startswith("merged")][-1], _runs(rows, starts)
     # Every run of the ledger must be in the log up to its end. Else its figures would be short, and none is given.
     whole = bool(starts) and all(any(start[0]["at"] < row["ended"] <= start[-1]["at"] + SLACK for start in starts) for row in own)
+    # A killed start is only in the log. With one, what the lines of the ledger add up to is short.
+    lined = not unread and all(any(start[0]["at"] < row["ended"] and row["started"] <= start[-1]["at"] for row in own) for start in starts)
+    said = {name: value for name, value in _of_ledger(rows, own if lined else []).items() if value is not None}
     if _by_other(last):  # when the driver saw it: the log has no other hour
         merged = next((line["at"] for line in reversed(lines) if line["text"].startswith("merged: PR #")), None)
     else:
@@ -141,13 +216,13 @@ def _row(repo: str, issue: int, rows: list[dict], lines: list[dict], alone: bool
     efforts = [session[3] for line in lines if (session := records._SESSION.match(line["text"])) and session[3]]
     row = {"project": repo, "number": issue, "pr": last["pr"] if type(last["pr"]) is int else None,
            "how": "merged by somebody else" if _by_other(last) else "merged",
-           "ai": view["ai"] or next((row["ai"] for row in reversed(rows) if row["ai"]), None), "effort": efforts[-1] if efforts else None,
+           "ai": next((row["ai"] for row in reversed(rows) if row["ai"]), None) or view["ai"], "effort": efforts[-1] if efforts else None,
            "started": runs[0][0].isoformat() if runs else None, "merged": merged and merged.isoformat(), "ended": last["ended"].isoformat(),
            "minutes": round(sum((ended - began).total_seconds() for began, ended in runs) / 60, 2) if runs else None,
            "green_minutes": round((merged - green[-1]).total_seconds() / 60, 2) if green else None,
            "starts": max(len(starts), len(own)) or None,
-           **(_of_log(starts) if whole else dict.fromkeys(OF_LOG)),
-           **{name: _points(window, runs, found) for window, name in POINTS.items()},
+           **dict.fromkeys((*OF_LOG, *OF_LEDGER)), **(_of_log(starts) if whole else {}), **said,  # the ledger wins
+           **{name: None if unread else _points(window, runs, found) for window, name in POINTS.items()},
            "overlapped": None if alone is None else not alone}
     part = [] if whole else ["part of the log" if starts else "log"]
     return row | {"missing": part + [name for name, value in row.items() if value is None]}
@@ -157,6 +232,7 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
     """The row of each finished task whose records are there, and what could not be read."""
     tasks: dict[tuple[str, int], tuple[list[dict], list[dict]]] = {}
     problems, unread = [], False
+    closed: set[tuple[str, int]] = set()  # the tasks whose log is there and could not be read
     for project in projects:
         name = project.config["name"]
         if project.folder is None:
@@ -181,6 +257,7 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
                 why = records.reason(exc) if isinstance(exc, OSError) else "it has a time that does not exist"
                 problems.append(f"{name}: the log of #{issue} could not be read: {why}")
                 lines, unread = [], True  # a killed start is only there
+                closed.add((project.config["repo"], issue))
             tasks[project.config["repo"], issue] = [row for row in rows if row["issue"] == issue], lines
     runs = {task: _runs(rows, _starts(lines)) for task, (rows, lines) in tasks.items()}
 
@@ -191,7 +268,7 @@ def measure(projects: list[Project]) -> tuple[list[dict], list[str]]:
             return False
         return None if unread or not runs[task] else True
 
-    return [_row(*task, rows, lines, alone(task)) for task, (rows, lines) in tasks.items()
+    return [_row(*task, rows, lines, alone(task), task in closed) for task, (rows, lines) in tasks.items()
             if any(row["result"].startswith("merged") for row in rows)], problems
 
 
@@ -243,10 +320,20 @@ def _spread(values: list[float]) -> dict:
     return {"tasks": len(values), "p25": low, "median": median, "p75": high}
 
 
+def _by_size(rows: list[dict]) -> list[dict]:
+    """The minutes of the small, the middle and the large tasks: how the time grows with the lines changed."""
+    minutes: list[list[float]] = [[] for _ in (*SIZES, None)]
+    for row in rows:
+        if row["lines"] is not None and row.get("minutes") is not None:
+            minutes[bisect_left(SIZES, row["lines"])].append(row["minutes"])
+    return [{"up_to": most, **_spread(those)} for most, those in zip((*SIZES, None), minutes)]
+
+
 def _group(rows: list[dict]) -> dict:
     found = {"tasks": len(rows), "enough": len(rows) >= FEW, "days": dict(sorted(Counter(map(_day, rows)).items()))}
     if not found["enough"]:
         return found
+    rows = [row | {"lines": row["added"] + row["removed"] if row.get("added") is not None and row.get("removed") is not None else None} for row in rows]
     for name in FIGURES:
         values = [row[name] for row in rows if row.get(name) is not None and (name not in POINTS.values() or row["overlapped"] is False)]
         found[name] = _spread(values)
@@ -262,8 +349,9 @@ def _group(rows: list[dict]) -> dict:
     either = [bool(row.get("corrections")) or (row.get("starts") or 0) > 1 for row in rows
               if row.get("corrections") is not None and row.get("starts") is not None]
     # Without a whole log nobody knows whether a task waited, and one that somebody else merged has not the hour of its merge.
-    waits = [row.get("green_minutes") for row in rows if row.get("how") == "merged" and (row.get("green_minutes") is not None or row.get("stages") is not None)]
+    waits = [row.get("green_minutes") for row in rows if row.get("how") == "merged" and (row.get("green_minutes") is not None or not {"log", "part of the log"} & set(row["missing"]))]
     return found | {
+        "minutes_by_size": _by_size(rows),
         "beside": sum(row["overlapped"] is True for row in rows), "waited": _spread([wait for wait in waits if wait is not None]) | {"of": len(waits)},
         "stages": {"tasks": len(staged), "parts": {number: minutes / whole for number, minutes in sorted(total.items(), key=lambda one: int(one[0]))}
                    if len(staged) >= FEW and whole else None, "minutes": whole / len(staged) if len(staged) >= FEW else None},
@@ -317,24 +405,29 @@ def _short(value: float) -> str:
     return f"{value / 1e6:.1f}M" if value >= 1e6 else f"{value / 1e3:.0f}k" if value >= 1e4 else f"{value:.0f}"
 
 
-def _cell(one: dict) -> str:
+def _cell(one: dict, of: int | None = None) -> str:
+    """`of`: the tasks of the group, when they are on the same line. A figure that rests on another number of them says it."""
     if one["median"] is None:
         return "not known"
     text = f"{_short(one['median'])} ({_short(one['p25'])}-{_short(one['p75'])})"
-    return f"{text}, {one['per_task']:.2f} a task" if "per_task" in one else text
+    text = f"{text}, {one['per_task']:.2f} a task" if "per_task" in one else text
+    return text if one["tasks"] == of else f"{text}, from {one['tasks']}"
 
 
 def table(found: dict) -> str:
-    """The summary for a person: the median, and in brackets the 25th and the 75th percentile."""
-    lines = [["", "tasks", "minutes", "weight", "input", "cache read", "cache write", "output", "% of 5 h", "% of week", "corrected", "started again", "either", "time by stage"]]
+    """The summary for a person: the median, in brackets the 25th and the 75th percentile, and from how many tasks when not from all."""
+    sizes = (f"up to {SIZES[0]}", f"{SIZES[0] + 1} to {SIZES[1]}", f"over {SIZES[1]}")
+    lines = [["", "tasks", "minutes", "weight", "input", "cache read", "cache write", "output", "% of 5 h", "% of week", "files", "lines", "memory MB",
+              "corrected", "started again", "either", "minutes by lines changed", "time by stage"]]
     for groups in found.values():
         for name, group in groups.items():
             if not group["enough"]:
                 lines.append([name, str(group["tasks"]), f"too few tasks to say: under {FEW}"])
                 continue
             parts = group["stages"]["parts"]
-            lines.append([name, str(group["tasks"]), *(_cell(group[figure]) for figure in FIGURES),
+            lines.append([name, str(group["tasks"]), *(_cell(group[figure], group["tasks"]) for figure in FIGURES),
                           *(f"{group[key]['tasks']} of {group[key]['of']}" for key in ("corrected", "started_again", "either")),
+                          "; ".join(f"{size}: {_cell(one)}" for size, one in zip(sizes, group["minutes_by_size"])),
                           ", ".join(f"{number}: {part:.0%}" for number, part in parts.items()) if parts else "not known"])
     widths = [max(len(line[at]) for line in lines if len(line) > at and (len(line) > 3 or at < 2)) for at in range(len(lines[0]))]
     text = ["  ".join(cell.ljust(width) for cell, width in zip(line, widths)).rstrip() for line in lines]

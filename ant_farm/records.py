@@ -39,6 +39,7 @@ ASKED_LIMIT = 8_000  # characters of their texts together: the answer quotes the
 DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
 WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
 START_STAGE = 3  # makes the branch and the work folder, once for each run: one that goes on does not pass it again
+TOOK = ("stages", "memory", "change", "labels", "refused", "reviews")  # what a run took, as the ledger has it: `measures.py` checks each one
 ALMOST = 0.95  # of the building, however long it takes, while it goes on
 LINE = re.compile(r"(\d\d:\d\d:\d\d) (.*)")
 START = re.compile(r"--- (\d{4}-\d\d-\d\d), issue #\d+")
@@ -146,7 +147,8 @@ def parse_ledger(text: str) -> tuple[list[dict], list[int]]:
                          "started": instant(row["started"]), "ended": instant(row["ended"]),
                          "result": str(row["result"]), "quota": _dict(row.get("quota_before")),
                          "quota_after": _dict(row.get("quota_after")), "cost": _number(_dict(row.get("usage")).get("cost_usd")),
-                         "ai": row.get("ai") if isinstance(row.get("ai"), str) else None})
+                         "ai": row.get("ai") if isinstance(row.get("ai"), str) else None,
+                         "took": {key: row.get(key) for key in TOOK}})
         except (ValueError, KeyError, TypeError):
             bad.append(number)
     return rows, bad
