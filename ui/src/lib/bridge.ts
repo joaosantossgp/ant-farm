@@ -154,7 +154,8 @@ type OnItsWay =
   | { code: "starting" | "waits_receipt" | "waits_driver" | "sending" };
 /** `refused`: nothing was done, and the same act may be tried again. */
 type Refusal =
-  | { code: "no_driver" | "replay" | "github" | "disk" | "not_open" | "too_old" }
+  /** `other_version`: its driver follows another version of docs/driver.md, so it is asked for nothing. */
+  | { code: "no_driver" | "other_version" | "replay" | "github" | "disk" | "not_open" | "too_old" }
   /** About the run: it works now; it is green, so `let_in` is the way; it asks, so `answer` is; its saved state cannot be read. */
   | { code: "running" | "not_running" | "held" | "asks" | "run_unreadable" }
   /** `waits_for_you`: the label is on it, so answer first. `not_ready`: neither marked as ready nor started before. */

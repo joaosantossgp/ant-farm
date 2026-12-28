@@ -17,6 +17,9 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `records` | The folder of the driver's records, inside `root` |
 | `worktrees` | Where the driver makes its worktrees, inside `root`. A folder there means that its issue was started, and paths are shown without it |
 | `stages` | How many stages a run has |
+| `driver` | Optional, with `records`. The command that opens the driver for a task, as a list: the whole path of an `.exe`, then its arguments, one with `{issue}` where the number goes. It runs in `root`, and never through a shell. Without it the window starts, stops and lets in nothing in this project, and says so |
+| `publishes` | Optional. By label, the words that the dialog says of what a merge publishes. With no label of these on the task it says that nobody knows |
+| `ci` | Optional. `false`: GitHub runs no check for this project, so work can be let in without one, on the word of the driver that holds it, and the dialog says so. Without this key, no check on GitHub is a refusal |
 | `works` | Optional. The kind of work of a stage, by its number: `carrier` builds, `gardener` tests, `soldier` reviews, `scout` researches. A stage that is not here has no kind on screen |
 | `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… |
 
@@ -28,21 +31,36 @@ GitHub is shown then, and a notice says so.
 `settings.local.json`, beside the config: what the person chose in the window, and the only file the app writes
 there. Read once, when the window opens, and written at each choice: only what changed, so two windows do not undo each
 other. **Keep the config out of the followed projects.** With `--config` naming a file inside one, the app would write
-there, and it must change nothing in them.
+there, and only an act may change something in them.
 
 | Key | What it is |
 |---|---|
 | `mode`, `motion`, `letter`, `spacing` | The look: dark or light, normal or little motion, the size of the letter in px, tight, normal or wide |
 | `stars` | The projects with a star, by the `repo` of the config, each with `true`, or `false` for one that has a star without a choice: the first three of the config |
 | `soils` | The soil of a project, by the same `repo`: one name of the list in `ant_farm/settings.py`. Without a choice, one unlike its neighbours (`ui/src/lib/farm.ts`) |
+| `order` | The tasks the person put first, by the same `repo`. Read at each look, so another window sees it. What left the queue drops out at the next task put first. It is the order of the window: a driver that picks by itself follows its own |
 
 What was never chosen is not in the file. A name the app does not know stays there as it is. When the file cannot be
 read, or has a value that is not one of these, the page uses its first look, the settings panel says why nothing is
 kept, and the file stays as it was until the person corrects or deletes it.
 
+## The acts
+
+`%USERPROFILE%\.ant-farm\acts.json`: what the person clicked, for every window of this computer. The text of an answer is not in it,
+only a mark to know the same one again. Ended ones stay a day, the others up to 7. What the last driver said while it was opened
+is in `driver.log` beside it. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
+
+| On screen | From | When it is not known |
+|---|---|---|
+| In the line, and who is in front | The locks of the followed projects and of the acts of the last day. **The line moves only while a window is open**, every 5 seconds. It goes on at the next opening, but a click older than a day starts nothing | A lock that cannot be read is waited for |
+| A start, or work let in | Done when the log of the task passed stage 2 since the driver was opened. Refused when the driver ended before that | The driver is open for 2 minutes and says nothing |
+| A stop, an answer to a run | The receipt of the driver | No receipt, and no run |
+| An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers |
+| What the dialog says | GitHub, asked at that moment, and again right before the driver is opened | Refused |
+
 ## Records on disk
 
-Their format is described at the top of `ant_farm/records.py`. Looked at every 3 seconds
+What each file and field means: `docs/driver.md`. Their format is at the top of `ant_farm/records.py` too. Looked at every 3 seconds
 (1 in a replay); a file is read again only when its size or time changed.
 
 | On screen | From | When it fails |
@@ -58,12 +76,12 @@ The words the code looks for, besides that format. A project whose driver writes
 change in the code:
 
 - branches named `<type>/<number>-...` and work folders named `<number>-...`, for "already started";
-- `stage <n> started: <name>` and `stage <n> done` in the log. The stage called `Author session` is
+- in the log, the stages of `docs/driver.md`. The stage called `Author session` is
   where the agent works. A saved run at stage 3 never finished its start.
 
 ## GitHub
 
-Two `gh` calls, read-only, and one local `git` for branches, in the background: on
+For what is shown: two `gh` calls, read-only, and one local `git` for branches, in the background: on
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
 asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
 worst. When a look fails, the one before stays with its time, and the header and a notice say it failed.

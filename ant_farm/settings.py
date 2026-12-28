@@ -1,7 +1,8 @@
 """How the person likes the page: one file beside the config, read at each opening.
 
 It has the names of LOOK, each with one of its values, and two maps by the `repo` of a project: `stars`, to true or
-false, and `soils`, to one of SOILS. What was never chosen is not there: the page says what it is then. Any other name is of
+false, and `soils`, to one of SOILS. `order` has by the same `repo` the tasks the person put first; only `first` writes it, so
+the page cannot. What was never chosen is not there: the page says what it is then. Any other name is of
 another version, and stays in the file.
 """
 from __future__ import annotations
@@ -29,6 +30,9 @@ def _check(found) -> dict:
             raise ValueError(f"{name} must be an object with the repo of each project")
         if any(type(value) is not type(values[0]) or value not in values for value in chosen.values()):  # 1 is not true
             raise ValueError(f"{name} must have for each project one of {', '.join(map(str, values))}")
+    order = found.get("order", {})
+    if not isinstance(order, dict) or not all(isinstance(tasks, list) and all(type(task) is int for task in tasks) for tasks in order.values()):
+        raise ValueError("order must have for each project the numbers of its tasks")
     return found
 
 
@@ -48,5 +52,27 @@ def save(config: Path, changes: dict) -> None:
         with kept.alone():
             found = kept.read(path, {}, _check)
             kept.write(path, found | changes | {name: found.get(name, {}) | changes[name] for name in MAPS if name in changes})
+
+    kept.surely(write)
+
+
+def order(config: Path) -> dict[str, list[int]]:
+    """The tasks the person put first, by the repo of each project. None when the file is broken, which `load` says."""
+    try:
+        return kept.read(config.with_name(NAME), {}, _check).get("order", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def first(config: Path, repo: str, task: int, queue: list[int] | None) -> None:
+    """Put `task` in front of the order of `repo`. What is no more in `queue` drops out; None: the queue is not known whole."""
+    path = config.with_name(NAME)
+
+    def write() -> None:
+        with kept.alone():
+            found = kept.read(path, {}, _check)
+            before = found.get("order", {}).get(repo, [])
+            now = [task] + [other for other in before if other != task and (queue is None or other in queue)]
+            kept.write(path, found | {"order": found.get("order", {}) | {repo: now}})
 
     kept.surely(write)

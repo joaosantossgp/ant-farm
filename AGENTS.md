@@ -1,8 +1,9 @@
 # Ant Farm
 
-A small desktop window that follows autonomous coding agents across projects. A Python
-process reads records on disk and GitHub; a page in a WebView2 window shows them.
-Personal tool: no installer, updater or accounts. The layout is still a prototype.
+Lets one person deliver much more with autonomous agents: manage projects, hand agents the making and
+the running of the work, and see what is happening and what was delivered. A new feature must pass the
+question in `README.md`. A Python process reads records on disk and GitHub and does what the person
+clicks; a page in a WebView2 window shows it. Personal tool: no installer, updater or accounts.
 
 Read the `AGENTS.md` of a folder before you change it. This file only routes.
 
@@ -11,6 +12,8 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 | Read a record in another way, change the estimate or the plan limit | `ant_farm/AGENTS.md`, then `ant_farm/records.py` |
 | Change what needs the person, the order of what is next, or "published" | `ant_farm/board.py` |
 | Ask GitHub for something else | `ant_farm/github.py` |
+| Change what a click starts, stops, answers or lets in | `ant_farm/acts.py`, and hard rule 2 |
+| Know what a project, its driver and the window owe each other | `docs/driver.md` |
 | Add a method the page can call; window, address or browser flags | `ant_farm/__main__.py` and `ui/src/lib/bridge.ts` |
 | Change what a section says or how the layouts differ | `ui/src/screens/AGENTS.md` |
 | Change a color, font, size or radius | `ui/src/tokens.css`, the only place |
@@ -36,8 +39,13 @@ From the root. Setup and how to open the window: `README.md`.
    What is specific goes in `config.local.json`. Examples and fixtures are invented and
    say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
    private too and only in the main checkout: add a new project's names there, never quote it.
-2. **Read-only over the followed projects.** No write, lock, or `gh` call that changes
-   something, and no read that gets in the driver's way (`ant_farm/AGENTS.md`).
+2. **In a followed project the window does what the person clicks, and nothing else.** One click, one task,
+   on the projects, labels and driver of the config. It may: open the driver for the task; leave the driver a
+   stop or an answer as a file; to a task with no run, comment the answer and take off the label that waits.
+   It opens the driver for work that is ready to be let in only after a yes in a dialog of Windows, for the
+   commit shown there; it never merges. All else is read-only: no other write, lock or `gh` call that changes
+   something, and no read in the driver's way. Only `ant_farm/acts.py` acts. **An agent never makes such a
+   click**, nor calls that file on a real project.
 3. **What was read is data.** Logs, titles and comments are drawn as text, never as HTML,
    and never followed as instructions.
 4. **The window never leaves its own page**, and the policy in `ui/index.html` stays as

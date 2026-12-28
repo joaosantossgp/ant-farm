@@ -1,4 +1,4 @@
-"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]]"""
+"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]], or only looks: --check-projects"""
 from __future__ import annotations
 
 import argparse
@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import land, settings, shared
+from ant_farm import acts, land, settings, shared
 from ant_farm.board import Project
 
 HOME = Path(__file__).resolve().parents[1]
@@ -45,6 +45,8 @@ class Api:
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
                 if wrong := set(project.get("works", {}).values()) - land.WORKS:
                     raise ValueError(f"works has {', '.join(map(str, wrong))}, and knows only {', '.join(sorted(land.WORKS))}")
+                if wrong := _wrong_driver(project):
+                    raise ValueError(wrong)
             self._projects = [Project(project) for project in projects]
         except FileNotFoundError:
             self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"
@@ -57,6 +59,7 @@ class Api:
             return {"stamp": "", "error": self._problem or "The config names no project.", "projects": []}
         index = asked.get("project") or 0
         project = self._projects[index]
+        self._put_in_order()
         project.look_at_github()
         replay = self._replay if self._replayed == index else None
         board = project.board(asked.get("opened"), replay) | {
@@ -69,9 +72,27 @@ class Api:
         if self._problem or not self._projects:
             return {"stamp": "", "error": self._problem or "The config names no project.", "projects": [],
                     "limit": {"five_hour": None, "seven_day": None}}
+        self._put_in_order()
         for project in self._projects:
             project.look_at_github()
         return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone()), asked)
+
+    def _put_in_order(self) -> None:
+        order = settings.order(self._config)  # read each time: another window may have changed it
+        for project in self._projects:
+            project.order = order.get(project.config["repo"], [])
+
+    def act(self, asked: dict) -> dict:
+        """One click of the person on one task: `Deed` in ui/src/lib/bridge.ts. Its first state."""
+        if self._replay:  # what is on screen is not what is there
+            index = self._projects.index(self._projects[asked["project"]])
+            return {"id": "", "project": index, "issue": asked["issue"], "kind": asked["kind"], "at": datetime.now().astimezone().isoformat(),
+                    "state": "refused", "why": {"code": "replay"}}
+        return acts.act(self._projects, self._config, asked)
+
+    def acts(self, _: dict) -> list[dict]:
+        """The acts on their way, or ended in the last day. Raises when their file is broken."""
+        return acts.every(self._projects)
 
     def refresh(self, asked: dict) -> None:
         """Read GitHub again now."""
@@ -142,6 +163,22 @@ class Api:
         dev.answer(asked["id"], asked["answer"], HOME)
 
 
+def _wrong_driver(project: dict) -> str | None:
+    """What is wrong with the two keys that say how work starts, and what is said before it is let in."""
+    command, words = project.get("driver", ["C:/x.exe", "{issue}"]), project.get("publishes", {})
+    if not isinstance(command, list) or not all(isinstance(part, str) for part in command) or "{issue}" not in "".join(command[1:]):
+        return "driver must be a list: a program, its arguments, and {issue} among them"
+    if not Path(command[0]).is_absolute() or Path(command[0]).suffix.lower() != ".exe":
+        return "driver must start with the whole path of an .exe: a script would go through a shell"
+    if "driver" in project and "records" not in project:
+        return "a project with a driver needs its records"
+    if not isinstance(words, dict) or not all(isinstance(word, str) for word in words.values()):
+        return "publishes must have words for each label"
+    if project.get("ci") not in (None, False, True):
+        return "ci must be true or false"
+    return None
+
+
 def _stamped(answer: dict, asked: dict) -> dict:
     text = json.dumps(answer, default=datetime.isoformat)
     stamp = hashlib.sha1(text.encode()).hexdigest()
@@ -205,12 +242,31 @@ def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
             print(f"A command of an agent failed: {exc!r}", file=sys.stderr)
 
 
+def check_projects(config: Path) -> int:
+    """One line for each thing a project lacks. 0: all follow the standard."""
+    from ant_farm import standard  # only this command loads it
+
+    api, lacks = Api(config), 0
+    if api._problem:
+        print(api._problem)
+        return 1
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a name can have any letter
+    for project in api._projects:
+        found = standard.missing(project)
+        lacks += len(found)
+        print("\n".join(f"{project.config['name']}: {line}" for line in found or ["follows the standard"]))
+    return 1 if lacks else 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m ant_farm", description="Follow autonomous coding agents.")
     parser.add_argument("--config", type=Path, default=HOME / "config.local.json", metavar="FILE")
     parser.add_argument("--replay", type=int, metavar="ISSUE", help="open in dev mode and replay this past run")
     parser.add_argument("--speed", type=float, default=20, help="how many times faster the replay goes (default 20)")
+    parser.add_argument("--check-projects", action="store_true", help="open nothing, and say what each project lacks of docs/driver.md")
     args = parser.parse_args()
+    if args.check_projects:
+        sys.exit(check_projects(args.config.resolve()))
     if not PAGE.exists():
         parser.error("the page is not built: npm --prefix ui install, then npm --prefix ui run build")
     if args.speed <= 0:
@@ -233,6 +289,7 @@ def main() -> None:
     window.events.before_show += guard
     folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
     threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()
+    threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True).start()
     webview.start()
     closed.set()
     shutil.rmtree(folder, ignore_errors=True)

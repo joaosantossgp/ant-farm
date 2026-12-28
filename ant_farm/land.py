@@ -70,6 +70,8 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     lock, kept, unread, unlisted = project._saved_runs()
     if unlisted:
         problems.append(f"The saved runs cannot be listed: {unlisted}")
+    if project.folder and (version := records.version(project.folder)) not in (None, records.VERSION):
+        problems.append(f"Its driver follows version {version} of the standard, and this window {records.VERSION}")
     if unread:
         problems.append(f"A saved run cannot be read, and may wait for you: {', '.join(f'#{issue}' for issue in unread)}")
     titles = _titles(rows or [], kept, gh)

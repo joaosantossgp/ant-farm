@@ -1,9 +1,9 @@
 # ant_farm
 
 The Python side: opens the window, reads the records and GitHub, and gives the page one
-object, the board. It writes nothing in a followed project. What it keeps is its own: the settings of the
-person, in `settings.local.json` beside the config, and what dev mode keeps, in `%USERPROFILE%\.ant-farm`. Git
-sees neither, because both may hold a private name.
+object, the board. In a followed project it does only what the person clicks, in `acts.py`. What it keeps is its
+own: the settings of the person, in `settings.local.json` beside the config, and the acts and what dev mode keeps, in
+`%USERPROFILE%\.ant-farm`. Git sees neither, because both may hold a private name.
 
 ## Where to enter
 
@@ -16,6 +16,8 @@ sees neither, because both may hold a private name.
 - **One file of the records:** `records.py`. Its first lines describe the format.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
   thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
+- **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
+- **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
@@ -52,9 +54,13 @@ sees neither, because both may hold a private name.
   issue that runs: there even `read_text` is in the way.
 - **The clock:** a replay has its own. Use the `now` that is passed on, not
   `datetime.now()`, for anything about a run.
-- **A console that flashes:** start every process through `run` in `github.py`.
+- **A console that flashes:** start every process through `run` in `github.py`. The driver is the one exception, in `acts.py`:
+  it must go on without the window.
+- **To open the driver for a held run is the yes for its merge.** So a start refuses one, an answer opens the driver only while
+  its file is still in the inbox, and `let_in` only after the dialog. A new act keeps to that.
+- **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
-  imported only by `Api.replay_start`, and `dev.py` by the `dev_*` methods and by `listen` at
+  imported only by `Api.replay_start`, `standard.py` by its command, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command.
 - **A broken file of ours:** it is reported and left as it is. Never write over it.
 - **The page's types:** nothing compares a field here with `ui/src/lib/bridge.ts`.
@@ -62,6 +68,6 @@ sees neither, because both may hold a private name.
 
 ## Check
 
-`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_settings.py`, and
-`tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_settings.py`,
+`tests/test_acts.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

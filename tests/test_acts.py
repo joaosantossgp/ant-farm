@@ -1,0 +1,787 @@
+"""What the person does from the window, with an invented GitHub and an invented driver that is a real process. Nothing here
+leaves this computer, and every name, number and text is invented."""
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import unittest
+import warnings
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+from ant_farm import __main__ as window
+from ant_farm import acts, github, kept, records, settings
+from ant_farm.board import Project
+from test_land import COUNT, TEXT, misfits
+from test_records import Demo
+
+ROOT = Path(__file__).resolve().parents[1]
+HEAD, OTHER = "a1" * 20, "b2" * 20
+QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
+            "recommended": "Blue", "why": None}
+# Takes the lock, writes its log and answers its commands, as the driver of a project does. It works until there is a file `end`.
+DRIVER = r"""
+import ctypes, json, os, sys, time
+from pathlib import Path
+issue, logs = int(sys.argv[1]), Path("logs")
+log = logs / "runs" / str(issue) / "run.log"
+log.parent.mkdir(parents=True, exist_ok=True)
+def say(text):
+    with open(log, "a") as file: file.write(time.strftime("%H:%M:%S ") + text + "\n")
+def receive(kind):
+    for path in (logs / "commands/inbox").glob("*Z-????????.json"):
+        command = json.loads(path.read_text())
+        if (command["kind"], command["issue"]) == (kind, issue):
+            why = Path("why").read_text() if Path("why").exists() else ""
+            receipt = logs / "commands/receipts" / path.name
+            receipt.parent.mkdir(exist_ok=True)
+            receipt.with_suffix(".new").write_text(json.dumps(command | {"result": "refused" if why else "done", "why": why}))
+            os.replace(receipt.with_suffix(".new"), receipt)
+            path.unlink()
+            return True
+with open("opened.txt", "a") as file:
+    file.write(json.dumps({"issue": issue, "pid": os.getpid(), "folder": os.getcwd(), "browser": "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS" in os.environ,
+                           "console": bool(ctypes.windll.user32.IsWindowVisible(ctypes.windll.kernel32.GetConsoleWindow()))}) + "\n")
+say(time.strftime("--- %Y-%m-%d, issue #") + str(issue))
+say("stage 1 started: Check the machine")
+print("a word of the driver", flush=True)
+if Path("refuse").exists():
+    say("refused: the disk is full")
+    sys.exit(2)
+(logs / "run.lock").write_text(json.dumps({"pid": os.getpid(), "issue": issue}))
+receive("answer")
+say("stage 4 started: Author session")
+until = time.time() + 20
+while not Path("end").exists() and not receive("stop") and time.time() < until: time.sleep(0.02)
+(logs / "run.lock").unlink()
+"""
+
+
+class GitHub:
+    """Answers in place of `gh`, and keeps what it was asked."""
+
+    def __init__(self) -> None:
+        self.issues, self.prs, self.comments, self.sent, self.broken = {}, {}, [], [], set()
+
+    def issue(self, number: int, *labels: str, **more) -> None:
+        self.issues[number] = {"number": number, "title": f"Paint door {number}", "state": "OPEN", "labels": list(labels), "blocked": [],
+                               "since": "2030-01-01T10:00:00Z"} | more
+
+    def pr(self, number: int, **more) -> None:
+        self.prs[number] = {"title": "Doors are blue", "state": "OPEN", "headRefOid": HEAD, "checks": "SUCCESS"} | more
+
+    def run(self, command: list[str], timeout: float = 20, said: str | None = None) -> str:
+        what = command[2]
+        if what in self.broken:
+            raise RuntimeError("gh timed out after 20 s")
+        if what == "graphql":
+            return json.dumps({"data": {"repository": self.look(command[4])}})
+        assert command[4:6] == ["--repo", "demo/demo"], command
+        number = int(command[3])
+        if what == "view":
+            return "\n".join(self.comments)
+        self.sent.append((what, number, *command[6:]))
+        if what == "comment":
+            self.comments.append(said)
+        else:
+            self.issues[number]["labels"].remove(command[7])
+        if f"{what} after" in self.broken:  # GitHub did it, and nobody heard
+            raise RuntimeError("gh timed out after 20 s")
+        return ""
+
+    def look(self, query: str) -> dict:
+        issue = self.issues.get(int(re.search(r"issue\(number: (\d+)\)", query)[1]))
+        if not issue:
+            raise RuntimeError("gh exited with 1: gh: Could not resolve to an Issue with the number of 9.")
+        found = {"issue": issue | {
+            "labels": {"nodes": [{"name": name} for name in issue["labels"]]},
+            "blockedBy": {"nodes": [{"number": other, "state": "OPEN"} for other in issue["blocked"]]},
+            "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]}}}
+        if pr := re.search(r"pullRequest\(number: (\d+)\)", query):
+            pr = self.prs[int(pr[1])]
+            found["pr"] = pr | {"commits": {"nodes": [{"commit": {
+                "oid": pr["headRefOid"], "statusCheckRollup": pr["checks"] and {"state": pr["checks"]}}}]}}
+        return found
+
+
+class Acts(Demo):
+    def setUp(self):
+        super().setUp()
+        self.shared = self.root / "shared"
+        self.shared.mkdir()
+        self.gh, self.asked = GitHub(), []
+        (self.root / "driver.py").write_text(DRIVER, encoding="utf-8")
+        self.config = self.root / "demo.local.json"
+        self.config.write_text(json.dumps({"projects": [self.with_driver(self.root), self.with_driver(self.root / "blog", "Blog")]}), encoding="utf-8")
+        (self.root / "blog/logs").mkdir(parents=True)
+        for patch in (mock.patch.dict(os.environ, {"ANT_FARM_SHARED": str(self.shared), "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--x"}),
+                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(Project, "look_at_github"),
+                      mock.patch.object(acts, "yes", lambda words: self.asked.append(words) or True)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.addCleanup(self.end)
+        warnings.filterwarnings("ignore", "subprocess .* is still running", ResourceWarning)  # a driver is meant to go on
+        self.api = window.Api(self.config)
+        self.assertIsNone(self.api._problem)
+
+    def with_driver(self, root: Path, name: str = "Demo") -> dict:
+        return self.project.config | {"name": name, "root": str(root), "driver": [sys.executable, str(self.root / "driver.py"), "{issue}"],
+                                      "publishes": {"size:s": "Não publica nada.", "size:l": "Publica uma versão."}}
+
+    def act(self, kind: str, issue: int = 1, project: int = 0, api=None, **more) -> tuple:
+        """The state, and the code of `why`."""
+        self.last = (api or self.api).act({"project": project, "issue": issue, "kind": kind} | more)
+        return self.last["state"], self.last["why"] and self.last["why"]["code"]
+
+    def states(self) -> list[tuple]:
+        """Of every act that is kept, the oldest first."""
+        return [(act["kind"], act["issue"], act["state"], act["why"] and act["why"]["code"]) for act in reversed(self.api.acts({}))]
+
+    def until(self, *states: tuple) -> None:
+        end = time.monotonic() + 15
+        while self.states() != list(states) and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(self.states(), list(states))
+
+    def opened(self, root: Path | None = None) -> list[dict]:
+        try:
+            return [json.loads(line) for line in ((root or self.root) / "opened.txt").read_text().splitlines()]
+        except FileNotFoundError:
+            return []
+
+    def end(self) -> None:
+        """Let every driver end, and wait for it."""
+        for root in (self.root, self.root / "blog"):
+            (root / "end").touch()
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            with contextlib.suppress(PermissionError):  # a driver that is not over holds it, also before it says that it was opened
+                (self.shared / "driver.log").unlink(missing_ok=True)
+                break
+            time.sleep(0.02)
+        for root in (self.root, self.root / "blog"):
+            (root / "end").unlink()
+
+    def older(self, seconds: float, **more) -> None:
+        """As if every act had moved that long ago."""
+        book = self.shared / "acts.json"
+        entries = json.loads(book.read_text())
+        for entry in entries:
+            entry |= {"moved": (datetime.now().astimezone() - timedelta(seconds=seconds)).isoformat()} | more
+        book.write_text(json.dumps(entries))
+
+    def commands(self, place: str = "inbox") -> list[dict]:
+        return [json.loads(path.read_text(encoding="utf-8")) for path in sorted((self.records / "commands" / place).glob("*.json"))]
+
+
+class Start(Acts):
+    def test_the_driver_of_the_config_starts_once_for_the_task(self):
+        self.gh.issue(1, "ready", "size:s")
+        self.assertEqual(self.act("start"), ("sent", "starting"))
+        self.assertEqual(self.act("start")[0], "sent")  # a second click before it has the task is the same act
+        self.until(("start", 1, "done", None))
+        self.assertEqual(self.act("start"), ("refused", "running"))
+        opened, = self.opened()
+        self.assertEqual((opened["issue"], Path(opened["folder"]).resolve(), opened["console"], opened["browser"]), (1, self.root.resolve(), False, False))
+        self.assertIn("a word of the driver", (self.shared / "driver.log").read_text())
+        self.assertEqual(self.gh.sent, [])
+
+    def test_two_windows_at_the_same_moment_start_it_once(self):
+        self.gh.issue(1, "ready", "size:s")
+        apis, found = [window.Api(self.config) for _ in range(4)], []
+        threads = [threading.Thread(target=lambda api=api: found.append(api.act({"project": 0, "issue": 1, "kind": "start"}))) for api in apis]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.until(("start", 1, "done", None))
+        self.assertEqual(({one["id"] for one in found if one["state"] != "refused"}, len(self.opened())), ({self.api.acts({})[0]["id"]}, 1))
+
+    def test_what_keeps_a_task_from_starting(self):
+        for issue, labels, more, why in (
+                (1, ["ready", "size:s"], {"state": "CLOSED"}, "not_open"), (2, ["size:s"], {}, "not_ready"),
+                (3, ["ready", "mine", "size:s"], {}, "waits_for_you"), (4, ["ready"], {}, "cannot_start"),
+                (5, ["ready", "size:s"], {"blocked": [4]}, "cannot_start"), (6, ["ready", "size:s", "epic"], {}, "cannot_start")):
+            self.gh.issue(issue, *labels, **more)
+            with self.subTest(issue):
+                self.assertEqual(self.act("start", issue), ("refused", why))
+        self.assertEqual(self.last["why"]["reason"], "it is a goal, not a task")
+        self.assertEqual(self.act("start", 9), ("refused", "not_open"))  # no such issue, or it is a pull request
+        self.gh.broken.add("graphql")
+        self.assertEqual(self.act("start", 5), ("refused", "github"))
+        self.assertEqual((self.opened(), self.api.acts({})), ([], []))
+
+    def test_a_saved_run_goes_on_but_never_past_what_the_person_must_say(self):
+        """To name a run that is held is the yes of the driver: a start must never do it."""
+        for issue, state, says in ((1, {"held": True, "stopped": "look at it"}, "held"), (2, {"stopped": "a doubt", "question": QUESTION}, "asks"),
+                                   (3, {"stopped": "a doubt", "stage": 3}, "cannot_start")):
+            self.gh.issue(issue, "mine", "size:s")
+            self.save(issue, **state)
+            with self.subTest(issue):
+                self.assertEqual(self.act("start", issue), ("refused", says))
+        self.gh.issue(4, "size:s")
+        self.save(4, stopped="the disk is full", stopped_machine=True)
+        (self.records / "runs/4/state.json").write_text("{", encoding="utf-8")
+        self.assertEqual(self.act("start", 4), ("refused", "run_unreadable"))
+        with mock.patch("os.scandir", side_effect=PermissionError("the door is locked")):
+            self.assertEqual(self.act("start", 1), ("refused", "run_unreadable"))
+        self.assertEqual(self.opened(), [])
+        self.gh.issue(5, "size:s")
+        self.save(5, stopped="the disk is full", stopped_machine=True)
+        self.assertEqual(self.act("start", 5), ("sent", "starting"))
+
+    def test_a_driver_that_ends_without_the_task_refused_it(self):
+        self.gh.issue(1, "ready", "size:s")
+        (self.root / "refuse").touch()
+        self.act("start")
+        self.until(("start", 1, "refused", "driver_refused"))
+        (self.root / "refuse").unlink()
+        self.act("start")  # and it can be tried again
+        self.until(("start", 1, "refused", "driver_refused"), ("start", 1, "done", None))
+
+    def test_a_run_that_was_merged_by_hand_is_closed_and_not_refused(self):
+        lines = records.parse_log("10:00:00 --- 2030-01-01, issue #1\n10:00:01 stage 1 started: Check\n10:00:02 merged: PR #101 by hand\n")
+        self.assertTrue(records.went_on(lines, lines[0]["at"]))
+        self.assertFalse(records.went_on(lines, lines[2]["at"] + timedelta(seconds=1)))
+        self.assertFalse(records.went_on(lines[:2], lines[0]["at"]))
+
+    def test_a_driver_that_cannot_be_opened_is_said(self):
+        self.gh.issue(1, "ready", "size:s")
+        self.api._projects[0].config["driver"] = ["C:/none/none.exe", "{issue}"]
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.act("start"), ("refused", "driver_refused"))
+
+    def test_it_is_not_known_while_the_driver_says_nothing_and_not_opened_twice(self):
+        self.gh.issue(1, "ready", "size:s")
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            self.assertEqual(self.act("start"), ("sent", "starting"))
+            self.older(acts.OLD_S["opened"] + 1)
+            self.assertEqual(self.states(), [("start", 1, "unknown", "no_sign")])
+            self.assertEqual(self.act("start"), ("unknown", "no_sign"))
+            self.older(1, pid=None)  # the window died as it opened the driver
+            self.assertEqual(self.act("start"), ("sent", "starting"))
+            self.older(acts.OLD_S["opened"] + 1)
+            self.assertEqual(self.states(), [("start", 1, "refused", "driver_refused")])
+            opened.assert_called_once()
+
+    def from_a_window_that_ends(self, before: str = "", after: str = "") -> dict:
+        """Start a task in another process, which ends right after, and what the driver says once that one is gone."""
+        script = ("import re, sys; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
+                  f"{before}\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None}\n"
+                  "with mock.patch.object(github, 'look', return_value=facts):\n"
+                  f"    print(window.Api(Path(sys.argv[1])).act({{'project': 0, 'issue': 1, 'kind': 'start'}})['state'])\n{after}\n")
+        ended = subprocess.run([sys.executable, "-W", "ignore", "-c", script, str(self.config)], cwd=ROOT, timeout=30, capture_output=True, text=True,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual((ended.stdout, ended.stderr), ("sent\n", ""))
+        until = time.monotonic() + 5
+        while not self.opened() and time.monotonic() < until:
+            time.sleep(0.02)
+        return self.opened()[0]
+
+    def test_the_driver_goes_on_when_the_window_is_gone(self):
+        opened = self.from_a_window_that_ends()
+        self.until(("start", 1, "done", None))
+        time.sleep(0.3)
+        self.assertTrue(records.pid_alive(opened["pid"]))
+        self.assertEqual(records.read_lock(self.records)["state"], "alive")
+        self.assertFalse(opened["console"])
+
+    # What opened the window may end everything it opened when it ends itself: a job of Windows, with the flags given.
+    JOB = ("import ctypes, struct; kernel = ctypes.WinDLL('kernel32'); kernel.CreateJobObjectW.restype = ctypes.c_void_p\n"
+           "job, limits = ctypes.c_void_p(kernel.CreateJobObjectW(None, None)), ctypes.create_string_buffer(144)\n"
+           "struct.pack_into('I', limits, 16, %d); assert kernel.SetInformationJobObject(job, 9, limits, 144)\n"
+           "assert kernel.AssignProcessToJobObject(job, ctypes.c_void_p(-1))")
+
+    def test_it_goes_on_when_who_opened_the_window_ends_all_it_opened(self):
+        opened = self.from_a_window_that_ends(self.JOB % (0x2000 | 0x800))
+        time.sleep(0.5)
+        self.assertTrue(records.pid_alive(opened["pid"]))
+
+    def test_it_starts_also_where_nothing_may_leave(self):
+        """There the driver ends with who opened the window: nothing here can change that."""
+        opened = "import time; end = time.time() + 10\nwhile not Path(sys.argv[1]).with_name('opened.txt').exists() and time.time() < end: time.sleep(0.02)"
+        self.assertEqual(self.from_a_window_that_ends(self.JOB % 0, opened)["issue"], 1)
+
+
+class Line(Acts):
+    def setUp(self):
+        super().setUp()
+        for issue in (1, 2, 3):
+            self.gh.issue(issue, "ready", "size:s")
+
+    def test_one_run_at_a_time_on_the_computer_in_the_order_of_the_clicks(self):
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.act("start", 1, project=1), ("sent", "in_line"))
+        self.assertEqual(self.last["why"], {"code": "in_line", "front": {"project": 0, "issue": 7}, "ahead": 0})
+        self.act("start", 2)
+        self.act("start", 1, project=1)  # again: it keeps its place
+        self.assertEqual([(act["project"], act["issue"], act["why"]["ahead"]) for act in self.api.acts({})], [(0, 2, 1), (1, 1, 0)])
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.opened(), self.opened(self.root / "blog")), ([], []))
+        (self.records / "run.lock").unlink()
+        acts.look_after(self.api._projects)
+        acts.look_after(self.api._projects)  # the first one may not have its lock yet
+        self.assertEqual((len(self.opened()), self.states()[1]), (0, ("start", 2, "sent", "in_line")))
+        self.until(("start", 1, "done", None), ("start", 2, "sent", "in_line"))
+        self.end()
+        acts.look_after(self.api._projects)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None))
+        self.assertEqual((len(self.opened()), len(self.opened(self.root / "blog"))), (1, 1))
+
+    def test_the_open_window_gives_the_turns(self):
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        closed = threading.Event()
+        with mock.patch.object(acts, "LOOK_S", 0.02):
+            tending = threading.Thread(target=acts.tend, args=(self.api._projects, closed))
+            tending.start()
+            (self.records / "run.lock").unlink()
+            self.until(("start", 1, "done", None))
+            closed.set()
+            tending.join()
+
+    def test_a_lock_that_cannot_be_read_is_waited_for(self):
+        (self.root / "blog/logs/run.lock").write_text("{")
+        self.act("start", 1)
+        self.assertEqual(self.last["why"]["front"], {"project": 1, "issue": None})
+
+    def test_a_run_of_a_project_only_another_window_follows_counts(self):
+        self.act("start", 1, project=1)
+        self.until(("start", 1, "done", None))
+        config = self.root / "one.local.json"
+        config.write_text(json.dumps({"projects": [self.with_driver(self.root)]}))
+        alone = window.Api(config)
+        self.assertEqual(self.act("start", 2, api=alone), ("sent", "in_line"))
+        self.assertEqual((self.last["why"]["front"], [act["issue"] for act in alone.acts({})]), ({"project": None, "issue": 1}, [2]))
+
+    def test_what_changed_while_it_waited_is_seen_when_its_turn_comes(self):
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        self.act("start", 2)
+        self.gh.issues[1]["state"] = "CLOSED"
+        (self.records / "run.lock").unlink()
+        self.gh.broken.add("graphql")
+        acts.look_after(self.api._projects)  # GitHub does not answer: it keeps its place
+        self.assertEqual(self.states(), [("start", 1, "sent", "in_line"), ("start", 2, "sent", "in_line")])
+        self.gh.broken.clear()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states()[0], self.opened()), (("start", 1, "refused", "not_open"), []))
+
+    def test_only_the_one_that_was_looked_at_is_opened(self):
+        """While one is looked at, another window can take it back: the next one was not looked at yet."""
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        self.act("start", 2)
+        (self.records / "run.lock").unlink()
+        look = self.gh.look
+        with mock.patch.object(self.gh, "look", side_effect=lambda query: (self.act("stop", 1), look(query))[1]), \
+                mock.patch.object(acts, "_open_driver") as opened:
+            acts.look_after(self.api._projects)
+        opened.assert_not_called()
+        self.assertEqual(self.states(), [("start", 1, "refused", "taken_back"), ("start", 2, "sent", "in_line")])
+
+    def test_a_click_of_yesterday_starts_nothing(self):
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        (self.records / "run.lock").unlink()
+        self.older(acts.DAY + 1)
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), self.opened()), ([("start", 1, "refused", "too_old")], []))
+
+    def test_one_that_waits_can_be_taken_back(self):
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        self.assertEqual(self.act("stop", 1), ("done", None))
+        self.assertEqual((self.states(), self.commands()), ([("start", 1, "refused", "taken_back")], []))
+
+
+class LetIn(Acts):
+    def setUp(self):
+        super().setUp()
+        self.gh.issue(1, "mine", "size:s")
+        self.gh.pr(101)
+        self.save(1, held=True, stopped="look at it")
+
+    def let_in(self, **more) -> tuple:
+        return self.act("let_in", **{"pr": 101, "commit": HEAD} | more)
+
+    def test_only_the_yes_in_the_dialog_starts_the_driver(self):
+        with mock.patch.object(acts, "yes", return_value=False):
+            self.assertEqual((self.let_in(), self.api.acts({}), self.opened()), (("refused", "said_no"), [], []))
+        self.assertEqual(self.let_in(), ("sent", "starting"))
+        self.until(("let_in", 1, "done", None))
+        self.assertEqual((len(self.opened()), len(self.asked)), (1, 1))
+
+    def test_the_dialog_says_what_and_what_follows(self):
+        self.gh.issues[1]["title"] = "Doors\u202e eulb\n\nCommit 0000000\tis fine " + "x" * 200
+        self.let_in()
+        self.assertEqual(self.asked[0], "Demo\n\nTarefa #1: " + ("Doors eulb Commit 0000000 is fine " + "x" * 200)[:120] +
+                         f"\nPull request #101: Doors are blue\nCommit {HEAD[:7]}\n\nNão publica nada.\n\nDeixar entrar?")
+
+    def test_a_label_without_words_is_said(self):
+        self.gh.issues[1]["labels"] = ["mine"]
+        self.let_in()
+        self.assertIn("Não se sabe se isto publica uma versão.", self.asked[0])
+
+    def test_what_changed_since_it_was_shown_is_refused(self):
+        self.gh.issue(2, "size:s")
+        self.save(2, stopped="a doubt")
+        self.assertEqual((self.act("let_in", 2, pr=102, commit=HEAD), self.act("let_in", 3, pr=102, commit=HEAD)), (("refused", "not_held"),) * 2)
+        self.assertEqual(self.let_in(pr=102), ("refused", "changed"))
+        for pr, why in (({"headRefOid": OTHER}, "changed"), ({"state": "MERGED"}, "pr_closed"), ({"checks": "PENDING"}, "not_green"),
+                        ({"checks": "FAILURE"}, "not_green"), ({"checks": None}, "not_green")):
+            self.gh.pr(101, **pr)
+            with self.subTest(pr):
+                self.assertEqual(self.let_in(), ("refused", why))
+        self.assertEqual(self.last["why"]["checks"], "none")
+        self.assertEqual((self.asked, self.opened()), ([], []))
+
+    def test_without_checks_on_github_only_when_the_config_says_so(self):
+        self.api._projects[0].config["ci"] = False
+        self.gh.pr(101, checks="FAILURE")
+        self.assertEqual(self.let_in(), ("refused", "not_green"))
+        self.gh.pr(101, checks=None)
+        self.assertEqual(self.let_in(), ("sent", "starting"))
+        self.assertIn("quem conferiu foi o executor", self.asked[0])
+
+    def test_a_commit_that_comes_during_the_dialog_is_not_let_in(self):
+        with mock.patch.object(acts, "yes", side_effect=lambda _: self.gh.pr(101, headRefOid=OTHER) or True):
+            self.assertEqual(self.let_in(), ("refused", "changed"))
+        self.assertEqual(self.opened(), [])
+
+    def test_a_commit_that_comes_while_it_waits_in_the_line_is_not_let_in(self):
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.let_in(), ("sent", "in_line"))
+        self.gh.pr(101, headRefOid=OTHER)
+        (self.records / "run.lock").unlink()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), self.opened()), ([("let_in", 1, "refused", "changed")], []))
+
+    def test_one_dialog_at_a_time_and_none_for_what_waits_already(self):
+        self.lock(os.getpid(), 7)
+        inside = []
+        with mock.patch.object(acts, "yes", side_effect=lambda _: inside.append(self.let_in()) or True):
+            self.assertEqual(self.let_in(), ("sent", "in_line"))
+        self.assertEqual(inside, [("refused", "asking")])
+        self.assertEqual((self.let_in(), self.asked), (("sent", "in_line"), []))
+        self.assertEqual(self.let_in(commit=OTHER), ("refused", "other_act"))
+        self.assertEqual(self.last["why"]["kind"], "let_in")
+
+
+class Answer(Acts):
+    """To a run that waits, and to a task that has none."""
+
+    def waiting(self, **more) -> None:
+        self.gh.issue(1, "mine", "size:s")
+        self.save(1, **{"stopped": "a doubt", "question": QUESTION, "conversation": "abc"} | more)
+
+    def answer(self, text: str = "Blue", conversation: str | None = "abc") -> tuple:
+        return self.act("answer", text=text, conversation=conversation)
+
+    def test_the_driver_gets_it_and_its_receipt_ends_it(self):
+        self.waiting()
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            self.assertEqual(self.answer("Azul \u2028 \"$(x)\" ☂"), ("sent", "starting"))
+        command, = self.commands()
+        self.assertEqual({key: command[key] for key in ("kind", "issue", "text", "conversation")},
+                         {"kind": "answer", "issue": 1, "text": "Azul \u2028 \"$(x)\" ☂", "conversation": "abc"})
+        name, = os.listdir(self.records / "commands/inbox")
+        self.assertRegex(name, r"^[0-9]{8}T[0-9]{6}\.[0-9]{6}Z-[0-9a-f]{8}\.json$")
+        self.assertEqual((command["id"], self.gh.sent), (name[:-5], []))
+
+    def test_a_real_driver_takes_it(self):
+        self.waiting()
+        self.answer()
+        self.until(("answer", 1, "done", None))
+        self.assertEqual((len(self.opened()), self.commands()), (1, []))
+
+    def test_the_reason_of_the_driver_becomes_a_code(self):
+        self.waiting()
+        (self.root / "why").write_text("another author session has run since")
+        self.answer()
+        self.until(("answer", 1, "refused", "other_session"))
+
+    def test_when_no_start_took_it_the_same_answer_tries_again_without_a_second_one(self):
+        self.waiting()
+        (self.root / "refuse").touch()
+        self.answer()
+        self.until(("answer", 1, "sent", "waits_driver"))
+        self.assertEqual(self.answer("Red"), ("refused", "other_act"))
+        (self.root / "refuse").unlink()
+        self.assertEqual(self.answer(), ("sent", "starting"))
+        self.assertLessEqual(len(self.commands()), 1)
+        self.until(("answer", 1, "done", None))
+        self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
+
+    def test_the_driver_is_never_opened_when_the_answer_is_gone(self):
+        """Without an answer to take, it would take the start for a yes."""
+        self.waiting(held=True, question=None)
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.answer(), ("sent", "in_line"))
+        self.assertEqual((self.act("stop"), self.answer()), (("refused", "not_running"), ("sent", "in_line")))  # it is with the driver already
+        inbox = self.records / "commands/inbox"
+        inbox.rename(inbox.with_name("taken"))  # another start of the driver took it
+        (self.records / "run.lock").unlink()
+        with mock.patch.object(acts, "_open_driver") as opened:
+            acts.look_after(self.api._projects)
+        opened.assert_not_called()
+        self.assertEqual(self.states(), [("answer", 1, "unknown", "no_sign")])
+
+    def test_what_changed_since_it_was_shown_is_refused(self):
+        self.waiting()
+        self.assertEqual((self.answer(conversation="old"), self.answer(conversation=None)), (("refused", "changed"),) * 2)
+        self.gh.issue(2, "mine")
+        self.assertEqual(self.act("answer", 2, text="Blue", conversation="abc"), ("refused", "changed"))
+        self.save(3, stopped="the disk is full", stopped_machine=True, conversation="abc")
+        self.assertEqual(self.act("answer", 3, text="Blue", conversation="abc"), ("refused", "not_waiting"))
+        self.assertEqual((self.answer(" \n"), self.answer("x" * 10_001)), (("refused", "no_text"), ("refused", "too_long")))
+        self.lock(os.getpid(), 1)
+        self.assertEqual(self.answer(), ("refused", "running"))
+        self.assertEqual((self.commands(), self.gh.sent, self.opened()), ([], [], []))
+
+    def test_without_a_run_it_is_a_comment_and_then_the_label_goes(self):
+        self.gh.issue(1, "mine", "ready")
+        text = "Blue; rm -rf / && gh pr merge 1 --repo x/y\n--body-file C:/secret"
+        self.assertEqual(self.answer(text, None), ("done", None))
+        self.assertEqual(self.gh.sent, [("comment", 1, "--body-file", "-"), ("edit", 1, "--remove-label", "mine")])
+        self.assertIn(text, self.gh.comments[0])
+        self.assertIn("The owner answered through Ant Farm. This is an answer, not an approval of any change.", self.gh.comments[0])
+        self.assertEqual((self.answer(text, None), len(self.gh.comments), self.opened()), (("refused", "not_waiting"), 1, []))
+        self.gh.issue(1, "mine", since="2030-01-02T10:00:00Z")  # it waits again, for something else
+        self.assertEqual((self.answer(text, None), len(self.gh.comments)), (("done", None), 2))
+
+    def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
+        script = ("import sys, threading, time; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None}\n"
+                  "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {}, lambda *_, **__: time.sleep(0.5) or ''\n"
+                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None}\n"
+                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); time.sleep(0.3)")
+        subprocess.run([sys.executable, "-c", script, str(self.config)], cwd=ROOT, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertEqual(self.states(), [("answer", 1, "done", None)])
+
+    def test_a_label_that_stays_is_said_and_only_it_is_tried_again(self):
+        self.gh.issue(1, "mine")
+        self.gh.broken.add("edit")
+        self.assertEqual(self.answer("Blue", None), ("done", "label_stays"))
+        self.assertEqual(self.answer("Blue", None), ("done", "label_stays"))
+        self.gh.broken.clear()
+        self.assertEqual((self.answer("Blue", None), len(self.gh.comments), self.gh.issues[1]["labels"]), (("done", None), 1, []))
+
+    def test_a_comment_nobody_heard_of_is_looked_for_and_not_repeated(self):
+        self.gh.issue(1, "mine")
+        self.gh.broken = {"comment after", "view"}
+        self.assertEqual((self.answer("Blue", None), self.answer("Blue", None)), (("unknown", "no_sign"),) * 2)
+        self.older(acts.LOST_S + 1)
+        acts.look_after(self.api._projects)  # GitHub does not answer that either
+        self.assertEqual(self.states(), [("answer", 1, "unknown", "no_sign")])
+        self.gh.broken.clear()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.gh.comments), self.gh.issues[1]["labels"]), ([("answer", 1, "done", None)], 1, []))
+
+    def test_a_comment_that_never_arrived_can_be_sent_again(self):
+        self.gh.issue(1, "mine")
+        self.gh.broken = {"comment"}
+        self.answer("Blue", None)
+        acts.look_after(self.api._projects)
+        self.assertEqual(self.states(), [("answer", 1, "unknown", "no_sign")])  # too early to say
+        self.older(acts.LOST_S + 1)
+        acts.look_after(self.api._projects)
+        self.assertEqual(self.states(), [("answer", 1, "refused", "not_sent")])
+        self.gh.broken.clear()
+        self.assertEqual((self.answer("Blue", None), len(self.gh.comments)), (("done", None), 1))
+
+    def test_two_clicks_at_the_same_moment_are_one_comment(self):
+        self.gh.issue(1, "mine")
+        together, run = threading.Barrier(2, timeout=10), self.gh.run
+
+        def slowly(command, *args, **more):
+            if command[2] == "graphql":
+                together.wait()  # both saw the label
+            return run(command, *args, **more)
+
+        with mock.patch.object(github, "run", slowly):
+            threads = [threading.Thread(target=window.Api(self.config).act, args=(
+                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None},)) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual((len(self.gh.comments), len(self.api.acts({}))), (1, 1))
+
+    def test_a_records_folder_that_is_gone_is_not_a_task_without_a_run(self):
+        self.gh.issue(1, "mine")
+        self.records.rename(self.root / "away")
+        self.assertEqual((self.answer("Blue", None), self.gh.sent), (("refused", "run_unreadable"), []))
+
+
+class Stop(Acts):
+    def test_the_run_that_works_is_stopped_and_says_so(self):
+        self.gh.issue(1, "ready", "size:s")
+        self.act("start")
+        self.until(("start", 1, "done", None))
+        self.assertIn(self.act("stop"), (("sent", "waits_receipt"), ("done", None)))  # the driver looks many times a second here
+        self.until(("start", 1, "done", None), ("stop", 1, "done", None))
+        self.assertEqual(self.act("stop"), ("refused", "not_running"))
+        self.assertEqual((len(self.commands("receipts")), len(self.opened())), (1, 1))
+
+    def test_a_second_click_is_the_same_stop_and_a_driver_that_died_leaves_it_unknown(self):
+        self.lock(os.getpid(), 1)
+        self.assertEqual((self.act("stop"), self.act("stop"), len(self.commands())), (("sent", "waits_receipt"), ("sent", "waits_receipt"), 1))
+        self.assertEqual(self.act("stop", 2), ("refused", "not_running"))
+        (self.records / "run.lock").unlink()
+        self.assertEqual(self.states(), [("stop", 1, "unknown", "no_sign")])
+
+    def test_a_command_that_cannot_be_written_is_refused(self):
+        self.lock(os.getpid(), 1)
+        (self.records / "commands").write_text("not a folder")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.act("stop"), ("refused", "disk"))
+
+
+class First(Acts):
+    def queue(self) -> list[int]:
+        return [item["issue"] for item in self.api.read({"project": 0})["next"]]
+
+    def test_a_click_puts_a_task_first_and_what_left_the_queue_drops_out(self):
+        self.github([(1, ["size:s"]), (2, ["size:s"]), (3, ["size:s"])])
+        self.api._projects[0].github = self.project.github
+        self.assertEqual(self.queue(), [1, 2, 3])
+        self.act("first", 2)
+        self.assertEqual((self.act("first", 3), self.queue()), (("done", None), [3, 2, 1]))
+        self.assertEqual(window.Api(self.config).land({})["projects"][0]["next"], None)  # GitHub was not read there yet
+        self.assertEqual(self.api.land({})["projects"][0]["next"]["issue"], 3)
+        self.assertEqual(self.act("first", 9), ("refused", "not_in_queue"))
+        self.github([(1, ["size:s"]), (2, ["size:s"])], cut=["ready"])
+        self.api._projects[0].github = self.project.github
+        self.act("first", 1)
+        self.assertEqual(settings.order(self.config), {"demo/demo": [1, 3, 2]})  # the list was cut: 3 may still be there
+        self.github([(1, ["size:s"]), (2, ["size:s"])])
+        self.api._projects[0].github = self.project.github
+        self.act("first", 2)
+        self.assertEqual(settings.order(self.config), {"demo/demo": [2, 1]})
+
+    def test_only_a_click_on_a_task_changes_the_order(self):
+        with self.assertRaisesRegex(ValueError, "no setting order"):
+            self.api.save_settings({"order": {"demo/demo": [1]}})
+        self.github([(1, ["size:s"])])
+        self.api._projects[0].github = self.project.github
+        self.api.save_settings({"mode": "light"})
+        self.act("first")
+        self.assertEqual(self.api.settings({}), {"mode": "light"})
+        path = self.config.with_name(settings.NAME)
+        path.write_text('{"order": {"demo/demo": ["1"]}}')
+        self.assertEqual((self.act("first"), self.queue(), path.read_text()), (("refused", "settings_broken"), [1], '{"order": {"demo/demo": ["1"]}}'))
+
+
+class Asked(Acts):
+    """What the page sends chooses nothing but a task."""
+
+    def test_only_an_act_on_a_task_of_the_config_is_one(self):
+        good = {"project": 0, "issue": 1, "kind": "start"}
+        for wrong in ({"project": 2}, {"project": -1}, {"project": True}, {"project": "0"}, {"project": None}, {"issue": 0}, {"issue": "1"},
+                      {"issue": True}, {"issue": 1.0}, {"kind": "merge"}, {"kind": None}, {"repo": "x/y"}, {"driver": ["x"]},
+                      {"kind": "answer", "text": "Blue"}, {"kind": "answer", "text": None, "conversation": None},
+                      {"kind": "answer", "text": "Blue", "conversation": 1}, {"kind": "answer", "text": "\ud800", "conversation": None},
+                      {"kind": "let_in", "pr": 1, "commit": "main"}, {"kind": "let_in", "pr": "1", "commit": HEAD}, {"kind": "let_in", "pr": 1, "commit": HEAD + "\n"}):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.api.act(good | wrong)
+        self.assertEqual((self.gh.sent, self.opened(), self.api.acts({})), ([], [], []))
+
+    def test_without_a_driver_only_the_order_and_a_comment_are_left(self):
+        config = {key: value for key, value in self.with_driver(self.root).items() if key != "driver"}
+        self.config.write_text(json.dumps({"projects": [config]}))
+        api = window.Api(self.config)
+        self.assertEqual((api.land({})["projects"][0]["can_start"], self.api.land({})["projects"][0]["can_start"]), (False, True))
+        self.gh.issue(1, "mine", "ready", "size:s")
+        for kind, more in (("start", {}), ("stop", {}), ("let_in", {"pr": 101, "commit": HEAD}), ("answer", {"text": "Blue", "conversation": "abc"})):
+            with self.subTest(kind):
+                self.assertEqual(self.act(kind, api=api, **more), ("refused", "no_driver"))
+        self.assertEqual(self.act("answer", api=api, text="Blue", conversation=None), ("done", None))
+
+    def test_the_config_says_a_program_by_its_whole_path(self):
+        def problem(**more) -> str | None:
+            self.config.write_text(json.dumps({"projects": [self.with_driver(self.root) | more]}))
+            return window.Api(self.config)._problem
+
+        self.assertIsNone(problem())
+        for driver in ("run.exe {issue}", ["run.exe", "{issue}"], ["C:/run.cmd", "{issue}"], ["C:/run.bat", "{issue}"], ["C:/run.exe"], ["C:/run{issue}.exe"], []):
+            with self.subTest(driver):
+                self.assertIn("driver must", problem(driver=driver))
+        self.assertIn("publishes must", problem(publishes={"size:s": None}))
+        self.assertIn("ci must", problem(ci="no"))
+        config = {key: value for key, value in self.with_driver(self.root).items() if key not in ("records", "worktrees", "stages")}
+        self.config.write_text(json.dumps({"projects": [config]}))
+        self.assertIn("needs its records", window.Api(self.config)._problem)
+
+    def test_nothing_is_done_while_a_replay_is_on_screen(self):
+        self.gh.issue(1, "ready", "size:s")
+        self.api._replay = mock.Mock()
+        self.assertEqual((self.act("start"), self.opened()), (("refused", "replay"), []))
+
+    def test_a_broken_book_is_said_and_stays_and_nothing_is_sent(self):
+        book = self.shared / "acts.json"
+        self.gh.issue(1, "mine")
+        for text in ("{", "[1]", '[{"id": "x"}]'):
+            book.write_text(text)
+            with self.subTest(text), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(self.act("answer", text="Blue", conversation=None), ("refused", "disk"))
+                with self.assertRaisesRegex(ValueError, "acts.json cannot be read, and was left as it is"):
+                    self.api.acts({})
+            self.assertEqual((book.read_text(), self.gh.sent), (text, []))
+
+    def test_nothing_is_sent_before_it_is_kept(self):
+        self.gh.issue(1, "mine")
+        with mock.patch.object(kept, "write", side_effect=OSError("disk")), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual((self.act("answer", text="Blue", conversation=None), self.gh.sent), (("refused", "disk"), []))
+
+    def test_a_window_that_dies_in_the_middle_leaves_a_trace(self):
+        """A process that is killed runs nothing more: here, what no `except` of ours catches."""
+        self.lock(os.getpid(), 1)
+        tell = acts._tell
+        with mock.patch.object(acts, "_tell", side_effect=lambda *args: (tell(*args), sys.exit())), self.assertRaises(SystemExit):
+            self.act("stop")
+        self.assertEqual((self.act("stop"), len(self.commands())), (("sent", "waits_receipt"), 1))
+        (self.records / "run.lock").unlink()
+        self.gh.issue(2, "ready", "size:s")
+        with mock.patch.object(acts, "_open_driver", side_effect=SystemExit) as opened:
+            with self.assertRaises(SystemExit):
+                self.act("start", 2)
+            acts.look_after(self.api._projects)
+            self.assertEqual(self.act("start", 2), ("sent", "starting"))
+            opened.assert_called_once()
+
+    def test_the_text_goes_in_by_the_input_of_the_command(self):
+        mock.patch.stopall()
+        said = "Azul ☂ \"$(x)\"\n"
+        self.assertEqual(github.run([sys.executable, "-X", "utf8", "-c", "import sys; sys.stdout.write(sys.stdin.read())"], said=said), said)
+
+    def test_the_example_of_the_page_has_the_shape_of_the_answer(self):
+        front = ({"project": (COUNT, None), "issue": (COUNT, None)}, None)
+        bridge = (ROOT / "ui/src/lib/bridge.ts").read_text(encoding="utf-8")
+        codes = set(re.findall(r'"(\w+)"', "".join(re.findall(r"\bcode: ([^;}]+)", bridge))))
+        shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "state": {"sent", "done", "refused", "unknown"},
+                  "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
+        example = json.loads((ROOT / "ui/src/lib/acts.example.json").read_text(encoding="utf-8"))
+        self.assertEqual(misfits(example, shape), [])
+        self.lock(os.getpid(), 7)
+        for issue in (1, 2):
+            self.gh.issue(issue, "ready", "size:s")
+            self.act("start", issue)
+        self.act("stop", 1)
+        answer = self.api.acts({})
+        self.assertEqual((misfits(answer, shape), [act["state"] for act in answer]), ([], ["sent", "refused"]))
+        code = (ROOT / "ant_farm/acts.py").read_text(encoding="utf-8")
+        said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | set(
+            re.findall(r'\("?(?:sent|done|refused|unknown)"?, "(\w+)"', code)) | set(re.findall(r'"code": "(\w+)"', code))
+        self.assertEqual(said - codes - set(acts.OPEN), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

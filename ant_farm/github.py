@@ -1,4 +1,5 @@
-"""One read-only look at a project's GitHub: two calls of `gh` and one of `git`."""
+"""A look at a project's GitHub, which changes nothing: two calls of `gh` and one of `git`, or `look` at one task. What does
+change something there is in `ant_farm/acts.py`, through `run`."""
 from __future__ import annotations
 
 import contextlib
@@ -33,21 +34,28 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     %s
   }
 }
-fragment facts on Issue {
+"""
+_FACTS = """fragment facts on Issue {
   number title state labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
-
+_LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
+_TASK = """query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { issue(number: %d) { ...facts """ + _LABELLED + """ } %s }
+}
+"""
+_PR = "pr: pullRequest(number: %d) { title state headRefOid commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
+_CHECKS = {None: "none", "SUCCESS": "green", "FAILURE": "failed", "ERROR": "failed"}  # any other: pending
 
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt } }"
 
 
-def run(command: list[str], timeout: float = CALL_S) -> str:
-    """What the command says. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
+def run(command: list[str], timeout: float = CALL_S, said: str | None = None) -> str:
+    """What the command says to `said`, its input. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
     then waits without a limit for whoever else holds its output."""
-    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL if said is None else subprocess.PIPE,
                              encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
     try:
-        said, wrong = child.communicate(timeout=timeout)
+        answer, wrong = child.communicate(said, timeout=timeout)
     except subprocess.TimeoutExpired:
         # One whose parent is gone already is not found by this. It is left to end by itself, and nothing waits for it.
         with contextlib.suppress(OSError, subprocess.TimeoutExpired):
@@ -57,7 +65,7 @@ def run(command: list[str], timeout: float = CALL_S) -> str:
         raise RuntimeError(f"{command[0]} timed out after {timeout:g} s") from None
     if child.returncode:
         raise RuntimeError(f"{command[0]} exited with {child.returncode}: {wrong.strip()[:500]}")
-    return said
+    return answer
 
 
 def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
@@ -69,7 +77,7 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
         f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
-    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}", "-f", f"owner={owner}",
+    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", "-f", f"owner={owner}",
                           "-f", f"name={name}", "-f", f"waits[]={labels['waits']}", "-f",
                           f"ready[]={labels['ready']}"]))["data"]["repository"]
     base = raw["defaultBranchRef"]["name"]
@@ -94,6 +102,20 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
                      if (found := re.match(r"[a-z]+/(\d+)-", name))},
         "cut": [what for what in ("waiting", "ready", "open", "refs") if raw[what]["totalCount"] > LIMIT],
     }
+
+
+def look(project: dict, issue: int, pr: int | None = None) -> dict:
+    """One task as it is on GitHub now, and a pull request of the same repository. Raises when either is not there."""
+    owner, _, name = project["repo"].partition("/")
+    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", "-f", f"owner={owner}",
+                          "-f", f"name={name}"]))["data"]["repository"]
+    found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "pr": None}
+    if pr:
+        last = raw["pr"]["commits"]["nodes"][0]["commit"]
+        checks = _CHECKS.get(last["statusCheckRollup"] and last["statusCheckRollup"]["state"], "pending")
+        found["pr"] = {"title": raw["pr"]["title"], "state": raw["pr"]["state"], "commit": raw["pr"]["headRefOid"],
+                       "checks": checks if last["oid"] == raw["pr"]["headRefOid"] else "pending"}
+    return found
 
 
 def _issue(node: dict) -> dict:

@@ -24,6 +24,7 @@ class Project:
         self.github: dict | None = None  # the last look that worked
         self.failed: dict | None = None  # {"at", "why"} of the last look, when it did not
         self.reading = False
+        self.order: list[int] = []  # what the person put first, in the window's own order
         self._asked = float("-inf")
         self._quotas: tuple[float, list] | None = None  # when `_logs` looked, and what it found
 
@@ -100,6 +101,9 @@ class Project:
         real, kept, unread, unlisted = self._saved_runs()
         if unlisted:
             notice("warning", "The saved runs cannot be listed", "One of them may be waiting for you.", unlisted)
+        if self.folder and (version := records.version(self.folder)) not in (None, records.VERSION):
+            notice("warning", "The driver follows another standard", f"Version {version}, and this window {records.VERSION}: what is "
+                   "shown may be wrong, and nothing can be asked of it.")
         if unread:
             notice("warning", "A saved run cannot be read", f"Issue {_numbers(unread)}: it may be waiting for you.")
         if real["state"] == "dead":
@@ -217,8 +221,8 @@ class Project:
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
     def _next(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
-        """The order of the driver: the saved runs, the one that stopped first in front, then the ready issues by
-        priority and number. `why`: what keeps one from starting; "?" when only GitHub can say."""
+        """What the person put first, and then the order of the driver: the saved runs, the one that stopped first in front,
+        and the ready issues by priority and number. `why`: what keeps one from starting; "?" when only GitHub can say."""
         labels = self.config["labels"]
         found = [{"issue": run["issue"], "title": run["title"], "kept": True, "why": self._kept_waits(run, gh)}
                  for run in kept]
@@ -240,13 +244,16 @@ class Project:
                 continue  # a saved run is above, and a new one is refused while it is there
             why = "waits for you" if labels["waits"] in issue["labels"] else self._refusal(issue, gh, trees)
             found.append({"issue": number, "title": issue["title"], "kept": False, "why": why})
-        return found
+        return sorted(found, key=lambda item: self.order.index(item["issue"]) if item["issue"] in self.order else len(self.order))
 
-    def _kept_waits(self, run: dict, gh: dict | None) -> str | None:
+    def _broken(self, run: dict) -> str | None:
         if run["stage"] == 3:
             return "its start never finished: discard it first"
-        if not Path(run["worktree"] or "?").exists():
-            return "its work folder is gone: discard it first"
+        return None if Path(run["worktree"] or "?").exists() else "its work folder is gone: discard it first"
+
+    def _kept_waits(self, run: dict, gh: dict | None) -> str | None:
+        if broken := self._broken(run):
+            return broken
         issue = gh and gh["issues"].get(run["issue"])
         if not issue:
             return "waits for you" if _waits(run) else "?"

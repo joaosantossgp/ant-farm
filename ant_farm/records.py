@@ -1,4 +1,5 @@
-"""Reads what the driver of a project leaves on disk. It never writes there.
+"""Reads what the driver of a project leaves on disk. It never writes there. What each field means, and which may be missing:
+docs/driver.md.
 
 The records folder of a project holds:
   ledger.jsonl            one JSON object per run that ended: issue, title, pr, started, ended, result, quota_before,
@@ -31,6 +32,7 @@ _kernel.OpenProcess.restype = wintypes.HANDLE
 _kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
 _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 
+VERSION = 1  # of the standard in docs/driver.md
 WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
 LINE = re.compile(r"(\d\d:\d\d:\d\d) (.*)")
 START = re.compile(r"--- (\d{4}-\d\d-\d\d), issue #\d+")
@@ -85,6 +87,17 @@ def read_lock(folder: Path) -> dict:
     except (OSError, ValueError, KeyError, TypeError):
         return {"state": "unreadable"}
     return {"state": "alive" if pid_alive(pid) else "dead", "issue": issue, "pid": pid}
+
+
+def version(folder: Path) -> int | str | None:
+    """Of the standard, as the driver says it. None: it does not say, which counts as 1."""
+    try:
+        found = json.loads(read_text(folder / "standard.json"))["version"]
+        return found if type(found) is int else "unreadable"
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return "unreadable"
 
 
 def instant(text: str) -> datetime:
@@ -211,6 +224,13 @@ def parse_log(text: str) -> list[dict]:
             at = new + timedelta(days=1) if new < at - timedelta(hours=1) else max(new, at)  # past midnight
         lines.append({"at": at.astimezone(), "text": found[2]})
     return lines
+
+
+def went_on(lines: list[dict], since: datetime) -> bool:
+    """Whether a run got past its first two stages from `since` on, or was closed because it was merged meanwhile. A start that
+    is refused does neither."""
+    return any(line["at"] >= since and (line["text"].startswith("merged") or (stage := _STAGE.match(line["text"])) and int(stage[1]) > 2)
+               for line in lines)
 
 
 def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[datetime, float]]:
