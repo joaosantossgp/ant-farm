@@ -235,7 +235,7 @@ test("the list goes on to its end only after a click, with the end in sight and 
 });
 
 test("the card of a task with a name in Portuguese: its sentence, and the title of the issue only in the details", { skip }, () => {
-  const named = { title: "Cor da porta", original: "Pick a color" }, at = land(20, { waits: [wait({ ...named, kind: "label", conversation: null })] });
+  const named = { title: "Cor da porta", original: "Pick a color" }, at = land(20, { waits: [wait({ ...named, named: true, kind: "label", conversation: null })] });
   const html = (more) => card(at, { board: board({ needs: [{ issue: 5, ...named, kind: "label", why: null, comment: null, outsider: null, change: null, says: null, body: "### Em português\n\nCor da porta\n\n### Outcome\n\nIt is blue.", ...more }] }) });
   assert.match(html({ says: "Você escolhe a cor." }), /Cor da porta<\/h2>.*Você escolhe a cor\./s);
   for (const says of ["Você escolhe a cor.", null]) assert.doesNotMatch(html({ says }), /It is blue|Pick a color/);
@@ -359,8 +359,8 @@ test("an answer can be called back while it did not go, and a request asked for 
 
 test("the Mesa: what is ready first, what lacks words apart, what was left for later last, and the one it was asked for open", { skip }, async () => {
   const { Desk } = await vite.ssrLoadModule("/src/screens/Desk.tsx"), { keyOf } = await vite.ssrLoadModule("/src/lib/waiting.ts"), parts = { what: "A porta.", changes: "Fica azul.", otherwise: "Fica como está.", seen: false, pictures: [], kind: null };
-  const asks = wait({ issue: 6, kind: "question", title: "Cor da porta", original: "Door color", questions: [{ ...parts, text: "Qual cor?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }, { name: "Verde", meaning: "Chama atenção", picture: null }], recommended: "Azul", why: "Já é a cor da casa." }] });
-  const at = land(40, { waits: [wait({ issue: 5, lacks: ["what"] }), asks, wait({ issue: 7, kind: "label", title: "Nome", original: "Name" })] });
+  const asks = wait({ issue: 6, kind: "question", title: "Cor da porta", original: "Door color", named: true, questions: [{ ...parts, text: "Qual cor?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }, { name: "Verde", meaning: "Chama atenção", picture: null }], recommended: "Azul", why: "Já é a cor da casa." }] });
+  const at = land(40, { waits: [wait({ issue: 5, lacks: ["what"] }), asks, wait({ issue: 7, kind: "label", title: "Nome", original: "Name", named: true })] });
   const desk = (first) => said(renderToStaticMarkup(createElement(Desk, { lands: [at], now, onClose: none, onPlace: none, first, later: new Set([keyOf({ land: at, wait: at.waits[2] })]), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
   const html = desk(null);
   assert.match(html, /Prontos para decidir: 1 cerca de 1 min Cor da porta P40, há 5 h Falta explicação: 1 .*Ficaram para depois: 1 Nome/);

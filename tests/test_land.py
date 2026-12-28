@@ -30,7 +30,7 @@ LAND = {
     "problem": MAYBE_TEXT, "cut": [TEXT],
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
-    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
+    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "named": bool, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
                "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT, "picture": MAYBE_TEXT}],
                                                 "recommended": MAYBE_TEXT, "why": MAYBE_TEXT, "lacks": LACKS} | SAYS],
                "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None), "returns": bool, "lacks": LACKS, "why": MAYBE_TEXT,
@@ -166,6 +166,10 @@ class Land(Demo):
             self.assertEqual(shows(task), (shown, f"Porta {shown}", f"Paint door {shown}"))
         self.assertEqual(shows(answer["waits"][0]), (8, "Cor da porta", "Pick a color"))
         self.assertEqual(shows(self.project.titled({"issue": 2, "title": "Porta 2"})), (2, "Porta 2", None))  # the same words are not said twice
+        for name, original, named in (("Cor da porta", "Pick a color", True), ("Pick a color", None, True), (None, None, False)):
+            self.project.names[8] = name
+            [waits] = self.land()["waits"]
+            self.assertEqual((*shows(waits), waits["named"]), (8, name or "Pick a color", original, named))
 
     def test_the_names_of_many_deliveries_are_asked_for_a_few_at_a_time(self):
         self.ledger(*(self.delivery(issue, NOW) for issue in range(1, github.LIMIT + 6)))

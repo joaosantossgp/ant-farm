@@ -48,7 +48,7 @@ export const WAITS = { question: "Um agente fez uma pergunta", green: "Um trabal
 /** The name of what waits, in a list. */
 export function waitOf(wait: Land["waits"][number]): string {
   const [question] = wait.questions;
-  return (wait.original ? wait.title : null) ?? (question && !wait.lacks.includes("text") ? question.text : (question ?? wait.request)?.what) ?? WAITS[question ? "question" : wait.kind];
+  return (wait.named ? wait.title : null) ?? (question && !wait.lacks.includes("text") ? question.text : (question ?? wait.request)?.what) ?? WAITS[question ? "question" : wait.kind];
 }
 /** The project of what waits, and its number when nothing else tells it from another one. */
 export const fromOf = (land: Land, wait: Land["waits"][number]) => land.name + (Object.values(WAITS).includes(waitOf(wait)) ? `, tarefa ${wait.issue}` : "");

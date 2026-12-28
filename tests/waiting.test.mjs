@@ -92,7 +92,8 @@ test("a question has its options, and one in English is not its own title", () =
   assert.deepEqual([ask.asks, requestOf({ ...one, lacks: ["text"], questions: [asked, { ...asked, lacks: ["text"] }] }, { can: CAN }).gaps], [null, []]); // each says what it lacks itself
   const back = requestOf({ ...one, lacks: ["what"], returns: true }, { can: CAN });
   assert.deepEqual([back.returned, back.explain, foreign.returned, Boolean(foreign.explain)], [true, null, false, true]);
-  assert.deepEqual([waitOf(one), waitOf({ ...one, lacks: ["text"] }), waitOf({ ...one, title: "Pintar", original: "Paint" })], ["Qual cor?", "A porta da loja.", "Pintar"]);
+  assert.deepEqual([waitOf(one), waitOf({ ...one, lacks: ["text"] }), waitOf({ ...one, title: "Pintar", original: "Paint", named: true })], ["Qual cor?", "A porta da loja.", "Pintar"]);
+  assert.equal(waitOf({ ...wait(1, "label"), title: "Cor da porta", original: null, named: true }), "Cor da porta"); // the title of its issue is the same
 });
 
 test("a label whose question is not fit to show says so, and to leave it for later is a recommendation too", () => {
