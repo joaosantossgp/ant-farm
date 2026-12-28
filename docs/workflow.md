@@ -28,7 +28,12 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
 4. Every check runs on GitHub, for each push of a pull request (`checks`). Run here the tests of what you
    change; all of them, when you want to know before the push: `.\.venv\Scripts\python.exe tests/check.py`,
    which in a new worktree needs `npm --prefix ui ci` first.
-5. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
+5. A pull request that changes `ui/` also gets pictures of the page (`pictures`): the land, the land from near and a nest with its card, in
+   both modes, in the smallest and the usual window, always with invented projects. They are a file to download at the end
+   of that run, and an error in the page fails it. **What only the laptop shows, and is still looked at there:** the real window
+   (what Python answers, the private address, the dialog of Windows), its memory (`tests/measure_window.py`), and how the movement feels.
+   A state that no picture has is looked at there too.
+6. Fill in the pull request template, with `Closes #n`, or `Refs #n` for a goal.
 
 ## Merge
 

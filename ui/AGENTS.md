@@ -21,6 +21,7 @@ The page of the window: React, Tailwind and Vite, built into `ui/dist`, which gi
 
 ## Check
 
-`npm --prefix ui run build`, then open the window at 1366 x 720 and at 900 px, in both modes.
+The pictures that GitHub takes of each pull request, at 1366 x 720 and in the smallest window, in both modes. What they do not
+show, and how to see it: `docs/workflow.md`, A change.
 What the parts say, how they sort and their contrast: `tests/kit.test.mjs`. What goes from Python to the drawing:
 `tests/window.test.mjs`.
