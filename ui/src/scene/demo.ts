@@ -37,7 +37,7 @@ export const told: string[] = [];
 export const scene = new Scene(document.querySelector("#stage")!, {
   land: {
     onPick: (id) => { if (id) scene.nest.show(nestOf(id).plot, chambers, look); },
-    onEnter: (id) => { const { plot } = nestOf(id); scene.nest.show(plot, chambers, look); scene.enter(id); },
+    onEnter: (id) => { const { plot } = nestOf(id); openMap(false); scene.nest.show(plot, chambers, look); scene.enter(id); },
     onNear: (cards) => { for (const [id, box] of cards) fill(box, "demo-card", `O cartão de ${nestOf(id).plot.name}`); },
     onStar: (id) => { const p = nestOf(id).plot; p.star = p.star === null ? plots.filter((q) => q.star !== null).length : null; scene.show(plots, look, null); },
     onFail: (message) => told.push(message),
@@ -52,6 +52,16 @@ export const scene = new Scene(document.querySelector("#stage")!, {
 scene.land.margin = { left: 18, top: 64, right: 18, bottom: 50 };
 scene.nest.margin = { left: 0, top: 64, right: 0, bottom: Math.round(look.letter * (3.3 + 0.7 * { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing])) };
 scene.show(plots, look, null);
-addEventListener("keydown", (e) => { if (e.key === "Escape") scene.leave(); });
+let map: HTMLCanvasElement | null = null;
+const openMap = (open: boolean) => {
+  map?.remove();
+  map = open ? document.body.appendChild(document.createElement("canvas")) : null;
+  if (map) map.className = "demo-map";
+  scene.map(map);
+};
+addEventListener("keydown", (e) => {
+  if (e.key === "m") openMap(!map);
+  if (e.key === "Escape") { if (map) openMap(false); else scene.leave(); }
+});
 /** For a script that drives the page. */
 Object.assign(window, { demo: { scene, plots, look, told, tasks, setTasks: (list: Chamber[]) => { chambers = list; } } });

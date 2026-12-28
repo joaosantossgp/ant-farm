@@ -4,6 +4,7 @@ import "./scene.css";
 import { Cut } from "./cut.ts";
 import { Helper } from "./helper.ts";
 import { Land } from "./land.ts";
+import { LandMap } from "./map.ts";
 import { Nest } from "./nest.ts";
 import type { Chamber, LandEvents, LandView, Look, NestEvents, NestView, Plot } from "./types.ts";
 
@@ -13,6 +14,7 @@ export class Scene {
   #land: Land;
   #nest: Nest;
   #cut: Cut;
+  #map: LandMap;
   #helper = new Helper();
   #listening = new AbortController();
   #sizes: ResizeObserver;
@@ -28,6 +30,8 @@ export class Scene {
     this.land = this.#land = new Land(land, landWords, events.land, this.#helper);
     this.nest = this.#nest = new Nest(nest, nestWords, events.nest, this.#helper);
     this.#cut = new Cut(this.#land, this.#nest, stage);
+    this.#map = new LandMap({ lend: () => this.#land.lend(), inside: () => this.#cut.inside, pick: (id) => this.#land.pick(id), enter: (id) => events.land.onEnter?.(id) });
+    this.#land.onPaint = () => this.#map.loop.wake();
     const { signal } = this.#listening;
     stage.classList.add("scene");
     stage.addEventListener("wheel", (e) => { if (!this.#land.away) return; e.preventDefault(); this.#land.wheeled = performance.now(); this.#nest.turn(e.deltaY); }, { signal, passive: false });
@@ -49,13 +53,18 @@ export class Scene {
     this.#land.show(plots, look);
     if (this.#cut.inside !== null && !plots.some((plot) => plot.id === this.#cut.inside)) this.#cut.leave(); // the project is gone
     if (inside) this.#nest.show(inside.plot, inside.chambers, look);
+    this.#map.loop.wake();
   }
+  /** Draws all of the land, small, on a canvas of the page, until it is given null. The map sets the size of the canvas. A
+   * click enters a project, and the arrows and Enter are for the map while it is there. */
+  map(canvas: HTMLCanvasElement | null): void { this.#map.on(canvas); }
   /** Goes into the nest of a project that `show` was given. */
   enter(id: string): void { this.#cut.enter(id); }
   leave(): void { this.#cut.leave(); }
   stop(): void {
     this.#listening.abort();
     this.#sizes.disconnect();
+    this.#map.off();
     this.#cut.stop();
     this.#land.stop();
     this.#nest.stop();

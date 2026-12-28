@@ -63,6 +63,10 @@ export interface LandView {
   focus(id: string): void;
   /** Goes back to all of them. */
   whole(): void;
+  /** Lights one project, or none, as the pointer does. */
+  pick(id: string | null): void;
+  /** Nearer (above 1) or farther, around the middle of what is free. */
+  zoom(factor: number): void;
   stop(): void;
 }
 export interface NestView {

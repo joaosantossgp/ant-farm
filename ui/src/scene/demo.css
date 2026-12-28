@@ -4,3 +4,4 @@ html, body { margin: 0; height: 100%; }
 .demo-tag { display: flex; align-items: center; min-height: 28px; padding: 0 .8rem; border-radius: 2rem; }
 .demo-tag.alone { width: 2.2rem; height: 2.2rem; padding: 0; justify-content: center; }
 .demo-card { width: 238px; height: 176px; box-sizing: border-box; padding: .8rem; border-radius: 9px; }
+.demo-map { position: absolute; right: 18px; top: 64px; border-radius: .8rem; }

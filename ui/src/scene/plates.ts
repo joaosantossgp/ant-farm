@@ -52,6 +52,11 @@ export class Plates {
     if (state === "runs") parts.push({ text: String(p.running.length), color: `rgba(${triple(T.line)},0.8)` });
     return this.#plate(parts, this.#look.letter, { fill: state === "need" ? T.need : T.plate, border: color || `rgba(${triple(T.line)},0.45)` });
   }
+  /** For the map in the corner. */
+  small(p: Plot): Plate {
+    const T = tones(this.#look.mode), color = { need: T.need, failed: T.failed, runs: T.line, quiet: T.line }[stateOf(p)];
+    return this.#plate([{ text: shorten(p.name), color, weight: 600 }], this.#look.letter * 0.96, { fill: T.plate, radius: 5 });
+  }
   star(on: boolean): Plate {
     const T = tones(this.#look.mode), line = triple(T.line);
     return this.#plate([{ sign: "star", color: `rgba(${line},0.85)`, filled: on }], this.#look.letter * 0.94, { fill: T.plate, border: `rgba(${line},0.3)` });
