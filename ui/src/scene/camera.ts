@@ -1,13 +1,16 @@
 /** Where the land is looked at from: x, y of the middle of the window, `z` pixels for each unit of the land. */
 import { clamp, nearing, type Point } from "./math.ts";
+import { FEW } from "./places.ts";
 import type { Margin } from "./types.ts";
 
 export type Eye = { x: number; y: number; z: number };
 export type Rect = [left: number, top: number, right: number, bottom: number];
 /** The name and card of a project are read from here on; the wheel stops at MOST. */
 export const NEAR = [2, 2.55] as const, MOST = 3.2;
-/** Seen whole, a land of two or three projects is not blown up more than this. */
-const WHOLE_MOST = 1.5;
+/** The cards are open from here on. */
+const CARDS = 2.3;
+/** Room around the mouths for the names, in units of the land; and for the cards, in pixels, next to their own size. */
+const NAMES = [74, 44, 74, 52] as const, AROUND = { left: 60, right: 76, tall: 36 };
 
 type Flight = { from: Eye; to: Eye; way(s: number): [along: number, width: number]; t: number; lasts: number };
 
@@ -15,8 +18,10 @@ export class Camera {
   eye: Eye = { x: 0, y: 0, z: 1 };
   width = 1;
   height = 1;
-  /** What has to be seen when all of the land is. */
-  box: Rect = [-1, -1, 1, 1];
+  /** The mouths farthest out, how many there are, and the size a card takes. */
+  mouths: Rect = [-1, -1, 1, 1];
+  count = 0;
+  card = { width: 0, height: 0 };
   margin: Margin = { left: 0, top: 0, right: 0, bottom: 0 };
   /** With little motion every move is over at once. */
   still = false;
@@ -39,10 +44,20 @@ export class Camera {
     const f = this.free;
     return { x: x - (f.left + f.width / 2 - this.width / 2) / z, y: y - (f.top + f.height / 2 - this.height / 2) / z, z };
   }
-  whole(): Eye {
-    const [a, b, c, d] = this.box, f = this.free;
-    return this.center((a + c) / 2, (b + d) / 2, Math.min(f.width / (c - a), f.height / (d - b), WHOLE_MOST));
+  /** All of the land: few projects with their cards open when those fit, or else every project with its name. */
+  #all(): { box: Rect; z: number } {
+    const [a, b, c, d] = this.mouths, f = this.free;
+    if (this.count && this.count <= FEW) {
+      const { left } = AROUND, right = this.card.width + AROUND.right, tall = this.card.height / 2 + AROUND.tall;
+      const z = Math.min(NEAR[1], (f.width - left - right) / Math.max(1, c - a), (f.height - tall * 2) / Math.max(1, d - b));
+      if (z >= CARDS) return { box: [a - left / z, b - tall / z, c + right / z, d + tall / z], z };
+    }
+    const box: Rect = [a - NAMES[0], b - NAMES[1], c + NAMES[2], d + NAMES[3]];
+    return { box, z: Math.min(f.width / (box[2] - box[0]), f.height / (box[3] - box[1]), clamp(NEAR[0] - (this.count - FEW) * 0.1, 1.5, NEAR[0])) };
   }
+  /** What has to be seen when all of the land is. */
+  get box(): Rect { return this.#all().box; }
+  whole(): Eye { const { box: [a, b, c, d], z } = this.#all(); return this.center((a + c) / 2, (b + d) / 2, z); }
   get isWhole(): boolean { return Math.abs(Math.log(this.ahead().z / this.whole().z)) < 0.01; }
   /** Farther than all of the land: the window grew, or there is less to see. */
   get isTooFar(): boolean { return this.ahead().z < this.whole().z; }
