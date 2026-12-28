@@ -34,6 +34,9 @@ by `test_kit.py` and `test_scene.py`.
 - `pictures.mjs`: pictures of the built page in Edge, for a pull request that changes `ui/`: `docs/workflow.md`. Not in `check.py`. Python is
   `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its test, `pictures.test.mjs`, opens no browser, and
   `test_kit.py` runs it.
+- `eye.mjs`: what `pictures.mjs` looks for in each view: words cut and not whole under the pointer, what is too small to click, parts that lie over
+  each other or leave the window, a page that scrolls sideways. It fails nothing: the figure of each view is in the log of the run, the list in a
+  file beside its picture. It does not see words drawn on a canvas. `eye.test.mjs` tests it with boxes written there, and `test_kit.py` runs it.
 - `waiting.test.mjs`: the order and the minutes of what waits in all the projects, and where that is not known. Also run by `test_kit.py`.
 - `management.test.mjs`: what "Gestão" says and how it is rounded: usual, few tasks, a part missing, nothing at all. Also run by `test_kit.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
