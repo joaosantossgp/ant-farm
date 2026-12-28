@@ -64,6 +64,8 @@ def _files(root: str) -> tuple[dict[str, tuple[str, int]], str | None]:
         facts, _, path = line.partition("\t")
         mode, _, sha, size = facts.split()
         if mode.startswith("100") and path.endswith(".md"):  # a file, and not a link or a folder
+            if size == "BAD":  # what git says, with no error, of a file that it does not have
+                raise RuntimeError("git does not have the text of a research: this clone was made without its files")
             files[path.removeprefix(FOLDER)] = sha, int(size)
     return files, None
 
@@ -157,7 +159,10 @@ def _recommended(advice: str, options: list[dict]) -> tuple[str | None, str | No
     return name, name and advice[len(name) + 1:].strip() or None
 
 
-def _steps(lines: list[str]) -> list[dict]:
-    """The tasks it proposes. `changes` is None when it does not say what each one changes."""
-    items = [block[2:].partition(":") for block in _blocks(lines) if block.startswith("- ")]
+def _steps(lines: list[str]) -> list[dict] | None:
+    """The tasks it proposes: None when it has words there and none is in the form. `changes` is None when it does not say what each one changes."""
+    blocks = _blocks(lines)
+    items = [block[2:].partition(":") for block in blocks if block.startswith("- ")]
+    if blocks and not items:
+        return None
     return [{"title": title.strip(), "changes": changes.strip() or None} for title, _, changes in items if title.strip()]

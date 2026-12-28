@@ -59,6 +59,7 @@ the refusal is one like any other; `(cap N%)`, and nothing is said before the cl
 - `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost a part
   is not shown as a question.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
+- `branch`: the branch of the run. The window does not use it yet: "A research", below.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
 
 **A branch called `<type>/<number>-...`**, and a `git fetch` after each merge: by the first the window knows which part of the project a task
@@ -109,7 +110,8 @@ hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as
 Only the title is needed. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
 nothing to choose. The title of a step has no colon. What comes after this part is free. A driver may ask for more than this.
 
-**How the window knows it:** the issue has the label `research`, and the `branch` in the state of its run is `research/<number>-...`. In `run.log`,
+**What tells that a task is a research:** the label `research` of its issue, and in the state of its run a `branch` that is `research/<number>-...`.
+The window does not use either yet. In `run.log`,
 `WebSearch <what was looked for>` and `WebFetch <address>` are commands like the others. All of it may be missing.
 
 ## What the window may ask

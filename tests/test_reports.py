@@ -111,6 +111,15 @@ class Researches(unittest.TestCase):
         with mock.patch("ant_farm.github.run", side_effect=FileNotFoundError("no git")):
             self.assertEqual(reports.every(root), {"why": "failed", "said": "no git", "list": None})
 
+    def test_a_clone_without_the_files_says_that_it_failed(self):
+        self.fetched({"docs/research/a.md": "# A"})
+        self.git("config", "uploadpack.allowFilter", "true")
+        clone = self.root.parent / "clone"
+        self.git("clone", "-q", "--no-checkout", "--filter=blob:none", self.root.as_uri(), str(clone))
+        for answer in (reports.every(str(clone)), reports.whole(str(clone), "a.md")):
+            self.assertEqual((answer["why"], answer.get("list", answer.get("research"))), ("failed", None))
+            self.assertIn("without its files", answer["said"])
+
     def test_a_text_that_looks_like_what_git_says_stays_in_its_file(self):
         self.fetched({"docs/research/a.md": f"# A\n\n{'0' * 40} blob 3\n", "docs/research/b.md": "# B"})
         self.assertEqual([one["title"] for one in self.every()], ["A", "B"])
@@ -157,6 +166,12 @@ class Form(unittest.TestCase):
     def test_a_step_that_does_not_say_what_changes(self):
         text = "# T\n## Em português, para decidir\n### Próximos passos\n- Do it\n- Look: at https://example.com\n"
         self.assertEqual(self.read(text)["steps"], [{"title": "Do it", "changes": None}, {"title": "Look", "changes": "at https://example.com"}])
+
+    def test_steps_in_another_form_are_not_the_same_as_none(self):
+        start = "# T\n## Em português, para decidir\n### Próximos passos\n"
+        for words, steps in (("1. Do it: done\n", None), ("* Do it: done\n", None), ("Nothing yet.", None), ("\n", [])):
+            with self.subTest(words):
+                self.assertEqual(self.read(start + words)["steps"], steps)
 
 
 if __name__ == "__main__":
