@@ -13,7 +13,7 @@ import { actOf, askedOf, oneClick, unsaidOf, type Asked } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
-import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, unreadOf, unreadWhy } from "@/lib/projects";
+import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, underOf, unreadOf, unreadWhy } from "@/lib/projects";
 import { useActs, useBoard, useLand, useTasks } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
 import { SOILS } from "@/scene/soils";
@@ -277,11 +277,11 @@ export function Home() {
                 {picked !== null ? <Task key={`${here.id} ${picked}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
                     <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now}>
-                      {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked({ land: here.id, issue: one.issue, title: one.title })} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
+                      {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked({ land: here.id, issue: one.issue, title: one.title, original: one.original })} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
                     </Task>
                   ) : asked ? (
                     <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
-                      <h2 className="line-clamp-3 font-semibold wrap-anywhere">{titleOf(asked)}</h2>
+                      <h2 className="line-clamp-3 font-semibold wrap-anywhere" title={underOf(titleOf(asked), asked.original)}>{titleOf(asked)}</h2>
                       <p className="text-soft">Não espera mais você.</p>
                       <Ended land={here.land} lands={projects} board={board} issue={asked.issue} acts={requests} now={now} />
                       <p className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">

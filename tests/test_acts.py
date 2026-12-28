@@ -1189,7 +1189,7 @@ class Answer(Acts):
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
         script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, github, shared\n"
                   "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
-                  "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {}, lambda *_, **__: time.sleep(0.5) or ''\n"
+                  "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {'names': {}}, lambda *_, **__: time.sleep(0.5) or ''\n"
                   "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
                   "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); until = time.monotonic() + 10\n"
                   "while not (shared() / 'acts.json').exists() and time.monotonic() < until: time.sleep(0.02)")

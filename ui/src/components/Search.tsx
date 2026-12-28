@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { Land } from "@/lib/bridge";
-import { best, nowOf, stateOf, tasksOf, urgent, waitOf, WORKS, type Task } from "@/lib/projects";
+import { best, nowOf, stateOf, tasksOf, underOf, urgent, waitOf, wordsOf, WORKS, type Task } from "@/lib/projects";
 
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
@@ -9,7 +9,7 @@ import { Key } from "./OutlineButton";
 
 /** Something the page does. `words`: other names it answers to. */
 export type PageFunction = { name: string; icon: IconName; words?: string; run: () => void };
-type Found = { key: string; title: string; icon: IconName; look: string; beside: string; go: () => void };
+type Found = { key: string; title: string; original?: string | null; icon: IconName; look: string; beside: string; go: () => void };
 
 const LOOK = { waits: "text-need", failed: "text-bad", runs: "text-hot", quiet: "", queued: "", done: "" };
 const SIGN = { waits: "bell", failed: "alert", runs: "ant", quiet: "nest", queued: "leaf", done: "check" } as const;
@@ -32,16 +32,16 @@ export function Search({ projects, functions, onProject, onTask, onClose }: Prop
     if (!typed.trim()) {
       const waiting = projects.filter((land) => land.waits.length).sort(urgent).slice(0, 4);
       return [
-        { name: "Esperam você", found: waiting.map((land): Found => ({ key: `w${land.index}`, title: waitOf(land.waits[0]), icon: "bell", look: LOOK.waits, beside: land.name, go: () => onProject(land.index) })) },
+        { name: "Esperam você", found: waiting.map((land): Found => ({ key: `w${land.index}`, title: waitOf(land.waits[0]), original: land.waits[0].original, icon: "bell", look: LOOK.waits, beside: land.name, go: () => onProject(land.index) })) },
         { name: "Abrir", found: functionsOf(5) },
       ].filter((group) => group.found.length);
     }
     const tasks = projects.flatMap(tasksOf);
-    const task = (one: Task): Found => ({ key: `t${one.land.index}-${one.issue}`, title: one.title, icon: one.state === "runs" && one.work ? WORKS[one.work].icon : SIGN[one.state], look: LOOK[one.state], beside: one.land.name + (one.state === "queued" ? ", na fila" : ""), go: () => onTask(one) });
+    const task = (one: Task): Found => ({ key: `t${one.land.index}-${one.issue}`, title: one.title, original: one.original, icon: one.state === "runs" && one.work ? WORKS[one.work].icon : SIGN[one.state], look: LOOK[one.state], beside: one.land.name + (one.state === "queued" ? ", na fila" : ""), go: () => onTask(one) });
     return [
       { name: "Projetos", found: best(projects, (land) => land.name, typed, 4).map((land): Found => ({ key: `p${land.index}`, title: land.name, icon: SIGN[stateOf(land)], look: LOOK[stateOf(land)], beside: nowOf(land), go: () => onProject(land.index) })) },
-      { name: "Tarefas", found: best(tasks.filter((one) => one.state !== "done"), (one) => one.title, typed, 5).map(task) },
-      { name: "Entregas", found: best(tasks.filter((one) => one.state === "done"), (one) => one.title, typed, 4).map(task) },
+      { name: "Tarefas", found: best(tasks.filter((one) => one.state !== "done"), wordsOf, typed, 5).map(task) },
+      { name: "Entregas", found: best(tasks.filter((one) => one.state === "done"), wordsOf, typed, 4).map(task) },
       { name: "Abrir", found: functionsOf(3) },
     ].filter((group) => group.found.length);
   }, [projects, functions, typed, onProject, onTask]);
@@ -80,7 +80,7 @@ export function Search({ projects, functions, onProject, onTask, onClose }: Prop
                   onPointerMove={(event) => { if (event.movementX || event.movementY) setAt(all.indexOf(found)); }}
                   className={`flex h-[max(30px,2.6rem)] cursor-pointer items-center gap-[0.7rem] rounded-[0.5rem] px-[0.6rem] ${found === chosen ? "bg-chosen" : ""}`}
                 >
-                  <Icon name={found.icon} className={found.look} /><span className="min-w-0 flex-1 truncate">{found.title}</span><span className="max-w-[45%] truncate text-note text-soft">{found.beside}</span>
+                  <Icon name={found.icon} className={found.look} /><span className="min-w-0 flex-1 truncate" title={underOf(found.title, found.original)}>{found.title}</span><span className="max-w-[45%] truncate text-note text-soft">{found.beside}</span>
                 </div>
               ))}
             </div>

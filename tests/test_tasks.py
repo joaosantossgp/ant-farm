@@ -15,8 +15,8 @@ from test_records import Demo
 DAY = datetime(2030, 1, 8, 12).astimezone()
 
 
-def listed(number: int, *labels: str, parent: bool = False, blocked=(), title: str | None = None) -> dict:
-    return {"issue": number, "title": title or f"Paint door {number}", "open": True, "labels": list(labels), "blocked": list(blocked),
+def listed(number: int, *labels: str, parent: bool = False, blocked=(), title: str | None = None, name: str | None = None) -> dict:
+    return {"issue": number, "title": title or f"Paint door {number}", "name": name, "open": True, "labels": list(labels), "blocked": list(blocked),
             "parent": parent, "at": DAY - timedelta(days=number)}
 
 
@@ -99,6 +99,11 @@ class Tasks(Demo):
         self.assertEqual((self.groups(), self.project.tasks()["why"]), ({"unplanned": [8], "done": [20]}, "no such host"))
         self.assertEqual((self.project.tasks()["done"], self.project.tasks()["at"] > at), (at, True))  # those are still of before
 
+    def test_every_task_of_the_list_shows_its_name_in_portuguese(self):
+        self.look(lambda config: [listed(7, name="Porta azul"), listed(8)], lambda config: [listed(20, name="Porta velha")])
+        self.assertEqual({task["issue"]: (task["title"], task["original"]) for task in self.project.tasks()["tasks"]},
+                         {7: ("Porta azul", "Paint door 7"), 8: ("Paint door 8", None), 20: ("Porta velha", "Paint door 20")})
+
     def test_the_page_gets_the_list_and_then_only_its_stamp(self):
         config = self.root / "demo.json"
         config.write_text(json.dumps({"projects": [self.project.config]}), encoding="utf-8")
@@ -110,7 +115,7 @@ class Tasks(Demo):
 
 
 def node(number: int, state: str = "OPEN", closed: datetime | None = None, reason: str | None = None, children: int = 0) -> dict:
-    return {"number": number, "title": f"Paint door {number}", "state": state, "createdAt": "2030-01-01T10:00:00Z",
+    return {"number": number, "title": f"Paint door {number}", "body": f"### Em português\n\nPorta {number}", "state": state, "createdAt": "2030-01-01T10:00:00Z",
             "closedAt": closed and closed.isoformat(), "stateReason": reason, "labels": {"nodes": [{"name": "ready"}]},
             "blockedBy": {"nodes": [{"number": 3, "state": "OPEN"}, {"number": 4, "state": "CLOSED"}]}, "subIssuesSummary": {"total": children}}
 
@@ -133,7 +138,8 @@ class GitHub(unittest.TestCase):
 
         with mock.patch.object(github, "run", run):
             done, opened = github.finished(self.PROJECT), github.opened(self.PROJECT)
-        self.assertEqual([issue["issue"] for issue in done], [7, 5])
+        self.assertEqual([(issue["issue"], issue["name"]) for issue in done], [(7, "Porta 7"), (5, "Porta 5")])
+        self.assertEqual([issue["name"] for issue in opened], ["Porta 2", "Porta 1"])
         self.assertEqual([(issue["issue"], issue["blocked"], issue["parent"]) for issue in opened], [(2, [3], False), (1, [3], True)])
 
     def test_the_text_of_a_task_says_who_wrote_and_who_is_from_outside(self):
@@ -217,6 +223,17 @@ class Plan(Shared):
             with mock.patch.object(usage, "_kept") as kept:
                 one.look({"five_hour": read, "seven_day": read})  # not at each look
         self.assertFalse(ask.called or kept.called)
+
+    def test_an_old_failure_goes_away_when_a_driver_says_it_but_not_before_it_is_time(self):
+        self.keep(30, 30)
+        one = usage.Usage()
+        self.times(one, 1, side_effect=RuntimeError("gone"))
+        read = {"at": datetime.now().astimezone(), "over": False}
+        one.look({"five_hour": read, "seven_day": read})
+        self.assertEqual(one.failed, "gone")  # it is still seen for 10 minutes
+        one._due = float("-inf")
+        one.look({"five_hour": read, "seven_day": read})
+        self.assertEqual((one.failed, one.reading), (None, False))
 
     def test_after_a_failure_nobody_asks_again_for_a_while_but_a_click_does(self):
         self.times(usage.Usage(), 1, side_effect=RuntimeError("gone"))
