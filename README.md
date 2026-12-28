@@ -9,9 +9,10 @@ can the person see it in the app, in the management of the project?
 
 What there is today: a light Windows window. The land shows every project, the nest of one shows its tasks, and
 the card of a task says where it stands, with buttons that start, stop or answer it, put it first or let it in.
-All the tasks of a project, the plan limit, a search and the settings open from there. The work is done by a
-driver, which the window opens at your click. It comes from elsewhere, and [docs/driver.md](docs/driver.md) says
-what it and a project must give. Creating agents or projects from the window is not built yet.
+All the tasks of a project open from its nest; the plan limit, a search and the settings open from the land or a
+nest. The work is done by a driver, which the window opens at your click. It comes from elsewhere, and
+[docs/driver.md](docs/driver.md) says what it and a project must give. Creating agents or projects from the
+window is not built yet.
 
 ## Set up
 
