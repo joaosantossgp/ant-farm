@@ -11,6 +11,8 @@ export const SOILS: Record<Soil, Earth> = {
   areia: { name: "Areia", wet: "#705d46", dry: "#dfc7ad" },
   varzea: { name: "Várzea", wet: "#5f6158", dry: "#aeb0a6" },
 };
+/** The one earth under all of the land (`null`): what lies between the projects. */
+const COMMON: Earth = { name: "", wet: "#6a4630", dry: "#cc9d7c" };
 /** A soil nobody knows is drawn as the plainest of them. */
 const earth = (soil: Soil): Earth => (Object.hasOwn(SOILS, soil) ? SOILS[soil] : SOILS.massape);
 
@@ -22,7 +24,7 @@ const linear = (x: number) => ((x /= 255) <= 0.04045 ? x / 12.92 : ((x + 0.055) 
 const curved = (u: number) => 255 * (u <= 0.0031308 ? 12.92 * u : 1.055 * u ** (1 / 2.4) - 0.055);
 /** The same hue with `k` times the light. */
 const lit = (hex: string, k: number) => hexOf(rgb(hex).map((x) => curved(Math.min(1, linear(x) * k))));
-const mix = (a: string, b: string, t: number) => { const to = rgb(b); return hexOf(rgb(a).map((x, i) => x + (to[i] - x) * t)); };
+export const mix = (a: string, b: string, t: number) => { const to = rgb(b); return hexOf(rgb(a).map((x, i) => x + (to[i] - x) * t)); };
 const times = (hex: string, k: number) => hexOf(rgb(hex).map((x) => x * k));
 const brightness = (hex: string) => rgb(hex).reduce((sum, x, i) => sum + linear(x) * [0.2126, 0.7152, 0.0722][i], 0);
 export const contrast = (a: string, b: string) => { const x = brightness(a), y = brightness(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -32,8 +34,8 @@ const DEPTH = {
   dark: [[0, 1], [0.15, 1], [0.34, 0.6], [0.66, 0.38], [1, 0.26]],
   light: [[0, 1], [0.15, 1], [0.34, 0.82], [0.66, 0.66], [1, 0.52]],
 };
-export function soilAt(soil: Soil, light: boolean, depth: number): string {
-  const steps = DEPTH[light ? "light" : "dark"], { wet, dry } = earth(soil);
+export function soilAt(soil: Soil | null, light: boolean, depth: number): string {
+  const steps = DEPTH[light ? "light" : "dark"], { wet, dry } = soil === null ? COMMON : earth(soil);
   let i = 1;
   while (i < steps.length - 1 && depth > steps[i][0]) i++;
   const [a, u] = steps[i - 1], [b, v] = steps[i];

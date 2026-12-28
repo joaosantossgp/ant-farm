@@ -4,23 +4,23 @@ import { boxOf, isInside, rings, sliver, trace, type Box, type Grid, type Ring }
 import { chance, pictureOf, sheet, type Pen } from "./math.ts";
 import { LAND } from "./places.ts";
 import { SOILS } from "./soils.ts";
-import type { Soil } from "./types.ts";
+import type { Ground, Light, Soil } from "./types.ts";
 
 export type Hill = { x: number; y: number; size: number; turn: number; height: number; soil: Soil };
 /** `reach`: all that the window may show, `Camera.reach`. */
-export type Heights = { hills: Hill[]; trails: number[][]; reach: Box };
+export type Heights = { hills: Hill[]; trails: number[][]; reach: Box; kind?: Ground; /** All of the projects, for the rows of hills. */ count?: number };
 /** What to draw: `width` by `height` pixels around x, y at `zoom`, `scale` points for each pixel. */
 export type View = {
   x: number; y: number; zoom: number; width: number; height: number; scale: number;
-  light: boolean; sky: string; ink: string; colors: Record<Soil, string>;
+  light: boolean; sky: string; ink: string; colors: Record<Soil, string>; kind?: Ground; lights?: Light[];
 };
 type Sheet = { soil: Soil; lines: Ring[]; boxes: Box[] };
 type Level = { lines: Ring[]; boxes: Box[] };
-type Thing = { kind: "grass" | "leaf" | "pebble"; x: number; y: number; size: number; turn: number; rank: number; seed: number };
+export type Thing = { kind: "grass" | "leaf" | "pebble"; x: number; y: number; size: number; turn: number; rank: number; seed: number };
 
 const LEVELS = { from: -0.12, step: 0.06, count: 20 };
 /** Where the light does not come from. */
-const SHADE: [number, number] = [0.6, 0.8], LIGHT: [number, number] = [-0.6, -0.8];
+export const SHADE: [number, number] = [0.6, 0.8], LIGHT: [number, number] = [-0.6, -0.8];
 let land: { sheets: Sheet[]; levels: Level[]; trails: number[][]; things: Thing[] } = { sheets: [], levels: [], trails: [], things: [] };
 
 /** The land and what is seen around it. With more projects than fit in it, the same number of points lie further apart. */
@@ -46,9 +46,9 @@ export function widen({ x, y, step, nx, ny }: Grid, [left, top, right, bottom]: 
 }
 
 /** No hill is round: how far its side reaches at angle `a`. */
-const bulge = (a: number, turn: number) => 1 + 0.12 * Math.sin(a * 2 + turn) + 0.075 * Math.sin(a * 3 + turn * 2.4) + 0.03 * Math.sin(a * 5 + turn * 1.3);
+export const bulge = (a: number, turn: number) => 1 + 0.12 * Math.sin(a * 2 + turn) + 0.075 * Math.sin(a * 3 + turn * 2.4) + 0.03 * Math.sin(a * 5 + turn * 1.3);
 /** The line it would have at a share of its size if nobody was near. */
-const alone = ({ x, y, size, turn }: Hill, share: number): Ring => Float32Array.from({ length: 64 }, (_, i) => { const a = ((i >> 1) / 32) * Math.PI * 2, r = size * share * bulge(a, turn); return i % 2 ? y + Math.sin(a) * r : x + Math.cos(a) * r; });
+export const alone = ({ x, y, size, turn }: Hill, share: number): Ring => Float32Array.from({ length: 64 }, (_, i) => { const a = ((i >> 1) / 32) * Math.PI * 2, r = size * share * bulge(a, turn); return i % 2 ? y + Math.sin(a) * r : x + Math.cos(a) * r; });
 
 /** Returns the light rings of each project: the lines around its mouth and no other, the inner ones first. */
 export function raise({ hills, trails, reach }: Heights): Ring[][] {
@@ -116,9 +116,10 @@ export function raise({ hills, trails, reach }: Heights): Ring[][] {
   });
 }
 
-type Hand = { zoom: number; px: number; hair: number; ink: string; light: boolean; dark: string; pale: string; sees: (box: Box, more?: number) => boolean };
+export type Hand = { zoom: number; px: number; hair: number; ink: string; light: boolean; dark: string; pale: string; sees: (box: Box, more?: number) => boolean };
 
-export function paintView(view: View): ImageBitmap {
+/** The sheet of a view, with the sky on it and the pen on the land, and what every hand needs to know. */
+export function openView(view: View): { out: OffscreenCanvas; c: OffscreenCanvasRenderingContext2D; hand: Hand; shade: number; edge: number } {
   const { x, y, zoom, width, height, scale, light, ink } = view, [out, c] = sheet(width * scale, height * scale, true), k = scale * zoom;
   const seen: Box = [x - width / 2 / zoom, y - height / 2 / zoom, x + width / 2 / zoom, y + height / 2 / zoom];
   const px = 1 / zoom, hair = Math.max(1, Math.round(scale)) / scale, shade = (1.1 + 0.75 * Math.min(zoom, 3)) * px, edge = (0.7 + 0.3 * Math.min(zoom, 3)) * px;
@@ -130,6 +131,11 @@ export function paintView(view: View): ImageBitmap {
   c.fillRect(0, 0, out.width, out.height);
   c.setTransform(k, 0, 0, k, out.width / 2 - x * k, out.height / 2 - y * k);
   c.lineCap = c.lineJoin = "round";
+  return { out, c, hand, shade, edge };
+}
+
+export function paintView(view: View): ImageBitmap {
+  const { zoom, light, ink } = view, { out, c, hand, shade, edge } = openView(view), { px, hair } = hand;
   const whole = ({ lines, boxes }: Level) => { const path = new Path2D(); let any = false; lines.forEach((p, i) => { if (hand.sees(boxes[i], 9)) { trace(path, p); any = true; } }); return any ? path : null; };
   const side = ({ lines, boxes }: Level, way: [number, number], w: number) => { const path = new Path2D(); lines.forEach((p, i) => { if (hand.sees(boxes[i], 9)) sliver(path, p, way, w); }); return path; };
   for (const piece of land.sheets) {
@@ -159,7 +165,7 @@ export function paintView(view: View): ImageBitmap {
 }
 
 /** A shallow bed walked clean: lighter earth, a shade on the edge near the light, wide at the mouth and thin at its end. */
-function paintTrail(c: Pen, t: number[], { px, hair, ink, light, dark, pale, sees }: Hand): void {
+export function paintTrail(c: Pen, t: number[], { px, hair, ink, light, dark, pale, sees }: Hand): void {
   const n = t.length / 2, p: number[] = [], grey = Math.round(255 * (light ? 0.07 : 0.13));
   for (const g of [1, -1]) for (let m = 0; m < n; m++) {
     const i = g > 0 ? m : n - 1 - m, a = Math.max(0, i - 1) * 2, b = Math.min(n - 1, i + 1) * 2, dx = t[b] - t[a], dy = t[b + 1] - t[a + 1], l = Math.hypot(dx, dy) || 1, u = i / (n - 1);
@@ -175,7 +181,7 @@ function paintTrail(c: Pen, t: number[], { px, hair, ink, light, dark, pale, see
 }
 
 /** Grass, a leaf or a pebble in a few strokes. The small ones come when there is room for them. */
-function paintThing(c: Pen, { kind, x, y, size: t, turn, rank, seed }: Thing, { zoom, px, hair, ink, light, dark, pale, sees }: Hand): void {
+export function paintThing(c: Pen, { kind, x, y, size: t, turn, rank, seed }: Thing, { zoom, px, hair, ink, light, dark, pale, sees }: Hand): void {
   const alpha = Math.max(0, Math.min(1, (zoom * 0.62 + 0.02 - rank) * 6)), line = (a: number) => `rgba(${ink},${a})`;
   if (alpha < 0.02 || !sees([x - 12, y - 12, x + 12, y + 12])) return;
   const next = chance(seed), shadow = (path: Path2D, by: number, angle = 0) => { c.save(); c.rotate(-angle); c.translate(SHADE[0] * px * by, SHADE[1] * px * by); c.rotate(angle); c.fillStyle = dark; c.fill(path); c.restore(); };
@@ -210,7 +216,7 @@ function paintThing(c: Pen, { kind, x, y, size: t, turn, rank, seed }: Thing, { 
 /** How much grass, how many leaves and how many pebbles each soil has. */
 const GROWS = [[0.62, 0.8, 0.95], [0.72, 0.84, 0.97], [0.55, 0.74, 0.94], [0.5, 0.78, 1], [0.6, 0.9, 1], [0.16, 0.3, 0.86], [0.8, 0.9, 1]];
 /** Where the small things lie: spread evenly, never on a mouth, a name or a trail. */
-function scatter(hills: Hill[], trails: number[][], grid: Grid): Thing[] {
+export function scatter(hills: Hill[], trails: number[][], grid: Grid): Thing[] {
   const next = chance(77), out: Thing[] = [], gap = 21 * (grid.step / 5), names = Object.keys(SOILS);
   const walked = trails.flatMap((t) => { const l: [number, number][] = []; for (let i = 0; i < t.length; i += 8) l.push([t[i], t[i + 1]]); return l; });
   for (let Y = grid.y + 30; Y < grid.y + grid.step * grid.ny - 30; Y += gap) {

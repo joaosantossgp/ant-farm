@@ -3,7 +3,11 @@
 /** A key of SOILS in `soils.ts`. */
 export type Soil = string;
 /** `letter`: size of the text in pixels, as on the root of the page. */
-export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "tight" | "normal" | "wide" };
+export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "tight" | "normal" | "wide"; land?: Ground; lights?: Light[] };
+/** How the land is drawn. For the owner to choose (#68): the ones not chosen go away, and this with them. */
+export type Ground = "today" | "earth" | "light" | "hills";
+/** What can be painted once over the earth, for `light` only: each can be left out, to see what it does. */
+export type Light = "relief" | "foot" | "cast" | "grain" | "grade" | "dust";
 /** null: no kind is known, a plain carrier with no tag of work. */
 export type Body = "gardener" | "carrier" | "scout" | "soldier" | null;
 

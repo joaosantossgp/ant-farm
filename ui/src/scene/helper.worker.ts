@@ -1,4 +1,6 @@
 /** The other end of `helper.ts`: heavy pictures, away from the page's own time. */
+import { paintEarth, raiseEarth } from "./earth.ts";
+import { paintHills, raiseHills } from "./hills.ts";
 import { paintView, raise, type Heights, type View } from "./ground.ts";
 import { placeNest, type NestPlan } from "./nestPlaces.ts";
 import { paintNest, type NestOrder } from "./nestGround.ts";
@@ -11,8 +13,8 @@ export type Jobs = {
   nest: [NestAsk, { plan: NestPlan; picture: ImageBitmap }];
 };
 const work: { [K in keyof Jobs]: (ask: Jobs[K][0]) => Jobs[K][1] } = {
-  raise,
-  view: paintView,
+  raise: (ask) => (ask.kind === "hills" ? raiseHills(ask) : ask.kind === "earth" || ask.kind === "light" ? raiseEarth(ask) : raise(ask)),
+  view: (ask) => (ask.kind === "hills" ? paintHills(ask) : ask.kind === "earth" || ask.kind === "light" ? paintEarth(ask) : paintView(ask)),
   nest: ({ rooms, planWidth, planHeight, before, ...order }) => {
     const plan = placeNest(rooms, planWidth, planHeight, before);
     return { plan, picture: paintNest({ ...order, plan }) };
