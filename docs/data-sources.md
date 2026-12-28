@@ -42,6 +42,7 @@ there, and only an act may change something in them.
 | `stars` | The projects with a star, by the `repo` of the config, each with `true`, or `false` for one that has a star without a choice: the first three of the config |
 | `soils` | The soil of a project, by the same `repo`: one name of the list in `ant_farm/settings.py`. Without a choice, one unlike its neighbours (`ui/src/lib/farm.ts`) |
 | `order` | The tasks the person put first, by the same `repo`. Read at each look, so another window sees it. What left the queue drops out at the next task put first. It is the order of the window: a driver that picks by itself follows its own |
+| `failures` | `false`: none of the app's own failures is kept (below). Read each time one is noted |
 
 What was never chosen is not in the file. A name the app does not know stays there as it is. When the file cannot be
 read, or has a value that is not one of these, the page uses its first look, the settings panel says why nothing is
@@ -78,6 +79,23 @@ while it is open. When they cannot be read, or one cannot be kept, it says so, a
 - The file holds 256 KB, some 500 ideas of a few sentences. When it is full the error says so and no other is told. To put one away frees
   nothing until its 90 days pass.
 - When the file is broken nothing is told, listed or changed, the error says so, and it stays as it was.
+
+## The app's own failures
+
+`%USERPROFILE%\.ant-farm\failures.json`: what failed in the app and nobody expected, for every window of this computer. The same place in the code
+and the same kind of error is one entry, with its first time, its last time and its count. `python -m ant_farm.failures` lists them, `--json`
+for a program, and changes nothing. The fields: the top of `ant_farm/failures.py`.
+
+- **No text of a followed project is in it.** Of an error, only its type, its number in Windows and the lines of the app's own code; its message is
+  looked at and let go. Of a text that was expected or came, only how long it was.
+- Noted while a window is open: what reaches the page as an error of Python, what ends a thread or is hidden by an `except` for any error, what is
+  printed as a failure, and in the page an error that nobody caught, a refused promise, a part that broke and the worker of the drawing. A test and a command keep nothing.
+- **Not noted, because no defect of ours is behind it:** no network, a slow one, the hourly limit of GitHub, a file that another program has
+  open. The list, with each reason, is `EXPECTED` in the same file.
+- At most 200. Over that, the closed ones go first, and then the rest, always the oldest before. Nothing closes one yet.
+- "Falhas do app", in the settings, stops the keeping, and "Apagar" deletes what was kept, a broken file too. Nothing else shows them on screen yet.
+- When the file is broken it stays as it was, and when the settings are broken nothing is kept: they may hold a no. Either way, and when a
+  failure cannot be noted, one line on the error output says so.
 
 ## The researches
 

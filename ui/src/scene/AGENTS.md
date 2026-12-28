@@ -35,6 +35,7 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 - While a clicked nest is being dug, `land.onPick` tells of no other project, and the page must not call `nest.show` for
   another either: a new order takes the place of the one before.
 - `onFail` also tells of a canvas that was lost and did not come back.
+- Each time the helper breaks, also when it is tried again, the window gets an `error` event, as for an error that nobody caught.
 
 ## What breaks silently
 

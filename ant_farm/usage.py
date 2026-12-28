@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime
 
-from ant_farm import kept, shared
+from ant_farm import failures, kept, shared
 from ant_farm.github import run
 
 ASKED = ("-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode", "--tools", "", "--no-session-persistence")
@@ -77,6 +77,7 @@ class Usage:
                 _write(self.last, now)
         except Exception as exc:  # whatever failed, the window says so and keeps the reading of before
             self.failed = str(exc) or type(exc).__name__
+            failures.caught(exc)
             with contextlib.suppress(OSError, ValueError), kept.alone():
                 _write(_reading(_kept()), datetime.now().astimezone())
         finally:
@@ -105,6 +106,7 @@ def _kept() -> dict:
         return kept.read(shared() / "usage.json", {}, _checked)
     except (OSError, ValueError) as exc:
         print(f"The last reading of the plan was left out: {exc}", file=sys.stderr)
+        failures.caught(exc)
         return {}
 
 

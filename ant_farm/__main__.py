@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, github, ideas, land, reports, settings, shared
+from ant_farm import acts, failures, github, ideas, land, reports, settings, shared
 from ant_farm.board import Project
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
@@ -31,6 +31,7 @@ LOOK_S = 0.5  # how often the window looks for a command of an agent
 BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1 --js-flags=--max-semi-space-size=1,--expose-gc"
 
 
+@failures.edge
 class Api:
     """What the page can call. Every method takes one object."""
 
@@ -150,6 +151,15 @@ class Api:
     def save_settings(self, asked: dict) -> None:
         """Keep the settings in `asked`; the others stay as they are."""
         settings.save(self._config, asked)
+
+    def note_failure(self, asked: dict) -> None:
+        """An error of the page, as `Broke` in ui/src/lib/failures.ts. Its message is only looked at, never kept."""
+        if not failures.expected(asked["kind"], asked["message"]):
+            failures.note(asked["place"], asked["kind"])
+
+    def delete_failures(self, _: dict) -> None:
+        """Let go of the failures of the app that were kept, also when their file is broken."""
+        failures.clear()
 
     def tell_idea(self, asked: dict) -> dict:
         """Keep the idea `text` of `project` on this computer. Raises when it is empty, too long or cannot be kept."""
@@ -297,6 +307,7 @@ def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
                 dev.take(folder, window)
         except Exception as exc:  # the next command must still be heard
             print(f"A command of an agent failed: {exc!r}", file=sys.stderr)
+            failures.caught(exc)
 
 
 def check_projects(config: Path) -> int:
@@ -328,6 +339,7 @@ def main() -> None:
         parser.error("the page is not built: npm --prefix ui install, then npm --prefix ui run build")
     if args.speed <= 0:
         parser.error("--speed must be above 0")
+    failures.start(args.config.resolve())
     api = Api(args.config.resolve())
     api._asks = True
     if args.replay is not None:
