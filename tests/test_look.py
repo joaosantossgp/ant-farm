@@ -56,21 +56,33 @@ VALUES = re.compile(r"""
   | (?<![\w-])rounded(?:-[a-z]+)?-\[[^\]]*\]
   | (?<![\w-])font-\[[^\]]*\]
   | (?<![\w-])font-?family(?![\w-])
-  | (?<![\w-])(?:font-?size|border-?radius)\s*[:=](?!\s*["']?var\()
+  | (?<![\w-])(?:font-?size|border-?(?:(?:top|bottom|start|end)-?(?:left|right|start|end)-?)?radius)\s*[:=](?!\s*["']?var\()
+  | (?<![\w-])font\s*:(?!\s*["']?(?:var\(|inherit))
 """, re.X | re.I)
 # The classes that Tailwind brings by itself. One of the same name in the tokens is ours.
 COLOR_CLASS = re.compile(r"(?<![\w-])(?:text|bg|border(?:-[a-z])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|shadow|accent|caret|"
                          rf"decoration|divide|placeholder)-(black|white|(?:{HUES})-\d{{2,3}})(?![\w-])")
 SCALE_CLASS = re.compile(r"(?<![\w-])(text|rounded|font)(?:-[a-z]{1,2})?-(xs|sm|base|md|lg|[2-9]?xl|serif|mono)(?![\w-])")
+# `rounded` and `rounded-t` have a radius of Tailwind too. Only in a text: in code it is a plain word.
+QUOTED = re.compile(r"""(?<=className=)"[^"]*"|"[^"\n]*"|'[^'\n]*'|`[^`]*`|@apply[^;]*""")
+ROUNDED = re.compile(r"""(?<![^\s"'`:!])rounded(?:-[trblse]{1,2})?(?![^\s"'`!])""")
 # Where a color can be written by name: the brackets of a class, a property of a style, an attribute of a drawing.
 COLORED = re.compile(r"""-\[[^\]]*\]|[\w-]*(?:color|background|fill|stroke|border|outline|shadow)[\w-]*["']?\s*[:=]\s*"""
                      r"""(?:"[^"]*"|'[^']*'|\{[^}]*\}|[^;}\n]*)""", re.I)
 NAME = re.compile(rf"(?<![a-z0-9-])(?:{'|'.join(CSS_NAMES.split())})(?![a-z0-9-])", re.I)
 
-ENGLISH = re.compile(r"\b(?:the|and|open|close|loading|failed|retry|settings|search|running|waiting|done)\b", re.I)
-BETWEEN_TAGS = re.compile(r"(?:(?<!=)>|\})([^<>{}]+(?=</)|[^<>{}=;()\"`&|]+(?=[<{]))")  # before `</` it is never code
-CODE = re.compile(r"\s*(?:[:?]|,\s*\w+\??:\s*$)")  # `}, done: {` and `/> : done ? <`
-ATTRIBUTE = re.compile(r"""(?<![\w-])(?:aria-label|title|placeholder)=(?:"([^"]*)"|'([^']*)'|(?=\{))""")
+# Not in the name of a file, as in `settings.json`.
+ENGLISH = re.compile(r"(?<!\w\.)\b(?:the|and|open|close|loading|failed|retry|settings|search|running|waiting|done)\b(?!\.\w)", re.I)
+SPOKEN = ("aria-label", "title", "placeholder")
+STRING = r"""(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')"""
+# How the page is read, by what is open. `said` is a text. In code, one that something is compared with is not said, and `<` after a
+# word or before `T extends` is a type.
+READ = {
+    "code": re.compile(rf"(?:[!=]==?|\bcase\b|\.(?:includes|startsWith|endsWith)\()\s*{STRING}|(?P<said>{STRING})|[{{}}`]|(?<![\w.])<(?=[A-Za-z>])(?!\w+\s+extends\b)"),
+    "template": re.compile(r"(?P<said>(?:[^`$\\]|\\.|\$(?!\{))+)|\$\{|`", re.S),
+    "tag": re.compile(r"""(?P<name>[\w:-]+)\s*=\s*(?:(?P<said>"[^"]*"|'[^']*')|\{)|\{|/\s*>|>"""),
+    "between": re.compile(r"(?P<said>[^<{]+)|\{|</[^>]*>|<"),
+}
 
 
 def without_comments(text: str) -> str:
@@ -88,38 +100,37 @@ def look(text: str, ours: set[str]) -> list[tuple[int, str]]:
     found += [(one.start(), one[0]) for one in COLOR_CLASS.finditer(text) if f"color-{one[1]}" not in ours]
     found += [(one.start(), one[0]) for one in SCALE_CLASS.finditer(text)
               if f"{one[1].replace('rounded', 'radius')}-{one[2]}" not in ours]
-    return found + [(part.start() + one.start(), one[0]) for part in COLORED.finditer(text) for one in NAME.finditer(part[0])]
+    return found + [(part.start() + one.start(), one[0]) for where, what in ((COLORED, NAME), (QUOTED, ROUNDED))
+                    for part in where.finditer(text) for one in what.finditer(part[0])]
 
 
-def expression(text: str, start: int) -> str:
-    """From one brace to the one that closes it."""
-    depth = 0
-    for place in range(start, len(text)):
-        depth += {"{": 1, "}": -1}.get(text[place], 0)
-        if not depth:
-            return text[start:place + 1]
-    return text[start:]
-
-
-def said(code: str) -> list[str]:
-    """What an expression can put on the page: its texts, but not one that something is compared with."""
-    code = re.sub(r"""[!=]==?\s*(?:"[^"]*"|'[^']*')""", "", code)
-    texts = [double or single for double, single in re.findall(r""""([^"]*)"|'([^']*)'""", code)]
-    code, before = re.sub(r""""[^"]*"|'[^']*'""", "", code), None
-    while code != before:  # from the inside out: a template can hold another
-        before = code
-        code = re.sub(r"\$\{[^{}`]*\}", " ", code)
-        texts += re.findall(r"`((?:[^`$]|\$(?!\{))*)`", code)
-        code = re.sub(r"`(?:[^`$]|\$(?!\{))*`", "", code)
-    return texts
+def spoken(text: str) -> list[tuple[int, str]]:
+    """Each text that can come on the page, with its place: between tags, and in the attributes of SPOKEN."""
+    found, place = [], 0
+    opened = [("code", False)]  # what is open here, and whether its texts are for the person
+    while opened and (one := READ[opened[-1][0]].search(text, place)):
+        (inside, said), mark, place = opened[-1], one[0], one.end()
+        if inside == "tag":
+            said = one["name"] in SPOKEN
+        if one["said"]:
+            found += [(one.start("said"), one["said"])] if said else []
+        elif mark.endswith("{"):
+            opened.append(("code", said))
+        elif mark == "`" and inside == "code":
+            opened.append(("template", said))
+        elif mark == "<":
+            opened.append(("tag", False))
+        elif mark == ">":
+            opened[-1] = ("between", True)
+        elif mark[-1] not in "\"'":  # `}`, `/>`, `</b>` or the end of a template
+            opened.pop()
+    if opened != [("code", False)]:
+        raise ValueError("a tag or a brace was not understood, so the words after it were not read: see READ in tests/test_look.py")
+    return found
 
 
 def english(text: str) -> list[tuple[int, str]]:
-    parts = [(one.start(1), one[1]) for one in BETWEEN_TAGS.finditer(text) if not CODE.match(one[1])]
-    for one in ATTRIBUTE.finditer(text):
-        written = one[1] or one[2]
-        parts += [(one.start(), words) for words in ([written] if written else said(expression(text, one.end())))]
-    return [(place, word[0]) for place, words in parts for word in ENGLISH.finditer(words)]
+    return [(place + word.start(), word[0]) for place, words in spoken(text) for word in ENGLISH.finditer(words)]
 
 
 def compare(file: str, text: str, ours: set[str], known: dict[tuple[str, str], int]) -> list[str]:
@@ -141,7 +152,10 @@ class Page(unittest.TestCase):
         files = {file.relative_to(ROOT).as_posix(): file.read_text(encoding="utf-8") for folder in (*SPEAKS, "ui/src/lib")
                  for file in (ROOT / folder).rglob("*") if file.suffix in (".ts", ".tsx")}
         files["ui/src/index.css"] = (ROOT / "ui/src/index.css").read_text(encoding="utf-8")
-        wrong = [line for file, text in files.items() for line in compare(file, text, ours, KNOWN)]
+        wrong = []
+        for file, text in files.items():
+            with self.subTest(file):
+                wrong += compare(file, text, ours, KNOWN)
         wrong += [f"{file}: the file is gone: take it off KNOWN" for file in {file for file, _ in KNOWN} - set(files)]
         if wrong:
             self.fail("\n" + "\n".join(wrong))
@@ -177,21 +191,38 @@ class Rules(unittest.TestCase):
     def test_a_radius(self):
         self.assertEqual(self.values("rounded-panel rounded-full h-[9px]"), [])
         self.assertEqual(self.values("rounded-[9px] rounded-t-[1rem] rounded-lg"), ["rounded-[9px]", "rounded-lg", "rounded-t-[1rem]"])
+        self.assertEqual(self.values('const rounded = 1; "rounded-t-panel" border-top-left-radius: var(--radius-panel)'), [])
+        self.assertEqual(self.values('"rounded border" `a ${on ? "hover:rounded-tl" : ""}`'), ["rounded", "rounded-tl"])
+        self.assertEqual(self.values("borderTopLeftRadius: 9, borderRadius: 9\nborder-top-left-radius: 9px"),
+                         ["border-top-left-radius", "borderRadius", "borderTopLeftRadius"])
 
     def test_a_letter(self):
         self.assertEqual(self.values("font-semibold font-sans"), [])
         self.assertEqual(self.values("font-[Inter] font-mono\nfont-family: Inter; fontFamily: x"),
                          ["font-[Inter]", "font-family", "font-mono", "fontFamily"])
+        self.assertEqual(self.values("font: inherit; { font: 'var(--x)' }"), [])
+        self.assertEqual(self.values('style={{ font: "600 14px Arial" }}\nfont: 14px Arial;'), ["font", "font"])
 
     def test_english_between_tags(self):
         self.assertEqual(self.words('<b>Abrindo no GitHub com o Claude Code e a OpenAI</b> {/* the end */}'
                                     'const A = { x: { y: 1 }, done: { y: 2 } }; a ? <i /> : running ? <b /> : null; () => open < 1'), [])
         self.assertEqual(self.words("<b>Loading</b><p>\n  {count} tasks done</p><i>Open {name}</i><b>Failed (3)</b>"), ["Loading", "done", "Open", "Failed"])
+        self.assertEqual(self.words("<p>Loading (step {n})</p><p>Failed; see <b>x</b> & retry {n}</p>"), ["Loading", "Failed", "retry"])
+
+    def test_english_chosen_between_tags(self):
+        self.assertEqual(self.words('const of = <T extends { a: 1 }>(open: Array<T>) => open; <b className={on ? "open" : ""} onClick={() => go("open")}>'
+                                    '{state === "done" ? "Pronta" : <i className="done">Na fila</i>}{why.includes("the file") ? "Veja settings.json" : ""}</b>'), [])
+        self.assertEqual(self.words('<b>{on ? "Loading" : "Pronto"}</b><p>{a ? <i id="x">{`${n} done`}</i> : "Failed"}</p><A b={<i>Close</i>} />'),
+                         ["Loading", "done", "Failed", "Close"])
+
+    def test_what_is_not_understood_is_said(self):
+        for text in ("<b>Pronta", "<b>{on</b>", "a }"):
+            self.assertRaises(ValueError, english, text)
 
     def test_english_in_an_attribute(self):
-        self.assertEqual(self.words('title="Fechar" aria-label={state === "running" ? "Roda" : `${open ? "Abre" : done} já`} data-title="open"'), [])
-        self.assertEqual(self.words('title="Close" placeholder={on ? "Search" : "Achar"} aria-label={`Retry ${a ? `the ${b}` : ""}`}'),
-                         ["Close", "Search", "the", "Retry"])
+        self.assertEqual(self.words('<i title="Fechar" aria-label={state === "running" ? "Roda" : `${open ? "Abre" : done} já`} data-title="open" />'), [])
+        self.assertEqual(self.words('<i title="Close" placeholder={on ? "Search" : "Achar"} aria-label={`Retry ${a ? `the ${b}` : ""}`} />'),
+                         ["Close", "Search", "Retry", "the"])
 
     def test_the_list_only_shrinks(self):
         file, text = "ui/src/screens/Invented.tsx", '<i className="rounded-[9px]" />\n<b className="rounded-[9px]" />'
