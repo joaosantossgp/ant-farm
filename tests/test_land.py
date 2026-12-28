@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import board, land, measures, records
+from ant_farm import board, github, land, measures, records
 from ant_farm.board import Project
 from test_records import LOG, Demo, ledger_line
 
@@ -178,6 +178,30 @@ class Land(Demo):
         waits = {item["issue"]: item for item in self.land()["waits"]}
         self.assertEqual({issue: item["kind"] for issue, item in waits.items()}, {1: "question", 2: "stopped", 3: "green"})
         self.assertEqual((waits[1]["question"], waits[1]["pr"], waits[2]["question"], waits[3]["pr"]), (QUESTION, None, None, 103))
+
+    def written(self, text: str, who: str = "OWNER") -> dict:
+        """What waits, when this is the last comment of a task without a run."""
+        node = {"createdAt": "2030-01-05T10:00:00Z", "authorAssociation": who, "author": {"login": "ana"}, "body": text}
+        self.github([], waiting=[{"issue": 8, "title": "Pick a color", "since": NOW, "body": ""} | github._comments({"comments": {"nodes": [node]}})])
+        return self.land()["waits"][0]
+
+    def test_a_question_written_in_a_comment_is_asked(self):
+        for block in (json.dumps(QUESTION), json.dumps(QUESTION, indent=2).replace("\n", "\r\n")):
+            found = self.written(f"Before.\r\n\r\n```question\r\n{block}\r\n```\r\nAfter.")
+            self.assertEqual((found["kind"], found["question"], found["conversation"], found["since"]), ("question", QUESTION, None, NOW))
+
+    def test_a_written_question_that_is_not_whole_or_not_of_the_project_is_none(self):
+        whole = f"```question\n{json.dumps(QUESTION)}\n```"
+        lost = {key: value for key, value in QUESTION.items() if key != "options"}
+        cases = {"twice": f"{whole}\n\n{whole}", "no end": whole[:-3], "cut": f"```question\n{json.dumps(QUESTION)[:-9]}\n```", "lost": f"```question\n{json.dumps(lost)}\n```",
+                 "a list": "```question\n[]\n```", "deep": f"```question\n{'[' * 60_000}\n```", "another block": whole.replace("question\n", "json\n", 1),
+                 "quoted": "\n".join(f"> {line}" for line in whole.split("\n")), "indented": "\n".join(f"    {line}" for line in whole.split("\n")), "no block": "Which color?"}
+        for name, text in cases.items():
+            with self.subTest(name):
+                found = self.written(text)
+                self.assertEqual((found["kind"], found["question"], found["conversation"]), ("label", None, None))
+        for who, kind in (("NONE", "label"), ("CONTRIBUTOR", "label"), ("COLLABORATOR", "question")):
+            self.assertEqual(self.written(whole, who)["kind"], kind, who)
 
     def test_week_is_seven_local_days_with_today_last(self):
         def day(number: int, *clock: int) -> datetime:

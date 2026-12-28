@@ -440,6 +440,18 @@ def _question(asked: object) -> dict | None:
     return found | {"options": [{"name": option["name"], "meaning": option["meaning"]} for option in options]}
 
 
+def written_question(comment: str) -> dict | None:
+    """The question in a comment, as docs/driver.md writes it, when it is there once and whole."""
+    lines = [line.rstrip() for line in comment.split("\n")]  # what is indented stays so: GitHub draws it as an example
+    if lines.count("```question") != 1:
+        return None
+    block = lines[lines.index("```question") + 1:]
+    try:
+        return _question(json.loads("\n".join(block[:block.index("```")])))
+    except (ValueError, RecursionError):  # it never ends, or it is no JSON
+        return None
+
+
 def run_folders(folder: Path) -> dict[int, str]:
     """The folder of each issue that ever ran."""
     try:
