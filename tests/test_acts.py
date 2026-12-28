@@ -497,6 +497,111 @@ class Line(Acts):
         self.assertEqual((self.states(), self.commands()), ([("start", 1, "refused", "taken_back")], []))
 
 
+class Limit(Acts):
+    """A start with no plan limit left. The driver is only the log that it would leave, and the clock is invented too."""
+    USED = "refused: 84% of the 5-hour Claude quota is used (cap 80%)"
+
+    def setUp(self):
+        super().setUp()
+        for issue in (1, 2):
+            self.gh.issue(issue, "ready", "size:s")
+        self.now, self.says, self.alive = datetime(2030, 1, 8, 23).astimezone(), self.USED, False
+        self.renewal = self.now + timedelta(hours=2, minutes=10)
+        for patch in (mock.patch.object(acts, "_now", lambda: self.now), mock.patch.object(records, "pid_alive", lambda _: self.alive)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        patch = mock.patch.object(acts, "_open_driver", side_effect=self.driver)
+        self.driver_opened = patch.start()
+        self.addCleanup(patch.stop)
+
+    def driver(self, project: Project, issue: int) -> int:
+        log = project.folder / f"runs/{issue}/run.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "a") as file:
+            file.write("".join(f"{self.now:%H:%M:%S} {line}\n" for line in (f"--- {self.now:%Y-%m-%d}, issue #{issue}", "stage 1 started: Check", *self.says.split("\n"))))
+        return 1
+
+    def said(self, resets: datetime | None, window: str = "five_hour") -> None:
+        """What the AI itself answered last."""
+        (self.shared / "usage.json").write_text(json.dumps({"at": self.now.isoformat(), "windows": {window: {"share": 0.84, "resets": resets and resets.isoformat()}}}))
+
+    def later(self, says: str | None = None, **more) -> list[tuple]:
+        """The states after that time, in a window that was opened then."""
+        self.now, self.says = self.now + timedelta(**more), says or self.says
+        self.api = window.Api(self.config)
+        for _ in range(3):
+            acts.look_after(self.api._projects)
+        return self.states()
+
+    def test_it_waits_in_the_line_and_starts_once_when_the_limit_renews(self):
+        self.said(self.renewal)
+        self.assertEqual(self.act("start"), ("sent", "waits_limit"))
+        self.assertEqual(datetime.fromisoformat(self.last["why"]["until"]), self.renewal)
+        self.assertEqual(self.act("start"), ("sent", "waits_limit"))  # a second click is the same act
+        self.assertEqual(self.later(hours=2, minutes=9), [("start", 1, "sent", "waits_limit")])
+        self.driver_opened.assert_called_once()
+        self.said(self.renewal + timedelta(hours=5))
+        self.assertEqual(self.later("stage 4 started: Author session", minutes=1), [("start", 1, "done", None)])
+        self.assertEqual(self.driver_opened.call_count, 2)
+
+    def test_without_a_known_hour_it_is_tried_again_and_a_second_refusal_keeps_it_waiting(self):
+        for issue, resets in ((1, None), (2, self.renewal + timedelta(hours=5))):  # the second is the end of the next window
+            self.said(resets)
+            with self.subTest(resets):
+                self.assertEqual((self.act("start", issue), self.last["why"]["until"]), (("sent", "waits_limit"), None))
+        both = [("start", issue, "sent", "waits_limit") for issue in (1, 2)]
+        self.assertCountEqual(self.later(seconds=acts.AGAIN_S - 1), both)
+        self.assertEqual(self.driver_opened.call_count, 2)
+        self.said(self.renewal)
+        self.assertCountEqual(self.later(seconds=1), both)
+        self.assertEqual(self.driver_opened.call_count, 4)
+        self.assertEqual([datetime.fromisoformat(act["why"]["until"]) for act in self.api.acts({})], [self.renewal] * 2)
+
+    def test_any_other_refusal_ends_it(self):
+        self.said(self.renewal)
+        self.act("start")
+        self.assertEqual(self.later("refused: the disk is full", hours=3), [("start", 1, "refused", "driver_refused")])
+        self.says = f"{self.USED}\nrefused: the disk is full"
+        self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))
+
+    def test_it_can_be_taken_out_and_then_never_starts(self):
+        self.said(self.renewal)
+        self.act("start")
+        self.assertEqual(self.act("stop"), ("done", None))
+        self.assertEqual(self.later(hours=3), [("start", 1, "refused", "taken_back")])
+        self.driver_opened.assert_called_once()
+
+    def test_it_keeps_nobody_else_waiting(self):
+        self.said(self.renewal)
+        self.act("start")
+        self.says = "stage 4 started: Author session"
+        self.assertEqual(self.act("start", 2), ("done", None))
+        self.lock(1, 7)
+        self.alive = True
+        self.assertEqual((self.act("start", 2, project=1), self.last["why"]["ahead"]), (("sent", "in_line"), 0))
+        self.now = self.renewal  # and behind whoever runs, its turn comes as that of any other
+        self.assertEqual([(act["why"]["code"], act["why"]["ahead"]) for act in self.api.acts({}) if act["state"] == "sent"], [("in_line", 1), ("in_line", 0)])
+
+    def test_a_click_of_yesterday_starts_nothing(self):
+        self.said(self.now + timedelta(days=3), "seven_day")
+        self.says = "refused: 91% of the 7-day Claude quota is used (cap 90%)"
+        self.assertEqual(self.act("start"), ("refused", "limit_far"))
+        self.said(None)
+        self.says = self.USED
+        self.act("start", 2)
+        self.assertEqual(self.later(hours=23, minutes=50)[-1], ("start", 2, "sent", "waits_limit"))
+        self.assertEqual(self.later(minutes=11)[-1], ("start", 2, "refused", "too_old"))  # a day from the click, not from the last try
+
+    def test_the_refusal_is_seen_also_while_the_page_asks_nothing(self):
+        self.said(self.renewal)
+        self.alive = True
+        self.assertEqual(self.act("start"), ("sent", "starting"))
+        self.alive, closed = False, mock.Mock()
+        closed.wait.side_effect = (False, True)
+        acts.tend(self.api._projects, closed)
+        self.assertEqual([entry["step"] for entry in json.loads((self.shared / "acts.json").read_text())], ["line"])
+
+
 class LetIn(Acts):
     def setUp(self):
         super().setUp()
@@ -1049,7 +1154,7 @@ class Asked(Acts):
         bridge = (ROOT / "ui/src/lib/bridge.ts").read_text(encoding="utf-8")
         codes = set(re.findall(r'"(\w+)"', "".join(re.findall(r"\bcode: ([^;}]+)", bridge))))
         shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "state": {"sent", "done", "refused", "unknown"},
-                  "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
+                  "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"waits_limit"}, "until": (TEXT, None)}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
         example = json.loads((ROOT / "ui/src/lib/acts.example.json").read_text(encoding="utf-8"))
         self.assertEqual(misfits(example, shape), [])
         self.lock(os.getpid(), 7)

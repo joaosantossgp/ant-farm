@@ -56,6 +56,28 @@ test("a task that runs can be stopped, unless a stop is on its way", { skip }, (
   assert.deepEqual([has(), has({ state: "unknown", why: { code: "no_sign" } }), has({ kind: "answer", why: { code: "waits_receipt" } }), has({ kind: "stop", why: { code: "waits_receipt" } })], [true, true, true, false]);
 });
 
+test("a start with no limit left waits for the renewal, and nothing looks like a fault", { skip }, () => {
+  const at = land(6, { queued: 1 }), queue = board({ next: [{ issue: 5, title: "Paint", kept: false, why: null }] }), until = new Date(2030, 0, 9, 1, 10).toISOString();
+  const waits = (until) => card(at, { board: queue, acts: [act({ project: 6, why: { code: "waits_limit", until } })] });
+  assert.match(waits(until), />Começa às 01:10, quando o limite renovar</);
+  assert.match(waits(null), />Começa quando o limite renovar</);
+  for (const html of [waits(until), waits(null)]) {
+    assert.ok(buttons(html).includes("Tirar da vez") && !buttons(html).some((words) => words.startsWith("Começar")));
+    assert.doesNotMatch(html, /text-bad|border-bad|role="alert"/);
+  }
+  assert.doesNotMatch(card(at, { board: queue, acts: [act({ project: 6, state: "refused", why: { code: "limit_far" } })] }), /text-bad|role="alert"/);
+});
+
+test("before the click the button says that the start would wait for the limit", { skip }, () => {
+  const queue = board({ next: [{ issue: 5, title: "Paint", kept: false, why: null }] }), at = (limited, more) => card(land(7, { queued: 1, limited, ...more }), { board: queue });
+  const soon = { until: new Date(2030, 0, 9, 1, 10).toISOString() }, far = { until: new Date(2030, 0, 12, 16, 0).toISOString() };
+  assert.deepEqual([null, soon, { until: null }, far].map((limited) => buttons(at(limited))[0]), ["Começar", "Começar às 01:10", "Começar quando renovar", "Começar"]);
+  assert.match(at(soon), /aceitava na última recusa\. Se isso não mudou, fica na vez e começa quando ele renovar/);
+  assert.match(at(far), /só renova sábado, 16:00\. Se isso não mudou, antes disso não começa/);
+  assert.doesNotMatch(at(null), /O limite passou/);
+  assert.ok(buttons(at(soon, { failed: [{ issue: 5, title: "Paint", why: "the disk is full" }] })).includes("Tentar de novo às 01:10"));
+});
+
 test("one in the line can leave it when it cannot start any more, and a project without a command says so", { skip }, () => {
   const next = (why) => ({ board: board({ next: [{ issue: 5, title: "Paint", kept: false, why }] }) }), line = act({ project: 4, why: { code: "in_line", front: null, ahead: 0 } });
   assert.ok(buttons(card(land(4, { queued: 1 }), { ...next("?"), acts: [line] })).includes("Tirar da vez"));
