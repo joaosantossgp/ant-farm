@@ -7,12 +7,13 @@ import { Search, type PageFunction } from "@/components/Search";
 import { Segments } from "@/components/Segments";
 import { Setting, Settings } from "@/components/Settings";
 import { SmallMap } from "@/components/SmallMap";
+import { useFocusKept } from "@/components/useFocusBack";
 import { WhoIsWho } from "@/components/WhoIsWho";
-import { actOf } from "@/lib/acts";
+import { actOf, askedOf, oneClick, type Asked } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land, type Work } from "@/lib/bridge";
 import { insideOf, placesOf, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
-import { agoOf, shareWords, silentOf, staleOf, stateOf, unreadOf, unreadWhy } from "@/lib/projects";
+import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, unreadOf, unreadWhy } from "@/lib/projects";
 import { useActs, useBoard, useLand, useTasks } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
 import { SOILS } from "@/scene/soils";
@@ -68,7 +69,7 @@ export function Home() {
   const [inside, setInside] = useState<string | null>(null);
   const [near, setNear] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
-  const [asked, setAsked] = useState(0); // which of the questions of the project shows
+  const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
   const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | PanelName | null>(null);
   const [map, setMap] = useState<"over" | "held" | null>(null);
   const [who, setWho] = useState<Work | null>(null);
@@ -76,8 +77,9 @@ export function Home() {
   const [used, setUsed] = useState(false); // the hint is for who has not done anything yet
   const [broken, setBroken] = useState<string | null>(null);
   const [dev, setDev] = useState(false);
-  const scene = useRef<Scene | null>(null), page = useRef<HTMLElement>(null), waiting = useRef(0);
+  const scene = useRef<Scene | null>(null), page = useRef<HTMLElement>(null), aside = useRef<HTMLElement>(null), waiting = useRef(0);
   const now = new Date();
+  useFocusKept(aside);
 
   const projects = lands?.projects ?? NONE;
   const places = useMemo(() => (chosen ? placesOf(projects, chosen) : []), [projects, chosen]);
@@ -93,9 +95,10 @@ export function Home() {
   const known = Boolean(answer) || late === ahead?.id;
   const nest = useMemo(() => (ahead && known ? { place: ahead, tasks: insideOf(ahead.land, board) } : null), [ahead, known, board]);
 
-  const enter = useCallback((id: string, task: number | null = null) => { setUsed(true); setOpen(null); setMap(null); setInside(id); setPicked(task); setAsked(0); }, []);
+  const [unsorted, setUnsorted] = useState<string | null>(null); // why the last task was not put first
+  const enter = useCallback((id: string, task: number | null = null) => { setUsed(true); setOpen(null); setMap(null); setInside(id); setPicked(task); setAsked(null); setUnsorted(null); }, []);
   const enterAt = (index: number, task: number | null = null) => { const place = places.find(({ land }) => land.index === index); if (place) enter(place.id, task); };
-  const leave = useCallback(() => { setOpen(null); setMap(null); setPicked(null); setInside(null); }, []);
+  const leave = useCallback(() => { setOpen(null); setMap(null); setPicked(null); setInside(null); setUnsorted(null); }, []);
   const onNear = useCallback((id: string | null) => {
     window.clearTimeout(waiting.current);
     if (id !== null) waiting.current = window.setTimeout(() => setNear(id), 60); // a pointer that only passes digs nothing
@@ -121,10 +124,10 @@ export function Home() {
   const act = async (issue: number, deed: Deed) => {
     const project = here!.land.index, said = await callBridge("act", { project, issue, ...deed });
     readActs(); again(); readBoard();
+    if (deed.kind === "first" && said.state === "done") setUnsorted(null);
     if (said.state === "refused" && said.why.code === "changed") refresh([project]); // what is on the screen is older than what is there
     return said;
   };
-  const [unsorted, setUnsorted] = useState<string | null>(null); // why the last task was not put first
   const putFirst = (issue: number) => void act(issue, { kind: "first" }).then((said) => setUnsorted(said.state === "refused" ? actOf(said, projects, said.project).text : null), (error) => setUnsorted(String(error)));
   /** A leaf at the entrance: a click puts the task first, and opens it. */
   const leaf = (issue: number) => { const can = board?.replay ? [] : board?.next.filter(({ why }) => why === null) ?? []; if (issue !== picked && can.slice(1).some((task) => task.issue === issue)) putFirst(issue); };
@@ -159,8 +162,10 @@ export function Home() {
   }, []);
 
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
-  const wait = here?.land.waits[Math.min(asked, (here?.land.waits.length ?? 1) - 1)] ?? null, unread = here ? unreadOf(here.land) : null;
-  const beside = here && (picked !== null ? 32 : wait || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
+  const { asked, wait } = here ? askedOf(chose, here.id, here.land.waits) : { asked: null, wait: null };
+  useEffect(() => { if (picked === null && asked && (asked.land !== chose?.land || asked.issue !== chose.issue || asked.title !== chose.title)) setAsked(asked); });
+  const unread = here ? unreadOf(here.land) : null;
+  const beside = here && (picked !== null ? 32 : asked || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
   if (here) widest.current = { id: here.id, rem: Math.max(beside ?? 0, widest.current.id === here.id ? widest.current.rem : 0) };
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
@@ -235,13 +240,22 @@ export function Home() {
 
         {here ? (
           <>
-            {picked !== null || wait || unread || here.land.driver === "none" ? (
-              <aside aria-live="polite" className={`pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
-                {picked !== null ? <Task key={picked} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
+            {picked !== null || asked || unread || here.land.driver === "none" ? (
+              <aside ref={aside} tabIndex={-1} aria-live="polite" className={`pointer-events-none outline-none! absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
+                {picked !== null ? <Task key={`${here.id} ${picked}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
-                    <Task key={`w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now}>
-                      {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
+                    <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now}>
+                      {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked({ land: here.id, issue: one.issue, title: one.title })} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
                     </Task>
+                  ) : asked ? (
+                    <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
+                      <h2 className="line-clamp-3 font-semibold wrap-anywhere">{titleOf(asked)}</h2>
+                      <p className="text-soft">Não espera mais você.</p>
+                      <p className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
+                        <OutlineButton onClick={oneClick(() => setAsked(null))}>{here.land.waits.length ? "Ver a próxima que espera" : "Fechar"}</OutlineButton>
+                        <button type="button" onClick={oneClick(() => setPicked(asked.issue))} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">Ver esta tarefa</button>
+                      </p>
+                    </section>
                   ) : null}
                 {picked === null && unread ? (
                   <section className="part rounded-panel border border-bad bg-cave p-panel">

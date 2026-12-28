@@ -188,7 +188,7 @@ export class Nest implements NestView {
     leaf.type = "button";
     leaf.className = "scene-leaf";
     leaf.append(signElement("leaf"), document.createElement("span"));
-    leaf.addEventListener("click", () => this.#events.onPick?.(id));
+    leaf.addEventListener("click", ({ detail }) => { if (detail < 2) this.#events.onPick?.(id); }); // it acts, and the leaves change places
     return leaf;
   }
 

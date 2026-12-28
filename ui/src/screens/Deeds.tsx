@@ -1,36 +1,51 @@
-import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
-import { actOf, isOpen, lastOfTask } from "@/lib/acts";
+import { useFocusKept } from "@/components/useFocusBack";
+import { actOf, follow, isOpen, lastOfTask, oneClick, type Mine } from "@/lib/acts";
 import type { Act, Deed, Land } from "@/lib/bridge";
 import { agoOf, type stateOfTask } from "@/lib/projects";
 
 type Wait = Land["waits"][number];
 /** What the person wrote and did not send. `of`: the question that was on the screen when they began; null: they saw since then that it changed. */
 type Draft = { picked: string | null; text: string; of: { conversation: string | null; since: string | null } | null };
-/** Of each task, while the window is open: it comes back with its card. */
-const drafts = new Map<string, Draft>();
-/** The answers whose end was already seen here, by the id of the act. */
-const seen = new Set<string>();
 const EMPTY: Draft = { picked: null, text: "", of: null };
+/** Of one task: what was written, the act that waits for Python to answer, what the last one got, the last that has nothing more to say, and
+ * why Python did not answer, with how the task was then. */
+type Kept = { draft: Draft; busy: Deed["kind"] | null; mine: Mine | null; over: string | null; failed: { why: string; moment: string } | null };
+const BLANK: Kept = { draft: EMPTY, busy: null, mine: null, over: null, failed: null };
+/** Of each task, while the window is open, and not of its card: it comes back with it, also what Python said meanwhile. */
+const tasks = new Map<string, Kept>(), hears = new Set<() => void>();
+export const idOf = (land: Land, issue: number) => `${land.index} ${issue}`; // two projects have a task 5
+export function keep(id: string, part: Partial<Kept>) {
+  tasks.set(id, { ...(tasks.get(id) ?? BLANK), ...part });
+  hears.forEach((hear) => hear());
+}
+const hear = (one: () => void) => { hears.add(one); return () => void hears.delete(one); };
+function useKept(id: string): Kept {
+  const now = () => tasks.get(id) ?? BLANK;
+  return useSyncExternalStore(hear, now, now);
+}
+/** The answers sent from here whose end was not seen yet, by the id of the act. */
+const answers = new Set<string>();
 
 export type Writing = { draft: Draft; write: (part: Partial<Draft>) => void };
 export function useDraft(id: string, wait: Wait | undefined): Writing {
-  const [draft, setDraft] = useState(() => drafts.get(id) ?? EMPTY);
+  const { draft } = useKept(id);
   const write = (part: Partial<Draft>) => {
     const next = { ...draft, ...part };
     if (!next.picked && !next.text.trim()) next.of = null;
     else if (!("of" in part)) next.of ??= wait ? { conversation: wait.conversation, since: wait.since } : null;
-    drafts.set(id, next);
-    setDraft(next);
+    keep(id, { draft: next });
   };
   return { draft, write };
 }
 
-const Quiet = (rest: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px] disabled:text-soft disabled:no-underline" {...rest} />;
+type Clicked = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & { onClick: () => void };
+const Quiet = ({ onClick, ...rest }: Clicked) => <button type="button" onClick={oneClick(onClick)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px] disabled:text-soft disabled:no-underline" {...rest} />;
 /** What a click does now. */
-const Main = ({ icon, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconName; children: ReactNode }) => <OutlineButton icon={icon} className="border-hot! font-semibold text-hot disabled:border-frame! disabled:text-soft" {...rest}>{children}</OutlineButton>;
+const Main = ({ icon, children, onClick, ...rest }: Clicked & { icon: IconName; children: ReactNode }) => <OutlineButton icon={icon} onClick={oneClick(onClick)} className="border-hot! font-semibold text-hot disabled:border-frame! disabled:text-soft" {...rest}>{children}</OutlineButton>;
 
 type Props = {
   land: Land;
@@ -56,17 +71,25 @@ type Props = {
 
 /** What the person can do with a task, and what became of the last thing they did. Only a click does any of it. */
 export function Deeds({ land, lands, issue, state, wait, ready, shown, first, acts, unread, writing: { draft, write }, now, onAct, children }: Props) {
-  const [mine, setMine] = useState<Act | null>(null), [busy, setBusy] = useState<Deed["kind"] | null>(null), [failed, setFailed] = useState<string | null>(null), [asks, setAsks] = useState(false);
-  const act = lastOfTask(acts, land.index, issue, mine), told = act && !(act.state === "done" && act.kind === "start" && state === "runs") ? actOf(act, lands, land.index) : null, open = act !== null && isOpen(act);
+  const [asks, setAsks] = useState(false), id = idOf(land, issue), { busy, failed, over, ...before } = useKept(id), holder = useRef<HTMLDivElement>(null);
+  useFocusKept(holder);
+  const moment = [state, wait?.since, before.mine?.act.kind === "first" && first].join(" "), mine = before.mine && follow(before.mine, acts, moment);
+  const act = lastOfTask(acts, land.index, issue, mine?.act ?? null, before.mine && !mine ? before.mine.act.id : over), told = act && !(act.state === "done" && act.kind === "start" && state === "runs") ? actOf(act, lands, land.index) : null, open = act !== null && isOpen(act);
   const send = (deed: Deed, out?: Act) => { // `out`: the one that this takes out of the line, which then says so
-    setBusy(deed.kind);
-    setFailed(null);
-    onAct(issue, deed).then((said) => { setMine(out && said.state === "done" ? out : said); setAsks(false); }, (error) => setFailed(error instanceof Error ? error.message : String(error))).finally(() => setBusy(null));
+    keep(id, { busy: deed.kind, failed: null });
+    onAct(issue, deed).then((said) => {
+      if (said.kind === "answer") answers.add(said.id);
+      keep(id, { busy: null, mine: { act: out && said.state === "done" ? out : said, listed: false, moment: null } });
+      setAsks(false);
+    }, (error) => keep(id, { busy: null, failed: { why: error instanceof Error ? error.message : String(error), moment } }));
   };
-  const ended = [act, ...acts].find((one) => one?.kind === "answer" && one.project === land.index && one.issue === issue && !isOpen(one));
+  useEffect(() => { // what changed since is kept, for a card that closes and opens
+    if (before.mine && JSON.stringify(mine) !== JSON.stringify(before.mine)) keep(id, mine ? { mine } : { mine: null, over: before.mine.act.id });
+  });
+  const ended = [mine?.act, ...acts].find((one) => one && answers.has(one.id) && one.project === land.index && one.issue === issue && !isOpen(one));
   useEffect(() => { // one that arrived leaves nothing to send; after one to a question that changed, the next is to the one that shows now
-    if (!ended || seen.has(ended.id)) return;
-    seen.add(ended.id);
+    if (!ended) return;
+    answers.delete(ended.id);
     if (ended.state === "done" && !ended.why) write(EMPTY);
     else if (ended.state === "refused" && ended.why.code === "changed") write({ of: null });
   }, [ended?.id]); // eslint-disable-line
@@ -76,17 +99,17 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
   const answer = () => { if (text && wait && !busy) send({ kind: "answer", text, ...(draft.of ?? { conversation: wait.conversation, since: wait.since }) }); };
   const off = busy !== null;
   return (
-    <>
+    <div ref={holder} tabIndex={-1} className="flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] outline-none!">
       {told && act ? (
-        <div role="status" className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
+        <div className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
           <Icon name={told.tone === "bad" ? "alert" : open ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
           <div className="min-w-0 wrap-anywhere">
-            <p>{told.text}{agoOf(act.at, now) === "agora" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
+            <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
             {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
           </div>
         </div>
       ) : null}
-      {failed ? <p role="alert" title={failed} className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Não deu para pedir</p> : null}
+      {failed?.moment === moment ? <p role="alert" title={failed.why} className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Não deu para pedir</p> : null}
       {unread ? <p title={unread} className="flex items-start gap-[0.5rem] text-note text-bad"><Icon name="alert" className="shrink-0" />O que você já pediu não pôde ser lido</p> : null}
       {writes ? (
         <textarea
@@ -104,15 +127,16 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
         {open || !land.can_start ? null : (
           <>
             {green && !asks ? <>{shown && wait.pr && wait.commit ? <Main icon="check" disabled={off} onClick={() => send({ kind: "let_in", pr: wait.pr!, commit: wait.commit! })}>Pode entrar</Main> : null}<Quiet disabled={off} onClick={() => setAsks(true)}>Pedir mudança</Quiet></> : null}
+            {green && asks ? <Quiet disabled={off} onClick={() => setAsks(false)}>Voltar</Quiet> : null}
             {wait?.kind === "stopped" && !text ? <Quiet disabled={off} onClick={() => send({ kind: "start" })}>Só continuar</Quiet> : null}
             {state === "failed" ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Tentar de novo</Main> : null}
             {state === "queued" && ready ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Começar</Main> : null}
-            {state === "runs" ? <OutlineButton icon="x" disabled={off} onClick={() => send({ kind: "stop" })}>Parar</OutlineButton> : null}
           </>
         )}
+        {state === "runs" && land.can_start && !(open && (act.kind === "stop" || told?.line)) ? <OutlineButton icon="x" disabled={off} onClick={oneClick(() => send({ kind: "stop" }))}>Parar</OutlineButton> : null}
         {state === "queued" && ready && !first && !open ? <Quiet disabled={off} onClick={() => send({ kind: "first" })}>Pôr em primeiro</Quiet> : null}
       </div>
       <div className="flex flex-wrap items-center gap-x-[1rem]">{children}</div>
-    </>
+    </div>
   );
 }

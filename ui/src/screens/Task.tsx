@@ -9,7 +9,7 @@ import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, 
 import { formatDateTime } from "@/lib/format";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, whyOf, WORKS } from "@/lib/projects";
 
-import { Deeds, useDraft, type Writing } from "./Deeds";
+import { Deeds, idOf, useDraft, type Writing } from "./Deeds";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -88,12 +88,12 @@ function Asked({ land, board, issue, whole, read, tight, now, writing: { draft, 
       <h3 className="text-[1.5rem]/[1.25] font-semibold">{{ question: "Pergunta sem texto", green: "Pronta para entrar", stopped: "Parou e espera você", label: "Marcada para você" }[wait.kind]}</h3>
       {wait.kind !== "green" ? null : (
         <>
-          {change ? <p className={`select-text text-lead wrap-anywhere ${whole ? "" : "line-clamp-4"}`}>{change.says}</p> : <p className="text-soft">{wait.commit ? "O que mudou não foi lido, então não entra por aqui." : "Falta ler o GitHub para poder entrar."}</p>}
+          {change ? <p className={`select-text text-lead wrap-anywhere ${whole ? "" : "line-clamp-4"}`}>{change.says}</p> : <p className="text-soft">{wait.commit ? "O que mudou não foi lido, ou veio de fora do projeto: não entra por aqui." : "Falta ler o GitHub para poder entrar."}</p>}
           <p className="text-note text-soft">{[wait.pr ? `Pull request ${wait.pr}` : "Sem pull request", wait.commit ? `commit ${wait.commit.slice(0, 7)}` : "commit não lido", change ? change.pictures ? `${change.pictures === 1 ? "1 imagem" : `${change.pictures} imagens`} no GitHub` : "sem imagens" : ""].filter(Boolean).join(" · ")}</p>
         </>
       )}
       {need?.why ? <Why why={need.why} held={wait.kind === "green"} whole={whole} /> : null}
-      {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">{byOf(need.comment)}, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
+      {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">{byOf({ ...need.comment, outside: false })}, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
       {whole && need?.change?.body ? <Whole text={need.change.body} /> : null}
       {!read && need?.outsider ? <p className="text-note text-soft">{need.outsider.by ?? "Alguém"}, de fora do projeto, também comentou {agoOf(need.outsider.at, now)}.</p> : null}
       {read || need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{leadOf(need.body ?? "") || "A tarefa não tem texto."}</Said>}
@@ -166,8 +166,9 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current });
   const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), [tight, setTight] = useState(0), words = useRef<HTMLDivElement>(null);
-  const writing = useDraft(`${land.index} ${issue}`, wait), can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
-  const acting = !board?.replay && issue > 0 && (wait ? land.can_start || wait.conversation === null : state === "queued" ? can : land.can_start && (state === "runs" || state === "failed"));
+  const writing = useDraft(idOf(land, issue), wait), can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
+  const going = acts.some((act) => act.project === land.index && act.issue === issue && isOpen(act)); // and then it can be taken out of the line, whatever the task is by now
+  const acting = !board?.replay && issue > 0 && (going || (wait ? land.can_start || wait.conversation === null : state === "queued" ? can : land.can_start && (state === "runs" || state === "failed")));
   useLayoutEffect(() => { // at a glance nothing scrolls: in a low window, or with large letters, less of it shows
     if (wait && !whole && tight < 2 && words.current!.scrollHeight > words.current!.clientHeight + 1) setTight(tight + 1);
   });
@@ -191,7 +192,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {running ? <Progress running={running} stages={board!.stages} /> : null}
         {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}
         {state === "unplanned" ? <p className="text-soft">Ainda sem plano. Ninguém começa esta tarefa antes disso.</p> : null}
-        {state === "queued" ? why ? <><p>Não pode começar ainda.</p><Said>{whyOf(why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : `${first ? "É a próxima." : "Na fila."}${acts.some((act) => act.project === land.index && act.issue === issue && isOpen(act)) ? "" : " Só começa quando você mandar."}`}</p> : null}
+        {state === "queued" ? why ? <><p>Não pode começar ainda.</p><Said>{whyOf(why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : `${first ? "É a próxima." : "Na fila."}${going ? "" : land.can_start ? " Só começa quando você mandar." : " Não começa por aqui: falta dizer ao app como abrir o executor deste projeto."}`}</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
         {listed && listedAt && stateOfTask(land, board, issue) === "gone" ? <p className="text-note text-soft">Pela lista lida {agoOf(listedAt, now)}</p> : null}
