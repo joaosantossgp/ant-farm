@@ -153,7 +153,8 @@ const { placeNest, shift } = await import("../ui/src/scene/nestPlaces.ts");
 const { Colony, FIRST, PITCH, sizeIn } = await import("../ui/src/scene/colony.ts");
 const { waysOf } = await import("../ui/src/scene/road.ts");
 const { long, RIB, seen, sub } = await import("../ui/src/scene/cave.ts");
-const { grownBy, moundOf } = await import("../ui/src/scene/garden.ts");
+const { BALL, Parts } = await import("../ui/src/scene/body.ts");
+const { grownBy, moundOf, pile } = await import("../ui/src/scene/garden.ts");
 const { apart } = await import("../ui/src/scene/walk.ts");
 const dug = (count: number, width = 1366, height = 718) => {
   const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), width, height, 140), dir = plan.mouth < width / 2 ? 1 : -1, beds = plan.rooms.map((room) => ({ mound: moundOf(room, grownBy(3)) }));
@@ -519,6 +520,18 @@ test("nest: no leaf lies under the list at its left nor under the card at its ri
   for (let x = 4; x < 1366; x += 6) for (let y = 40; y < 200; y += 6) { hear("pointermove", x, y); if (over.at(-1) !== null && over.at(-1) !== undefined) found.add(x); }
   assert.ok(found.size > 5 && Math.min(...found) > 313 - 27 && Math.max(...found) < 976 + 27, [...found].join()); // 27: how far from a leaf the pointer finds it
   nest.close();
+});
+
+test("nest: the pieces of a leaf get smaller and stay pieces, never a ball", () => {
+  const sizes = [0, 0.14, 0.2, 0.6, 1].map((chewed) => {
+    const parts = new Parts();
+    pile(parts, [0, 0, 0], 1, 1, chewed, "98,130,52");
+    const axis = (o: number, k: number) => Math.hypot(...parts.balls.slice(o + k, o + k + 3));
+    for (let i = 0; i < parts.nb; i++) assert.ok(axis(i * BALL, 9) < 0.3 * axis(i * BALL, 6), `${chewed}: thin`);
+    return [parts.nb, axis(0, 6)];
+  });
+  assert.deepEqual(sizes.map(([many]) => many / sizes[0][0]), [1, 2, 2, 2, 2]);
+  assert.ok(sizes[4][1] < 0.75 * sizes[0][1] && sizes[1][1] > 0.98 * sizes[0][1], "cut little by little");
 });
 
 test("nest: a chamber from near lies between the list and the sheet, and nothing is dug again for it", async () => {

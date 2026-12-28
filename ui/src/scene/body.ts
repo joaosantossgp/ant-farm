@@ -41,7 +41,7 @@ export type Pose = {
   bow: number; turn: number;
   /** Where each feeler points to, when it has met somebody; `clean`: 0 to 1, a front leg draws the feeler through. */
   greet: V3 | null; clean: number;
-  load: "leaf" | "ball" | "waste" | null; green: number[]; sway: number;
+  load: "leaf" | "bits" | "waste" | null; green: number[]; sway: number;
   /** Near enough for the spines to be seen. */
   fine: boolean;
 };
@@ -111,7 +111,7 @@ export function build(q: Pose, out: Parts): void {
     out.rod(add(o, u, -22 * s), add(o, u, 22 * s), 0.7 * s, 0.5 * s, vein, 0);
     for (const y of [-10, 2, 12]) for (const h of [1, -1]) out.rod(add(o, u, y * s), add(add(o, u, (y + 8) * s), f, h * 11 * s), 0.5 * s, 0.35 * s, vein, 0);
   } else if (q.load) {
-    const pale = q.load === "ball" ? [236, 228, 208] : [122, 92, 62], r = q.load === "ball" ? 5.4 : 4.4;
-    for (const [x, y, z, k] of [[25, 0, -2, 1.3], [29, 4, 0, 0.9], [29, -4, -1, 1], [27, 1, 4, 0.8]]) out.ball(head(x, y, z), ...axes(hf, hu, r * k, r * k, r * k * 0.9), pale);
+    const bits = q.load === "bits", color = bits ? q.green.map((v, i) => (v + [236, 228, 208][i]) / 2) : [122, 92, 62], r = bits ? 6.6 : 4.4;
+    for (const [x, y, z, k] of [[25, 0, -2, 1.3], [29, 4, 0, 0.9], [29, -4, -1, 1], [27, 1, 4, 0.8]]) out.ball(head(x, y, z), ...axes(hf, hu, r * k, r * k, bits ? 1.3 : r * k * 0.9), color);
   }
 }

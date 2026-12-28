@@ -58,7 +58,7 @@ export const colorsOf = (light: boolean) => ({ day: light ? [1.04, 1, 0.96] : [0
 export const GARDEN = {
   greens: ["166,196,104", "118,186,140", "206,204,104", "132,176,178", "190,214,150", "142,168,84", "110,196,112"],
   deep: ["98,130,52", "44,118,78", "128,118,20", "52,108,112", "106,136,60", "84,104,34", "38,124,46"],
-  pulp: "236,228,208", flesh: ["#dfe3c2", "#efe6cd", "#dcc8a0", "#a98a5f"], fuzz: "255,250,236", hole: "#4a321d", vein: "26,16,10",
+  pale: "236,228,208", flesh: ["#dfe3c2", "#efe6cd", "#dcc8a0", "#a98a5f"], fuzz: "255,250,236", hole: "#4a321d", vein: "26,16,10",
   grain: "#e9d9ae", fresh: "#fff6dc", rim: "rgba(60,38,20,.85)",
 };
 /** Over a hill lit in the light mode: brighter than the light inside, or a pale ground would swallow it. */

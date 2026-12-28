@@ -43,14 +43,18 @@ export function drawLeaf(c: Pen, { x, y, dir, size, left, green, lit, turn = 0, 
 
 // ---------------------------------------------------------------- the pieces in a chamber
 const HEAP = (() => { const next = chance(12); return Array.from({ length: 14 }, (_, i) => { const row = i < 7 ? 0 : i < 11 ? 1 : 2, many = [7, 4, 3][row], n = i - [0, 7, 11][row]; return { x: (n - (many - 1) / 2) * 13 + (next() - 0.5) * 7, y: (next() - 0.5) * (26 - row * 8), z: 4 + row * 8.5, a: next() * TAU, tilt: (next() - 0.5) * 0.9, r: 10 + next() * 4 }; }); })();
-/** `much`: how much of the leaf is there. `chewed`: 0 fresh pieces, 1 one pale ball. The middle of its foot is `p`, on a floor. */
+/** `much`: how much of the leaf is there. `chewed`: 0 pieces as they came, 1 cut in two and pale with fungus. They stay pieces of leaf, as in
+ * nature (Garrett et al. 2016), and the two halves part from one place, so that nothing jumps. The middle of its foot is `p`, on a floor. */
 export function pile(out: Parts, p: V3, size: number, much: number, chewed: number, green: string): void {
-  const close = clamp(chewed * 1.15 - 0.15, 0, 1), pulp = GARDEN.pulp.split(",").map(Number), color = green.split(",").map((v, i) => lerp(+v, pulp[i], clamp(chewed * 1.2, 0, 0.9))), pull = 1 - close * 0.62;
+  const cut = clamp(chewed * 1.15 - 0.15, 0, 1), pale = GARDEN.pale.split(",").map(Number), color = green.split(",").map((v, i) => lerp(+v, pale[i], chewed * 0.5)), pull = 1 - cut * 0.2;
   for (const h of HEAP.slice(0, Math.max(1, Math.round(much * HEAP.length)))) {
-    const f = unit([Math.cos(h.a), -h.tilt, -Math.sin(h.a)]), rise = unit([h.tilt * 0.8, -0.75, -1]), side = unit(add(rise, f, -dot(rise, f))), n = cross(f, side), r = h.r * size, thick = lerp(1.4 * size, r * 0.8, close);
-    const at: V3 = [p[0] + h.x * size * pull, p[1] - h.z * size * lerp(1, 0.9, close), p[2] - h.y * size * pull], by = (v: V3, q: number): V3 => [v[0] * q, v[1] * q, v[2] * q];
-    out.ball(at, by(f, r * lerp(1.3, 1, close)), by(side, r), by(n, thick), color);
-    if (close < 0.6) { const c = add(at, n, (n[2] > 0 ? 1.8 : -1.8) * size); out.rod(add(c, f, -r), add(c, f, r), 0.7 * size, 0.5 * size, color.map((v) => v * 0.55), 0); }
+    const f = unit([Math.cos(h.a), -h.tilt, -Math.sin(h.a)]), rise = unit([h.tilt * 0.8, -0.75, -1]), side = unit(add(rise, f, -dot(rise, f))), n = cross(f, side), r = h.r * size * lerp(1, 0.68, cut);
+    const at: V3 = [p[0] + h.x * size * pull, p[1] - h.z * size * lerp(1, 0.85, cut), p[2] - h.y * size * pull], by = (v: V3, q: number): V3 => [v[0] * q, v[1] * q, v[2] * q];
+    for (const half of cut ? [-1, 1] : [0]) {
+      const o = add(at, f, half * r * 0.85 * cut), c = add(o, n, (n[2] > 0 ? 1.8 : -1.8) * size);
+      out.ball(o, by(f, r * lerp(1.3, 1, cut)), by(side, r), by(n, 1.4 * size), color);
+      out.rod(add(c, f, -r), add(c, f, r), 0.7 * size, 0.5 * size, color.map((v) => v * 0.55), 0);
+    }
   }
 }
 

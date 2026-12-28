@@ -32,8 +32,9 @@ the map sets the size of the canvas, a click on it calls `land.onEnter`, and the
 is there. A button of the page keeps Enter, and an open list keeps the arrows, when the key
 starts there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
 
-- **From near:** `nest.near(part)` goes to the chamber of a part, between the bars that `nest.margin` tells, and `nest.near()` back to all of it. The wheel only
-  says `onPart` and `onLeave`; the page decides.
+- **From near:** `nest.near(part, right)` goes to the chamber of a part, between the bars that `nest.margin` tells and what covers `right` points at the
+  right meanwhile, and `nest.near()` back to all of it. Nothing is dug again for it. The wheel only says `onPart` and `onLeave`; the page decides.
+- **A new behaviour or place** is one that real leafcutters have, with its source in "As in nature" of `docs/design.md` (hard rule 8).
 - **Eight leaves of the queue at most** lie outside a nest, and fewer in a small window. The page says how many there are.
 - **What changes is played only for who looks:** the same project, open, in the same window. Otherwise all of it stands as it is now, and a task
   that is let in is only one more grain. So call `nest.show` at each change, the first sign of a click too.

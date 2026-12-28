@@ -196,8 +196,8 @@ export class Ant extends Walker {
     if (duty === "soldier") { const { door } = road, out = this.#errand ? this.#errand.d < door : false; return { ...spot(door + (out ? 1 : -1) * 11, 0.46), near: 12, pace: first ? CLIMBS : 60, rest: out ? 1 + next() * 2 : 8 + next() * 6, bow: -0.15, turned: OUTWARD }; }
     if (duty === "caller") return { ...spot(this.#beside(), 0.09), near: 10, pace: CLIMBS, rest: Infinity, bow: -0.7, turned: this.#pile() > this.#beside() ? INWARD : OUTWARD };
     if (job.leaf.state !== "done") return { ...spot(this.#beside() + (next() - 0.5) * 9, 0.06 + next() * 0.06), near: 10, pace: first ? CLIMBS : 60, rest: 3 + next() * 4, bow: 1.2, turned: this.#pile() > this.#beside() ? INWARD : OUTWARD };
-    // let in: it takes the ball to the garden, and there it is a grain
-    if (!this.load) return { ...spot(this.#beside(), 0.08), near: 14, pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = "ball"; this.taken = job.pile; job.pile = 0; } } };
+    // let in: it takes the small pieces to the garden, and there they are a grain
+    if (!this.load) return { ...spot(this.#beside(), 0.08), near: 14, pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = "bits"; this.taken = job.pile; job.pile = 0; } } };
     const mound = home.bed.mound, at = mound ? this.#on(grainAt(mound, home.seed, this.#colony.shown(home.part) ?? 0).p) : spot(road.onFloor(0), 0.2);
     return { ...at, near: 26, pace: 110, rest: 0.9, bow: 0.9, done: () => { this.load = null; job.laid = true; this.#colony.lay(job); } };
   }
