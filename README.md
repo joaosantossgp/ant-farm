@@ -25,10 +25,12 @@ npm --prefix ui ci
 npm --prefix ui run build
 Copy-Item config.example.json config.local.json
 git config core.hooksPath .githooks
+git config user.email ID+LOGIN@users.noreply.github.com
 ```
 
-The last line turns on the rules of the repository before each commit, and the look for private names before each
-push, in every worktree whose branch has the folder `.githooks`. Every check runs on GitHub, for each pull request.
+`core.hooksPath` turns on the rules of the repository before each commit, and the look for private names and
+personal addresses before each push, in every worktree whose branch has the folder `.githooks`. In the last
+line put your own ID and LOGIN: it is the address GitHub gives you to hide yours (github.com/settings/emails). Every check runs on GitHub, for each pull request.
 
 Fill in two files that git ignores:
 
@@ -51,3 +53,9 @@ the window, Ctrl+Alt+D enters and leaves dev mode, where a replay can be started
 The last one opens no window: it says what each project of the config lacks.
 
 Rules for changing the code: [AGENTS.md](AGENTS.md).
+
+## Use by others
+
+The code is here to be read. It has no licence for now, so all rights are reserved: ask before you do more
+than GitHub's terms let anyone do, which is to view it and fork it there. The letter and the icons are of others,
+with their own licences in `ui/public/fonts/LICENSES.md`.

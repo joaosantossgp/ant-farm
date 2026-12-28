@@ -53,6 +53,17 @@ class Push(unittest.TestCase):
         first = self.commits()[1]
         self.assertEqual(self.found(), [f"b.md: term of line 2, in commit {first}"])
 
+    def test_a_personal_address_is_found_in_who_wrote_a_commit_and_in_who_applied_it(self):
+        ours = "1+someone@users.noreply.github.com"
+        self.git("-c", f"user.email={ours}", "commit", "-q", "--allow-empty", "-m", "clean")
+        self.publish()
+        self.git("-c", f"user.email={ours}", "commit", "-q", "--allow-empty", "-m", "clean too")
+        self.assertEqual(private_names.find_addresses(self.root, [(self.git("rev-parse", "HEAD"), "x")]), [])
+        self.git("commit", "-q", "--allow-empty", "--author", f"t <{ours}>", "-m", "applied by a person")
+        found = private_names.find_addresses(self.root, [(self.git("rev-parse", "HEAD"), "x")])
+        self.assertEqual(len(found), 1)
+        self.assertNotIn("example.com", found[0])  # the output may be published
+
     def test_messages_file_names_and_the_name_of_the_branch(self):
         self.commit("start", {"a.md": "one"})
         self.publish()

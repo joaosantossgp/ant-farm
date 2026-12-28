@@ -34,7 +34,7 @@ From the root. Setup and how to open the window: `README.md`.
 
 ## Hard rules
 
-1. **This repository is meant to be public.** No name, path, issue title, log, e-mail or
+1. **This repository is public.** No name, path, issue title, log, e-mail or
    script of a followed project in any file git does not ignore, tests and docs included.
    What is specific goes in `config.local.json`. Examples and fixtures are invented and
    say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
