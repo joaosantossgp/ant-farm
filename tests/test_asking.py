@@ -89,6 +89,11 @@ class Asking(unittest.TestCase):
         self.assertEqual(asking.lacks([QUESTION, QUESTION | {"why": "", "what": ""}, QUESTION | {"what": ""}]), ["what", "why"])
         self.assertEqual(asking.lacks(None), [*asking.PARTS, "recommended", "seen"])
 
+    def test_the_example_the_drivers_copy_is_whole(self):
+        text = (Path(__file__).resolve().parents[1] / "docs" / "driver.md").read_text(encoding="utf-8")
+        start = text.index('{"text": "Qual cor')
+        self.assertEqual(asking.wrong(json.loads(text[start:text.index("\n\n", start)])), [])
+
 
 if __name__ == "__main__":
     unittest.main()
