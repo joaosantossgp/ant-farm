@@ -81,9 +81,12 @@ class Habits(Shared):
 
     def test_the_lists_are_the_ones_of_the_app(self):
         self.assertCountEqual(habits.METHODS, [name for name, _ in inspect.getmembers(window.Api, inspect.isfunction) if not name.startswith("_")])
-        bridge = (Path(__file__).parents[1] / "ui/src/lib/bridge.ts").read_text(encoding="utf-8")
-        refusal = bridge.split("type Refusal =")[1].split("export type Act ")[0]
+        ui = Path(__file__).parents[1] / "ui/src"
+        refusal = (ui / "lib/bridge.ts").read_text(encoding="utf-8").split("type Refusal =")[1].split("export type Act ")[0]
         self.assertCountEqual(habits.CODES, {code for codes in re.findall(r"code: ([^;}]+)", refusal) for code in re.findall(r'"(\w+)"', codes)})
+        home = (ui / "screens/Home.tsx").read_text(encoding="utf-8").split("const [open, setOpen] = useState<")[1].split(">(")[0]
+        nest = (ui / "screens/NestBar.tsx").read_text(encoding="utf-8").split("export type PanelName =")[1].split(";")[0]
+        self.assertCountEqual(habits.PANELS, re.findall(r'"(\w+)"', home + nest))
 
     def test_what_is_older_than_90_days_goes_at_the_next_note(self):
         for ago in (91, 90, 0):

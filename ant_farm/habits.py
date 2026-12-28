@@ -20,9 +20,9 @@ from pathlib import Path
 from ant_farm import failures, kept, shared
 
 KEEP = timedelta(days=90)
-# What can be `open` in ui/src/screens/Home.tsx.
+# A test compares the three lists with the app: what can be `open` in ui/src/screens/Home.tsx,
 PANELS = ("delivered", "ideas", "limit", "list", "management", "part", "plans", "queue", "reports", "search", "settings", "tasks", "waiting")
-# The codes of `Refusal` in ui/src/lib/bridge.ts, and the methods of `Api` in __main__.py: a test compares both.
+# the codes of `Refusal` in ui/src/lib/bridge.ts, and the methods of `Api` in __main__.py.
 CODES = ("asking", "asks", "cannot_start", "changed", "disk", "driver_died", "driver_refused", "from_fork", "github", "held", "limit_far", "merged",
          "no_driver", "no_session", "no_text", "not_green", "not_held", "not_in_queue", "not_open", "not_ready", "not_running", "not_sent", "not_waiting",
          "opening", "other_act", "other_session", "other_version", "over", "pr_closed", "replay", "run_unreadable", "running", "said_no",
