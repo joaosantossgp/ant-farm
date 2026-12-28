@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { LEGS } from "../ui/src/depth/body.ts";
-import { END, long, place, point, sub, type V3 } from "../ui/src/depth/cave.ts";
+import { END, LIP, long, place, point, sub, type V3 } from "../ui/src/depth/cave.ts";
 import { Swarm, type Ant } from "../ui/src/depth/swarm.ts";
 
 const DT = 1 / 60, colors = [[200, 100, 60], [90, 90, 90]];
@@ -21,6 +21,7 @@ for (const count of [8, 30]) test(`${count} ants: feet hold the ground, nobody g
       assert.ok(f.p.every(Number.isFinite) && a.at.every(Number.isFinite));
     }));
     for (const a of swarm.ants) for (const b of swarm.ants) if (a.seed < b.seed && a.d > 120 && b.d > 120) { const n = nearness(a, b); pairs++; worst = Math.min(worst, n); if (n < 0.75) inside++; }
+    for (const a of swarm.ants) assert.ok(a.d > LIP - 50 || a.up[1] < -0.7, `upside down at ${a.d.toFixed(0)}, ${a.v.toFixed(2)}`);
     for (const a of swarm.ants) assert.ok(a.d >= 0 && a.d <= END && a.v > 0 && a.v < 0.7);
   });
   assert.ok(held > 1000); assert.ok(slid < 0.01, `a foot on the ground slid ${slid}`);

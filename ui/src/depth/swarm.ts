@@ -16,6 +16,9 @@ const PACE: Record<Kind, number> = { scout: 104, carrier: 98, soldier: 60, garde
 /** Out of the window, by the ground. */
 const AWAY = 30;
 
+/** How far up the wall they go. The ground outside ends at 0.5, and the sheet comes back from there. */
+const highest = (d: number) => lerp(0.42, 0.61, soft(d, LIP + 20, LIP + 140));
+
 type Goal = { d: number; v: number; rest: number; bow: number; done?: () => void; near?: number };
 
 export class Ant {
@@ -61,7 +64,7 @@ export class Ant {
   }
   #near(x: number, y: number): [d: number, v: number] {
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw), { perD, perV } = this.place;
-    return [clamp(this.d + (x * c - y * s) / perD, 0, END - 8), clamp(this.v + (x * s + y * c) / perV, 0.012, 0.95)];
+    return [clamp(this.d + (x * c - y * s) / perD, 0, END - 8), clamp(this.v + (x * s + y * c) / perV, 0.012, this.d < LIP + 40 ? 0.47 : 0.95)];
   }
   #foothold(leg: number, ahead: number): V3 { const [x, y] = LEGS[leg].rest; return point(...this.#near(x * this.size + ahead, y * this.size)); }
   #frame(k: number): void {
@@ -78,7 +81,7 @@ export class Ant {
   walk(dt: number, turned: number): void {
     const { perD, perV } = this.place, S = this.size, went = this.speed * dt;
     this.d = clamp(this.d + (went * Math.cos(this.yaw)) / perD, AWAY, LAST);
-    this.v = clamp(this.v + (went * Math.sin(this.yaw)) / perV, 0.05, 0.62);
+    this.v = clamp(this.v + (went * Math.sin(this.yaw)) / perV, 0.05, highest(this.d));
     this.place = place(this.d, this.v);
     this.#frame(nearing(dt, 9));
     const down = this.load === "leaf" ? DOWN_LOADED : DOWN, late = LEGS.some((_, i) => long(sub(this.feet[i].p, this.#foothold(i, 0))) > STEP * 0.62 * S), hangs = this.feet.some((f) => f.up);
@@ -251,7 +254,7 @@ export class Swarm {
         const { along, over, perD, perV } = o.place, push = Math.min(most, room * 0.5) * share * sign, w = unit(best), side = dot(w, over);
         // to the side rather than back and forth
         o.d = clamp(o.d + (push * dot(w, along) * 0.7) / perD, AWAY, LAST);
-        o.v = clamp(o.v + (push * (Math.abs(side) < 0.35 ? (b.v >= a.v ? 0.8 : -0.8) : side)) / perV, 0.05, 0.6);
+        o.v = clamp(o.v + (push * (Math.abs(side) < 0.35 ? (b.v >= a.v ? 0.8 : -0.8) : side)) / perV, 0.05, highest(o.d));
       }
     }
   }
