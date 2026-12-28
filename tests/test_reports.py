@@ -174,7 +174,7 @@ class Form(unittest.TestCase):
 
     def test_no_line_is_lost_and_only_one_broken_by_hand_is_joined(self):
         part = "One\ntwo\n\n- a\n  b\n- c\n\n### Custo\n\nLow.\n\n### Pergunta\n\nWhich?\n\n### Pergunta\n\nAgain?"
-        rest = "## More\nx\n```\na\nb\n```\nafter\n| a |\n| b |\nend  \nnew\n1. one\n2. two\n---\n> said"
+        rest = "## More\nx\n```\na\nb\n```\nafter\n| a |\n| b |\nend  \nnew\n1. one\n2. two\n---\n> said\n* * *\nunder\n===\nlast"
         title, sections, inside, outside = reports._headings(f"Before\n# T\n## Em português, para decidir\n{part}\n{rest}\n# Another")
         self.assertEqual((title, sections), ("T", {"pergunta": ["", "Which?", ""]}))
         self.assertEqual("\n".join(inside), "One two\n\n- a b\n- c\n\n### Custo\n\nLow.\n\n### Pergunta\n\nAgain?")

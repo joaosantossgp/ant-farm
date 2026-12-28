@@ -133,7 +133,7 @@ def _headings(text: str) -> tuple[str | None, dict[str, list[str]], list[str], l
             lines[-1] += f" {line.strip()}"
         else:
             lines.append(line)
-        goes_on = not fence and bool(line.strip()) and not line.lstrip().startswith(("#", "|", "```", "~~~")) and not line.endswith("  ")
+        goes_on = not fence and bool(line.strip().strip("-*_= ")) and not line.lstrip().startswith(("#", "|", "```", "~~~")) and not line.endswith("  ")
     return title, sections, part, rest
 
 
