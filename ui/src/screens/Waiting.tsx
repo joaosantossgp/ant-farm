@@ -1,24 +1,36 @@
-import type { Land } from "@/lib/bridge";
-import { agoOf, staleOf, unreadOf, waitOf } from "@/lib/projects";
-import { aboutOf, unknownOf, waitingOf } from "@/lib/waiting";
+import { Segments } from "@/components/Segments";
+import type { Act, Deed, Land } from "@/lib/bridge";
+import { agoOf, staleOf, unreadOf } from "@/lib/projects";
+import { isReady, KINDS, shortOf } from "@/lib/request";
+import { aboutOf, keyOf, unknownOf, waitingOf, type Waiting } from "@/lib/waiting";
 
+import { Desk } from "./Desk";
 import { Corner } from "./Limits";
 import { Empty, Item } from "./NestBar";
 
-const SIGN = { question: "thought", green: "check", stopped: "alert", label: "bell" } as const;
 const NAMES = new Intl.ListFormat("pt-BR");
 
-type Props = { projects: Land[]; now: Date; onTask: (project: number, issue: number) => void; onClose: () => void };
+type Props = {
+  projects: Land[]; now: Date; onTask: (project: number, issue: number) => void; onClose: () => void;
+  /** Whether requests open on the "Mesa", and not in their place. */
+  desk: boolean; onDesk: (desk: boolean) => void;
+  later: ReadonlySet<string>; onLater: (one: Waiting) => void;
+  acts: Act[]; unread: string | null; onAct: (project: number, issue: number, deed: Deed) => Promise<Act>; onAway: (project: number) => void;
+};
 
-/** Everything that waits for the person, in all the projects, and about how long it takes. A click opens the card of the task, where it is answered. */
-export function WaitingPanel({ projects, now, onTask, onClose }: Props) {
-  const all = waitingOf(projects), unknown = unknownOf(projects);
+/** Everything that waits for the person, in all the projects, and about how long it takes: a list whose click opens each in its place, or the "Mesa". */
+export function WaitingPanel({ projects, now, onTask, onClose, desk, onDesk, later, onLater, ...rest }: Props) {
+  const all = waitingOf(projects), unknown = unknownOf(projects), ready = all.filter(({ wait }) => isReady(wait)), dark = all.length - ready.length;
+  const where = <Segments label="Onde abrir os pedidos" value={desk ? "desk" : "place"} onChange={(to) => onDesk(to === "desk")} options={[{ value: "place", label: "No lugar" }, { value: "desk", label: "Mesa" }]} />;
+  const lost = unknown.length ? `Nem tudo foi lido em ${NAMES.format(unknown.map(({ name }) => name))}: não se sabe o que mais espera lá` : null;
+  if (desk) return <Desk all={all} lands={projects} now={now} later={later} onLater={onLater} onClose={onClose} unknown={lost} {...rest}>{where}</Desk>;
   return (
     <Corner label="O que espera você" onClose={onClose}>
-      <h2 className="flex items-baseline justify-between gap-[0.8rem] text-name font-semibold">O que espera você<small className="text-note font-normal text-soft">{aboutOf(all)}</small></h2>
-      {all.length ? <div>{all.map(({ land, wait }) => <Item key={`${land.index} ${wait.issue}`} icon={SIGN[wait.kind]} title={waitOf(wait)} beside={wait.since ? agoOf(wait.since, now) : "sem data"} note={land.name} onOpen={() => onTask(land.index, wait.issue)} />)}</div>
+      <div className="flex items-center justify-between gap-[0.8rem]"><h2 className="text-name font-semibold">O que espera você</h2>{where}</div>
+      {all.length ? <p className="text-note text-soft">{[ready.length ? `${ready.length} para decidir, ${aboutOf(ready)}` : "Nenhum pronto para decidir", dark ? `${dark} sem explicação` : ""].filter(Boolean).join(" · ")}</p> : null}
+      {all.length ? <div>{all.map((one) => <Item key={keyOf(one)} icon={KINDS[one.wait.questions[0]?.kind ?? one.wait.kind].icon} look={isReady(one.wait) ? "text-need" : undefined} title={shortOf(one.wait)} beside={one.wait.since ? agoOf(one.wait.since, now) : "sem data"} note={`${one.land.name}${isReady(one.wait) ? "" : ", falta explicação"}`} onOpen={() => onTask(one.land.index, one.wait.issue)} />)}</div>
         : unknown.length < projects.length ? <Empty>Nada espera você agora</Empty> : null}
-      {unknown.length ? <p className="border-t border-rule pt-[0.6rem] text-note text-soft" title={unknown.map((land) => `${land.name}: ${[unreadOf(land), staleOf(land, now)].filter(Boolean).join(". ")}`).join("\n")}>{`Nem tudo foi lido em ${NAMES.format(unknown.map(({ name }) => name))}: não se sabe o que mais espera lá`}</p> : null}
+      {lost ? <p className="border-t border-rule pt-[0.6rem] text-note text-soft" title={unknown.map((land) => `${land.name}: ${[unreadOf(land), staleOf(land, now)].filter(Boolean).join(". ")}`).join("\n")}>{lost}</p> : null}
     </Corner>
   );
 }

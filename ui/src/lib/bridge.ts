@@ -7,8 +7,8 @@ import type { Look } from "./look";
 
 /** How the person likes the page: only what was chosen is there. Both maps are by the `repo` of a project, and a change
  * names only the projects that change. `stars`: false takes away the star a project has without a choice. `soils`: a key of
- * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. */
-export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean }>;
+ * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. `desk`: true opens what waits for the person on the "Mesa", and not in its place. */
+export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean; desk: boolean }>;
 
 /** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through. */
 export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string };

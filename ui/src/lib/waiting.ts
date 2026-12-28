@@ -5,13 +5,16 @@ type Wait = Land["waits"][number];
 /** One thing that waits for the person, and about how many minutes it takes. */
 export type Waiting = { land: Land; wait: Wait; minutes: number };
 
-/** What can be settled with a click first, then what is ready and waits for a yes, what stopped, and the rest. */
-const rankOf = ({ kind, questions }: Wait) => (questions.length && questions.every(({ options }) => options.length) ? 0 : kind === "green" ? 1 : kind === "stopped" ? 2 : 3);
+/** One of all the projects, as it waits now: one that asks again is another. */
+export const keyOf = ({ land, wait }: Pick<Waiting, "land" | "wait">) => `${land.repo} ${wait.issue} ${wait.since}`;
+
+/** What explains itself first. In that, what can be settled with a click, then what is ready and waits for a yes, what stopped, and the rest. */
+const rankOf = ({ kind, questions, lacks }: Wait) => (lacks.length ? 4 : 0) + (questions.length && questions.every(({ options }) => options.length) ? 0 : kind === "green" ? 1 : kind === "stopped" ? 2 : 3);
 
 const WORDS_A_MINUTE = 180, LEAST = 0.5;
 /** Of what has no question to count the words of. shortcut: chosen by hand, until how long an answer takes is measured. */
 const FIXED: Record<Wait["kind"], number> = { question: 2, green: 2, stopped: 3, label: 2 };
-function minutesFor({ kind, questions }: Wait): number {
+export function minutesFor({ kind, questions }: Wait): number {
   if (!questions.length) return FIXED[kind];
   const text = questions.flatMap(({ text, options }) => [text, ...options.flatMap(({ name, meaning }) => [name, meaning])]).join(" ");
   return Math.max(LEAST, (text.match(/\S+/g)?.length ?? 0) / WORDS_A_MINUTE);

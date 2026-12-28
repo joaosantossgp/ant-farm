@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { Icon } from "@/components/Icon";
+import { Key, OutlineButton } from "@/components/OutlineButton";
+import { useFocusBack } from "@/components/useFocusBack";
+import type { Act, Deed, Land } from "@/lib/bridge";
+import { agoOf } from "@/lib/projects";
+import { isReady, KINDS, shortOf } from "@/lib/request";
+import { useBoard } from "@/lib/usePoll";
+import { aboutOf, keyOf, type Waiting } from "@/lib/waiting";
+
+import { Task } from "./Task";
+
+type Props = {
+  all: Waiting[]; lands: Land[]; now: Date;
+  /** The ones left for later, by `keyOf`. */
+  later: ReadonlySet<string>; onLater: (one: Waiting) => void;
+  acts: Act[]; unread: string | null; onAct: (project: number, issue: number, deed: Deed) => Promise<Act>; onAway: (project: number) => void;
+  onClose: () => void;
+  /** What nobody knows, and the choice of where requests open. */
+  unknown: ReactNode; children: ReactNode;
+};
+
+/** "Mesa": everything that waits on one side, and the open one large beside it. The same card as beside the nest. */
+export function Desk({ all, lands, now, later, onLater, acts, unread, onAct, onAway, onClose, unknown, children }: Props) {
+  const ref = useRef<HTMLElement>(null), [chosen, setChosen] = useState<string | null>(null);
+  useFocusBack(ref);
+  const groups = [
+    { name: "Prontos para decidir", list: all.filter((one) => isReady(one.wait) && !later.has(keyOf(one))) },
+    { name: "Falta explicação", list: all.filter((one) => !isReady(one.wait) && !later.has(keyOf(one))) },
+    { name: "Ficaram para depois", list: all.filter((one) => later.has(keyOf(one))) },
+  ].filter(({ list }) => list.length), order = groups.flatMap(({ list }) => list);
+  const at = Math.max(0, order.findIndex((one) => keyOf(one) === chosen)), one = order[at] as Waiting | undefined;
+  const [{ answer }] = useBoard(one?.land.index ?? null, null), board = answer?.error === null && answer.repo === one?.land.repo ? answer : null;
+  const go = (to: number) => { if (order.length) setChosen(keyOf(order[(to + order.length) % order.length])); };
+  useEffect(() => { // the order can change while the person reads: the one on screen stays
+    if (one && chosen !== keyOf(one)) setChosen(keyOf(one));
+  }, [one, chosen]);
+  const onKey = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); return onClose(); }
+    if (event.ctrlKey || event.altKey || event.metaKey || (event.target instanceof HTMLElement && event.target.matches("input, textarea"))) return;
+    const choice = /^[1-9]$/.test(event.key) ? ref.current!.querySelectorAll<HTMLButtonElement>("[data-choice]")[Number(event.key) - 1] : null, by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (choice) choice.focus(); // and Enter is the click of the person
+    else if (by) go(at + by);
+    else return;
+    event.preventDefault();
+  };
+  return (
+    <section ref={ref} tabIndex={-1} aria-label="O que espera você" onKeyDown={onKey} className="part absolute inset-0 z-30 grid grid-cols-[21rem_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] bg-ground outline-none!">
+      <header className="col-span-2 flex items-center gap-[1rem] border-b border-rule px-screen py-[0.5rem]">
+        <OutlineButton icon="arrow-left" hotkey="Esc" onClick={onClose}>Voltar</OutlineButton>
+        <h2 className="text-lead font-semibold">O que espera você</h2>
+        <p className="min-w-0 flex-1 truncate text-soft">{unknown}</p>{children}
+      </header>
+      <nav aria-label="Pedidos" className="scroll-thin flex min-h-0 flex-col gap-[0.15rem] overflow-y-auto border-r border-rule bg-sky p-[0.6rem]">
+        {groups.map(({ name, list }) => (
+          <div key={name} className="grid gap-[0.15rem] pb-[0.6rem]">
+            <h3 className="flex justify-between px-[0.6rem] py-[0.3rem] text-note text-soft"><span>{name}: {list.length}</span><span>{name === "Prontos para decidir" ? aboutOf(list) : ""}</span></h3>
+            {list.map((item) => (
+              <button key={keyOf(item)} type="button" aria-current={item === one || undefined} title={item.wait.title ?? undefined} onClick={() => setChosen(keyOf(item))} className="flex items-start gap-[0.6rem] rounded-control border border-transparent px-[0.6rem] py-[0.4rem] text-left hover:bg-wash aria-[current]:border-hot aria-[current]:bg-chosen">
+                <Icon name={KINDS[item.wait.questions[0]?.kind ?? item.wait.kind].icon} className="mt-[0.1em] shrink-0 text-need" />
+                <span className="min-w-0 flex-1"><b className="line-clamp-2 font-semibold">{shortOf(item.wait)}</b><small className="block truncate text-note text-soft">{item.land.name}{item.wait.since ? `, ${agoOf(item.wait.since, now)}` : ""}</small></span>
+              </button>
+            ))}
+          </div>
+        ))}
+        {order.length ? <p className="mt-auto flex flex-wrap items-center gap-[0.4rem] px-[0.6rem] pt-[0.6rem] text-note text-soft"><Key>1</Key><Key>2</Key> escolhe, <Key>Enter</Key> responde, <Key>↓</Key> o próximo</p> : null}
+      </nav>
+      {one ? <Task key={keyOf(one)} big land={one.land} lands={lands} board={board} issue={one.wait.issue} now={now} acts={acts} unread={unread} onAct={(issue, deed) => onAct(one.land.index, issue, deed)} onAway={() => onAway(one.land.index)} onLater={order.length > 1 ? () => { onLater(one); go(at + 1); } : undefined} />
+        : <p className="grid place-items-center text-lead text-soft">Nada espera você agora</p>}
+    </section>
+  );
+}

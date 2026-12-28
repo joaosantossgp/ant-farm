@@ -112,7 +112,7 @@ function Question({ research, question, kept, now, onAnswer }: { research: Resea
   return (
     <>
       <h3 className="select-text whitespace-pre-line text-[1.5rem]/[1.25] font-semibold wrap-anywhere">{question.text}</h3>
-      <Options question={question} picked={chosen} whole onPick={(name) => setPicked(name === chosen ? null : name)} />
+      <Options question={question} picked={chosen} onPick={(name) => setPicked(name === chosen ? null : name)} />
       {question.why ? <Said>{question.why}</Said> : null}
       {answer ? <p role="status" className="flex items-start gap-[0.5rem] wrap-anywhere"><Icon name="check" className="mt-[0.05em] shrink-0" /><span>{answer.by === "agent" ? "Um agente anotou" : "Você respondeu"}: {answer.variant}<span className="text-soft">, {agoOf(answer.picked_at, now)}</span></span></p> : null}
       {kept.failed ? <Failed says="O que você já respondeu não pôde ser lido" why={kept.failed} /> : null}

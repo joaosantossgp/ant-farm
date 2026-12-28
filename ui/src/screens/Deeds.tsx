@@ -5,8 +5,11 @@ import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusKept } from "@/components/useFocusBack";
 import { actOf, follow, isOpen, lastOfTask, limitedOf, oneClick, wentOn, type Mine, type Told } from "@/lib/acts";
 import type { Act, Board, Deed, Land } from "@/lib/bridge";
-import { decideRest, EMPTY, isAnswered, isOlder, move, placeOf, saidOf, textOf, write as writeWords, type Draft } from "@/lib/interview";
+import { EXPLAIN, type Ask, type Choice } from "@/lib/request";
+import { decideRest, EMPTY, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write as writeWords, type Draft } from "@/lib/interview";
 import { agoOf, type stateOfTask } from "@/lib/projects";
+
+import { Choices } from "./Request";
 
 type Wait = Land["waits"][number];
 /** Of one task: what was written, the act that waits for Python to answer, what the last one got, the last that has nothing more to say, and
@@ -48,8 +51,10 @@ type Props = {
   wait?: Wait;
   /** Nothing keeps it from starting. */
   ready: boolean;
-  /** What the pull request changes is on the card. */
-  shown: boolean;
+  /** What it asks, when it waits. */
+  ask: Ask | null;
+  big: boolean;
+  tight: number;
   /** It is the next one already. */
   first: boolean;
   acts: Act[];
@@ -83,8 +88,8 @@ export function Ended({ land, lands, board, issue, acts, now, done = false }: Pi
 }
 
 /** What the person can do with a task, and what became of the last thing they did. Only a click does any of it. */
-export function Deeds({ land, lands, issue, state, wait, ready, shown, first, acts, unread, writing: { draft, write }, now, onAct, children }: Props) {
-  const [asks, setAsks] = useState(false), id = idOf(land, issue), { busy, failed, over, ...before } = useKept(id), holder = useRef<HTMLDivElement>(null);
+export function Deeds({ land, lands, issue, state, wait, ask, big, tight, ready, first, acts, unread, writing: { draft, write }, now, onAct, children }: Props) {
+  const [asks, setAsks] = useState(false), [sure, setSure] = useState<string | null>(null), id = idOf(land, issue), { busy, failed, over, ...before } = useKept(id), holder = useRef<HTMLDivElement>(null);
   useFocusKept(holder);
   const moment = [state, wait?.since, before.mine?.act.kind === "first" && first].join(" "), mine = before.mine && follow(before.mine, acts, moment, wait?.since);
   const act = lastOfTask(acts, land.index, issue, mine?.act ?? null, before.mine && !mine ? before.mine.act.id : over), told = act && !(act.state === "done" && act.kind === "start" && state === "runs") ? actOf(act, lands, land.index) : null, open = act !== null && isOpen(act);
@@ -107,12 +112,24 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
   }, [ended?.id]); // eslint-disable-line
 
   const text = wait ? textOf(draft, wait) : null, place = wait ? placeOf(draft, wait) : 0, last = !wait || place >= wait.questions.length - 1, rest = wait && decideRest(draft, wait);
-  const green = wait?.kind === "green", canAnswer = wait && (wait.conversation === null || land.can_start), writes = canAnswer && !open && (!green || asks);
+  const green = wait?.kind === "green", canAnswer = wait && (wait.conversation === null || land.can_start), typed = wait ? saidOf(draft, wait)[place].text : "", writes = canAnswer && !open && (Boolean(wait.questions.length) || asks || Boolean(typed));
   const older = wait !== undefined && isOlder(draft, wait);
-  const answer = (of = draft.of) => {
-    if (!text || !wait || busy) return;
-    const { conversation, since } = of ?? wait;
-    send({ kind: "answer", text, conversation, since });
+  const say = (words: string | null, of: Pick<Wait, "conversation" | "since">) => { if (words && !busy) send({ kind: "answer", text: words, conversation: of.conversation, since: of.since }); };
+  const answer = (of = draft.of) => { if (wait) say(text, of ?? wait); };
+  /** One click on an option answers, when it is the only question, nothing was written beside it and it can be undone by another answer. */
+  const choose = (name: string) => {
+    const one = wait!.questions.length === 1 && !typed.trim() && !older, next = one && saidOf(draft, wait!)[0].picked === name ? draft : pick(draft, wait!, name); // the same click again, after one that did not go
+    write(next);
+    if (one) say(textOf(next, wait!), wait!);
+  };
+  const onPick = ({ does, name }: Choice) => {
+    if (!wait || busy) return;
+    if (does === "let_in") send({ kind: "let_in", pr: wait.pr!, commit: wait.commit! });
+    else if (does === "go_on") send({ kind: "start" });
+    else if (does === "explain") say(EXPLAIN, wait);
+    else if (does !== "option") setAsks(true);
+    else if (ask!.kind === "final") setSure(name);
+    else choose(name);
   };
   const next = () => { if (wait && isAnswered(draft, wait)) write(move(draft, wait, 1)); };
   const off = busy !== null, starts = !open && land.can_start && (state === "failed" || state === "queued" && ready || wait?.kind === "stopped" && !text), limited = starts ? limitedOf(land, now) : null;
@@ -121,10 +138,14 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
       {told && act ? <Came act={act} told={told} now={now} /> : null}
       {failed?.moment === moment ? <p role="alert" title={failed.why} className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Não deu para pedir</p> : null}
       {unread ? <p title={unread} className="flex items-start gap-[0.5rem] text-note text-bad"><Icon name="alert" className="shrink-0" />O que você já pediu não pôde ser lido</p> : null}
-      {writes && older ? <p role="status" className="flex items-start gap-[0.5rem] text-bad"><Icon name="alert" className="mt-[0.05em] shrink-0" />{wait.questions.length > 1 ? "As perguntas agora são outras. Confira o que você respondeu" : wait.questions.length ? "A pergunta agora é outra. Confira o que você escreveu" : "Mudou desde que você começou a escrever. Confira"}</p> : null}
-      {writes ? (
+      {writes && older ? <p role="status" className="flex items-start gap-[0.5rem] text-bad"><Icon name="alert" className="mt-[0.05em] shrink-0" />{wait.questions.length > 1 ? "As perguntas agora são outras. Confira o que você respondeu" : wait.questions.length ? "A pergunta agora é outra. Confira o que você escreveu" : "O pedido mudou enquanto você escrevia. Leia de novo. Se a resposta ainda vale, mande assim mesmo"}</p> : null}
+      {!ask || open && !wait!.questions.length ? null : sure ? (
+        <div role="alert" className="grid gap-[0.6rem] rounded-control border border-bad p-[0.9rem]"><p><b className="font-semibold">{sure}</b>: isto não tem volta. É isso mesmo?</p>
+          <div className="flex items-center gap-[1rem]"><OutlineButton autoFocus onClick={() => setSure(null)}>Não fazer</OutlineButton><Quiet onClick={() => { setSure(null); choose(sure); }}>Fazer: {sure}</Quiet></div></div>
+      ) : asks || typed && !wait!.questions.length ? null : <Choices ask={ask} of={{ project: land.index, issue }} picked={wait ? saidOf(draft, wait)[place].picked : null} big={big} tight={tight} held={off || open} after={limited?.when} onPick={onPick} />}
+      {writes && !sure ? (
         <textarea
-          value={saidOf(draft, wait)[place].text} aria-label="Resposta" placeholder={green ? "O que mudar" : wait.questions[place]?.options.length ? "Ou escreva" : "Escreva a resposta"} rows={1} spellCheck={false} disabled={off} autoFocus={green}
+          value={saidOf(draft, wait)[place].text} aria-label="Resposta" placeholder={green ? "O que mudar" : wait.questions.length ? "Ou escreva outra resposta" : "Escreva a resposta"} rows={1} spellCheck={false} disabled={off} autoFocus={asks}
           onChange={(event) => write(writeWords(draft, wait, event.target.value))}
           onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.blur(); } else if (event.key === "Enter" && event.ctrlKey) { event.preventDefault(); if (event.repeat) return; if (!last) next(); else if (!older) answer(); } }}
           className="scroll-thin field-sizing-content max-h-[9rem] min-h-field w-full resize-none rounded-control border border-edge bg-transparent px-[0.9rem] py-[0.7rem] placeholder:text-soft focus:border-hot focus:outline-none!"
@@ -134,16 +155,14 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
       {limited ? <p className="text-note text-soft">{limited.says}</p> : null}
       <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem] empty:hidden">
         {/* Each its own key: Enter held down on one must not press the other. */}
-        {!writes ? null : last ? <Main key="send" icon="arrow-right" disabled={off || !text || older} title="Ctrl+Enter" onClick={() => answer()}>Responder</Main> : <Main key="next" icon="arrow-right" disabled={off || !isAnswered(draft, wait)} title="Ctrl+Enter" onClick={next}>Próxima</Main>}
-        {writes && rest ? <Quiet disabled={off} onClick={() => write(rest)}>Decidir o resto</Quiet> : null}
+        {!writes || sure || wait.questions.length === 1 && !typed.trim() && !older ? null : last ? <Main key="send" icon="arrow-right" disabled={off || !text || older} title="Ctrl+Enter" onClick={() => answer()}>Responder</Main> : <Main key="next" icon="arrow-right" disabled={off || !isAnswered(draft, wait)} title="Ctrl+Enter" onClick={next}>Próxima</Main>}
+        {writes && !sure && rest ? <Quiet disabled={off} onClick={() => write(rest)}>Decidir o resto</Quiet> : null}
         {act?.state === "sent" && act.why.code === "waits_driver" && land.can_start ? <Quiet disabled={off} onClick={() => send({ kind: "again", act: act.id })}>Tentar agora</Quiet> : null}
         {writes && older && last && text ? <Quiet disabled={off} onClick={() => { write({ ...draft, of: wait }); answer(wait); }}>Mandar assim mesmo</Quiet> : null}
         {open && told?.line && act.kind !== "answer" ? <Quiet disabled={off} onClick={() => send({ kind: "stop" }, act)}>Tirar da vez</Quiet> : null}
+        {writes && !wait.questions.length ? <Quiet disabled={off} onClick={() => { setAsks(false); write(EMPTY); }}>Voltar</Quiet> : null}
         {open || !land.can_start ? null : (
           <>
-            {green && !asks ? <>{shown && wait.pr && wait.commit ? <Main icon="check" disabled={off} onClick={() => send({ kind: "let_in", pr: wait.pr!, commit: wait.commit! })}>Pode entrar</Main> : null}<Quiet disabled={off} onClick={() => setAsks(true)}>Pedir mudança</Quiet></> : null}
-            {green && asks ? <Quiet disabled={off} onClick={() => setAsks(false)}>Voltar</Quiet> : null}
-            {wait?.kind === "stopped" && !text ? <Quiet disabled={off} onClick={() => send({ kind: "start" })}>Só continuar{limited?.when}</Quiet> : null}
             {state === "failed" ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Tentar de novo{limited?.when}</Main> : null}
             {state === "queued" && ready ? <Main icon="ant" disabled={off} onClick={() => send({ kind: "start" })}>Começar{limited?.when}</Main> : null}
           </>

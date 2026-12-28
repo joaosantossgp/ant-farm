@@ -18,7 +18,7 @@ const land = (index, more) => ({
   index, name: `P${index}`, repo: `example-org/p${index}`, about: null, driver: "idle", can_start: true, problem: null, cut: [], running: [], waits: [], failed: [], queued: 0, next: null, last: null, week: [], spent: { week: 0, week_share: 0, tasks: 0 }, usual: { minutes: null, week_share: null },
   github: { at: now.toISOString(), failed: null, why: null, reading: false }, ...more,
 });
-const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], conversation: "c1", commit: null, ...more });
+const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], request: null, lacks: [], returns: false, why: null, conversation: "c1", commit: null, ...more });
 const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
 const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
 const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, ...more });
@@ -37,7 +37,7 @@ test("what Python said after the card closed is there when it opens again", { sk
   const at = land(2, { waits: [wait()] });
   assert.doesNotMatch(card(at), /GitHub não respondeu/);
   keep(idOf(at, 5), { busy: "start" });
-  assert.match(card(at), /disabled=""[^>]*>Só continuar/); // and meanwhile it cannot be asked twice
+  assert.match(card(at), /disabled=""[^>]*>(?:(?!<button).)*Tentar de novo/s); // and meanwhile it cannot be asked twice
   keep(idOf(at, 5), { busy: null, mine: { act: act({ project: 2, state: "refused", why: { code: "github" } }), listed: false, moment: null } });
   assert.match(card(at), /O GitHub não respondeu, nada foi feito/);
 });
@@ -105,8 +105,8 @@ test("what was written for one question is not sent to the next without a word",
 test("a question of a task without a run has its options", { skip }, () => {
   const question = { text: "Keep the idea?\n\nIt is a blue door.", options: [{ name: "Aceitar", meaning: "It is made" }, { name: "Recusar", meaning: "It is closed" }], recommended: "Aceitar", why: null };
   const asks = wait({ kind: "question", questions: [question], conversation: null }), html = card(land(11, { can_start: false, driver: "none", waits: [asks] }));
-  assert.match(html, /Keep the idea\?.*Aceitar.*recomendada.*Recusar.*Responder/s);
-  assert.doesNotMatch(html, /Marcada para você|Pergunta 1 de|Próxima|Decidir o resto/);
+  assert.match(html, /Keep the idea\?.*Aceitar.*It is made.*Recomendada.*Recusar.*It is closed.*Ou escreva/s);
+  assert.doesNotMatch(html, /Marcada para você|Pergunta 1 de|Próxima|Decidir o resto|Responder/); // a click on an option is the answer
 });
 
 test("of several questions the card has one, and only the last one sends", { skip }, () => {
@@ -276,12 +276,12 @@ test("the ideas of a project: what became of each, and what was written stays wh
 });
 
 test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
-  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none })));
+  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none, desk: false, onDesk: none, later: new Set(), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
   const asks = wait({ kind: "question", questions: [{ text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null }] }), lost = land(2, { problem: "x" });
-  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você cerca de 4 min Blue or red? há 5 h P1 Parou: Paint sem data P0 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
-  assert.equal(panel(land(0)), "O que espera você Nada espera você agora");
-  assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
-  assert.equal(panel(lost), "O que espera você Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você No lugar Mesa 2 para decidir, cerca de 4 min Blue or red? há 5 h P1 Uma tarefa parou no meio. E agora? sem data P0 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+  assert.equal(panel(land(0)), "O que espera você No lugar Mesa Nada espera você agora");
+  assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você No lugar Mesa Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
+  assert.equal(panel(lost), "O que espera você No lugar Mesa Nem tudo foi lido em P2: não se sabe o que mais espera lá");
 });
 
 test("the panel of the work of a project: six lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {

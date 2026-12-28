@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { EXPLAIN, gapsOf, isReady, requestOf, shortOf } from "../ui/src/lib/request.ts";
 import { aboutOf, unknownOf, waitingOf } from "../ui/src/lib/waiting.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
-const wait = (issue, kind, since = null, ...questions) => ({ issue, title: null, kind, since, questions });
+const wait = (issue, kind, since = null, ...questions) => ({ issue, title: null, kind, since, questions, request: null, lacks: [], returns: false, why: null, conversation: "c1" });
 const ask = (words, options = [{ name: "Sim", meaning: "" }, { name: "Outra", meaning: "" }]) => ({ text: Array(words).fill("palavra").join(" "), options, recommended: null, why: null });
 const land = (index, waits, more) => ({ index, waits, problem: null, driver: "idle", cut: [], github: { at: "2030-01-08T10:00:00Z", failed: null }, ...more });
 const order = (...lands) => waitingOf(lands).map((one) => one.wait.issue);
@@ -15,7 +16,7 @@ const minutes = (...waits) => waitingOf([land(0, waits)]).map((one) => one.minut
 test("a question with options, then what is ready, what stopped, and the rest, of all the projects", () => {
   const [a, b] = [land(0, [wait(1, "label"), wait(2, "stopped"), wait(3, "question", null, ask(5))]), land(1, [wait(4, "question", null, ask(5, [])), wait(5, "green"), wait(6, "question")])];
   assert.deepEqual(order(a, b), [3, 5, 2, 1, 4, 6]);
-  assert.deepEqual(waitingOf(EXAMPLE).map((one) => `${one.land.name} ${one.wait.issue}`), ["Agenda 24", "Loja 38", "Receitas 98", "Agenda 21", "Mapa 9", "Jogo 2"]);
+  assert.deepEqual(waitingOf(EXAMPLE).map((one) => `${one.land.name} ${one.wait.issue}`), ["Receitas 98", "Agenda 24", "Loja 38", "Agenda 21", "Mapa 9", "Jogo 2"]); // the only whole one is first
 });
 
 test("in each kind the one that waits longest is first, by the instant and not by its letters, and an unknown one last", () => {
@@ -52,4 +53,45 @@ test("a broken ledger hides nothing that waits, unless something else was not re
   const lines = "The ledger has lines that cannot be read: line 3, 7", saved = "The saved runs cannot be listed: denied";
   const both = land(2, [], { problem: `${lines}; ${saved}` });
   assert.deepEqual(unknownOf([land(0, [], { problem: lines }), land(1, [], { problem: "The ledger could not be read: denied" }), both]), [both]);
+});
+
+// ---- What one request says
+
+const CAN = { start: true, letIn: true, answer: true }, ALL = ["what", "changes", "otherwise", "why", "recommended", "seen"];
+const whole = { what: "A porta da loja.", changes: "Ela fica azul.", otherwise: null, seen: false, pictures: [], kind: null, why: "Deu certo." };
+const names = ({ choices }) => choices.map(({ name, recommended }) => (recommended ? `*${name}` : name));
+
+test("one that explains nothing says what lacks, and the first thing to do is to ask for it", () => {
+  for (const kind of ["green", "stopped", "label"]) {
+    const ask = requestOf({ ...wait(1, kind), title: "Paint the door", lacks: ALL }, { can: CAN });
+    assert.deepEqual([names(ask)[0], ask.gaps, ask.time], ["*Pedir para explicar melhor", ["o que é isto", "o que muda para você", "o que recomenda"], "menos de 1 min"], kind);
+    assert.equal(names(ask).filter((name) => name.startsWith("*")).length, 1);
+    assert.ok(ask.reason && ask.otherwise && ask.why && !JSON.stringify(ask).includes("Paint the door"), kind); // a title in English is only in the details
+  }
+  assert.deepEqual([gapsOf(["a"]), gapsOf(["a", "b"]), gapsOf(["a", "b", "c"])], ["a", "a, nem b", "a, b, nem c"]);
+});
+
+test("a whole one recommends what its agent says, and offers only what the window can do", () => {
+  const green = { ...wait(1, "green"), request: { ...whole, recommended: "let_in" }, why: "it changes a screen; it deletes a.py" }, ask = requestOf(green, { can: CAN });
+  assert.deepEqual([names(ask), ask.why, ask.gaps, ask.time], [["*Pode entrar", "Pedir mudança"], "Deu certo.", [], "cerca de 2 min"]);
+  assert.equal(ask.reason, "Ela muda uma tela, e só você diz se ficou bom. Apaga um arquivo.");
+  assert.equal(ask.otherwise, "Fica pronta e guardada. Nada quebra.");
+  assert.deepEqual(names(requestOf(green, { can: { ...CAN, letIn: false } })), ["Pedir mudança"]);
+  assert.deepEqual(names(requestOf(green, { can: { start: false, letIn: false, answer: false } })), []);
+  assert.deepEqual(names(requestOf({ ...wait(1, "stopped"), request: { ...whole, recommended: "answer" } }, { can: CAN })), ["Tentar de novo", "*Responder"]);
+});
+
+test("a question has its options, and one in English is not its own title", () => {
+  const asked = { ...whole, text: "Qual cor?", options: [{ name: "Azul", meaning: "Igual", picture: "a.png" }, { name: "Verde", meaning: "Nova", picture: null }], recommended: "Azul", kind: "look" };
+  const one = { ...wait(1, "question", null, asked, { ...asked, text: "Onde?" }), title: "Paint" }, ask = requestOf(one, { can: CAN, place: 1 });
+  assert.deepEqual([ask.title, ask.kind, names(ask), ask.choices[0].picture], ["Onde?", "look", ["*Azul", "Verde"], "a.png"]);
+  const foreign = requestOf({ ...one, lacks: ["text"] }, { can: CAN });
+  assert.deepEqual([foreign.title, foreign.gaps, names(foreign)], ["Um agente fez uma pergunta", ["a pergunta em português"], ["*Pedir para explicar melhor", "*Azul", "Verde"]]);
+  assert.deepEqual([shortOf(one), shortOf({ ...one, lacks: ["text"] }), shortOf({ ...one, title: "Pintar", original: "Paint" })], ["Qual cor?", "A porta da loja.", "Pintar"]);
+});
+
+test("the example has a whole one, and the words an agent gets are the ones Python knows", () => {
+  assert.deepEqual(EXAMPLE.flatMap(({ waits }) => waits).filter(isReady).map(({ issue }) => issue), [98]);
+  const python = readFileSync(new URL("../ant_farm/acts.py", import.meta.url), "utf8").match(/^EXPLAIN = \((.*?)\)$/ms)[1];
+  assert.equal(JSON.parse(`"${[...python.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, words]) => words).join("")}"`), EXPLAIN);
 });

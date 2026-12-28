@@ -58,6 +58,12 @@ KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conv
 # The reasons of the driver, by words that are in them. The page never gets the text itself.
 RECEIPTS = (("task is over", "over"), ("already ended", "over"), ("already merged", "merged"), ("another author session", "other_session"),
             ("no author session", "no_session"), ("was not running", "not_running"))
+# What the person sends when a request does not explain itself, as `EXPLAIN` in ui/src/lib/request.ts. It decides nothing: a task without a run waits on.
+EXPLAIN = (
+    "The person could not tell what this asks, and decided nothing. Ask again, and change nothing else: in plain "
+    "Portuguese, for somebody who never saw the task, say what it is, what changes for them, what happens if they do not "
+    "choose, at least two options with the consequence of each, which one you recommend and why, with a picture when it is "
+    "about something seen. The form is \"A request\" in docs/driver.md of Ant Farm.")
 _user = ctypes.WinDLL("user32")
 _dialog = threading.Lock()
 
@@ -219,6 +225,10 @@ def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
 
 # One click.
 
+def _said(conversation: str | None, text: str) -> str:
+    return hashlib.sha256(f"{conversation}\n{text}".encode()).hexdigest()
+
+
 def _entry(projects: list[Project], asked: dict) -> tuple[Project, dict, str]:
     index, issue, kind = (asked.get(key) for key in ("project", "issue", "kind"))
     if type(index) is not int or not 0 <= index < len(projects) or type(issue) is not int or \
@@ -231,7 +241,7 @@ def _entry(projects: list[Project], asked: dict) -> tuple[Project, dict, str]:
             "act" in asked and not isinstance(asked["act"], str):
         raise ValueError(f"this is no {kind}")
     project, now = projects[index], _now()
-    said = hashlib.sha256(f"{conversation}\n{text}".encode()).hexdigest() if kind == "answer" else mark or commit
+    said = _said(conversation, text) if kind == "answer" else mark or commit
     return project, {
         "id": f"{now.astimezone(timezone.utc):%Y%m%dT%H%M%S.%fZ}-{secrets.token_hex(4)}", "at": now.isoformat(), "moved": now.isoformat(),
         "repo": project.config["repo"], "root": project.config["root"], "folder": str(project.folder) if project.folder and kind != "file" else None,
@@ -727,6 +737,9 @@ def _comment(project: Project, entry: dict, text: str) -> None:
 
 
 def _unlabel(project: Project, entry: dict) -> None:
+    if entry["said"] == _said(None, EXPLAIN):
+        _mark(entry, "done", None)
+        return project.look_at_github(now=True)
     _mark(entry, "sent", "sending", "label")
     try:
         github.run(["gh", "issue", "edit", str(entry["issue"]), "--repo", project.config["repo"], "--remove-label", project.config["labels"]["waits"]])

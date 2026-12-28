@@ -13,6 +13,7 @@ import { actOf, askedOf, oneClick, unsaidOf, type Asked } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
+import { keyOf, type Waiting } from "@/lib/waiting";
 import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, unreadOf, unreadWhy } from "@/lib/projects";
 import { useActs, useBoard, useLand, useTasks } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
@@ -82,6 +83,7 @@ export function Home() {
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
   const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | "waiting" | "reports" | "management" | PanelName | null>(null);
+  const [later, setLater] = useState<ReadonlySet<string>>(new Set()); // shortcut: until the window closes. To keep it is for when somebody misses it
   const [report, setReport] = useState<string | null>(null); // the research that is open, with `open` at "reports". null: the list of them
   const [part, setPart] = useState<string | null>(null); // whose panel is open, with `open` at "part"
   const [last, setLast] = useState<Click | null>(null);
@@ -136,8 +138,8 @@ export function Home() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   });
-  const act = async (issue: number, deed: Deed) => {
-    const project = here!.land.index, starts = deed.kind === "start";
+  const actIn = async (project: number, issue: number, deed: Deed) => {
+    const starts = deed.kind === "start";
     if (starts) setLast({ project, issue, act: null }); // the lookout goes to the leaf at once
     const said = await callBridge("act", { project, issue, ...deed }).catch((error: unknown) => { if (starts) setLast(null); throw error; });
     if (starts) setLast({ project, issue, act: said });
@@ -146,6 +148,7 @@ export function Home() {
     if (said.state === "refused" && said.why.code === "changed") refresh([project]); // what is on the screen is older than what is there
     return said;
   };
+  const act = (issue: number, deed: Deed) => actIn(here!.land.index, issue, deed);
   const putFirst = (issue: number) => void act(issue, { kind: "first" }).then((said) => setUnsorted(said.state === "refused" ? actOf(said, projects, said.project).text : null), (error) => setUnsorted(String(error)));
   /** A leaf at the entrance: a click puts the task first, and opens it. */
   const leaf = (issue: number) => { const can = board?.replay ? [] : board?.next.filter(({ why }) => why === null) ?? []; if (issue !== picked && can.slice(1).some((task) => task.issue === issue)) putFirst(issue); };
@@ -180,7 +183,9 @@ export function Home() {
   }, []);
 
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
-  const { asked, wait } = here ? askedOf(chose, here.id, here.land.waits) : { asked: null, wait: null };
+  const desk = chosen?.desk === true, leaveIt = (one: Pick<Waiting, "land" | "wait">) => { setLater(new Set(later).add(keyOf(one))); setAsked(null); };
+  const waitsHere = here && !desk ? here.land.waits.filter((wait) => !later.has(keyOf({ land: here.land, wait }))) : [];
+  const { asked, wait } = here && !desk ? askedOf(chose, here.id, waitsHere) : { asked: null, wait: null };
   useEffect(() => { if (picked === null && asked && (asked.land !== chose?.land || asked.issue !== chose.issue || asked.title !== chose.title)) setAsked(asked); });
   // A start refused in the line is said until its card shows, which tells it too. Of several, one at a time.
   const refused = here && !replay ? unsaidOf(requests, here.land, board) : [], shows = picked ?? wait?.issue, saw = refused.find(({ issue }) => issue === shows)?.id, [untoldStart, ...others] = refused.filter(({ issue }) => issue !== shows);
@@ -272,16 +277,14 @@ export function Home() {
               <aside ref={aside} tabIndex={-1} aria-live="polite" className={`pointer-events-none outline-none! absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+clamp(12px,100%-36rem,4.5rem))] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
                 {picked !== null ? <Task key={`${here.id} ${picked}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
-                    <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now}>
-                      {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked({ land: here.id, issue: one.issue, title: one.title })} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
-                    </Task>
+                    <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now} onLater={() => leaveIt({ land: here.land, wait })} />
                   ) : asked ? (
                     <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
                       <h2 className="line-clamp-3 font-semibold wrap-anywhere">{titleOf(asked)}</h2>
                       <p className="text-soft">Não espera mais você.</p>
                       <Ended land={here.land} lands={projects} board={board} issue={asked.issue} acts={requests} now={now} />
                       <p className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
-                        <OutlineButton onClick={oneClick(() => setAsked(null))}>{here.land.waits.length ? "Ver a próxima que espera" : "Fechar"}</OutlineButton>
+                        <OutlineButton onClick={oneClick(() => setAsked(null))}>{waitsHere.length ? "Ver a próxima que espera" : "Fechar"}</OutlineButton>
                         <button type="button" onClick={oneClick(() => setPicked(asked.issue))} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">Ver esta tarefa</button>
                       </p>
                     </section>
@@ -317,7 +320,7 @@ export function Home() {
 
         {open === "list" ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
         {open === "plans" && plans.length ? <LimitPanel plans={plans} projects={projects} now={now} onAsk={() => void callBridge("refresh_limit", {}).then(again, () => {})} onClose={() => setOpen(null)} /> : null}
-        {open === "waiting" ? <WaitingPanel projects={projects} now={now} onTask={enterAt} onClose={() => setOpen(null)} /> : null}
+        {open === "waiting" ? <WaitingPanel projects={projects} now={now} onTask={enterAt} onClose={() => setOpen(null)} desk={desk} onDesk={(desk) => change({ desk })} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
             {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}
