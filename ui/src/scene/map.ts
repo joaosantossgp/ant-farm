@@ -40,8 +40,8 @@ export class LandMap {
     canvas.addEventListener("pointermove", (e) => { const id = at(e); canvas.style.cursor = id === null ? "" : "pointer"; this.#hand.pick(id); this.loop.wake(); }, { signal });
     canvas.addEventListener("pointerleave", () => { this.#hand.pick(null); this.loop.wake(); }, { signal });
     canvas.addEventListener("click", (e) => { const id = at(e); if (id !== null) this.#hand.enter(id); }, { signal });
-    // before the land hears them: with the map open the arrows go from project to project
-    document.addEventListener("keydown", (e) => this.#key(e), { signal, capture: true });
+    // before the land hears them, and after the parts of the page: with the map open the arrows go from project to project
+    document.addEventListener("keydown", (e) => this.#key(e), { signal });
     this.#paint(0);
     this.loop.start();
   }
@@ -63,7 +63,7 @@ export class LandMap {
   }
   #key(e: KeyboardEvent): void {
     const way = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Point>)[e.key], { hills, lit } = this.#hand.lend();
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !hills.length || (e.target as Element).closest?.("input,textarea,select,[role=dialog],[contenteditable]")) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !hills.length || (e.target as Element).closest?.(`input,textarea,select,[role=dialog],[role=listbox],[contenteditable]${e.key === "Enter" ? ",button,a" : ""}`)) return;
     if (way) this.#hand.pick(this.#beside(way, lit ?? this.#hand.inside()));
     else if (e.key === "Enter" && lit !== null) this.#hand.enter(lit);
     else return;

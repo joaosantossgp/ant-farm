@@ -44,6 +44,9 @@ export class Nest implements NestView {
   #t = 0;
   #over: number | null = null;
   #ringed: number | null = null;
+  /** What the names and the leaves were made from. */
+  #said: { key: string; plan: NestPlan } | null = null;
+  #leaves = new Map<number, HTMLButtonElement>();
   #call = glow(INSIDE.need);
   #turned = { at: 0, sum: 0 };
   #listening = new AbortController();
@@ -92,6 +95,8 @@ export class Nest implements NestView {
     this.#key = "";
     this.#over = this.#ringed = null;
     this.#tags.clear();
+    this.#said = null;
+    this.#leaves.clear();
     this.#entrance.replaceChildren();
   }
   /** The wheel turned while the person is inside: back is the way out. */
@@ -158,23 +163,33 @@ export class Nest implements NestView {
   #furnish(): void {
     const dug = this.#dug;
     if (!dug || !this.#open) return;
-    const { plan, chambers, look } = dug, step = Math.max(30, look.letter * 2.5), queue = chambers.filter((c) => c.state === "queued").slice(0, LEAVES), { line, hot, plate } = tones(look.mode);
+    const { plan, chambers, look } = dug, key = JSON.stringify([chambers, look, this.#margin]);
+    if (this.#said?.plan === plan && this.#said.key === key) return; // the page tells the same every few seconds
+    this.#said = { key, plan };
+    const step = Math.max(30, look.letter * 2.5), queue = chambers.filter((c) => c.state === "queued").slice(0, LEAVES), { line, hot, plate } = tones(look.mode);
     for (const [name, color] of Object.entries({ line, hot, plate, leaf: LEAF })) this.#words.style.setProperty(`--scene-${name}`, color);
     const spots = queue.map((_, i) => plan.mouth - look.letter * 2.6 - step * (i + 0.5));
-    this.#entrance.replaceChildren(...queue.map(({ id, title }, i) => {
-      const leaf = document.createElement("button"), name = document.createElement("span");
-      leaf.type = "button";
-      leaf.className = "scene-leaf";
-      name.textContent = title;
-      leaf.append(signElement("leaf"), name);
+    const held = document.activeElement, old = this.#leaves;
+    this.#leaves = new Map(queue.filter((_, i) => spots[i] > 20).map(({ id, title }, i) => {
+      const leaf = old.get(id) ?? this.#leaf(id);
+      leaf.lastElementChild!.textContent = title;
       leaf.style.left = `${spots[i]}px`;
       leaf.style.top = `${surface(plan, spots[i]) + 2}px`;
-      leaf.addEventListener("click", () => this.#events.onPick?.(id));
-      return leaf;
-    }).filter((_, i) => spots[i] > 20));
+      return [id, leaf];
+    }));
+    this.#entrance.replaceChildren(...this.#leaves.values());
+    if (held !== document.activeElement && this.#entrance.contains(held)) (held as HTMLElement).focus({ preventScroll: true }); // moved in the page, a leaf loses the keyboard
     const { left, top } = this.#margin, taken: [number, number, number, number][] = [[left, 0, this.#width, top], ...spots.map((x): [number, number, number, number] => [x - 19, surface(plan, x) - 34, x + 19, surface(plan, x) + 6])];
-    this.#tags.set(plan, chambers, taken);
+    this.#tags.set(plan, chambers, taken, look);
     this.#tags.show([this.#over, this.#ringed]);
+  }
+  #leaf(id: number): HTMLButtonElement {
+    const leaf = document.createElement("button");
+    leaf.type = "button";
+    leaf.className = "scene-leaf";
+    leaf.append(signElement("leaf"), document.createElement("span"));
+    leaf.addEventListener("click", () => this.#events.onPick?.(id));
+    return leaf;
   }
 
   // ---------------------------------------------------------------- one frame

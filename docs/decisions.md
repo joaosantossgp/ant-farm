@@ -156,16 +156,18 @@ The land and the nest are drawn on two canvases by plain TypeScript, with no lib
 - **Tests in TypeScript run in Node itself**, which reads the types away (22.18 or newer). No new tool.
 
 Measured with `tests/measure_scene.py`: the window of the app with the scene alone, 1538 by 812 points at 125%, 40
-invented projects, dark and light, without the graphics card:
+invented projects, dark and light, without the graphics card. Two people measured, on the same laptop, and the ranges
+hold what both saw:
 
 | | Dark | Light | Limit |
 |---|---|---|---|
-| Reserved at rest, MB | 250 and 251 | 247 | |
-| Reserved at the peak, MB | 351 and 330 | 356 | 400 |
+| Reserved at rest, MB | 250 to 253 | 247 | |
+| Reserved at the peak, MB | 330 to 351 | 356 | 400 |
 | Between two frames at rest, ms (95% under) | 10.1 | 10.4 | 16 |
 | Same, while the wheel turns | 29.9 | 30.1 | |
-| Click to the nest of 12, dug ahead, with the cut, ms | 382 to 402 | 386 to 426 | 600 |
-| Same, clicked at once, ms | 578 to 700 | 557 to 732 | 600 |
+| Click to the nest of 12, dug ahead, with the cut, ms | 382 to 468 | 386 to 426 | 600 |
+| Same, clicked at once, ms | 543 to 700 | 557 to 732 | 600 |
 
-A click at the same instant the pointer arrives can pass the limit of 600 ms. Minimized, it draws no frame. The rest
-of the page is not in these numbers: measure again when it is.
+A click at the same instant the pointer arrives can pass the limit of 600 ms. When the window tells its page that
+nobody sees it, the scene draws no frame; that was measured by telling it so, and not with a minimized window. The
+rest of the page is not in these numbers: measure again when it is.

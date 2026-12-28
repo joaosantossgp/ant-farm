@@ -27,8 +27,9 @@ export class Helper {
     this.#worker = null;
   }
   #next(): void {
-    const seat = ORDER.find((s) => this.#waiting.has(s));
-    if (this.#busy || !seat) return;
+    if (this.#busy || !this.#waiting.size) return;
+    if (!this.#worker && this.#land && !this.#waiting.has("raise")) this.#waiting.set("raise", this.#land);
+    const seat = ORDER.find((s) => this.#waiting.has(s))!;
     this.#busy = this.#waiting.get(seat)!;
     this.#waiting.delete(seat);
     this.#worker ??= this.#start();
@@ -46,11 +47,12 @@ export class Helper {
     this.#worker?.terminate();
     this.#worker = this.#busy = null;
     if (!job) return;
-    if (job.tried++) job.failed(message);
-    else {
+    if (job.tried++) {
+      if (job === this.#land) this.#land = null;
+      job.failed(message);
+    } else {
       const seat = ORDER.find((s) => s === job.kind) ?? "near";
       if (!this.#waiting.has(seat)) this.#waiting.set(seat, job);
-      if (this.#land && job.kind === "view") this.#waiting.set("raise", this.#land);
     }
     this.#next();
   }

@@ -36,6 +36,8 @@ export class Land implements LandView {
   after: (() => void) | null = null;
   /** Nobody can touch it: the cut goes on, or the person is inside. */
   away = false;
+  /** Somebody clicked and waits for a nest: another one dug ahead would take its place. */
+  waits: (() => boolean) | null = null;
   /** Told after every frame: what the map shows of the land may be another. */
   onPaint: (() => void) | null = null;
   /** When the wheel was last turned inside a nest: the same turn does not also move the land. */
@@ -81,7 +83,7 @@ export class Land implements LandView {
   set margin(margin: Margin) {
     const whole = this.camera.isWhole;
     this.camera.margin = margin;
-    if (whole && this.#hills.length) this.camera.fly(this.camera.whole(), 420);
+    if ((whole || this.camera.isTooFar) && this.#hills.length) this.camera.fly(this.camera.whole(), 420);
     this.loop.wake();
   }
   get #light(): boolean { return this.#look.mode === "light"; }
@@ -93,7 +95,7 @@ export class Land implements LandView {
     this.#scale = scale;
     this.canvas.width = Math.round(width * scale);
     this.canvas.height = Math.round(height * scale);
-    this.camera.jump(whole ? this.camera.whole() : this.camera.eye);
+    this.camera.jump(this.camera.back(whole ? null : this.camera.eye));
     this.again();
   }
   show(plots: Plot[], look: Look): void {
@@ -115,7 +117,7 @@ export class Land implements LandView {
     const at = [...places.values()], xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
     this.camera.box = at.length ? [Math.min(...xs) - 74, Math.min(...ys) - 44, Math.max(...xs) + 74, Math.max(...ys) + 52] : [0, 0, LAND.width, LAND.height];
     if (first) this.camera.jump(this.camera.whole());
-    else if (whole) this.camera.fly(this.camera.whole(), 600);
+    else if (whole || this.camera.isTooFar) this.camera.fly(this.camera.whole(), 600);
     if (again) this.again();
     else {
       this.#arrows.set(plots, false);
@@ -138,6 +140,8 @@ export class Land implements LandView {
     this.loop.wake();
   }
   whole(): void { this.camera.fly(this.camera.whole(), 480); this.loop.wake(); }
+  /** The ground on the screen is not the one of the last `show` or `size`. */
+  get isStale(): boolean { return this.#raise; }
   stop(): void {
     this.#listening.abort();
     this.#sizes.disconnect();
@@ -343,7 +347,7 @@ export class Land implements LandView {
     if (id === this.#lit) return;
     this.#lit = id;
     if (id !== null) this.#lastLit = id;
-    if (!this.away) this.#events.onPick?.(id);
+    if (!this.away && (id === null || !this.waits?.())) this.#events.onPick?.(id);
     this.loop.wake();
   }
   /** The person goes in: whatever the hand was doing ends. */
@@ -406,7 +410,7 @@ export class Land implements LandView {
   /** Only while the land is what the person sees, and never from a field, a button or an open panel. */
   #key(e: KeyboardEvent): void {
     const { camera } = this, way = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, Point>)[e.key];
-    if (this.away || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input,textarea,select,button,a,[role=dialog],[contenteditable]")) return;
+    if (this.away || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input,textarea,select,button,a,[role=dialog],[role=listbox],[contenteditable]")) return;
     if (e.key === "0") this.whole();
     else if (e.key === "+" || e.key === "=") camera.zoom(1.5);
     else if (e.key === "-" || e.key === "_") camera.zoom(1 / 1.5);

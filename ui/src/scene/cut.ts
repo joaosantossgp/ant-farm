@@ -23,7 +23,7 @@ export class Cut {
   #photo = document.createElement("canvas");
   #way: { t: number; to: 0 | 1; X: number; Y: number } | null = null;
   #want: { id: string; since: number } | null = null;
-  /** Where the land was looked at from before the person went in. */
+  /** Where the land was looked at from before the person went in; null: all of it. */
   #eye: Eye | null = null;
   /** Whose nest the cut that goes on shows. */
   #closing: string | null = null;
@@ -34,6 +34,7 @@ export class Cut {
     this.#land = land; this.#nest = nest; this.#stage = stage;
     nest.onReady = () => { if (this.#want && nest.isReady(this.#want.id)) this.#open(this.#want.id); };
     nest.onBroken = () => this.#giveUp();
+    land.waits = () => this.#want !== null;
     land.after = () => {
       const want = this.#want, late = want ? performance.now() - want.since : 0;
       if (!want) return;
@@ -55,7 +56,7 @@ export class Cut {
     if (id === null) return;
     this.inside = null;
     if (this.#way) { this.#way.to = 0; return; }
-    land.camera.jump(land.camera.within(this.#eye ?? land.camera.whole()));
+    land.camera.jump(land.camera.back(this.#eye));
     if (this.#still) return this.#rest();
     this.#portrait(1);
     this.#begin(id, 0);
@@ -72,9 +73,9 @@ export class Cut {
     if (this.#way && from === null && this.#closing === id) { this.inside = id; this.#way.to = 1; return; } // still closing: it opens again from where it is
     this.#way = null;
     this.#loop.stop();
-    if (from === null) this.#eye = { ...camera.ahead() }; // from one nest to another, the person comes out over the second
+    if (from === null) this.#eye = camera.isWhole ? null : { ...camera.ahead() }; // from one nest to another, the person comes out over the second
     else { const h = land.placeOf(id); if (h) this.#eye = camera.center(h[0], h[1], Math.max(this.#eye?.z ?? 0, camera.whole().z)); }
-    camera.jump(from === null ? camera.eye : camera.within(this.#eye!));
+    camera.jump(from === null ? camera.eye : camera.back(this.#eye));
     this.inside = id;
     land.away = true;
     this.#nest.open();
@@ -112,9 +113,15 @@ export class Cut {
     this.#stage.dataset.at = "nest";
     land.loop.stop();
     nest.loop.start();
-    // the land the person will come back to is made ready while they look at the nest, so the way out does not wait
-    if (!this.#still) this.#ahead = window.setTimeout(() => { land.camera.jump(land.camera.within(this.#eye ?? land.camera.whole())); this.#portrait(1); }, 500);
+    if (!this.#still) this.#prepare(500);
   }
+  /** The land the person will come back to is made ready while they look at the nest, so the way out does not wait. */
+  #prepare(wait: number): void {
+    clearTimeout(this.#ahead);
+    this.#ahead = window.setTimeout(() => { this.#land.camera.jump(this.#land.camera.back(this.#eye)); this.#portrait(1); }, wait);
+  }
+  /** After another look, size or land: nobody else paints it while the person is inside. */
+  refresh(): void { if (this.inside !== null && !this.#way && this.#land.isStale) this.#prepare(100); }
   #step(dt: number): void {
     const way = this.#way;
     if (!way) return;

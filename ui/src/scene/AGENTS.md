@@ -22,7 +22,13 @@ ahead, so call it when the pointer stays on a project; call it with the same pro
 says `land`, `cut`, `opening` or `nest`. `land.onNear` and `nest.onTags` give one empty box for each card and tag; put
 the component in it. `scene.map(canvas)` draws all of the land on a canvas of the page, and `scene.map(null)` stops it:
 the map sets the size of the canvas, a click on it calls `land.onEnter`, and the arrows and Enter are for it while it
-is there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
+is there. A button of the page keeps Enter, and an open list keeps the arrows, when the key
+starts there. `land.pick` lights a project from a list and `land.zoom` is for the buttons. The scene moves the boxes and never writes in them. Esc and the letters belong to the page.
+
+- **Six leaves at most:** the queue at the entrance of a nest shows the first six tasks. The page says how many there are.
+- While a clicked nest is being dug, `land.onPick` tells of no other project, and the page must not call `nest.show` for
+  another either: a new order takes the place of the one before.
+- `onFail` also tells of a canvas that was lost and did not come back.
 
 ## What breaks silently
 
@@ -39,7 +45,7 @@ is there. `land.pick` lights a project from a list and `land.zoom` is for the bu
 
 ## Check
 
-`node tests/places.test.ts` for the places. To look: `npm --prefix ui run dev`, then `/scene.html`, with
+`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
 `?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.

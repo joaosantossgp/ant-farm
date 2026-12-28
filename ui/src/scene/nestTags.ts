@@ -2,10 +2,10 @@
  * stays. The boxes are empty: the page draws the names in them, and their size is what it drew. */
 import { clamp } from "./math.ts";
 import type { NestPlan, Room } from "./nestPlaces.ts";
-import type { Chamber, NestEvents } from "./types.ts";
+import type { Chamber, Look, NestEvents } from "./types.ts";
 
 type Rect = [number, number, number, number];
-type Tag = { box: HTMLElement; room: Room; state: Chamber["state"]; alone: boolean; width: number; height: number };
+type Tag = { box: HTMLElement; room: Room; state: Chamber["state"]; alone: boolean; text: string; width: number; height: number };
 const GAP = 7;
 /** Who needs the person chooses first. */
 const RANK: Record<Chamber["state"], number> = { waits: 0, failed: 1, runs: 2, done: 3, queued: 4 };
@@ -25,16 +25,16 @@ export class NestTags {
   });
   constructor(words: HTMLElement, tell: NonNullable<NestEvents["onTags"]>) { this.#words = words; this.#tell = tell; }
 
-  set({ rooms, width, height }: NestPlan, chambers: Chamber[], taken: Rect[]): void {
+  set({ rooms, width, height }: NestPlan, chambers: Chamber[], taken: Rect[], { letter, spacing }: Look): void {
     this.#taken = taken;
     this.#free = [width, height];
-    const states = new Map(chambers.map((c) => [c.id, c.state])), old = this.#tags;
+    const tasks = new Map(chambers.map((c) => [c.id, c])), old = this.#tags;
     this.#tags = new Map(rooms.map((room) => {
-      const had = old.get(room.id), box = had?.box ?? document.createElement("div"), state = states.get(room.id)!;
+      const had = old.get(room.id), box = had?.box ?? document.createElement("div"), task = tasks.get(room.id)!, { state } = task, text = JSON.stringify([task, letter, spacing]);
       if (!had) { box.className = "scene-tag"; this.#words.append(box); }
       box.dataset.state = state;
-      // a new name may be shorter, so it is drawn whole once more
-      return [room.id, { box, room, state, alone: false, width: had?.width ?? 0, height: had?.height ?? 0 }];
+      // another name may be shorter, so it is drawn whole once more
+      return [room.id, { box, room, state, text, alone: had?.text === text && had.alone, width: had?.width ?? 0, height: had?.height ?? 0 }];
     }));
     for (const [id, { box }] of old) if (!this.#tags.has(id)) box.remove();
     this.#sizes.disconnect();
