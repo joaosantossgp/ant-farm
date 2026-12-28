@@ -26,7 +26,8 @@ by `test_kit.py` and `test_scene.py`.
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
   what is loaded on demand. GitHub runs all of it; the hooks in `.githooks`, a part. Its test: `test_check.py`.
-- `private_names.py`: finds the names of the list in a file, and in the commits a push would publish.
+- `private_names.py`: finds the names of the list in a file, and in the commits a push would publish, and
+  the personal addresses of who wrote them.
   Its test, `test_private_names.py`, makes its own repositories.
 
 The one list is `denylist.local.txt` of the main checkout; a copy in a worktree is not read. Without it
