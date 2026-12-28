@@ -96,6 +96,7 @@ export class Cut {
     this.#land.loop.stop();
     this.#nest.loop.stop();
     this.#stage.dataset.at = "cut";
+    this.#land.seen = true;
     this.#loop.start();
   }
   /** Stands still on one side or the other. */
@@ -108,12 +109,14 @@ export class Cut {
       this.#photo.width = this.#photo.height = 0;
       if (!this.#want) nest.close();
       land.away = false;
+      land.seen = true;
       this.#stage.dataset.at = "land";
       land.loop.start();
       return;
     }
     this.#stage.dataset.at = "nest";
     land.loop.stop();
+    land.seen = false;
     nest.loop.start();
     if (!this.#still) this.#prepare(500);
   }

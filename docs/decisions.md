@@ -12,7 +12,8 @@ host in Python reads the records directly. No engine is shipped with the app.
 `--disable-gpu`, `--in-process-gpu` and `--renderer-process-limit=1`. They take about 140 MB
 off what the window reserves (table below). Turning off SmartScreen and extensions saved
 nothing that could be measured, so both stay as Windows has them. Microsoft may change what
-a flag does: measure again after an update of the engine.
+a flag does: measure again after an update of the engine. (Later the same day `--js-flags` came too: see "one screen, the
+land, in place of the lists".)
 
 Measured on an 8 GB laptop with 0.7 to 1.5 GB free, dev mode off, all processes together, in MB.
 Two runs each. Windows takes idle memory back when it is short, so the peak is the fair
@@ -190,12 +191,34 @@ project is a nest in it.
 - **A project without a driver** takes its deliveries from the merged pull requests of GitHub, the last 100.
 - **After the week of the plan turned**, and until a new reading, no screen says what share a project used.
 - **Windows' own setting of motion is not asked.** Only the choice in the settings stops the ants.
-- **Weight at start:** 439,807 bytes of the 810,000.
-- **Two cuts for the memory:** the newest 60 steps of a stage first, the others by a click, and a limit on the room V8
-  takes for new objects (`BROWSER` in `ant_farm/__main__.py`). Before them the peak was 454 MB.
+- **Weight at start:** 447,913 bytes of the 810,000.
 
-Measured with `tests/measure_window.py`, 40 invented projects, 1538 by 812 points at 125%, dark: 295 MB reserved with
-the land, 369 to 392 in a nest with a task open, 393 at the peak; 11 to 12 ms between two frames (95% under).
+Measured with `tests/measure_window.py`, invented projects, 1538 by 812 points at 125%, three windows for each case, the
+**highest** of the three (lowest to highest at the peak):
+
+| Reserved, MB | At rest, with the land | A nest with a task open | Peak | Limit |
+|---|---|---|---|---|
+| 3 projects, dark | 226 | 329 | 342 (328 to 342) | 400 |
+| 3 projects, light | 224 | 330 | 339 (336 to 339) | 400 |
+| 40 projects, dark | 253 | 383 | **409** (375 to 409) | 400 |
+| 40 projects, light | 250 | 378 | 392 (378 to 392) | 400 |
+
+One of the three windows with 40 projects in the dark passed the limit by 9 MB, for a moment. Light and dark take the
+same: the difference seen before was between one window and the next. Before the cuts below the peak was 461 MB.
+
+- **It does not keep a picture of each nest visited.** What went up from nest to nest was memory already let go and not
+  collected: each `save` of a canvas leaves more than a kilobyte, there were 6,690 a second in a nest, and the browser
+  waits for about 60 MB before it collects. The ants are now drawn with some 1,000 `save` a second, and the page asks for a
+  collection every 3 s (`ui/src/main.tsx`), which takes about 10 ms. Still pictures before and after are the same.
+- **The canvas of the land has no size while the person is in a nest**, and the sheets of the worker go as soon as their
+  picture is taken.
+- **The newest 60 steps of a stage come first**, the others by a click, and V8 has little room for new objects
+  (`--js-flags` in `BROWSER`, `ant_farm/__main__.py`, which also gives the page its `gc`).
+- **Tried and left out:** a collection every 1.5 s, five windows, whose range overlaps with the one above (372 to 400), and a
+  smaller first heap for V8, one window for each of two sizes, with no clear gain.
+
+Between two frames, 95% are under 10 to 30 ms, with other work going on in the laptop. From the click to the nest it took
+389 to 515 ms, and 606 once.
 A minimized window makes its page invisible, which stops the drawing and the questions to Python. That was not measured:
 a hidden window does not say that it was minimized.
 

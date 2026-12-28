@@ -88,13 +88,16 @@ export class Land implements LandView {
   }
   get #light(): boolean { return this.#look.mode === "light"; }
 
+  #fit(): void { this.canvas.width = Math.round(this.camera.width * this.#scale); this.canvas.height = Math.round(this.camera.height * this.#scale); }
+  /** Its canvas has no memory while nobody sees it: in a nest, but not on the way. */
+  set seen(seen: boolean) { if (!seen) this.canvas.width = this.canvas.height = 0; else if (!this.canvas.width) this.#fit(); }
+
   // ---------------------------------------------------------------- what it shows
   size(width: number, height: number, scale: number): void {
     const whole = this.camera.width === 1 || this.camera.isWhole;
     Object.assign(this.camera, { width, height });
     this.#scale = scale;
-    this.canvas.width = Math.round(width * scale);
-    this.canvas.height = Math.round(height * scale);
+    if (this.canvas.width) this.#fit();
     this.camera.jump(this.camera.back(whole ? null : this.camera.eye));
     this.again();
   }
@@ -276,11 +279,10 @@ export class Land implements LandView {
   #shine(h: Hill, color: string, alpha: number): void {
     const { eye, width, height } = this.camera, c = this.#c, k = this.#scale;
     if (alpha < 0.01) return;
-    c.save();
     c.setTransform(k * eye.z, 0, 0, k * eye.z, (width / 2 - eye.x * eye.z) * k, (height / 2 - eye.y * eye.z) * k);
     c.fillStyle = `rgba(${color},${alpha})`;
     for (const ring of h.rings) c.fill(ring);
-    c.restore();
+    c.setTransform(k, 0, 0, k, 0, 0); // and no `save`: see antSide.ts
   }
   /** The way in: dark, with the light of who works inside. */
   #mouth(h: Hill & Seen): void {
@@ -304,8 +306,8 @@ export class Land implements LandView {
   }
   /** The land as it is now, on another canvas. */
   portrait(onto: HTMLCanvasElement, dt: number): void {
-    onto.width = this.canvas.width;
-    onto.height = this.canvas.height;
+    onto.width = Math.round(this.camera.width * this.#scale);
+    onto.height = Math.round(this.camera.height * this.#scale);
     this.#c = onto.getContext("2d", { alpha: false })!;
     try { this.paint(dt); } finally { this.#c = this.#screen; }
   }

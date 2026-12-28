@@ -26,7 +26,7 @@ KEYS = {"name", "repo", "root", "labels"}
 DRIVER_KEYS = {"records", "worktrees", "stages"}  # all of them, or none in a project without a driver
 LOOK_S = 0.5  # how often the window looks for a command of an agent
 # Less memory: no drawing by the graphics card, and one page process.
-BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1 --js-flags=--max-semi-space-size=1"
+BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1 --js-flags=--max-semi-space-size=1,--expose-gc"
 
 
 class Api:

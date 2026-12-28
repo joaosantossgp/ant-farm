@@ -1,7 +1,7 @@
 /** The picture of a nest cut from the side: soil, level lines, tunnels, chambers and their light. Runs in the helper, and
  * is made again only when a task or the size changes. */
 import { strokeLevel } from "./contours.ts";
-import { chance, lerp, sheet, TAU, type Pen } from "./math.ts";
+import { chance, lerp, pictureOf, sheet, TAU, type Pen } from "./math.ts";
 import type { NestPlan, Room } from "./nestPlaces.ts";
 import { caveOf, flame, inkOn, INSIDE, soilAt, tones, triple } from "./soils.ts";
 import type { Chamber, Soil } from "./types.ts";
@@ -88,6 +88,7 @@ export function paintNest({ plan, width: W, height: H, scale, soil, light, state
   }
   m.putImageData(paint, 0, 0);
   c.drawImage(low, -g / 2, -g / 2, w * g, h * g);
+  low.width = low.height = 0;
   const grain = chance(5);
   for (let i = 0; i < W * 0.55; i++) {
     const x = grain() * W, y = base + 10 + grain() * (H - base), z = 0.6 + grain() * 1.5;
@@ -126,7 +127,7 @@ export function paintNest({ plan, width: W, height: H, scale, soil, light, state
     for (let j = 0; j < 3; j++) { c.moveTo(x + j * 2.5, y); c.quadraticCurveTo(x + j * 2.5 + (next() - 0.5) * 3, y - 6, x + j * 2.5 + (j - 1) * 5 + (next() - 0.5) * 5, y - 8 - next() * 8); }
   }
   c.stroke();
-  return out.transferToImageBitmap();
+  return pictureOf(out);
 }
 
 /** What a chamber shows of its task without the ant. */
