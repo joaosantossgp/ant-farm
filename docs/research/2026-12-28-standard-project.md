@@ -15,17 +15,20 @@ de outras pessoas e coleções de habilidades, que ensinam a IA a planejar e rev
 que confere tudo. Quando o modelo melhora, cada projeto recebe uma proposta de mudança, que passa pela mesma revisão de sempre. Um projeto que cresceu
 pode mudar de nível.
 
-**Os três níveis cabem em um modelo só,** se cada nível apenas acrescentar arquivos ao anterior. Três modelos separados seriam três lugares para
-corrigir a mesma coisa. O que entra em cada nível é proposta nossa, e está em uma tabela mais abaixo.
+**Os três níveis cabem em um modelo só.** Cada nível acrescenta arquivos ao anterior, e poucas regras mudam com o nível. A
+principal é quem deixa o trabalho entrar: no crítico é sempre você, nunca um agente sozinho. O modelo escreve essas regras conforme o nível escolhido.
+Três modelos separados seriam três lugares para corrigir a mesma coisa. O que entra em cada nível é proposta nossa, e está em uma tabela mais abaixo.
 
 **O motorista não entra no modelo.** O motorista é o programa que leva uma tarefa até o fim. Ele fica instalado uma vez no computador, e cada projeto
-guarda só as suas escolhas. Assim não há cópia para envelhecer. Falta soltá-lo do projeto a que pertence hoje, e isso é um trabalho à parte.
+guarda só as suas escolhas. Assim não há cópia para envelhecer. O seu pedido de um projeto padrão (a tarefa 25) diz que hoje ele pertence a um projeto só.
+Soltá-lo de lá é um trabalho à parte, de tamanho que não sabemos, porque não vimos o programa.
 
 **Quanto custa.** O Copier é grátis. Montar o modelo leva algumas tarefas, e cada melhoria dele gera uma revisão pequena em cada projeto. Projetos privados
 no GitHub grátis têm 12 dólares por mês de uso para as conferências, o que dá perto de 2.000 minutos em máquina Linux ou 1.200 em
 máquina Windows. Projetos públicos não pagam.
 
-**O que arrisca.** Um erro no modelo pode chegar a todos os projetos, por isso a mudança chega como proposta e nunca direto. O Copier tem um defeito aberto
+**O que arrisca.** Um erro no modelo pode chegar a todos os projetos, por isso a mudança chega como proposta e nunca direto. Com um motorista só, uma versão
+ruim dele faz todos os projetos pararem de uma vez, por isso voltar à versão anterior tem de ser um comando só, pronto antes de usá-lo em todos. O Copier tem um defeito aberto
 no Windows que faz arquivos inteiros parecerem mudados; quem o relatou diz que uma configuração evita isso, e nós não testamos. E, em projeto privado no plano
 grátis, o GitHub não impede que alguém pule a conferência: ali quem segura é o motorista. Para o nível crítico isso pode pedir um plano pago. O de equipe custa 4 dólares por pessoa ao mês; o preço do
 individual não achamos.
@@ -50,7 +53,7 @@ Recomendada: Modelo nosso, que traz as mudanças depois. É a única opção que
 - Provar o caminho com um projeto inventado: ele nasce, os dois lados mudam a mesma linha, e se vê no Windows o que a atualização faz
 - Separar o que serve a qualquer projeto: regras, formulários e conferência deixam de falar desta janela e podem ser copiados
 - Montar o modelo com o nível leve: um projeto pequeno nasce com o mínimo e a conferência passa
-- Acrescentar os níveis padrão e crítico: a mesma pergunta escolhe o nível, e um projeto pode subir depois
+- Acrescentar os níveis padrão e crítico: a mesma pergunta escolhe o nível e quem deixa o trabalho entrar, e um projeto pode subir depois
 - Instalar o motorista uma vez para todos os projetos: um projeto novo o usa sem cópia, e dá para voltar à versão anterior
 - Avisar quando um projeto está atrás do modelo: um programa compara as versões e abre a proposta de mudança
 - Criar um projeto pela conversa: a pessoa descreve, vê o que será criado, diz sim, e ele nasce privado com as primeiras tarefas
@@ -124,8 +127,8 @@ Read in the files of today. "As it is" means without a change of words.
 
 | Piece | As it is | To change first |
 |---|---|---|
-| `AGENTS.md` | The shape: what it is, where to go, commands, hard rules | Rules 3, 6 and 7 hold anywhere, but their words speak of a screen or of this window. Rule 1 is for a public project; 2, 4 and 5 are of this window |
-| `docs/workflow.md` | Issues, Documents, Modules | In Merge and in "A change": the pictures and the names of the check files. The two named dependencies |
+| `AGENTS.md` | The shape: what it is, where to go, commands, hard rules | Rules 3, 6 and 7 hold anywhere, but their words speak of a screen or of this window. Rule 1 is for a public project; 2, 4 and 5 are of this window. The lines that point to a file which a level does not have |
+| `docs/workflow.md` | Issues, Documents, Modules | In Merge and in "A change": the pictures and the names of the check files. Who merges, which changes with the level. The two named dependencies |
 | `docs/AGENTS.md` | One home for each fact | The list of files |
 | `.github/ISSUE_TEMPLATE` | The headings of the task: outcome, how we know, files it touches | Phrases on "the window" and "a replay" |
 | `.github/PULL_REQUEST_TEMPLATE.md` | All the headings | One comment that names the window |
@@ -135,7 +138,7 @@ Read in the files of today. "As it is" means without a change of words.
 | `tests/check.py` | The three ways: all, `--commit`, `--push` | All of the part on the page and its weight. Each project fills in its own |
 | `.github/workflows/checks.yml` | Reads only, no secret, a time limit, actions pinned to a commit | Windows and Node only where needed |
 | `.github/dependabot.yml` | Once a month | Which kinds of package |
-| The form of a research | `docs/driver.md`, "A research" | Nothing |
+| The form of a research | The form itself, in `docs/driver.md`, "A research" | The sentence that names `ant_farm/reports.py`, a file that only this repository has: `tests/test_repository.py` would fail on it |
 
 **What a copy of files does not bring.** Each needs a step of the creation, and a program can do all of them:
 
@@ -155,8 +158,12 @@ The three names come from the issue. **The comments that decided them were not a
 | Review | The check | A reader that did not write it | That reader, and the person |
 | Who lets it in | The driver | The driver, but for look and rules | Always the person |
 
-- **One template is enough while each level only adds files.** Copier makes a file or a folder only when an answer asks for it, and a question can have fixed choices [2]. The common files stay the same in all levels, so an update has less to collide with (our reasoning).
-- **Going up a level** is a new answer to the same question: `copier update` accepts one changed answer and keeps the others [1]. Going down was not described, and we would not promise it.
+- **One template is enough, but the levels do not only add files.** Most of the difference is files that a level adds: Copier makes a file or a folder only when an answer asks for it, and a question can have fixed choices [2]. A few common files have to say something else in each level:
+  - `AGENTS.md` sends the agent to `docs/workflow.md`, which Light does not have, and `tests/test_repository.py` fails on a path that is gone.
+  - The part Merge of `docs/workflow.md` says that an agent merges by itself. Copied as it is into Critical, it would tell the agents to do what only the person may do there.
+- **How the template settles it.** Copier fills in the content of a file from the answers, when its name ends in `.jinja` [39]. So the few lines of `AGENTS.md` that point elsewhere come from the level. We would move who merges to a small file of its own, one text for each level, and
+  keep the rest of `docs/workflow.md` the same: fewer lines that differ are fewer places where an update collides (our reasoning). A program can then make a project of each level and run its check, and look that the rules written for Critical do not let an agent merge alone.
+- **Going up a level** is a new answer to the same question: `copier update` accepts one changed answer and keeps the others [1]. It also changes those few lines, so one that the project wrote again by hand can conflict (our reasoning). Going down was not described, and we would not promise it.
 - **More than one template** makes sense for another reason: the kind of project, such as a site or a Python program. Copier lets several templates live in one project, each with its own file of answers [2]. Wait for the second kind to exist.
 - **What GitHub holds at the critical level.** The plan pages do not fully agree. Rules for branches come, for private repositories, with Team at $4 per user a month, and on Free only for public ones [27][38]. Another page gives protected branches in private
   repositories to the Pro plan and does not list them for Free [26]. On Free and private, then, "nobody skips the check" is held by the driver and the hooks, and not by GitHub.
@@ -165,7 +172,8 @@ The three names come from the issue. **The comments that decided them were not a
 ### How the driver reaches a new project
 
 Today the window opens the driver by its whole path, in the folder of the project, with the number of the task (`docs/driver.md`). The example config already has the driver in a folder outside the project (`config.example.json`).
-**So the agreement already permits one driver for many projects.** What is missing is in the driver, which today belongs to one project (the goal of this issue says so).
+**So the agreement already permits one driver for many projects.** What is missing is in the driver. The goal that this research belongs to, issue #25 of this repository, says under "To settle before building" that today the driver belongs to one project. That is the word of the owner, of 2026-12-27.
+We read it on 2026-12-28 in the copy that this session was given, and not on the web, so it has no number in Sources. `README.md` says only that the driver comes from elsewhere, and its code was not looked at.
 
 | Way | Grows old? | Against it |
 |---|---|---|
@@ -220,7 +228,7 @@ What would change the answer: the trial on Windows shows whole files as changed 
 - How often an update would conflict here. No figure was found, and it depends on how much each project changes the common files.
 - What the owner decided for each level, beyond the three names.
 - What happens to the files of a level when a project goes down to a smaller one.
-- How much of the driver is tied to its project of today: its code is not here. The size of that work is unknown.
+- That the driver still belongs to one project, beyond the text of issue #25, and how much of it is tied to that project: its code is not here. The size of that work is unknown.
 - The price of the Pro plan: the page of prices that we read does not list it.
 - That any of these templates makes agents deliver more. The makers say so of their own; the one study that we read is on files of context alone [21].
 - That the hooks work in a project without Python: the ones here refuse.
@@ -265,3 +273,4 @@ What would change the answer: the trial on Windows shows whole files as changed 
 36. [Pro Git: submodules](https://git-scm.com/book/en/v2/Git-Tools-Submodules), no date, read 2026-12-28
 37. [GitHub: default community health files](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file), no date, read 2026-12-28
 38. [GitHub: about rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), no date, read 2026-12-28
+39. [Copier: creating a template](https://copier.readthedocs.io/en/stable/creating/), no date, read 2026-12-28
