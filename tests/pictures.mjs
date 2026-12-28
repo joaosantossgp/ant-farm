@@ -1,7 +1,7 @@
 /** Takes pictures of the built page in the Edge that Windows has, with no window: node tests/pictures.mjs
  *
  * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures. Python is a stand-in
- * that answers with the invented projects of ui/src/lib/land.example.json. An error in the page or in its worker fails it. Build the
+ * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Build the
  * page before. GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -18,8 +18,8 @@ const EDGE = join(process.env["ProgramFiles(x86)"] ?? "", "Microsoft/Edge/Applic
 // The inside of a window of 900 x 600, the smallest that ant_farm/__main__.py allows, and the usual one of ui/AGENTS.md.
 const SIZES = [[884, 561], [1366, 720]], MODES = ["dark", "light"];
 const PATIENCE_MS = 20_000;
-const EXAMPLE = JSON.parse(readFileSync(join(UI, "src/lib/land.example.json"), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
-const STAND_IN = `(${standIn})(${JSON.stringify(EXAMPLE)}, "${HOUR}")`;
+const read = (name) => JSON.parse(readFileSync(join(UI, "src/lib", name), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
+const STAND_IN = `(${standIn})(${JSON.stringify(read("land.example.json"))}, ${JSON.stringify(read("parts.example.json").read)}, "${HOUR}")`;
 
 /** The browser, by its own protocol: `send` asks, and `faults` has every error that a page or a worker had. */
 async function openEdge(folder) {

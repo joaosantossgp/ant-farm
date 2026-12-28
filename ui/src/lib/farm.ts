@@ -74,7 +74,7 @@ export function nestOf(land: Land, answer: Board | NoBoard | null, called: numbe
   land.failed.forEach((task) => add(task, "failed"));
   queue.forEach((task) => add(task, "queued"));
   for (const issue of done) add(board?.delivered?.find((task) => task.issue === issue) ?? { issue, title: null }, "done");
-  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], nowhere: list ? "Sem lugar certo" : reading ? "Lendo as partes" : "As partes não foram lidas" };
+  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], nowhere: reading ? "Lendo as partes" : list ? "Sem lugar certo" : "As partes não foram lidas" };
 }
 
 /** Who needs the person comes first, wherever tasks of a part are together. */
@@ -82,8 +82,10 @@ const RANK: Record<Leaf["state"], number> = { waits: 0, failed: 1, runs: 2, call
 export const byNeed = (a: Leaf, b: Leaf) => RANK[a.state] - RANK[b.state];
 /** One part of a nest, or what belongs to none (`id` null): the tasks that are there, and its deliveries, null when they were not read. */
 export function partOf({ parts, lost, nowhere, leaves }: Nest, board: Board | null, id: string | null) {
-  const part = parts.find((one) => one.id === id), tasks = board?.parts.tasks ?? {};
+  const part = parts.find((one) => one.id === id), { tasks = {}, behind = null } = board?.parts ?? {};
   return {
+    /** GitHub has deliveries that were not fetched to this computer. null: nobody knows. */
+    behind,
     name: part?.name ?? nowhere, delivered: (part ?? lost).delivered, here: leaves.filter((leaf) => leaf.part === id && leaf.state !== "done").sort(byNeed),
     done: board?.delivered?.filter(({ issue }) => (tasks[issue]?.part ?? null) === id) ?? null,
   };

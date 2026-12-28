@@ -5,17 +5,18 @@ import { test } from "node:test";
 
 import { faultOf, standIn } from "./stand_in.mjs";
 
-const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
+const read = (name) => JSON.parse(readFileSync(new URL(`../ui/src/lib/${name}`, import.meta.url), "utf8")), EXAMPLE = read("land.example.json"), PARTS = read("parts.example.json").read, HOUR = "2030-01-08T15:00:00-03:00";
 class FakeWorker extends EventTarget { postMessage() {} }
 globalThis.window = { Date, Worker: FakeWorker };
 globalThis.document = { fonts: { status: "loaded" } };
-(0, eval)(`(${standIn})(${JSON.stringify(EXAMPLE)}, "${HOUR}")`); // as text, as the browser gets it
+(0, eval)(`(${standIn})(${JSON.stringify(EXAMPLE)}, ${JSON.stringify(PARTS)}, "${HOUR}")`); // as text, as the browser gets it
 
 test("the page hears the invented examples, at their hour", async () => {
   const { api } = window.pywebview;
   assert.deepEqual(await api.land({ stamp: null }), EXAMPLE);
   const board = await api.read({ project: 0 });
   assert.deepEqual([board.repo, board.next[0].issue, board.delivered[0].issue], ["example-org/loja", 42, 37]);
+  assert.deepEqual([board.parts.list, board.parts.tasks[41], board.parts.tasks[38].part, board.parts.done], [PARTS.list, { part: "Telas", cut: 0.4 }, "Dados", []]);
   assert.deepEqual((await api.read({ project: 9 })).next, []);
   assert.ok(Math.abs(new window.Date() - Date.parse(HOUR)) < 5000 && Math.abs(window.Date.now() - Date.parse(HOUR)) < 5000);
   assert.equal(new window.Date(0).getTime(), 0);

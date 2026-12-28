@@ -131,4 +131,5 @@ test("the panel of a part: who is there, what was let in, and what was not read"
   assert.equal(panel({ delivered: 40, done: [] }), "Screens 40 entregues Só há entregas antigas aqui");
   assert.equal(panel({ delivered: 0, done: [] }), "Screens 0 entregues Nada aqui ainda");
   for (const more of [{ delivered: null, done: [] }, { delivered: 3, done: null }]) assert.match(panel(more), /O que já foi entregue aqui não foi lido$/);
+  assert.match(panel({ behind: true }), /Door 2 ontem O GitHub tem entregas mais novas, que este computador ainda não baixou$/);
 });

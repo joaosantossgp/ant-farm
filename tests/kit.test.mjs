@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, aiOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -111,6 +111,31 @@ test("the lines of the driver itself are in Portuguese, and one with no rule sta
     "refused: 91% of the 7-day Claude quota is used": "Não começou: 91% do limite da semana já foi usado",
     "212 tests": "212 tests", "refused: Oven it is hot": "refused: Oven it is hot",
   })) assert.equal(whyOf(line), words);
+});
+
+test("how the last queue ended, and what ran last", () => {
+  const at = "2030-01-08T12:00:00-03:00", run = { issue: 5, title: "Sell green doors", result: "merged", ended: at, minutes: 40 };
+  const ends = (more, driver = "idle") => endsOf({ ...EMPTY, driver }, { queue_end: null, last_run: null, delivered: [], notices: [], ...more }, NOW);
+  for (const [why, words] of Object.entries({
+    "nothing can start": ": nada podia começar",
+    "nothing can start: 1 issue waits for the owner": ": nada podia começar, 1 tarefa esperava você",
+    "nothing can start: 2 issues wait for the owner": ": nada podia começar, 2 tarefas esperavam você",
+    "nothing can start: the oven is hot": ": nada podia começar: the oven is hot",
+    "91% of the 5-hour Claude quota is used (cap 90%)": ": o executor chegou ao teto de uso dele",
+    "The oven is hot": ": The oven is hot", "": ", sem dizer por quê",
+  })) assert.equal(ends({ queue_end: { at, why } })[0], `A última fila terminou há 3 h${words}`);
+  for (const [result, words] of Object.entries({
+    "merged": ": foi entregue", "merged by hand": ": foi entregue, mas não pelo executor", "stopped: a doubt": ": parou: a doubt",
+    "stopped: still red after two rounds": ": as verificações falharam", "The oven is hot": ": The oven is hot", "": ", sem dizer como terminou",
+  })) assert.equal(ends({ last_run: { ...run, result } })[1], `A última tarefa, “Sell green doors”, rodou 40 min${words}`);
+  assert.equal(ends({ last_run: { ...run, title: "", minutes: 0.2 } })[1], "A última tarefa, “Tarefa 5”, rodou menos de 1 min: foi entregue");
+  for (const [minutes, words] of [[59.4, "59 min"], [59.7, "1 h 00"], [119.7, "2 h 00"], [125, "2 h 05"]])
+    assert.equal(ends({ last_run: { ...run, minutes } })[1], `A última tarefa, “Sell green doors”, rodou ${words}: foi entregue`);
+  assert.deepEqual(ends({}), ["Não se sabe como a última fila terminou", "Nenhuma tarefa terminada no histórico ainda"]);
+  const title = "The ledger has lines that cannot be read", unread = "Não se sabe o que rodou por último: não deu para ler o histórico";
+  assert.ok(read("../ant_farm/board.py").includes(`"${title}"`)); // the page knows of the bad lines only by this title
+  assert.deepEqual([ends({ delivered: null })[1], ends({ notices: [{ title }] })[1]], [unread, unread]);
+  assert.deepEqual(ends({ last_run: run }, "none"), []);
 });
 
 test("the AI is told by its name, and an id nobody knows stays as it came", () => {

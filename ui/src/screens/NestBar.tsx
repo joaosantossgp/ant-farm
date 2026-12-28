@@ -6,7 +6,7 @@ import { useFocusKept } from "@/components/useFocusBack";
 import { oneClick } from "@/lib/acts";
 import type { Board, Land, Lands } from "@/lib/bridge";
 import { saysOf, type partOf } from "@/lib/farm";
-import { agoOf, percentOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, endsOf, percentOf, whyOf, WORKS } from "@/lib/projects";
 
 import { renewsOf, Room } from "./Limits";
 
@@ -45,8 +45,10 @@ function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; 
 }
 
 type OnTask = (issue: number) => void;
-function Queue({ land, board, onTask, onFirst }: { land: Land; board: Board | null; onTask: OnTask; onFirst: OnTask | null }) {
-  if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty></Panel>;
+function Queue({ land, board, now, onTask, onFirst }: { land: Land; board: Board | null; now: Date; onTask: OnTask; onFirst: OnTask | null }) {
+  const ends = board ? endsOf(land, board, now) : [];
+  const foot = ends.length ? <div className="mt-[0.6rem] border-t border-rule pt-[0.6rem] text-note text-soft">{ends.map((end) => <p key={end} title={end} className="mt-[0.3rem] line-clamp-3 wrap-anywhere first:mt-0">{end}</p>)}</div> : null;
+  if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty>{foot}</Panel>;
   const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null), alone = land.driver === "none";
   return (
     <Panel title="Fila" beside={can.length ? `${can.length} ${alone ? (can.length === 1 ? "anotada" : "anotadas") : `${can.length === 1 ? "pode" : "podem"} começar`}` : ""}>
@@ -55,13 +57,14 @@ function Queue({ land, board, onTask, onFirst }: { land: Land; board: Board | nu
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
       {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
+      {foot}
     </Panel>
   );
 }
 
 const SHOWN = 30, ICON = { waits: "bell", failed: "alert", runs: "ant", called: "leaf", queued: "leaf", done: "check" } as const;
 /** What is in one part: who is there now, the ones that need the person first, and what was let in. */
-function PartPanel({ part: { name, delivered, here, done }, now, onTask }: { part: ReturnType<typeof partOf>; now: Date; onTask: OnTask }) {
+function PartPanel({ part: { name, delivered, here, done, behind }, now, onTask }: { part: ReturnType<typeof partOf>; now: Date; onTask: OnTask }) {
   const shown = done?.slice(0, SHOWN) ?? [];
   return (
     <Panel title={name} beside={delivered === null ? "" : shown.length && shown.length < delivered ? `as últimas ${shown.length} de ${delivered}` : `${delivered} ${delivered === 1 ? "entregue" : "entregues"}`}>
@@ -69,6 +72,7 @@ function PartPanel({ part: { name, delivered, here, done }, now, onTask }: { par
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
       {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
       {shown.length ? null : !done || delivered === null ? <Empty>O que já foi entregue aqui não foi lido</Empty> : delivered ? <Empty>Só há entregas antigas aqui</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
+      {behind ? <p className="mt-[0.4rem] text-note text-soft">O GitHub tem entregas mais novas, que este computador ainda não baixou</p> : null}
     </Panel>
   );
 }
@@ -142,7 +146,7 @@ export function NestBar({ land, board, limit, now, part, right, open, onOpen, on
     <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div key={open} ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">

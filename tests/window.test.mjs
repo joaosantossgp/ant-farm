@@ -175,6 +175,7 @@ test("the parts, and what is said when nobody could read them", () => {
   assert.deepEqual(of(NO_GIT), [2, null, "Sem lugar certo"]);
   assert.equal(nestOf(land(0, quiet), { ...BOARD, parts: NO_GIT }, []).parts[0].delivered, null); // not 0
   assert.deepEqual(of(FIRST_LOOK), [0, null, "Lendo as partes"]);
+  assert.deepEqual(of({ ...READ, reading: true }), [4, 4, "Lendo as partes"]); // the numbers are there, and where each task goes is not
   assert.deepEqual(of({ ...FIRST_LOOK, reading: false, why: "no git" }), [0, null, "As partes não foram lidas"]);
   assert.deepEqual(of(null), [0, null, "Lendo as partes"]);
   assert.equal(nestOf(land(0, quiet), { error: "no folder" }, []).nowhere, "As partes não foram lidas");
@@ -216,6 +217,7 @@ test("what a part has: who is there, by who needs the person first, and what was
   assert.deepEqual(of("Telas"), ["Telas", 31, [2, 1, 3], [5]]);
   assert.deepEqual(of(null), ["Sem lugar certo", 4, [], [7]]);
   assert.equal(partOf(nest, { ...board, delivered: null }, "Telas").done, null); // the ledger was not read
+  assert.deepEqual([partOf(nest, board, "Telas").behind, partOf(nest, null, "Telas").behind], [false, null]);
 });
 
 // ---- The steps of a run
