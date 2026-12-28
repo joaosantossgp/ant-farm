@@ -23,6 +23,7 @@ by `test_kit.py` and `test_scene.py`.
   `main` of the window must stand in for `failures.start`, or every test after it keeps them too.
 - `test_habits.py`: what was used in the window, only counted, that nothing else can be kept, and that its lists are the ones of the app.
 - `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
+- `test_levels.py`: the level of four answers, a refused answer, and what a folder has and lacks, in folders it makes.
 - `test_stumbles.py`: each kind of finding over and under its threshold, from kept rows, and what is said when nobody can tell.
 - `test_triage.py`: the place of each open issue, the order between the places, and the notes. GitHub and git are stand-ins.
 - `test_replay.py`: a past run played again by the real `Replay`: stage, clock, the wait between two starts, and what stays after `close`. A skipped
