@@ -26,6 +26,7 @@ import { KeptFailures } from "./KeptFailures";
 import { LimitLines, LimitPanel, plansOf } from "./Limits";
 import { Management } from "./Management";
 import { NestBar, type PanelName } from "./NestBar";
+import { Opening } from "./Opening";
 import { Reports } from "./Reports";
 import { Task } from "./Task";
 import { WaitingPanel } from "./Waiting";
@@ -329,7 +330,7 @@ export function Home() {
 
         {lands?.error ? <Middle title="Não consegui ler os seus projetos" raw={lands.error}><p>Corrija o arquivo e abra o app de novo.</p></Middle>
           : !lands && failed ? <Middle title="A leitura falhou" raw={failed}><OutlineButton onClick={again}>Tentar de novo</OutlineButton></Middle>
-          : !lands || !chosen ? <Middle title="Formigueiro"><p className="text-soft">Abrindo os seus projetos</p></Middle>
+          : !lands || !chosen ? <Middle title="Formigueiro"><Opening look={look} /><p className="text-soft">Abrindo os seus projetos</p></Middle>
           : !places.length ? <Middle title="Nenhum projeto ainda"><p className="text-soft">Escreva o primeiro no arquivo de configuração e abra o app de novo.</p></Middle> : null}
       </main>
     </div>
