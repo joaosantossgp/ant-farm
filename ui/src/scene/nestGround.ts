@@ -1,17 +1,16 @@
-/** The picture of a nest cut from the side: soil, level lines, tunnels, chambers and their light. Runs in the helper, and
- * is made again only when a task or the size changes. */
+/** The picture of a nest cut from the side: soil, level lines, tunnels and chambers. Runs in the helper, and is made again only
+ * when the parts or the size change. */
 import { strokeLevel } from "./contours.ts";
 import { chance, lerp, pictureOf, sheet, TAU, type Pen, type Point } from "./math.ts";
 import type { NestPlan, Room } from "./nestPlaces.ts";
-import { caveOf, flame, inkOn, INSIDE, soilAt, tones, triple } from "./soils.ts";
-import type { Chamber, Soil } from "./types.ts";
+import { caveOf, inkOn, soilAt, tones, triple } from "./soils.ts";
+import type { Soil } from "./types.ts";
 
 export type NestOrder = {
   plan: NestPlan;
   /** The window. The soil goes on where the plan stops: under a bar, or beside it. */
   width: number; height: number; scale: number;
   soil: Soil; light: boolean;
-  states: Record<number, Chamber["state"]>;
 };
 
 /** The height of the ground at `x`: a little higher by the way in. */
@@ -36,8 +35,7 @@ export function shine(c: Pen, disc: OffscreenCanvas, x: number, y: number, radiu
   c.globalCompositeOperation = "source-over";
 }
 
-/** The outline of a chamber: a dome that is never quite round, over a flat floor. */
-/** The edge of a chamber, from its right side round by the floor. */
+/** The edge of a chamber, from its right side round by the floor: a dome that is never quite round, over a flat floor. */
 export function rim(r: Room): Point[] {
   const next = chance(217 + r.seat * 31), f = [next() * 6, next() * 6, next() * 6], lean = (next() - 0.5) * 0.16;
   return Array.from({ length: 57 }, (_, k): Point => {
@@ -53,10 +51,10 @@ export function outline(r: Room): Path2D {
   return path;
 }
 
-export function paintNest({ plan, width: W, height: H, scale, soil, light, states }: NestOrder): ImageBitmap {
+export function paintNest({ plan, width: W, height: H, scale, soil, light }: NestOrder): ImageBitmap {
   const [out, c] = sheet(W * scale, H * scale), { base, tunnels, rooms, mouth } = plan, top = (x: number) => surface(plan, x);
   const depthAt = (y: number) => soilAt(soil, light, Math.max(0, Math.min(1, (y - base) / (H - base)))), ink = triple(inkOn(depthAt(base))), cave = caveOf(soil), tone = tones(light ? "light" : "dark");
-  const shapes = rooms.map((r) => ({ r, state: states[r.id], path: outline(r) }));
+  const shapes = rooms.map(outline);
   /** All that was dug, `more` pixels wider. */
   const hollow = (pen: Pen, more: number, color: string | CanvasGradient) => {
     pen.strokeStyle = pen.fillStyle = color; pen.lineCap = pen.lineJoin = "round";
@@ -67,7 +65,7 @@ export function paintNest({ plan, width: W, height: H, scale, soil, light, state
         pen.beginPath(); pen.moveTo(...line[i]); pen.lineTo(...line[i + 1]); pen.stroke();
       }
     }
-    for (const { path } of shapes) { pen.fill(path); if (more > 0) { pen.lineWidth = more * 2; pen.stroke(path); } }
+    for (const path of shapes) { pen.fill(path); if (more > 0) { pen.lineWidth = more * 2; pen.stroke(path); } }
   };
   c.scale(scale, scale); c.lineCap = c.lineJoin = "round";
   c.fillStyle = tone.sky; c.fillRect(0, 0, W, H);
@@ -109,14 +107,10 @@ export function paintNest({ plan, width: W, height: H, scale, soil, light, state
     c.stroke(); c.setLineDash([]);
   }
 
-  const warm = glow(INSIDE.hot);
-  for (const { r, state } of shapes) if (state === "runs") shine(c, warm, r.x, r.y, r.half * 3.1, 0.62 * (light ? 0.55 : 0.7), light);
-  for (const { r, state, path } of shapes) if (state === "waits" || state === "failed") { c.strokeStyle = flame(depthAt(r.y)); c.lineWidth = state === "waits" ? 11 : 7; c.stroke(path); }
   const edge = c.createLinearGradient(0, base, 0, H);
   for (let i = 0; i <= 10; i++) edge.addColorStop(i / 10, inkOn(soilAt(soil, light, i / 10)));
   hollow(c, 1.2, edge);
   hollow(c, 0, cave);
-  for (const { r, state, path } of shapes) furnish(c, r, state, path, cave);
   c.restore();
 
   const line = (a: number) => `rgba(${triple(tone.edge)},${a})`, hole = tunnels[0].from + 1;
@@ -133,28 +127,6 @@ export function paintNest({ plan, width: W, height: H, scale, soil, light, state
   }
   c.stroke();
   return pictureOf(out);
-}
-
-/** What a chamber shows of its task without the ant. */
-function furnish(c: Pen, r: Room, state: Chamber["state"], path: Path2D, cave: string): void {
-  c.save(); c.clip(path);
-  if (state === "runs") {
-    const g = c.createRadialGradient(r.x, r.floor - r.tall * 0.3, 0, r.x, r.floor - r.tall * 0.3, r.half * 1.05);
-    g.addColorStop(0, `rgba(${INSIDE.hot},0.24)`); g.addColorStop(1, `rgba(${INSIDE.hot},.07)`);
-    c.fillStyle = g; c.fill(path); c.strokeStyle = `rgb(${INSIDE.hot})`; c.lineWidth = 3; c.stroke(path);
-  } else if (state === "waits") {
-    c.fillStyle = `rgba(${INSIDE.need},.2)`; c.fill(path); c.strokeStyle = `rgb(${INSIDE.need})`; c.lineWidth = 5; c.stroke(path);
-  } else if (state === "failed") {
-    c.strokeStyle = `rgba(${INSIDE.failed},.8)`; c.lineWidth = 2.6; c.stroke(path);
-  } else if (state === "done") { // the garden
-    const next = chance(77 + r.seat * 5);
-    for (let j = 0; j < 50; j++) {
-      const a = next() * 2 - 1, z = r.half * 0.052 * (1 + next());
-      c.beginPath(); c.arc(r.x + a * r.half * 0.5, r.floor - z * 0.6 - next() * (1 - a * a) * r.half * 0.5, z, 0, TAU);
-      c.fillStyle = cave; c.fill(); c.strokeStyle = `rgba(${INSIDE.line},0.5)`; c.lineWidth = 0.85; c.stroke();
-    }
-  }
-  c.restore();
 }
 
 /** How far each point is from what was dug, in pixels, with slow waves so that the lines look like soil. */

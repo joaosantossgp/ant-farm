@@ -2,6 +2,6 @@ html, body { margin: 0; height: 100%; }
 #stage { height: 100%; font-family: var(--font-sans); line-height: 1.5; }
 .demo-tag, .demo-card { background: var(--scene-plate); color: var(--scene-line); border: 1px solid; white-space: nowrap; }
 .demo-tag { display: flex; align-items: center; min-height: 28px; padding: 0 .8rem; border-radius: 2rem; }
-.demo-tag.alone { width: 2.2rem; height: 2.2rem; padding: 0; justify-content: center; }
+.alone > .demo-task { width: 28px; padding: 0; overflow: hidden; }
 .demo-card { width: 238px; height: 176px; box-sizing: border-box; padding: .8rem; border-radius: 9px; }
 .demo-map { position: absolute; right: 18px; top: 64px; border-radius: .8rem; }

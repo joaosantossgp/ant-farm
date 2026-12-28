@@ -15,7 +15,7 @@ export type Home = { part: string | null; room: Room; ways: Ways; garden: Return
 export type Duty = NonNullable<Body> | "caller" | "lookout";
 export const casteOf = (duty: Duty): NonNullable<Body> => (duty === "caller" ? "soldier" : duty === "lookout" ? "scout" : duty);
 
-/** On the ground, from the mouth: the lookout, then the leaves in their order. */
+/** On the ground, from the mouth: the lookout, then the leaves in their order. `PITCH`: between two of them, when there is room. */
 export const POST = 44, FIRST = 114, PITCH = 58;
 /** Where the piles lie in a chamber, in halves of its width: by the door, on the other side, and then nearer. */
 export const SPOTS = [-0.68, 0.66, -0.42, 0.42];
@@ -24,6 +24,10 @@ const CLIMBS = 215, WORKS = 165, SLOW = 40, GREETS = 1.1;
 const BITE = 0.34;
 /** From the feet to what the jaws hold. */
 const JAWS = 46;
+
+/** Seconds. The answer to a click and the reading of the records come by two ways, so one may be behind the other. A task that nobody tells any
+ * more may be told again, let in or asking: what it has in its chamber stays for as long. */
+const BEHIND = 4, STAYS = 60;
 
 const DUTIES: Duty[] = ["scout", "carrier", "gardener", "soldier", "caller"];
 
@@ -47,21 +51,28 @@ export class Job {
   crew: number;
   /** Who takes the pieces out again, when it stopped. */
   hauler: Ant | null = null;
+  /** The same task in another part. What is in this chamber goes back out first. */
+  next: Leaf | null = null;
+  /** Seconds since it was called, once it is not any more, and since it was told; 0 while it is. */
+  behind = 0;
+  untold = 0;
   constructor(leaf: Leaf, home: Home, at: number, crew: number) { this.leaf = leaf; this.home = home; this.at = at; this.left = 1; this.crew = crew; }
-  get builds(): boolean { const { state, work } = this.leaf; return state === "runs" && (work === null || work === "carrier"); }
-  /** It stopped, or was refused: what was brought in goes back out. */
+  get builds(): boolean { const { state, work, cut } = this.leaf; return state === "runs" && (work === null || work === "carrier") && cut < 1; }
+  /** The person clicked, and nobody took it yet. */
+  get called(): boolean { return this.leaf.state === "called" || (this.leaf.state === "queued" && this.behind > 0); }
+  /** It stopped, was refused, or belongs to another part: what was brought in goes back out. */
   get returns(): boolean { return this.leaf.state === "queued"; }
   /** Somebody of its own has come to the leaf. */
   met = false;
   /** Something of it still lies outside, though the building is over: it is brought in, for nothing appears in a chamber. */
-  get leftover(): boolean { return this.left > 0 && !this.builds && this.leaf.work !== "scout" && (this.leaf.state === "runs" || this.leaf.state === "done"); }
+  get leftover(): boolean { return this.left > 0 && !this.untold && !this.builds && this.leaf.work !== "scout" && (this.leaf.state === "runs" || this.leaf.state === "done"); }
   /** Whether an ant of this kind has something to do. The carriers come up while the scout looks, and wait under the mouth. */
   needs(duty: Duty): boolean {
     const { state, work } = this.leaf, runs = state === "runs";
-    if (this.laid) return false;
-    if (duty === "scout") return state === "called" || (runs && work === "scout");
+    if (this.laid || this.untold) return false;
+    if (duty === "scout") return this.called || (runs && work === "scout");
     if (duty === "carrier") return this.builds || (runs && work === "scout") || this.leftover;
-    if (duty === "gardener") return state === "done" || (runs && (work === "gardener" || work === "soldier" || (this.builds && this.leaf.cut > 0.75))); // comes with the last pieces, and stays by them till they are let in
+    if (duty === "gardener") return state === "done" || (runs && work !== "scout" && (!this.builds || this.leaf.cut > 0.75)); // comes with the last pieces, and stays by them till they are let in
     return duty === "soldier" ? runs && work === "soldier" : duty === "caller" && state === "waits";
   }
 }
@@ -243,17 +254,21 @@ export const LEAF = 0.66;
 export class Colony {
   jobs = new Map<number, Job>();
   ants: Ant[] = [];
-  /** Grains laid while the person looks: how many of each part are still on their way, and the ones that glow. */
+  /** Grains laid while the person looks: the ones that glow. */
   glows: { home: Home; n: number; age: number }[] = [];
   /** The size of everybody, before SIZES. */
   whole = 0.55;
+  /** From one leaf on the ground to the next. */
+  pitch = PITCH;
   #homes = new Map<string | null, Home>();
-  #delivered = new Map<string | null, number>();
+  #delivered = new Map<string | null, number | null>();
+  /** Tasks whose grain lies already: they go on being told for a while. */
+  #laid = new Set<number>();
   #moves = true;
   #called: Job | null = null;
 
   /** `delivered`: of each part, with the ones that were just let in. `seen`: the person looks, so what changes is played. */
-  set(leaves: Leaf[], homes: Home[], delivered: Map<string | null, number>, seen: boolean, moves: boolean): void {
+  set(leaves: Leaf[], homes: Home[], delivered: Map<string | null, number | null>, seen: boolean, moves: boolean): void {
     this.#homes = new Map(homes.map((home) => [home.part, home]));
     this.#delivered = delivered;
     this.#moves = moves;
@@ -262,32 +277,50 @@ export class Colony {
     this.jobs = new Map();
     for (const leaf of leaves) {
       const home = this.#homes.get(leaf.part) ?? this.#homes.get(null);
-      if (!home || (!play && leaf.state === "done")) continue;
-      const had = old.get(leaf.id), job = had && had.home.part === home.part ? had : new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 2 ? 3 : running <= 5 ? 2 : 1);
-      if (job !== had) { const taken = [...this.jobs.values(), ...old.values()].filter((o) => o.home.part === home.part && (o.pile || o.leaf.state !== "queued")).map((o) => o.spot); while (taken.includes(job.spot)) job.spot++; }
-      const was = job.leaf;
-      job.leaf = leaf;
+      if (leaf.state !== "done") this.#laid.delete(leaf.id);
+      else if (!play) this.#laid.add(leaf.id);
+      if (!home || this.#laid.has(leaf.id)) continue;
+      const had = old.get(leaf.id);
+      if (had && had.home.part !== home.part) { // step() takes it over there, when nothing of it is left here
+        had.next = leaf; had.leaf = { ...leaf, part: had.home.part, state: "queued" }; had.untold = 0;
+        this.jobs.set(leaf.id, had);
+        continue;
+      }
+      const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 2 ? 3 : running <= 5 ? 2 : 1), was = job.leaf;
+      if (!had) this.#spot(job, [...this.jobs.values(), ...old.values()]);
+      if (was.state === "called" && leaf.state === "queued") job.behind = BEHIND;
+      job.leaf = leaf; job.next = null; job.untold = 0;
       if (leaf.state !== was.state || leaf.work !== was.work) for (const ant of this.ants) if (ant.job === job) ant.again();
       this.jobs.set(leaf.id, job);
       if (!play) this.#settle(job, at.get(leaf.id) ?? FIRST);
     }
-    // a task that is told no more is let go when its last ant is home
-    for (const [id, job] of old) if (!this.jobs.has(id) && this.ants.some((a) => a.job === job)) { this.jobs.set(id, job); if (!job.laid) job.leaf = { ...job.leaf, state: "done" }; }
+    // told no more: nobody knows what became of it, so its ants go home, and what is in its chamber stays for a while
+    for (const [id, job] of old) if (!this.jobs.has(id) && (job.pile || job.laid || this.ants.some((a) => a.job === job))) { this.jobs.set(id, job); job.untold ||= 0.001; }
     this.#staff(!play);
+  }
+  /** A place in its chamber that no other pile has. */
+  #spot(job: Job, all: Job[]): void {
+    const taken = all.filter((o) => o !== job && o.home.part === job.home.part && (o.pile || o.leaf.state !== "queued")).map((o) => o.spot);
+    while (taken.includes(job.spot)) job.spot++;
   }
   /** Whose leaf the lookout should see to: the person clicked, and nobody of its own has come yet. */
   called(): Job | null { return [...this.jobs.values()].find((j) => !j.met && j.needs("scout")) ?? null; }
   get busy(): boolean { return this.ants.some((a) => a.job); }
   /** Where the last leaf lies. */
   get last(): number { return Math.max(FIRST - PITCH, ...[...this.jobs.values()].filter((j) => j.left > 0.03).map((j) => j.at)); }
-  lay(job: Job): void { this.glows.push({ home: job.home, n: this.shown(job.home.part) - 1, age: 0 }); }
-  /** The grains to be seen in a garden: not yet the ones on their way. */
-  shown(part: string | null): number { return Math.max(0, (this.#delivered.get(part) ?? 0) - [...this.jobs.values()].filter((j) => j.leaf.state === "done" && !j.laid && j.home.part === part).length); }
+  lay(job: Job): void { this.#laid.add(job.leaf.id); this.glows.push({ home: job.home, n: (this.shown(job.home.part) ?? 1) - 1, age: 0 }); }
+  /** The grains to be seen in a garden: not yet the ones on their way. null: nobody knows how many. */
+  shown(part: string | null): number | null {
+    const all = this.#delivered.get(part) ?? null;
+    return all && Math.max(0, all - [...this.jobs.values()].filter((j) => (j.next ?? j.leaf).state === "done" && !j.laid && (j.next ?? j.leaf).part === part).length);
+  }
 
-  /** Leaves on the ground in their order: at work first, as they are told. */
+  /** Leaves on the ground in their order: at work first, and each of them behind the ones that were there before, then the queue. */
   #order(leaves: Leaf[]): Map<number, number> {
+    const waits = (l: Leaf) => l.state === "queued" && !this.jobs.get(l.id)?.called && !this.jobs.get(l.id)?.next, lay = (l: Leaf) => this.jobs.get(l.id)?.at ?? Infinity;
     const lies = leaves.filter((l) => { const job = this.jobs.get(l.id); return l.state === "queued" || l.state === "called" || (l.state !== "done" && (job ? job.left > 0.03 : l.cut < 1)); });
-    return new Map([...lies.filter((l) => l.state !== "queued"), ...lies.filter((l) => l.state === "queued")].map((l, i) => [l.id, FIRST + i * PITCH]));
+    const first = lies.filter((l) => !waits(l)).sort((a, b) => (lay(a) === lay(b) ? 0 : lay(a) - lay(b)));
+    return new Map([...first, ...lies.filter(waits)].map((l, i) => [l.id, FIRST + i * this.pitch]));
   }
   #settle(job: Job, at: number): void {
     const { state, work, cut } = job.leaf, on = state !== "queued" && state !== "called";
@@ -321,9 +354,12 @@ export class Colony {
       const { state, work } = job.leaf, to = at.get(id);
       job.falls = Math.max(0, job.falls - dt / 1.6);
       if (to !== undefined) job.at += (to - job.at) * nearing(dt, 1.8);
-      job.lit += (+(state !== "queued") - job.lit) * nearing(dt, 3);
+      job.lit += (+((state !== "queued" || job.called || job.next !== null) && !job.untold) - job.lit) * nearing(dt, 3);
+      job.behind = Math.max(0, job.behind - dt);
+      if (job.untold) this.#forget(id, job, dt);
       if (state === "runs" && work === "gardener") job.chewed += (0.92 - job.chewed) * nearing(dt, 0.22);
       if ((state === "runs" && work === "soldier") || state === "done") job.chewed += (1 - job.chewed) * nearing(dt, 1.5);
+      if (job.next && !job.pile && !this.ants.some((a) => a.job === job && a.load)) { this.#move(id, job); continue; }
       if (state === "queued" && !job.pile) {
         job.chewed = 0; job.hauler = null; job.met = false;
         if (!this.ants.some((a) => a.job === job && a.load)) job.left += (1 - job.left) * nearing(dt, 1);
@@ -335,6 +371,20 @@ export class Colony {
     for (const [id, job] of this.jobs) if (job.laid && !this.ants.some((a) => a.job === job)) this.jobs.delete(id);
     for (const glow of this.glows) glow.age += dt;
     this.glows = this.glows.filter(({ age }) => age < GLOWS);
+  }
+  /** Nobody tells it any more: a leaf outside goes at once, what is in a chamber after a while. */
+  #forget(id: number, job: Job, dt: number): void {
+    job.untold += dt;
+    if (job.untold > STAYS || (!job.pile && !job.laid)) { job.pile = Math.max(0, job.pile - dt); job.left = Math.max(0, job.left - dt); }
+    if (!job.pile && !job.left && !this.ants.some((a) => a.job === job)) this.jobs.delete(id);
+  }
+  /** Nothing of it is in its chamber any more: from where its leaf lies, it goes to the part it belongs to. */
+  #move(id: number, job: Job): void {
+    const home = this.#homes.get(job.next!.part) ?? this.#homes.get(null) ?? job.home, moved = new Job(job.next!, home, job.at, job.crew);
+    Object.assign(moved, { left: job.left, falls: job.falls, lit: job.lit });
+    this.#spot(moved, [...this.jobs.values()]);
+    this.jobs.set(id, moved);
+    this.#staff(false);
   }
   /** Who has seen the leaf tells the one who comes for it: both stop, feelers together. */
   #meet(): void {

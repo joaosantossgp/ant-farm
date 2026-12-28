@@ -1,54 +1,65 @@
-import { oneClick } from "@/lib/acts";
-import type { Work } from "@/lib/bridge";
-import { WORKS } from "@/lib/projects";
+import type { ReactNode } from "react";
 
-import { Icon } from "./Icon";
+import { oneClick } from "@/lib/acts";
+import { saysOf } from "@/lib/farm";
+import { aiOf, WORKS } from "@/lib/projects";
+import { GARDEN } from "@/scene/soils";
+import type { Leaf, Part } from "@/scene/types";
+
+import { Icon, type IconName } from "./Icon";
 
 /** The sign goes with the color: neither is the only cue. */
-const LOOK = {
-  runs: { box: "border-hot", sign: "text-hot", icon: "ant" },
+const LOOK: Partial<Record<Leaf["state"], { box: string; sign: string; icon: IconName }>> = {
   waits: { box: "border-need bg-need text-on-need font-semibold", sign: "", icon: "bell" },
-  failed: { box: "border-bad text-bad font-semibold", sign: "", icon: "alert" },
-  queued: { box: "border-edge", sign: "text-soft", icon: "leaf" },
-  done: { box: "border-edge", sign: "text-soft", icon: "check" },
-} as const;
-
-type Props = {
-  title: string;
-  state: keyof typeof LOOK;
-  /** The sign of a task that runs. null: the kind is not known, and it is a plain ant. */
-  work: Work | null;
-  /** Of a task that runs only. null: nobody named it, and the card of the task says so. */
-  ai: string | null;
-  /** How long it runs, in words. */
-  time: string | null;
-  /** There is no room: only the sign, and the rest with the pointer or the focus. */
-  alone?: boolean;
-  /** The sign was asked what it means. */
-  onWork?: (work: Work) => void;
-  /** The task was asked for. */
-  onOpen?: () => void;
-  className?: string;
+  failed: { box: "border-bad bg-cave text-bad font-semibold", sign: "", icon: "alert" },
 };
+const RUNS = { box: "border-hot/65 bg-cave", sign: "text-hot", icon: "ant" as IconName };
+const TIP = "pointer-events-none whitespace-nowrap rounded-full border border-edge bg-cave px-[0.8rem] py-[0.2rem] font-normal text-line";
 
-/** The name of a task over the soil: a round plate with the sign of the work. */
-export function Tag({ title, state, work, ai, time, alone = false, onWork, onOpen, className = "" }: Props) {
-  const look = LOOK[state], runs = state === "runs", kind = runs ? work : null;
-  const sign = <Icon name={kind ? WORKS[kind].icon : look.icon} className={look.sign} />;
-  const rest = alone ? "hidden group-hover:flex group-focus-within:flex group-focus:flex" : "flex";
+/** What a task is, by its name and in a word or two. */
+export const Tip = ({ leaf }: { leaf: Leaf }) => <>{leaf.title}<span className="text-soft">{` · ${[saysOf(leaf), leaf.state === "runs" ? aiOf(leaf.ai) : ""].filter(Boolean).join(" · ")}`}</span></>;
+export const TIP_LOOK = TIP;
+
+type Props = { leaf: Leaf; /** Its card is open. */ picked: boolean; onOpen: () => void; /** The pointer or the keys are on it, or left it. */ onPoint: (id: number | null) => void };
+const lights = ({ leaf: { id }, onPoint }: Props) => ({ onPointerEnter: () => onPoint(id), onPointerLeave: () => onPoint(null), onFocus: () => onPoint(id), onBlur: () => onPoint(null) });
+
+/** A task under the chamber where it is. Where its box is `alone` there is room for the sign only. */
+export function Tag(props: Props) {
+  const { leaf, picked, onOpen } = props, look = LOOK[leaf.state] ?? RUNS;
   return (
-    <div
-      tabIndex={alone && !kind && !onOpen ? 0 : undefined}
-      aria-label={alone ? title : undefined}
-      role={alone ? "group" : undefined}
-      className={`part group relative inline-flex max-w-full items-center justify-center gap-[0.5em] whitespace-nowrap rounded-full border ${look.box.includes("bg-") ? "" : "bg-cave"} ${look.box} ${alone ? "h-[max(28px,2.2rem)] min-w-[max(28px,2.2rem)] hover:px-[0.8rem] focus-within:px-[0.8rem] focus:px-[0.8rem]" : "min-h-[max(26px,calc(1.4rem+0.46rem*var(--air)))] px-[0.8rem]"} ${className}`}
+    <button
+      type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)}
+      className={`part group relative flex h-[max(24px,1.9rem)] max-w-[15rem] items-center justify-center gap-[0.45em] rounded-full border pl-[0.55rem] pr-[0.75rem] in-[.alone]:w-[max(24px,1.9rem)] in-[.alone]:px-0 aria-[current]:outline-2 aria-[current]:outline-offset-1 aria-[current]:outline-line ${look.box}`}
     >
-      {kind && onWork
-        ? <button type="button" aria-label={`${WORKS[kind].does}: quem é a ${WORKS[kind].ant}`} title={`${WORKS[kind].does}. Quem é ela?`} onClick={() => onWork(kind)} className="relative z-10 grid min-h-[24px] min-w-[24px] place-items-center rounded-full">{sign}</button>
-        : sign}
-      {onOpen ? <button type="button" aria-label={title} title={title} onClick={oneClick(onOpen)} className="absolute inset-0 rounded-full" /> : null}
-      <span className={`${rest} min-w-0`}><span className="truncate">{title}</span></span>
-      {runs ? <span className={`${rest} gap-[0.55em] text-note text-soft`}>{ai ? <span>{ai}</span> : null}{time ? <span className="tabular-nums">{time}</span> : null}</span> : null}
-    </div>
+      <Icon name={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : look.icon} className={`shrink-0 ${look.sign}`} />
+      <span className="truncate in-[.alone]:hidden">{leaf.title}</span>
+      <span className={`absolute bottom-[calc(100%+3px)] left-1/2 hidden -translate-x-1/2 group-hover:block group-focus-visible:block ${TIP}`}><Tip leaf={leaf} /></span>
+    </button>
+  );
+}
+
+/** Over a leaf that waits outside, for the keys, the pointer and a screen reader: the leaf itself is drawn. */
+export function LeafName(props: Props) {
+  const { leaf, picked, onOpen } = props;
+  return (
+    <button type="button" aria-label={`${leaf.title}: ${saysOf(leaf)}`} aria-current={picked || undefined} onClick={oneClick(onOpen)} {...lights(props)} className="part group relative block h-full w-full rounded-control">
+      <span className={`absolute left-1/2 top-[calc(100%+3px)] hidden -translate-x-1/2 group-hover:block group-focus-visible:block ${TIP}`}><Tip leaf={leaf} /></span>
+    </button>
+  );
+}
+
+/** The name of a chamber, with how much was delivered there: a grain and its number, "?" when nobody knows. `lost`: what belongs nowhere. */
+export function PartName({ name, delivered, tasks, lost = false, open, onOpen }: Pick<Part, "name" | "delivered"> & { tasks: number; lost?: boolean; open: boolean; onOpen: () => void }) {
+  const much = delivered === null ? "entregas não lidas" : `${delivered} ${delivered === 1 ? "entregue" : "entregues"}`;
+  const number: ReactNode = lost && !delivered ? null : (
+    <span className="flex items-center gap-[0.3rem] font-normal text-soft tabular-nums"><i className="h-[0.62rem] w-[0.62rem] rounded-full border border-cave" style={{ background: GARDEN.grain }} />{delivered ?? "?"}</span>
+  );
+  return (
+    <button
+      type="button" aria-expanded={open} onClick={onOpen} aria-label={[name, number ? much : "", tasks ? `${tasks} ${tasks === 1 ? "tarefa" : "tarefas"}` : ""].filter(Boolean).join(", ")} title={`${name}${number ? `: ${much}` : ""}`}
+      className={`part flex h-[max(24px,1.9rem)] max-w-full items-center gap-[0.5rem] rounded-full border bg-cave px-[0.8rem] hover:border-line aria-expanded:border-hot ${lost ? "border-dashed border-line/60" : "border-edge font-semibold"}`}
+    >
+      <span className="min-w-0 truncate">{name}</span>{number}
+    </button>
   );
 }

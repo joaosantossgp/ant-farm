@@ -6,7 +6,7 @@ import { Helper } from "./helper.ts";
 import { Land } from "./land.ts";
 import { LandMap } from "./map.ts";
 import { Nest } from "./nest.ts";
-import type { Chamber, LandEvents, LandView, Look, NestEvents, NestView, Plot } from "./types.ts";
+import type { Inside, LandEvents, LandView, Look, NestEvents, NestView, Plot } from "./types.ts";
 
 export class Scene {
   readonly land: LandView;
@@ -53,12 +53,12 @@ export class Scene {
     });
     this.#sizes.observe(stage);
   }
-  /** Tells both views at once. `inside`: the project whose nest is open or about to be, with its tasks. */
-  show(plots: Plot[], look: Look, inside: { plot: Plot; chambers: Chamber[] } | null): void {
+  /** Tells both views at once. `nest`: the project whose nest is open or about to be, and what is in it. */
+  show(plots: Plot[], look: Look, nest: { plot: Plot; inside: Inside } | null): void {
     this.#cut.look = look;
     this.#land.show(plots, look);
     if (this.#cut.inside !== null && !plots.some((plot) => plot.id === this.#cut.inside)) this.#cut.leave(); // the project is gone
-    if (inside) this.#nest.show(inside.plot, inside.chambers, look);
+    if (nest) this.#nest.show(nest.plot, nest.inside, look);
     this.#cut.refresh();
     this.#map.loop.wake();
   }

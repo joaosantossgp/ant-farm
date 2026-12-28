@@ -115,7 +115,7 @@ def measure(window) -> None:
             press("Enter")
             time.sleep(1)
             print("to the nest, ms:", round(js("took")))
-            js("document.querySelector('.scene-tag button.absolute')?.click()")
+            js("document.querySelector('.scene-tasks button')?.click()")
             say("nest and task")
             js("[...document.querySelectorAll('button')].find((e) => e.textContent === 'Tarefas').click()")
             say("nest, task and every task", 3)

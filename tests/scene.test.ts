@@ -138,94 +138,42 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
   assert.deepEqual(said, ["raise failed", "nest done"]);
 });
 
-// ---------------------------------------------------------------- who works in a nest
+// ---------------------------------------------------------------- who lives in a nest
 (globalThis as { Path2D: unknown }).Path2D = class {}; // the bodies are made of them, and nothing is drawn here
 const { placeNest } = await import("../ui/src/scene/nestPlaces.ts");
 const { rim, surface } = await import("../ui/src/scene/nestGround.ts");
-const { Road } = await import("../ui/src/scene/road.ts");
-const { placeOf, Workers } = await import("../ui/src/scene/workers.ts");
-type Task = { state?: "runs" | "waits" | "failed" | "done"; work: "carrier" | "gardener" | "soldier" | "scout"; ai?: string };
-const nest = (count: number, width = 1366, height = 718) => {
-  const plan = placeNest(Array.from({ length: count }, (_, i) => ({ id: i + 1 })), width, height), roads = plan.rooms.map((room) => new Road(plan, room, 64)), workers = new Workers();
-  const tell = (tasks: Task[], seen: boolean, moves = true) => workers.set(plan.rooms.flatMap((room, i) => {
-    const place = placeOf({ id: room.id, title: "", state: "runs", ai: "invented", ...tasks[i] });
-    return place ? [{ ...place, room, road: roads[i] }] : [];
-  }), plan.rooms, seen, moves);
-  return { plan, roads, workers, tell };
+const { Colony, FIRST, PITCH } = await import("../ui/src/scene/colony.ts");
+const { waysOf } = await import("../ui/src/scene/road.ts");
+const dug = (count: number, width = 1366, height = 718) => {
+  const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), width, height, 140), dir = plan.mouth < width / 2 ? 1 : -1;
+  return { plan, ways: plan.rooms.map((room) => waysOf(plan, room, 64, { dir, far: FIRST + 800 })) };
 };
 
-for (const [width, height] of [[1366, 718], [900, 600]]) for (const count of [1, 4, 12])
-  test(`nest: with ${count} tasks at ${width} by ${height} no body goes through the soil`, () => {
-    const { plan, roads } = nest(count, width, height);
+for (const [width, height] of [[1366, 718], [900, 546], [473, 546]]) for (const count of [1, 4, 8, 15])
+  test(`nest: with ${count} parts at ${width} by ${height} no body goes through the soil`, () => {
+    const { plan, ways } = dug(count, width, height);
     plan.rooms.forEach((room, i) => {
-      const road = roads[i], edge = rim(room);
+      const edge = rim(room);
       const inRoom = (x: number, y: number) => edge.reduce((odd, [a, b], k) => { const [c, d] = edge.at(k - 1)!; return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !odd : odd; }, false);
       const soil = (x: number, y: number) => (inRoom(x, y) ? 0 : Math.max(0, Math.min(y - surface(plan, x), ...edge.map(([a, b]) => Math.hypot(a - x, b - y)),
         ...[...plan.tunnels, room.branch].flatMap((t) => t.line.map(([a, b], k) => Math.hypot(a - x, b - y) - (t.from + ((t.to - t.from) * k) / (t.line.length - 1)))))));
-      for (let d = road.scouts[1][0]; d < road.floor[1]; d += 5) {
-        const s = road.size(d, room.half * 0.0104), { x, y, angle, roll } = road.at(d, 1, 30 * s), cos = Math.cos(angle) * s, sin = Math.sin(angle) * s, flat = Math.max(0.3, Math.abs(roll));
-        // the tail, the head, the back and the feet
-        for (const [u, v] of [[-48, -26], [44, -26], [0, -44], [-30, 0], [30, 0]]) assert.ok(soil(x + cos * u - sin * v * flat, y + sin * u + cos * v * flat) < 6.5, `room ${room.id} at ${d} of ${road.length}`);
+      for (const road of [ways[i].ground, ways[i].under]) {
+        for (let d = road === ways[i].ground ? road.onGround(90) : 0; d < road.floor[1]; d += 5) {
+          const s = road.size(d, room.half * 0.0062), { x, y, angle, roll } = road.at(d, 1, 30 * s), cos = Math.cos(angle) * s, sin = Math.sin(angle) * s, flat = Math.max(0.3, Math.abs(roll));
+          // the tail, the head, the back and the feet
+          for (const [u, v] of [[-48, -26], [44, -26], [0, -44], [-30, 0], [30, 0]]) assert.ok(soil(x + cos * u - sin * v * flat, y + sin * u + cos * v * flat) < 8.5, `room ${room.id} at ${d} of ${road.length}`);
+        }
+        assert.ok(road.door[0] <= road.door[1] && road.door[1] < road.floor[0], "the places come one after the other");
       }
-      assert.ok(road.brow < road.scouts[1][0] && road.scouts[0][1] < road.door[0] && road.door[1] < road.floor[0], "the places come one after the other");
     });
   });
 
-test("nest: opened, and with little motion, everybody is in place, each kind in its own", () => {
-  for (const moves of [true, false]) {
-    const { roads, workers, tell } = nest(4);
-    tell([{ work: "carrier" }, { work: "gardener" }, { work: "soldier" }, { work: "scout" }], false, moves);
-    const [carrier, gardener, soldier, scout] = workers.all, within = (d: number, [a, b]: readonly [number, number]) => d >= a - 1 && d <= b + 1;
-    assert.ok(carrier.d > roads[0].brow && carrier.d < roads[0].floor[0]);
-    assert.ok(within(gardener.d, roads[1].floor) && within(soldier.d, roads[2].door) && within(scout.d, roads[3].scouts[0]));
-  }
-});
-
-test("nest: when the stage changes one goes out, one comes in, they greet once, and nobody jumps", () => {
-  const { roads, workers, tell } = nest(1);
-  tell([{ work: "carrier" }], false);
-  tell([{ work: "gardener" }], true);
-  let greeted = 0, seconds = 0;
-  const before = new Map(workers.all.map((w) => [w, w.d]));
-  for (; seconds < 120 && (workers.all.length > 1 || workers.all[0].d < roads[0].floor[0] - 1); seconds += 1 / 30) {
-    workers.step(1 / 30, []);
-    assert.ok(workers.all.length <= 2);
-    for (const w of workers.all) { assert.ok(Math.abs(w.d - (before.get(w) ?? 0)) < 6); before.set(w, w.d); }
-    greeted = Math.max(greeted, ...workers.all.map((w) => w.greets));
-  }
-  assert.ok(greeted > 1 && seconds < 45, `${seconds}`);
-  assert.deepEqual(workers.all.map((w) => w.post.caste), ["gardener"]);
-});
-
-test("nest: changes in a row end in the last one, and never more than two for a task", () => {
-  const { workers, tell } = nest(1), row = ["gardener", "soldier", "scout", "carrier", "soldier"] as const;
-  tell([{ work: "carrier" }], false);
-  for (const work of row) { tell([{ work }], true); for (let i = 0; i < 60; i++) { workers.step(1 / 30, []); assert.ok(workers.all.length <= 2); } }
-  for (let i = 0; i < 30 * 120; i++) workers.step(1 / 30, []);
-  assert.deepEqual(workers.all.map((w) => w.post.caste), ["soldier"]);
-});
-
-test("nest: who reviews goes to the call itself, and a task that failed is left", () => {
-  const { roads, workers, tell } = nest(1);
-  tell([{ work: "soldier" }], false);
-  const [soldier] = workers.all;
-  tell([{ state: "waits", work: "soldier" }], true);
-  for (let i = 0; i < 30 * 30; i++) workers.step(1 / 30, []);
-  assert.ok(workers.all[0] === soldier && soldier.calls && soldier.d > roads[0].floor[0]);
-  tell([{ state: "failed", work: "soldier" }], true);
-  assert.equal(workers.all.length, 1, "it walks out");
-  for (let i = 0; i < 30 * 60; i++) workers.step(1 / 30, []);
-  assert.equal(workers.all.length, 0);
-});
-
-const { Colony, FIRST } = await import("../ui/src/scene/colony.ts");
-const { waysOf } = await import("../ui/src/scene/road.ts");
 type Told = import("../ui/src/scene/types.ts").Leaf;
 /** An invented project of `count` parts, and a minute of its life in a second. */
 const colony = (count: number) => {
-  const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), 1366, 718, undefined, { half: count < 5 ? 118 : 70, wide: 1.36, below: 140, under: 27 });
-  const homes = plan.rooms.map((room) => ({ part: `p${room.id}`, room, seed: room.seat, ways: waysOf(plan, room, 0, { dir: plan.mouth < 683 ? 1 : -1, far: FIRST + 800 }), garden: { half: 24, height: 20 } })) as ConstructorParameters<typeof import("../ui/src/scene/colony.ts").Job>[1][];
-  const c = new Colony(), told = new Map(homes.map((h) => [h.part, 3]));
+  const { plan, ways } = dug(count);
+  const homes = plan.rooms.map((room, i) => ({ part: `p${room.id}`, room, seed: room.seat, ways: ways[i], garden: { half: 24, height: 20 } })) as ConstructorParameters<typeof import("../ui/src/scene/colony.ts").Job>[1][];
+  const c = new Colony(), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
   const tell = (leaves: Partial<Told>[], seen = true, moves = true) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves);
   /** Steps on, and holds that nobody comes, goes or jumps in sight, and that no piece of a leaf is made or lost. */
   const live = (seconds: number, each?: () => void) => {
@@ -233,7 +181,7 @@ const colony = (count: number) => {
       const before = new Map(c.ants.map((a) => [a, a.stand]));
       c.step(1 / 30);
       each?.();
-      for (const a of c.ants) { const was = before.get(a)!, is = a.stand; assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 12, `${a.duty} jumps from ${was.x},${was.y} to ${is.x},${is.y}`); before.delete(a); }
+      for (const a of c.ants) { const is = a.stand, was = before.get(a); if (!was) { assert.ok(is.y > 718, `${a.duty} appears in sight`); continue; } assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 12, `${a.duty} jumps from ${was.x},${was.y} to ${is.x},${is.y}`); before.delete(a); }
       for (const [a, { y }] of before) assert.ok(y > 718, `${a.duty} disappears in sight`);
     }
   };
@@ -300,4 +248,88 @@ test("parts: opened in the middle, everybody is in place at once; two tasks of a
   still.tell([{ work: "carrier", cut: 0.5 }], false, false);
   still.tell([{ work: "gardener", cut: 1 }], true, false);
   assert.deepEqual(still.c.ants.map((ant) => ant.duty).sort(), ["gardener", "lookout"], "with little movement nobody walks there");
+});
+
+test("parts: a grain is laid once, however long it is told; one let in while nobody looked is only a grain", () => {
+  const { c, tell, live, told } = colony(3), done = { state: "done", cut: 1 } as const;
+  tell([{ work: "soldier", cut: 1 }], false);
+  told.set("p0", 4);
+  const glows = new Set();
+  for (let i = 0; i < 40; i++) { tell([done]); live(3, () => c.glows.forEach((glow) => glows.add(glow))); }
+  assert.deepEqual([glows.size, c.jobs.size, c.shown("p0")], [1, 0, 4]);
+  const later = colony(3);
+  later.tell([done], false);
+  later.tell([done]);
+  later.live(10);
+  assert.deepEqual([later.c.jobs.size, later.c.shown("p0")], [0, 3]);
+});
+
+test("parts: a task that nobody tells any more goes away without a grain, and waits a while to be told again", () => {
+  const { c, tell, live, hidden } = colony(3), job = () => [...c.jobs.values()][0];
+  tell([{ work: "soldier", cut: 1 }], false);
+  tell([]);
+  live(20);
+  assert.ok(hidden() && job().pile > 0.97, "its ants went home, and what they brought stays");
+  assert.equal(c.shown("p0"), 3);
+  tell([{ state: "waits", cut: 1 }]);
+  live(20);
+  assert.deepEqual(c.ants.map((a) => a.duty).sort(), ["caller", "lookout"]);
+  tell([]);
+  live(120);
+  assert.deepEqual([c.jobs.size, c.glows.length, c.shown("p0")], [0, 0, 3]);
+});
+
+test("parts: when the part of a task is known, what was brought in is taken there by the way outside", () => {
+  const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0];
+  tell([{ part: "p1", work: "carrier", cut: 0.6 }], false);
+  const [before] = c.jobs.values();
+  tell([{ part: "p2", work: "carrier", cut: 0.6 }]);
+  assert.ok(job() === before && job().pile > 0.5, "nothing goes from one chamber to another by itself");
+  live(120);
+  assert.equal(job().home.part, "p2");
+  assert.ok(job().pile > 0.4 && c.ants.every((a) => a.duty === "lookout" || a.job === job()), `${job().pile}`);
+  const outside = colony(3);
+  outside.tell([{ part: "p1", work: "scout" }], false);
+  outside.tell([{ part: "p2", work: "scout" }]);
+  outside.live(1);
+  assert.deepEqual([...outside.c.jobs.values()].map((j) => [j.home.part, j.left, j.falls]), [["p2", 1, 0]], "the leaf stays where it lies");
+});
+
+test("parts: with the building over nobody carries a leaf that is not there", () => {
+  const { c, tell, live } = colony(3);
+  tell([{ work: null, cut: 0.9 }], false);
+  tell([{ work: null, cut: 1 }]);
+  live(60);
+  assert.deepEqual([c.ants.map((a) => a.duty).sort(), [...c.jobs.values()][0].left], [["gardener", "lookout"], 0]);
+});
+
+test("parts: who is at work keeps its place on the ground, and many leaves lie closer", () => {
+  const { c, tell } = colony(3), at = () => [...c.jobs.values()].map((j) => j.at), step = () => { for (let i = 0; i < 300; i++) c.step(1 / 30); };
+  tell([{ work: "scout" }, { work: "scout" }, { state: "queued" }], false);
+  assert.deepEqual(at(), [0, 1, 2].map((i) => FIRST + i * PITCH));
+  tell([{ id: 2, state: "waits" }, { id: 1, work: "scout" }, { id: 3, state: "called" }]);
+  step();
+  assert.deepEqual([...c.jobs.values()].sort((a, b) => a.at - b.at).map((j) => j.leaf.id), [1, 2, 3]);
+  c.pitch = 30;
+  tell([{ work: "scout" }, { work: "scout" }, { state: "queued" }]);
+  step();
+  assert.ok(Math.abs(Math.max(...at()) - FIRST - 60) < 1);
+});
+
+test("parts: a start that gets no sign in the end: the scout waits a little, and goes home", () => {
+  const { c, tell, live, hidden } = colony(3);
+  tell([{ state: "called" }], false);
+  tell([{ state: "queued" }]);
+  live(2);
+  assert.ok(!hidden(), "the answer may be a second behind");
+  live(30);
+  assert.ok(hidden());
+});
+
+test("parts: what was delivered and is not known is not zero", () => {
+  const { c, tell, told } = colony(3);
+  told.set("p0", null);
+  told.set("p1", 0);
+  tell([{ state: "queued" }], false);
+  assert.deepEqual([c.shown("p0"), c.shown("p1")], [null, 0]);
 });

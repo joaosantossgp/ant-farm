@@ -1,12 +1,12 @@
-import type { Body, Chamber, Plot } from "../scene/types.ts";
+import type { Inside, Leaf, Plot } from "../scene/types.ts";
 import { placeLand } from "../scene/places.ts";
 import { SOILS } from "../scene/soils.ts";
-import type { Board, Land, Settings, Work } from "./bridge";
-import { minutesOf, nowOf, stateOf, titleOf } from "./projects.ts";
+import type { Act, Board, Land, NoBoard, Parts, Settings, Work } from "./bridge";
+import { nowOf, stateOf, titleOf } from "./projects.ts";
 
 /**
- * What the scene draws, from what Python reads. Nothing is invented here: a kind of work or an AI that nobody noted is
- * null, and a task that nobody told is not there.
+ * What the scene draws, from what Python reads. Nothing is invented here: a part, a kind of work or an AI that nobody
+ * noted is null, and a task that nobody told is not there.
  */
 
 /** A project on the land. `id`: its repo, which also names it in the settings. Two that follow one repo differ by their place. */
@@ -44,28 +44,51 @@ export function plotsOf(places: Place[]): Plot[] {
   });
 }
 
-/** A task inside a nest. `time`: how long it runs, in words. */
-export type Inside = Chamber & { time: string | null };
+/** A nest, with the name of the chamber for what belongs to no part, or to nobody knows which. */
+export type Nest = Inside & { nowhere: string };
+/** The last click on "Começar". `act` null: Python did not answer it yet. */
+export type Click = { project: number; issue: number; act: Act | null };
 
-/** The nest has room for this many chambers before it digs smaller ones: what got ready last fills what the others leave. */
-const CHAMBERS = 9;
+/** The tasks whose driver is being opened. One that waits for its turn or for the limit, or was refused, is not one of them: its leaf stays
+ * where it is, and its card says why. */
+export function calledOf(acts: Act[], project: number, last: Click | null): number[] {
+  const mine = last?.act && !acts.some(({ id }) => id === last.act!.id) ? [last.act] : [];
+  const found = [...mine, ...acts].filter((act) => act.project === project && act.kind === "start" && act.state === "sent" && act.why.code === "starting").map(({ issue }) => issue);
+  return last?.project === project && !last.act ? [...found, last.issue] : found;
+}
 
-/** The tasks of a project: `land` says who waits, failed and runs; its board, once it is read, the whole queue and every
- * delivery. A task that both tell shows once, as what asks more of the person. */
-export function insideOf(land: Land, board: Board | null): Inside[] {
-  const found = new Map<number, Inside>();
-  const add = (task: { issue: number; title: string | null }, state: Chamber["state"], more: { work?: Work | null; ai?: string | null; time?: string | null } = {}) => {
-    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), state, work: (more.work ?? null) as Body, ai: more.ai ?? null, time: more.time ?? null });
+/** The parts of a project and its tasks: `land` says who waits, failed and runs, and its board, once it is read, the whole queue, the parts
+ * and what was let in just now. A task that two of them tell shows once, as what asks more of the person. */
+export function nestOf(land: Land, answer: Board | NoBoard | null, called: number[]): Nest {
+  const board = answer?.error === null ? answer : null, { list, lost, reading, tasks, done } = board?.parts ?? { list: null, lost: null, reading: !answer, tasks: {} as Parts["tasks"], done: [] };
+  const found = new Map<number, Leaf>(), queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
+  const add = (task: { issue: number; title: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
+    const { part = null, cut = null } = tasks[task.issue] ?? {};
+    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), part: list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
-    if (board.running) add(board.running, "runs", { ai: board.running.view?.ai, time: minutesOf(board.running.view?.minutes ?? null) });
-  } else for (const task of land.running) add(task, "runs", { ...task, time: minutesOf(task.minutes) });
+    if (board.running) add(board.running, "runs", null, board.running.view?.ai);
+  } else for (const task of land.running) add(task, "runs", task.work, task.ai);
   land.waits.forEach((task) => add(task, "waits"));
+  for (const issue of called) add([...queue, ...land.failed].find((task) => task.issue === issue) ?? { issue, title: null }, "called");
   land.failed.forEach((task) => add(task, "failed"));
-  const live = found.size;
-  const queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
-  const ready = board ? board.delivered ?? [] : land.last ? [land.last] : [];
   queue.forEach((task) => add(task, "queued"));
-  ready.filter(({ issue }) => !found.has(issue)).slice(0, Math.max(0, CHAMBERS - live)).forEach((task) => add(task, "done"));
-  return [...found.values()];
+  for (const issue of done) add(board?.delivered?.find((task) => task.issue === issue) ?? { issue, title: null }, "done");
+  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], nowhere: list ? "Sem lugar certo" : reading ? "Lendo as partes" : "As partes não foram lidas" };
 }
+
+/** Who needs the person comes first, wherever tasks of a part are together. */
+const RANK: Record<Leaf["state"], number> = { waits: 0, failed: 1, runs: 2, called: 3, done: 4, queued: 5 };
+export const byNeed = (a: Leaf, b: Leaf) => RANK[a.state] - RANK[b.state];
+/** One part of a nest, or what belongs to none (`id` null): the tasks that are there, and its deliveries, null when they were not read. */
+export function partOf({ parts, lost, nowhere, leaves }: Nest, board: Board | null, id: string | null) {
+  const part = parts.find((one) => one.id === id), tasks = board?.parts.tasks ?? {};
+  return {
+    name: part?.name ?? nowhere, delivered: (part ?? lost).delivered, here: leaves.filter((leaf) => leaf.part === id && leaf.state !== "done").sort(byNeed),
+    done: board?.delivered?.filter(({ issue }) => (tasks[issue]?.part ?? null) === id) ?? null,
+  };
+}
+
+const WORKING: Record<Work, string> = { scout: "pesquisando", carrier: "construindo", gardener: "testando", soldier: "revisando" };
+/** What happens to a task, in a word or two. */
+export const saysOf = ({ state, work }: Leaf) => ({ queued: "na fila", called: "a vigia foi ver", runs: work ? WORKING[work] : "rodando", waits: "espera você", failed: "parou", done: "entrou" })[state];
