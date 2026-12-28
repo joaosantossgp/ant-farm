@@ -53,15 +53,20 @@ function Sentence({ step, newest }: { step: Step; newest: boolean }) {
 
 const Before = ({ count, onAll }: { count: number; onAll: () => void }) => (count > 0 ? <button type="button" onClick={onAll} className="min-h-[24px] text-note text-hot underline underline-offset-[3px]">Mostrar os {count} de antes</button> : null);
 
-/** The thread stops following the run when something opens, and by itself goes on only after a scroll, which a list that fits never has.
- * So with the end in sight this makes it go on: for a stage at once, for commands (`held`), which somebody reads, when they close. */
-function useFollowing(open: boolean, held: boolean) {
+/** Whether the list goes on to its end after a part opened or closed: only by a click, with the end in sight, and with no group of commands
+ * open, which somebody reads. */
+export const goesOn = (list: HTMLElement, byHand: boolean) => byHand && !list.querySelector('[data-group][aria-expanded="true"]') && list.scrollHeight - list.scrollTop - list.clientHeight <= 1;
+
+/** The thread stops following the run when a click opens something, and by itself goes on only after a scroll, which a list that fits never has.
+ * So this makes it go on when `goesOn` says so. What opens by itself never stopped it. In a longer list, who scrolls to the end follows again,
+ * also with a group open: the thread does that without asking `goesOn`. */
+function useFollowing(open: boolean, byHand: boolean) {
   const thread = useThreadViewportStore(), was = useRef(open);
   useLayoutEffect(() => {
     const { element: { viewport: list }, scrollToBottom } = thread.getState();
-    if (was.current !== open && !(open && held) && list && list.scrollHeight - list.scrollTop - list.clientHeight <= 1) scrollToBottom();
+    if (was.current !== open && list && goesOn(list, byHand)) scrollToBottom();
     was.current = open;
-  }, [open, held, thread]);
+  }, [open, byHand, thread]);
 }
 
 /** The commands between two sentences: one quiet line, until somebody opens it. */
@@ -71,7 +76,7 @@ function Fold({ steps, shown, onAll, onOpen }: { steps: Step[]; shown: number; o
   useLayoutEffect(() => { if (open) ref.current!.scrollIntoView({ block: "nearest" }); }, [open]); // the last one opens under the edge
   return (
     <div ref={ref}>
-      <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); if (!open) onOpen(); }} className={`${BESIDE} min-h-[24px] w-full items-center text-left text-note text-soft -outline-offset-2! hover:bg-wash hover:text-line`}>
+      <button type="button" data-group aria-expanded={open} onClick={() => { setOpen(!open); if (!open) onOpen(); }} className={`${BESIDE} min-h-[24px] w-full items-center text-left text-note text-soft -outline-offset-2! hover:bg-wash hover:text-line`}>
         <Icon name="caret" className={`justify-self-end ${open ? "" : "-rotate-90"}`} />
         <span>{commands}{refused ? <>, <span className="font-semibold text-need">{refused}</span></> : null}</span>
       </button>
@@ -84,7 +89,7 @@ type BlockProps = { stage: Stage; rows: Row[]; speaks: boolean; opens: boolean; 
 function StageBlock({ stage, rows, speaks, opens, newest, shown, onAll }: BlockProps) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? opens; // the newest one opens by itself and closes when the next begins, until someone decides
-  useFollowing(open, false);
+  useFollowing(open, chosen !== null);
   const count = rows.length, name = stageOf(stage.name);
   const took = stage.until ? minutesOf((new Date(stage.until).getTime() - new Date(stage.at).getTime()) / 60000).replace("agora", "menos de 1 min") : null;
   return (
