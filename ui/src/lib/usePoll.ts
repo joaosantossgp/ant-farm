@@ -24,14 +24,16 @@ function usePoll<T extends { stamp: string }>(ask: ((stamp: string | null) => Pr
 export const useLand = () => usePoll<Lands>(askLand, EVERY_MS);
 const askLand = (stamp: string | null) => callBridge("land", { stamp });
 
-/** Every task of one project, asked only while the list is `open`: asking is what reads GitHub. The last one stays when it
- * closes, and goes when it is another project. */
-export function useTasks(project: number | null, open: boolean): [Heard<AllTasks>, () => void] {
-  const last = useRef<{ project: number; answer: AllTasks } | null>(null);
+/** Every task of one project, asked only while the list is `open`, or a task `beside` it once it was read: asking is what reads GitHub. The
+ * last one stays when both close, and goes when it is another project. */
+export function useTasks(project: number | null, open: boolean, beside: boolean): [Heard<AllTasks>, () => void] {
+  const last = useRef<Known<AllTasks> | null>(null);
   const ask = useCallback((stamp: string | null) => callBridge("tasks", { project: project!, stamp }), [project]);
-  const [heard, again] = usePoll<AllTasks>(project === null || !open ? null : ask, REPLAY_EVERY_MS);
-  if (heard.answer && project !== null) last.current = { project, answer: heard.answer };
-  return [{ ...heard, answer: heard.answer ?? (last.current?.project === project ? last.current.answer : null) }, again];
+  const known = last.current?.project === project ? last.current.heard.answer : null, wanted = open || (beside && known !== null);
+  const [heard, again] = usePoll<AllTasks>(project === null || !wanted ? null : ask, known?.done && !known.reading ? EVERY_MS : REPLAY_EVERY_MS);
+  const said = keep(last.current, project, heard);
+  if (said.answer) last.current = { project, heard: said };
+  return [said, again];
 }
 
 /** The board of one project, while the person is in its nest (null: in none), with the steps of the task `opened`. The

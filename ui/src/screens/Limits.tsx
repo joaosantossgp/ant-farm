@@ -82,7 +82,7 @@ function Users({ projects, week }: { projects: Land[]; week: Fit }) {
     <div className="border-t border-rule pt-[0.4rem]">
       {used.slice(0, SHOWN).map((land) => <Line key={land.index} name={land.name}>{aboutOf(land.spent.week_share!)}</Line>)}
       {others ? <Line name={`Outros ${used.length - SHOWN} projetos`}>{aboutOf(others)}</Line> : null}
-      {used.length && rest >= 0.005 ? <Line name="Fora destes projetos">{aboutOf(rest)}</Line> : null}
+      {used.length && rest >= 0.005 ? <Line name={unknown ? "O resto" : "Fora destes projetos"}>{aboutOf(rest)}</Line> : null}
       {unknown ? <p className="text-note text-soft">{unknown === 1 ? "1 projeto ainda não medido" : `${unknown} projetos ainda não medidos`}</p> : null}
     </div>
   );

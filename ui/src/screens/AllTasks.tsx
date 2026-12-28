@@ -66,7 +66,7 @@ export function AllTasks({ land, answer, failed, now, picked, style, onTask, onA
   };
   const whole = Boolean(answer?.at); // before, only what waits, runs and is next is known
   const age = answer?.failed ? `${silentOf([{ github: answer }])}${answer.at ? `, visto ${agoOf(answer.at, now)}` : ""}`
-    : failed && answer ? "A última leitura falhou" : answer?.at ? `Lido ${agoOf(answer.at, now)}` : null;
+    : failed && answer ? `A última leitura falhou${answer.at ? `, visto ${agoOf(answer.at, now)}` : ""}` : answer?.at ? `Lido ${agoOf(answer.at, now)}` : null;
   const loading = !answer?.failed && !failed && (!whole || !answer?.done);
   return (
     <section aria-label={`Tarefas de ${land.name}`} onKeyDown={onKey} tabIndex={-1} style={style} className="part absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex max-h-[calc(100%-22px-var(--spacing-control)-8px-max(34px,2.9rem)-12px)] flex-col overflow-hidden rounded-panel border border-frame bg-cave shadow-panel outline-none! transition-[opacity,translate] duration-200 starting:-translate-x-[22px] starting:opacity-0">

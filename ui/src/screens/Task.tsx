@@ -27,7 +27,7 @@ const Said = ({ className = "", children }: { className?: string; children: Reac
 const Whole = ({ text }: { text: string }) => <div className="select-text whitespace-pre-line wrap-anywhere text-soft">{linesOf(text).map(({ text, head }, place) => <p key={place} className={head ? "mt-[0.4rem] font-semibold text-line" : "min-h-[0.7em]"}>{text}</p>)}</div>;
 
 /** A comment that begins with a note no one sees was left by a program, under the login of the person it runs for. */
-const byOf = ({ by, text }: TaskText["comments"][number]) => (/^\s*<!--/.test(text) ? "Escrito por um programa" : by ?? "Alguém");
+const byOf = ({ by, text }: TaskText["comments"][number]) => (/^\s*<!--/.test(text) ? `${by ?? "Alguém"}, por um programa` : by ?? "Alguém");
 
 /** What the task says and its comments, asked of GitHub when the person wants them. */
 function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (read: boolean) => void }) {
@@ -119,6 +119,8 @@ type Props = {
   issue: number;
   /** What the list of all the tasks said of it, when it was read. */
   listed?: Listed;
+  /** When that list was read. null: it was not, and what the board knows stands in its place. */
+  listedAt?: string | null;
   now: Date;
   /** The person asked for this task: its steps are here too, and it can be closed. */
   onClose?: () => void;
@@ -129,7 +131,7 @@ type Props = {
 };
 
 /** The card beside the nest: one task, whole. */
-export function Task({ land, board, issue, listed, now, onClose, onAway, children }: Props) {
+export function Task({ land, board, issue, listed, listedAt, now, onClose, onAway, children }: Props) {
   const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
@@ -160,6 +162,7 @@ export function Task({ land, board, issue, listed, now, onClose, onAway, childre
         {state === "queued" ? why ? <><p>Não pode começar ainda.</p><Said>{whyOf(why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : "Na fila, espera a vez."}</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
+        {listed && listedAt && stateOfTask(land, board, issue) === "gone" ? <p className="text-note text-soft">Pela lista lida {agoOf(listedAt, now)}</p> : null}
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">

@@ -83,7 +83,7 @@ export function Home() {
   const here = places.find(({ id }) => id === inside) ?? null, ahead = here ?? places.find(({ id }) => id === near) ?? null;
   const [{ answer, at: readAt, failed: unheard }, readBoard] = useBoard(ahead?.land.index ?? null, here ? picked : null);
   const board = answer?.error === null ? answer : null, replay = board?.replay ?? null;
-  const [{ answer: tasks, failed: untold }, readTasks] = useTasks(here?.land.index ?? null, open === "tasks");
+  const [{ answer: tasks, failed: untold }, readTasks] = useTasks(here?.land.index ?? null, open === "tasks", picked !== null);
   const [late, setLate] = useState<string | null>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => setLate(ahead?.id ?? null), PATIENCE_MS);
@@ -110,8 +110,9 @@ export function Home() {
   const [reading, setReading] = useState(false), away = useRef<{ project: number; at: number } | null>(null);
   const refresh = (indexes: number[]) => void Promise.all(indexes.map((project) => callBridge("refresh", { project }))).then(() => { setReading(true); again(); readBoard(); }, () => {}); // a window without Python is said by `failed`
   useEffect(() => { if (!lands?.projects.some(({ github }) => github.reading)) setReading(false); }, [lands]);
+  const readAllNow = () => void callBridge("tasks", { project: here!.land.index, stamp: null, now: true }).then(readTasks, readTasks);
   useEffect(() => { // the person answered there, maybe: it shows as soon as the window is back
-    const onFocus = () => { if (away.current && Date.now() - away.current.at < 30 * 60_000) refresh([away.current.project]); };
+    const onFocus = () => { if (away.current && Date.now() - away.current.at < 30 * 60_000) { refresh([away.current.project]); if (tasks && here?.land.index === away.current.project) readAllNow(); } };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   });
@@ -145,7 +146,6 @@ export function Home() {
     return () => window.removeEventListener("wheel", onWheel);
   }, []);
 
-  const readAllNow = () => void callBridge("tasks", { project: here!.land.index, stamp: null, now: true }).then(readTasks, readTasks);
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
   const wait = here?.land.waits[Math.min(asked, (here?.land.waits.length ?? 1) - 1)] ?? null, unread = here ? unreadOf(here.land) : null;
   const beside = here && (picked !== null ? 32 : wait || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
@@ -224,7 +224,7 @@ export function Home() {
           <>
             {picked !== null || wait || unread || here.land.driver === "none" ? (
               <aside aria-live="polite" className={`pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
-                {picked !== null ? <Task key={picked} onAway={onAway} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} now={now} onClose={() => setPicked(null)} />
+                {picked !== null ? <Task key={picked} onAway={onAway} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
                     <Task key={`w${wait.issue}`} onAway={onAway} land={here.land} board={board} issue={wait.issue} now={now}>
                       {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}

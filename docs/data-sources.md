@@ -68,7 +68,7 @@ change in the code:
 Two `gh` calls, read-only, and one local `git` for branches, in the background: on
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
 asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
-worst. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+worst, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
 
 | On screen | From |
 |---|---|
@@ -83,7 +83,7 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
 novo". The open ones are read first and show at once; then the ones that got ready, which take three times as long. One page
 of 100 at a time, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
-stays with its age when a new one fails. Without any, only the tasks that wait or run are there, from the records, and
+stays with its age when a new one fails. Without any, only what the board knows is there: what waits, runs or is next. Then
 the foot says that the others are missing.
 
 | Group | What is in it |
@@ -133,6 +133,6 @@ reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewa
 |---|---|
 | Share of the 5 hours and of the week | The newest of this and of the runs is shown, with its age from 15 minutes on. One whose window renewed since is "não lido", never the share of now |
 | When each renews | Only this reading has it: "renovação não lida" without it |
-| What each project used | The estimate above. The rest of the week is "Fora destes projetos" |
+| What each project used | The estimate above. The rest of the week is "Fora destes projetos", or only "O resto" while the share of a project is not known |
 
 An AI shows when its program is on this computer, or when some run wrote its limit.

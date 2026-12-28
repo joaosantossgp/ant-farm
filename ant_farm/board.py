@@ -13,7 +13,7 @@ from pathlib import Path
 from ant_farm import github, records
 
 GITHUB_EVERY_S = 5 * 60
-_turns: deque[Callable[[], None]] = deque()  # what of GitHub is read next: never two at once
+_turns: deque[Callable[[], None]] = deque()  # the boards and the lists that are read from GitHub next, one at a time
 _asking = threading.Condition()
 
 
@@ -34,8 +34,8 @@ class Project:
 
     def look_at_github(self, now: bool = False) -> None:
         """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
-        the front. At worst it waits for the one being read, whose three calls take up to `github.CALL_S` each: a minute.
-        The others wait as long for each one before them. Without a network each call fails at once."""
+        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
+        and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
         with _asking:
             if now and self._fetch in _turns:
                 _turns.remove(self._fetch)
@@ -85,7 +85,8 @@ class Project:
         """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the
         ones that can start in front, `unplanned` and `done`. Before GitHub gave the whole list, only what the board knows."""
         gh, listed, labels = self.github, self.listed, self.config["labels"]
-        lock, kept, *_ = self._saved_runs()
+        lock, kept, _, unlisted = self._saved_runs()
+        unread = unlisted or self.folder and not self.folder.is_dir()
         kept, active = _split(kept, gh)[0], _running(lock)
         rows: dict[int, dict] = {}
         opened = {issue["issue"]: issue for issue in listed["open"]} if listed else {}
@@ -93,7 +94,7 @@ class Project:
         def add(group: str, issue: dict, at: datetime | None = None, why: str | None = None) -> None:
             known = opened.get(issue["issue"], issue)
             rows.setdefault(issue["issue"], {"issue": issue["issue"], "title": known["title"], "group": group, "why": why,
-                                             "at": at or known.get("at")})
+                                             "at": at if group in ("waits", "runs") else known.get("at")})
 
         look = gh
         if listed:
@@ -106,8 +107,9 @@ class Project:
             add("runs", {"issue": active, "title": _titles([], kept, look).get(active)})
         for need in self._needs(kept, look, active):
             add("waits", need, need["since"])
-        # Without its first look at GitHub nobody knows whether something was started for a task already.
-        queue = [item | {"why": "?"} if gh is None and item["why"] is None else item for item in self._next(kept, look, active)]
+        # Without the saved runs, or a first look at GitHub, nobody knows whether something was started for a task already.
+        doubt = "the records were not read" if unread else "?" if gh is None else None
+        queue = [item | {"why": item["why"] or doubt} for item in self._next(kept, look, active)]
         goals = {number for number, issue in opened.items() if issue["parent"] or labels["goal"] in issue["labels"]} - rows.keys()
         for item in sorted(queue, key=lambda item: item["why"] is not None):
             if item["issue"] not in goals:

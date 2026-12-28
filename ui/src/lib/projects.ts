@@ -125,6 +125,7 @@ const REASONS: [RegExp, string][] = [
   [/^A run ended without cleaning up\. Process \d+ of issue #(\d+) is gone, .+$/, "O executor parou na tarefa $1 e não está mais aberto"],
   [/^The lock of the driver cannot be read\. .+$/, "Não dá para saber se o executor está trabalhando"],
   [/^\?$/, "O GitHub não foi lido, e só ele diz"],
+  [/^the records were not read$/, "Os registros não foram lidos, e só eles dizem"],
 ];
 /** What cannot be taken apart stays as it came. */
 export function whyOf(why: string): string {
@@ -176,6 +177,7 @@ const SHORT: [RegExp, string][] = [
   [/^needs one /, "falta uma etiqueta"],
   [/^already started by someone/, "alguém já começou"],
   [/^\?$/, "falta ler o GitHub"],
+  [/^the records were not read$/, "registros não lidos"],
 ];
 export const shortWhyOf = (why: string) => SHORT.find(([form]) => form.test(why))?.[1] ?? whyOf(why);
 

@@ -108,7 +108,7 @@ test("in the list the same fits in a few words", () => {
 
 test("when a limit renews, and how much is used", () => {
   const now = new Date(2030, 0, 8, 22, 30), next = (...at) => formatNext(new Date(2030, 0, ...at).toISOString(), now);
-  assert.deepEqual([next(8, 23, 5), next(9, 1, 10), next(12, 16, 0)], ["hoje, 23:05", "amanhã, 01:10", "sábado, 16:00"]);
+  assert.deepEqual([next(8, 23, 5), next(9, 1, 10), next(12, 16, 0), next(15, 16, 0)], ["hoje, 23:05", "amanhã, 01:10", "sábado, 16:00", "terça, dia 15, 16:00"]);
   assert.deepEqual([0, 0.004, 0.37].map(percentOf), ["0%", "menos de 1%", "37%"]);
 });
 

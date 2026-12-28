@@ -51,6 +51,14 @@ class Tasks(Demo):
         self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s")], "done": []}
         self.assertEqual(self.groups(), {"queue": [(4, "?")]})
 
+    def test_without_the_records_no_task_is_said_to_be_able_to_start(self):
+        self.github([(4, ["ready", "size:s"])])
+        self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s"), listed(5, "mine")], "done": []}
+        self.assertEqual(self.groups(), {"waits": [5], "queue": [4]})
+        self.assertIsNone(next(task for task in self.project.tasks()["tasks"] if task["issue"] == 5)["at"])  # since when is not known
+        self.project.folder = self.root / "gone"
+        self.assertEqual(self.groups(), {"waits": [5], "queue": [(4, "the records were not read")]})
+
     def look(self, opened, finished=lambda config: []) -> None:
         with mock.patch.object(board.github, "opened", opened), mock.patch.object(board.github, "finished", finished):
             self.project.look_at_tasks()
@@ -101,6 +109,9 @@ def node(number: int, state: str = "OPEN", closed: datetime | None = None, reaso
 class GitHub(unittest.TestCase):
     PROJECT = {"repo": "demo/doors"}
 
+    def test_the_text_of_a_delivery_is_the_one_of_its_pull_request(self):
+        self.assertRegex(github._TEXT, r"issueOrPullRequest\(number: \$number\) \{ \.\.\. on Issue \{ (body .+) \} \.\.\. on PullRequest \{ \1 \} \}")
+
     def test_every_page_is_read_and_only_what_got_ready_lately_counts(self):
         now = datetime.now().astimezone()
         answers = {"CLOSED": [[node(5, "CLOSED", now - timedelta(days=2), "COMPLETED"), node(6, "CLOSED", now - timedelta(days=1), "NOT_PLANNED")],
@@ -117,7 +128,7 @@ class GitHub(unittest.TestCase):
         self.assertEqual([(issue["issue"], issue["blocked"], issue["parent"]) for issue in opened], [(2, [3], False), (1, [3], True)])
 
     def test_the_text_of_a_task_comes_with_its_last_comments(self):
-        answer = {"data": {"repository": {"issue": {"body": "Paint it", "comments": {"totalCount": 32, "nodes": [
+        answer = {"data": {"repository": {"task": {"body": "Paint it", "comments": {"totalCount": 32, "nodes": [
             {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "author": {"login": "ana"}}, {"createdAt": "2030-01-02T10:00:00Z", "body": "No", "author": None}]}}}}}
         with mock.patch.object(github, "run", return_value=json.dumps(answer)):
             found = github.text(self.PROJECT, 7)

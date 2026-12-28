@@ -15,7 +15,8 @@ sees neither, because both may hold a private name.
   made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
+  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
+  read beside it.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.

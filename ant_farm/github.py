@@ -129,15 +129,16 @@ def finished(project: dict) -> list[dict]:
 
 _TEXT = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { body comments(last: 30) { totalCount nodes { createdAt body author { login } } } }
+    task: issueOrPullRequest(number: $number) { ... on Issue { %s } ... on PullRequest { %s } }
   }
-}"""
+}""" % (("body comments(last: 30) { totalCount nodes { createdAt body author { login } } }",) * 2)
 
 
 def text(project: dict, number: int) -> dict:
-    """What an issue says, and its last comments, the newest last. `more`: how many older ones there are."""
+    """What a task says, and its last comments, the newest last. `more`: how many older ones there are. In a project without a driver what
+    got ready is a pull request, and its number is of that."""
     issue = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TEXT}", *_names(project), "-F", f"number={int(number)}"])
-                       )["data"]["repository"]["issue"]
+                       )["data"]["repository"]["task"]
     said = issue["comments"]["nodes"]
     return {"body": issue["body"], "more": issue["comments"]["totalCount"] - len(said),
             "comments": [{"by": (node["author"] or {}).get("login"), "at": datetime.fromisoformat(node["createdAt"]).astimezone().isoformat(),
