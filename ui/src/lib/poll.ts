@@ -2,6 +2,12 @@ type Stamped = { stamp: string };
 /** `answer`: the last good one. `at`: when it was last confirmed. `failed`: why the newest question got none. */
 export type Heard<T> = { answer: T | null; at: Date | null; failed: string | null };
 
+/** What was heard of a project. While nothing was, as when another task is asked for, the last answer about it, with its own age. */
+export type Known<T> = { project: number | null; heard: Heard<T> };
+export function keep<T>(last: Known<T> | null, project: number | null, heard: Heard<T>): Heard<T> {
+  return heard.answer || !last || last.project !== project ? heard : { ...last.heard, failed: heard.failed };
+}
+
 /** One that hangs is given up after this, and said to have failed, so that the next can be asked. */
 const HANGS_MS = 10_000;
 

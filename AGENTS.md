@@ -28,7 +28,7 @@ Read the `AGENTS.md` of a folder before you change it. This file only routes.
 
 From the root. Setup and how to open the window: `README.md`.
 
-- Every check, before a push: `.\.venv\Scripts\python.exe tests/check.py`
+- Every check, as GitHub runs it for each pull request: `.\.venv\Scripts\python.exe tests/check.py`
 - Types and build alone: `npm --prefix ui run build` (the window shows the built page, so
   build before you look)
 

@@ -27,8 +27,8 @@ Copy-Item config.example.json config.local.json
 git config core.hooksPath .githooks
 ```
 
-The last line turns on the checks before each commit and each push, in every worktree whose branch has
-the folder `.githooks`.
+The last line turns on the rules of the repository before each commit, and the look for private names before each
+push, in every worktree whose branch has the folder `.githooks`. Every check runs on GitHub, for each pull request.
 
 Fill in two files that git ignores:
 

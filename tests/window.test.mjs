@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { insideOf, placesOf, plotsOf } from "../ui/src/lib/farm.ts";
-import { poll } from "../ui/src/lib/poll.ts";
+import { keep, poll } from "../ui/src/lib/poll.ts";
 import { SOILS } from "../ui/src/scene/soils.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
@@ -19,6 +19,14 @@ function asking(hidden = () => false) {
   const one = poll((stamp) => new Promise((yes, no) => { stamps.push(stamp); answers.push(Object.assign(yes, { no })); }), (said) => heard.push(said), 1e6, hidden);
   return { ...one, answers, stamps, heard };
 }
+
+test("while another task is asked for, the last answer about the project stays with its own age", () => {
+  const nothing = { answer: null, at: null, failed: null }, heard = { answer: { stamp: "a" }, at: new Date(0), failed: "the line fell" }, last = { project: 1, heard };
+  assert.deepEqual(keep(last, 1, { ...nothing, failed: "again" }), { ...heard, failed: "again" });
+  assert.equal(keep(last, 1, nothing).failed, null);
+  assert.equal(keep(last, 2, nothing), nothing);
+  assert.equal(keep(last, 1, { ...heard, at: new Date(1) }).at.getTime(), 1);
+});
 
 test("the last good answer stays when one fails, and says when it was", async () => {
   const one = asking();
