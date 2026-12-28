@@ -135,6 +135,7 @@ export function whyOf(why: string): string {
 /** Why a run stopped or was held, in one short sentence, by how the words of the driver begin. The words themselves are of the agent or
  * the driver, and show with the whole text. "" when none of them is known. */
 const STOPS: [RegExp, string][] = [
+  [/^no reason was saved/, "O motivo não foi guardado"],
   [/^the author is blocked/, "O agente parou e precisa de algo"],
   [/^stopped by the owner/, "Parou porque você pediu"],
   [/^review limit reached/, "A revisão chegou ao limite"],
@@ -149,7 +150,10 @@ const STOPS: [RegExp, string][] = [
   [/^(conflict|the author session (did not finish the merge|left conflict))/, "Bateu com outra mudança do projeto"],
   [/^changes the gates/, "Muda as regras do projeto: só você deixa entrar"],
   [/^(the session ended with no answer|invalid answer)/, "O agente parou sem dizer por quê"],
-  [/quota is used/, "O limite da IA acabou por agora"],
+  [/quota is used/, "O executor chegou ao teto de uso dele"], // under what the plan gives, and the next one is the plan itself
+  [/hit your .*limit|\b(usage|session|weekly|5-hour) limit/i, "O limite da IA acabou por agora"],
+  [/^the branch is behind main again/, "O projeto mudou de novo enquanto ela esperava"],
+  [/^a text for GitHub (still )?holds a private name/, "Um texto para o GitHub tem um nome privado"],
   [/^another run is active/, "Outra tarefa estava rodando"],
   [/^gh is not logged in/, "O GitHub pede que você entre de novo"],
   [/^no runner with/, "A máquina que verifica está desligada"],
@@ -159,10 +163,22 @@ const STOPS: [RegExp, string][] = [
   [/^its process is gone/, "O executor parou no meio dela"],
   [/^it changes a screen/, "Muda uma tela"],
   [/publishes: the merge/, "Publica uma versão"],
+  [/^it has no ships:/, "Não diz se publica uma versão"],
+  [/^it changes the rules or the checks of the project/, "Muda as regras ou as verificações do projeto"],
+  [/^it changes more than documents and tests/, "Muda mais que textos e testes"],
+  [/^it deletes /, "Apaga um arquivo"],
+  [/^what it changes is not known/, "Não se sabe o que ela muda"],
+  [/^\d+ should_fix finding/, "A revisão ainda tem pontos abertos"],
 ];
 export function stopOf(why: string): string {
   const words = why.replace(/^at stage \d+: /, "").trim();
   return STOPS.find(([form]) => form.test(words))?.[1] ?? "";
+}
+export const UNKNOWN_STOP = "O motivo está no texto todo";
+/** The same, and never empty. One that is `held` for the person can have more than one reason, and there what is not known stays as it came:
+ * the person lets the work in by it. */
+export function stopsOf(why: string, held = false): string {
+  return held ? why.split("; ").map((part) => stopOf(part) || part).join(". ") : stopOf(why) || UNKNOWN_STOP;
 }
 
 /** The stages, by the words the drivers of today use for them. */

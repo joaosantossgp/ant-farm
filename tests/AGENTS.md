@@ -17,6 +17,8 @@ by `test_kit.py` and `test_scene.py`.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
 - `window.test.mjs`: asking again and again, from what Python reads to what the scene draws, and the lines of a run. Also run by `test_kit.py`.
+- `card.test.mjs`: the card of a task as React writes it, without a browser: what it says and which buttons it has. Also run by `test_kit.py`,
+  and it needs `ui/node_modules`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `scene.test.ts`: from where the land is looked at, and the helper when one of its jobs breaks. No page.
@@ -26,7 +28,8 @@ by `test_kit.py` and `test_scene.py`.
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
   what is loaded on demand. GitHub runs all of it; the hooks in `.githooks`, a part. Its test: `test_check.py`.
-- `private_names.py`: finds the names of the list in a file, and in the commits a push would publish.
+- `private_names.py`: finds the names of the list in a file, and in the commits a push would publish, and
+  the personal addresses of who wrote them.
   Its test, `test_private_names.py`, makes its own repositories.
 
 The one list is `denylist.local.txt` of the main checkout; a copy in a worktree is not read. Without it

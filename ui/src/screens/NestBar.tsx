@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Icon, type IconName } from "@/components/Icon";
 import { Bar, BarButton } from "@/components/OutlineButton";
+import { useFocusKept } from "@/components/useFocusBack";
+import { oneClick } from "@/lib/acts";
 import type { Board, Land, Lands } from "@/lib/bridge";
 import { agoOf, percentOf, whyOf } from "@/lib/projects";
 
@@ -27,7 +29,7 @@ const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] 
 function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
   if (onFirst) return (
     <div className="grid grid-cols-[1.8rem_minmax(0,1fr)] items-center">
-      <button type="button" aria-label={`Pôr em primeiro: ${title}`} title="Pôr em primeiro" onClick={onFirst} className="grid h-[max(24px,1.8rem)] w-[max(24px,1.8rem)] -translate-x-[0.25rem] place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"><Icon name={icon} /></button>
+      <button type="button" aria-label={`Pôr em primeiro: ${title}`} title="Pôr em primeiro" onClick={oneClick(onFirst)} className="grid h-[max(24px,1.8rem)] w-[max(24px,1.8rem)] -translate-x-[0.25rem] place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"><Icon name={icon} /></button>
       <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] grid-cols-[minmax(0,1fr)_auto] items-center text-left -outline-offset-2!"><span className="truncate group-hover:text-hot" title={title}>{title}</span><small className="pl-[0.8rem] text-note text-soft">{beside}</small></button>
     </div>
   );
@@ -110,12 +112,13 @@ type Props = {
  * tasks is `AllTasks`: it is larger, and stays beside the nest. */
 export function NestBar({ land, board, limit, now, open, onOpen, onTask, onFirst, onSearch }: Props) {
   const holder = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
+  useFocusKept(holder);
   useLayoutEffect(() => { // over its button
     const button = holder.current?.querySelector<HTMLElement>('[aria-expanded="true"]');
     if (button && panel.current) panel.current.style.left = `${button.offsetLeft + button.offsetWidth / 2}px`;
   });
   return (
-    <div ref={holder} className="absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
+    <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
           {open === "tasks" ? null : open === "queue" ? <Queue land={land} board={board} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}

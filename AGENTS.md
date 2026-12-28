@@ -34,7 +34,7 @@ From the root. Setup and how to open the window: `README.md`.
 
 ## Hard rules
 
-1. **This repository is meant to be public.** No name, path, issue title, log, e-mail or
+1. **This repository is public.** No name, path, issue title, log, e-mail or
    script of a followed project in any file git does not ignore, tests and docs included.
    What is specific goes in `config.local.json`. Examples and fixtures are invented and
    say so. `tests/test_repository.py` fails on any term of `denylist.local.txt`, which is
@@ -54,7 +54,7 @@ From the root. Setup and how to open the window: `README.md`.
 4. **The window never leaves its own page**, and the policy in `ui/index.html` stays as
    strict as it is: any page in the window could call the Python methods.
 5. **Under 400 MB reserved at the peak, all processes together, with dev mode off.** How to
-   measure: `docs/decisions.md`. What only dev mode needs is loaded when it is entered.
+   measure, and the one exception (reading the limit, 5 seconds): `docs/decisions.md`. What only dev mode needs is loaded when it is entered.
 6. **Missing, old or failed is said on screen.** Never a blank, a zero or a guess.
 
 Tasks and their state live in the GitHub issues, not here.

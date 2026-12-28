@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { actOf, changeOf, lastOfTask } from "../ui/src/lib/acts.ts";
+import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -98,8 +98,16 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
 
 test("why a run stopped is one short sentence, and what is not known is not guessed", () => {
   assert.deepEqual(["at stage 4: the author is blocked: Which door?\nThe blue one", "at stage 8: review limit reached: the owner decides", "at stage 8: still red after two rounds",
-    "author session cap reached (3)", "91% of the 5-hour Claude quota is used (cap 90%)", "it changes a screen: look at it", "at stage 2: the door fell: conflict"].map(stopOf),
-    ["O agente parou e precisa de algo", "A revisão chegou ao limite", "As verificações falharam", "O agente já tentou o máximo de vezes", "O limite da IA acabou por agora", "Muda uma tela", ""]);
+    "author session cap reached (3)", "91% of the 5-hour Claude quota is used (cap 90%)", "You've hit your session limit",
+    "the branch is behind main again after 3 merges", "a text for GitHub still holds a private name", "it changes a screen: look at it", "at stage 2: the door fell: conflict"].map(stopOf),
+    ["O agente parou e precisa de algo", "A revisão chegou ao limite", "As verificações falharam", "O agente já tentou o máximo de vezes", "O executor chegou ao teto de uso dele", "O limite da IA acabou por agora",
+      "O projeto mudou de novo enquanto ela esperava", "Um texto para o GitHub tem um nome privado", "Muda uma tela", ""]);
+});
+
+test("a reason that is not known never disappears, and what waits to go in shows it as it came", () => {
+  assert.deepEqual(["the disk is full", "at stage 8: still red after two rounds"].map((why) => stopsOf(why)), ["O motivo está no texto todo", "As verificações falharam"]);
+  assert.equal(stopsOf("it changes a screen: look at it; touches the oven", true), "Muda uma tela. touches the oven");
+  assert.equal(stopsOf("it changes the rules or the checks of the project (oven.txt)", true), "Muda as regras ou as verificações do projeto");
 });
 
 test("in the list the same fits in a few words", () => {
@@ -130,8 +138,9 @@ test("every state of an act has its words", () => {
   }
   for (const kind of ["start", "stop", "answer", "let_in", "first"]) assert.ok(actOf({ kind, state: "done", why: null }, lands, 0).text);
   const line = (front, ahead) => actOf({ kind: "start", state: "sent", why: { code: "in_line", front, ahead } }, lands, 0).text;
-  assert.deepEqual([line(null, 0), line(null, 2), line({ project: 1, issue: 12 }, 0), line({ project: 1, issue: 12 }, 1), line({ project: null, issue: 3 }, 0), line({ project: 0, issue: 0 }, 0)],
-    ["Na vez, começa em instantes", "Na vez, 2 na frente", "Na vez, atrás de Ring twice, de Bells", "Na vez, atrás de Ring twice, de Bells, e mais 1 na frente", "Na vez, atrás de uma tarefa de outro projeto", "Na vez, atrás de uma tarefa que está sendo escolhida"]);
+  assert.deepEqual([line(null, 0), line(null, 2), line({ project: 1, issue: 12 }, 0), line({ project: 1, issue: 12 }, 1), line({ project: null, issue: 3 }, 0), line({ project: 0, issue: 0 }, 0), line({ project: 1, issue: 99 }, 0), line({ project: 0, issue: null }, 1)],
+    ["Na vez, começa em instantes", "Na vez, 2 na frente", "Na vez, atrás de Ring twice, de Bells", "Na vez, atrás de Ring twice, de Bells, e mais 1 na frente", "Na vez, atrás de uma tarefa de outro projeto", "Na vez, atrás de uma tarefa que está sendo escolhida",
+      "Na vez, atrás da tarefa 99, de Bells", "Na vez, sem saber quem roda agora, e mais 1 na frente"]);
 });
 
 test("the act that a card tells", () => {
@@ -143,11 +152,41 @@ test("the act that a card tells", () => {
   assert.equal(told([act("b", "refused", "running"), act("a", "sent", "starting")]), "a");
   assert.equal(told([act("b", "refused", "taken_back")]), undefined);
   assert.equal(told([], act("c", "refused", "said_no")), "c"); // what came at once is in no list
-  assert.equal(lastOfTask([act("c", "done")], 0, 5, act("c", "sent", "starting")).state, "done");
+  assert.equal(told([act("d", "sent", "starting")], act("c", "refused", "said_no")), "d"); // another window asked after that
+  assert.equal(lastOfTask([act("c", "refused", "running")], 0, 5, null, "c"), null); // the task moved on since
+});
+
+test("the end of an act is said, and only until the task moves on", () => {
+  const act = (id, state, code) => ({ id, project: 0, issue: 5, kind: "start", state, why: code && { code } }), mine = (act, listed = false, moment = null) => ({ act, listed, moment });
+  const sent = act("a", "sent", "starting"), done = act("a", "done"), no = act("a", "refused", "driver_refused");
+  assert.deepEqual(follow(mine(sent), [], "waits 1"), mine(sent)); // the list was read before the click
+  assert.deepEqual(follow(mine(sent), [no], "waits 1"), mine(no, true, "waits 1"));
+  assert.deepEqual(follow(mine(no), [sent], "waits 1"), mine(no, true, "waits 1")); // an older reading does not open it again
+  assert.deepEqual(follow(mine(done, true, "waits 1"), [], "waits 1"), mine(done, true, "waits 1")); // a day later it leaves the list
+  assert.equal(follow(mine(done, true, "waits 1"), [done], "waits 2"), null);
+  assert.equal(follow(mine(sent, true), [], "waits 1"), null); // it was there, so it is over, and how is not known
+  assert.deepEqual(follow(mine(no), [], "runs"), mine(no, false, "runs")); // no card was open when it came: it is still said
+});
+
+test("the task that waits and shows stays, whatever comes before it", () => {
+  const [a, b, c] = [1, 2, 3].map((issue) => ({ issue, title: `Paint door ${issue}` })), first = askedOf(null, "x", [a, b]);
+  assert.deepEqual([first.wait, askedOf(first.asked, "x", [c, b, a]).wait], [a, a]);
+  assert.deepEqual(askedOf(first.asked, "x", [c, b]), { asked: { land: "x", issue: 1, title: "Paint door 1" }, wait: null }); // it left: nothing takes its place
+  assert.deepEqual([askedOf(first.asked, "x", []).asked?.issue, askedOf(null, "x", [])], [1, { asked: null, wait: null }]);
+  assert.equal(askedOf(first.asked, "y", [b]).wait, b); // the task 1 of another project is another task
+});
+
+test("the second click of a double click does nothing", () => {
+  let times = 0;
+  for (const detail of [1, 2, 3, 0]) oneClick(() => times++)({ detail }); // 0: the keyboard
+  assert.equal(times, 2);
 });
 
 test("what a pull request changes, in one sentence, and its pictures", () => {
   assert.deepEqual(changeOf({ title: "Blue doors", body: "![a](b) <img src=x> ![](y)" }, "Every door is blue. And v1.2 too."), { says: "Every door is blue.", pictures: 3 });
+  const at = performance.now();
+  changeOf({ title: "x", body: "![".repeat(32000) }, "a");
+  assert.ok(performance.now() - at < 500);
   assert.deepEqual(changeOf({ title: "Blue doors", body: "" }, ""), { says: "Blue doors", pictures: 0 });
   assert.equal(changeOf({ title: "x", body: "" }, "Now v1.2 works").says, "Now v1.2 works");
 });
