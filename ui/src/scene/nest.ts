@@ -45,6 +45,8 @@ export class Nest implements NestView {
   #want: Order | null = null;
   #dug: Dug | null = null;
   #key = "";
+  /** The parts were still being read when the picture that is on its way was asked for. */
+  #late = false;
   #open = false;
   #colony = new Colony();
   #t = 0;
@@ -103,6 +105,7 @@ export class Nest implements NestView {
     this.#dug?.picture.close();
     this.#dug = this.#want = null;
     this.#key = this.#told = "";
+    this.#late = false;
     this.#over = this.#ringed = null;
     this.#colony = new Colony();
     this.#crumbs.clear();
@@ -133,6 +136,7 @@ export class Nest implements NestView {
     const key = JSON.stringify([plot.id, plot.soil, light, this.#width, this.#height, planWidth, planHeight, this.#scale, this.#margin.top, rooms, parts.map(({ id }) => id)]);
     if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { const { reading } = this.#dug.inside; Object.assign(this.#dug, want); this.#live(true, reading); } return; }
     this.#key = key;
+    this.#late ||= this.#dug?.inside.reading ?? false;
     const width = this.#width, height = this.#height, scale = this.#scale;
     this.#helper.ask("nest", "nest", { rooms, planWidth, planHeight, before: this.#dug?.plot.id === plot.id ? this.#dug.plan : undefined, width, height, scale, soil: plot.soil, light }, ({ plan, picture }) => {
       if (key !== this.#key || !this.#want) return picture.close();
@@ -151,7 +155,8 @@ export class Nest implements NestView {
       old?.picture.close();
       this.#crumbs.clear();
       this.#dug = { ...this.#want, plan, picture, halls, dir };
-      this.#live(same !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)), old?.inside.reading);
+      this.#live(same !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)), this.#late);
+      this.#late = false;
       this.onReady?.();
     }, (message) => { this.#key = ""; this.#events.onFail?.(message); this.onBroken?.(); });
   }

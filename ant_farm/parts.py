@@ -5,6 +5,7 @@ and it writes nothing in the project. What it found last is kept in `parts.json`
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
@@ -130,7 +131,7 @@ class Parts:
     """What the window knows of the parts of one project."""
 
     def __init__(self, config: dict) -> None:
-        self.root, self.repo = config["root"], config["repo"]
+        self.root, self.hash = config["root"], hashlib.sha256(config["repo"].encode()).hexdigest()[:8]  # the file says no name of a project, as in `habits.py`
         self.given = [{"id": part["name"], "name": part["name"]} for part in config.get("parts", ())]
         self._prefixes = {path: part["name"] for part in config.get("parts", ()) for path in part["paths"]}
         self.before = self.given  # the list until git is read
@@ -194,7 +195,7 @@ class Parts:
             return
         try:
             with kept.alone():
-                kept.write(shared() / "parts.json", _kept() | {self.repo: found})
+                kept.write(shared() / "parts.json", _kept() | {self.hash: found})
             self._kept = found
         except Exception as exc:
             failures.caught(exc)
@@ -318,11 +319,11 @@ def begin(projects: list[Parts]) -> None:
     """Each of them starts with what was found last on this computer, and keeps what it finds."""
     found = _kept()
     for parts in projects:
-        parts.begin(found.get(parts.repo))
+        parts.begin(found.get(parts.hash))
 
 
 def _kept() -> dict[str, dict]:
-    """Of each repo, the `id` of its parts and the part of each task. It is only a copy of what git says, so a broken one counts as none and the next
+    """Of each project, the `id` of its parts and the part of each task. It is only a copy of what git says, so a broken one counts as none and the next
     reading mends it."""
     try:
         return kept.read(shared() / "parts.json", {}, _checked)

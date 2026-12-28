@@ -309,12 +309,24 @@ owner saw the other one with invented data first, and said yes to it (#65).
   The crumbs stop at 0.015 of the leaf: with no limit on the sum of them, a leaf nobody knew about was gone in 16 minutes.
 - **"Sem lugar certo" has one size, the largest.** Sized by what is in it, it would be dug again, and its ants put in their places, each time the person
   answers one. As the smallest one it hid five tasks that waited.
-- **A nest waits up to 1.5 s for its parts**, and then opens with what the land knows. Without that wait the first one was dug twice.
+- **A nest waits up to 1.5 s for its parts**, and then opens with what the land knows. Without that wait the first one was dug twice. *Changed by #208, below.*
 
 Measured in the whole app, 40 invented projects with seven parts each, one window for each mode, with other work going on in the laptop: peak of 331 MB
 in the dark and 338 in the light, 57 to 60 frames a second, 430 and 548 ms from the click to the first nest. With 14 parts and 9 tasks a
 frame takes the page 1.8 to 2.1 ms (95% under 4), and none is drawn when the page is told that nobody sees it. That is not a minimized
 window: the note above still holds.
+
+## 2026-12-28: a nest shows only what was read
+
+Every time the owner opened a project, all of its tasks stood in one chamber for some seconds, and then went to their own (#208).
+
+- **The parts of every project are read while the person is on the land**, not at the click. It costs what one nest cost before, once for each project: up to 1.9 MB
+  kept and some seconds of `git`, one at a time.
+- **What was found last is kept on this computer**, only the numbers of the tasks and the names of the parts. The size of a part is not in it, so a chamber
+  can still grow or shrink once, when git is read.
+- **A task whose place is not known yet is not shown**, and the nest says so once, at the top. Any chamber would be a wrong one. When the place is known the task
+  is found there, already at work: the way in is played only for what happens while the person looks.
+- **Only a nest whose parts nobody knows waits the 1.5 s.** With their names it opens at once.
 
 ## 2026-12-28: the lock of a further run stays in version 1 of the standard
 

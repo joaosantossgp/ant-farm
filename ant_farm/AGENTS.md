@@ -2,7 +2,7 @@
 
 The Python side: opens the window, reads the records and GitHub, and gives the page one
 object, the board. In a followed project it does only what the person clicks, in `acts.py`. What it keeps is its
-own: the settings of the person, in `settings.local.json` beside the config, and the acts, the last reading of the limit, its own failures and what dev
+own: the settings of the person, in `settings.local.json` beside the config, and the acts, the last reading of the limit, the parts found last, its own failures and what dev
 mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hold a private name.
 
 ## Where to enter
@@ -15,10 +15,10 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
+  thread reads the boards and the lists of all the projects, one at a time (`Turns` in `turns.py`), and a Refresh or the opened project goes to the front. Only the text of a task is
   read beside it.
-- **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
-  read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
+- **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`: for every project when GitHub answered for it,
+  one at a time, and by `Api.read` for the opened one, which goes first. What it found last is kept for the next window; only `main` turns that on (`begin`), so a test keeps nothing. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
 - **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched, asked by `Api.researches` and `Api.research`, only when the
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,

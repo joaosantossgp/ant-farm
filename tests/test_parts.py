@@ -1,4 +1,5 @@
 """The parts of a project, what was delivered in each and the part of a task. Every name, number and time here is invented."""
+import hashlib
 import json
 import os
 import subprocess
@@ -584,11 +585,11 @@ class Turns(Repository):
             return self.project.github
 
         def read(asked: parts.Parts, _):
-            order.append(asked.repo)
+            order.append(asked.root)
             go.wait(10)
 
         self.github()
-        first, second, third, last = (Project(self.project.config | {"name": name, "repo": name}) for name in ("first", "second", "third", "last"))
+        first, second, third, last = (Project(self.project.config | {"name": name, "root": name}) for name in ("first", "second", "third", "last"))
         with mock.patch.object(github, "fetch", fetch), mock.patch.object(parts.Parts, "_read", read), mock.patch.object(parts.Parts, "_place"):
             for project in (first, second, third, last):
                 project.look_at_github()  # and nobody opened any
@@ -624,6 +625,9 @@ class Turns(Repository):
         self.assertEqual(self.project.parts._places, {1: "Shop"})
 
 
+HASH = hashlib.sha256(b"demo/demo").hexdigest()[:8]
+
+
 class Kept(Repository):
     """What the last window found, for the next one to begin with."""
 
@@ -655,13 +659,13 @@ class Kept(Repository):
         self.tell(n1=["shop/basket/a.py"], n2=["package.json"])
         self.assertEqual(self.now()["tasks"], {"1": "shop/basket", "2": None, "3": "not read"})
         self.assertEqual(json.loads(self.file.read_text(encoding="utf-8")),
-                         {"demo/demo": {"parts": ["shop", "shop/basket", "tools"], "tasks": {"1": "shop/basket", "2": None}}})  # numbers and parts, and nothing else
+                         {HASH: {"parts": ["shop", "shop/basket", "tools"], "tasks": {"1": "shop/basket", "2": None}}})  # numbers and parts, and nothing else
         after = self.next_window()
         self.assertEqual(after["tasks"], {"1": "shop/basket", "2": None, "3": "not read"})
         self.assertEqual((after["list"][1], after["reading"]), ({"id": "shop/basket", "name": "Basket", "size": None, "delivered": None, "recent": None}, True))
         self.tell(n1=["tools/a.py"], n3=["shop/a.py"])
         self.assertEqual(self.now()["tasks"], {"1": "tools", "2": None, "3": "shop"})
-        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["demo/demo"]["tasks"], {"1": "tools", "3": "shop"})
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))[HASH]["tasks"], {"1": "tools", "3": "shop"})
 
     def test_a_part_that_is_gone_from_the_config_is_not_read(self):
         self.next_window(parts=SHOP)
@@ -671,7 +675,7 @@ class Kept(Repository):
 
     def test_a_broken_or_an_old_file_is_as_none_and_is_mended(self):
         good = {"parts": ["shop"], "tasks": {"1": "shop"}}
-        for text in ("{", "[]", '{"demo/demo": []}', *(json.dumps({"demo/demo": good | more}) for more in ({"tasks": {"x": "shop"}}, {"tasks": {"1": 2}}, {"tasks": []}, {"parts": [1]}, {"more": 1}))):
+        for text in ("{", "[]", json.dumps({HASH: []}), *(json.dumps({HASH: good | more}) for more in ({"tasks": {"x": "shop"}}, {"tasks": {"1": 2}}, {"tasks": []}, {"parts": [1]}, {"more": 1}))):
             with self.subTest(text), mock.patch("sys.stderr"):
                 self.file.write_text(text, encoding="utf-8")
                 self.assertEqual(self.next_window()["tasks"], dict.fromkeys("123", "not read"))
@@ -680,10 +684,10 @@ class Kept(Repository):
 
     def test_the_other_projects_of_the_file_stay_and_it_is_written_only_when_it_changes(self):
         other = {"parts": ["a"], "tasks": {"9": "a"}}
-        self.file.write_text(json.dumps({"demo/other": other}), encoding="utf-8")
+        self.file.write_text(json.dumps({"0123abcd": other}), encoding="utf-8")
         self.next_window()
         self.tell(n1=["tools/a.py"])
-        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["demo/other"], other)
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["0123abcd"], other)
         with mock.patch.object(parts.kept, "write") as write:
             self.commit("Later", "tools/b.py")
             self.look()
@@ -701,7 +705,7 @@ class Kept(Repository):
 
 
 class Page(Repository):
-    def test_the_page_gets_all_of_it_and_only_for_the_project_that_is_open(self):
+    def test_the_page_gets_all_of_it_and_the_land_alone_reads_nothing(self):
         self.save(2, stopped="which color?", stage=4)
         for number, text in ((2, "".join(LOG.splitlines(keepends=True)[:4]) + "10:05:03 stopped\n"), (3, LOG)):
             (self.records / "runs" / str(number)).mkdir(exist_ok=True)
