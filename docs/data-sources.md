@@ -356,8 +356,8 @@ Measured on 2026-12-28 on three projects of 19, 529 and 864 changes, on a laptop
 files at hand; the ones after it, 0.2 to 2.2 s, most of it one `git` for each task with a branch. Each `git` reserves 36 MB while it lasts, one at a
 time, and what is kept takes 0.1 to 1.9 MB. The board took as long as before.
 
-Measured the same day on the same kind of laptop with three projects, from the opening of the window until the parts of each were known: 4.3, 5.7 and 6.8 s
-without a click, about one second after GitHub answered for each. Before, they were read only after the click, and it took 1 to 6.5 s from there.
+Measured the same day on the same kind of laptop with three projects, from the opening of the window until the parts of each were known: 4.0 to 5.6, 5.2 to 7.2 and 6.3 to 8.5 s
+in four tries without a click, 1 to 2.6 s after GitHub answered for each. Before, they were read only after the click, and it took 0.6 to 6.5 s from there.
 
 ## What the AI says of its own limit
 
