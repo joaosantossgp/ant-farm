@@ -30,6 +30,40 @@ export type Chamber = {
   ai: string | null;
 };
 
+/** What the scene needs to show a project by its parts. Python does not give it yet; `docs/design.md` says what each value means there. */
+export type Part = {
+  id: string;
+  name: string;
+  /** How big it is beside the others, in any unit: files, lines. */
+  size: number;
+  /** Tasks let in that belong to it, since ever; and how many of them are recent. */
+  delivered: number;
+  recent: number;
+};
+/** A task as a leaf. "called": the person clicked, and the driver gave no sign yet. "done": it was let in just now, and `delivered`
+ * of its part counts it already. */
+export type Leaf = {
+  id: number;
+  title: string;
+  /** The part it touches most; null when nobody knows. */
+  part: string | null;
+  state: "queued" | "called" | "runs" | "waits" | "failed" | "done";
+  work: Body;
+  ai: string | null;
+  /** 0 to 1: how much of it is built. Told by the time it takes and the time such a task takes, so never 1 before the building ends. */
+  cut: number;
+};
+export type PartsEvents = {
+  /** A leaf was clicked, outside, on the way or in its chamber. */
+  onPick?(id: number): void;
+  /** What the pointer is on, for the words of the page. */
+  onOver?(id: number | null, x: number, y: number): void;
+  /** Each chamber with two empty boxes: over it for its name, under it for the tasks that are there. `null` is the one of the
+   * tasks whose part nobody knows. */
+  onTags?(tags: Map<string | null, [name: HTMLElement, tasks: HTMLElement]>): void;
+  onFail?(message: string): void;
+};
+
 /** Space at each side of the window that something else covers, in pixels. */
 export type Margin = { left: number; top: number; right: number; bottom: number };
 

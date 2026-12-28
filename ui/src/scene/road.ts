@@ -41,10 +41,23 @@ function shafts(plan: NestPlan, room: Room): Mid[] {
   return way;
 }
 
-/** On which wall the feet are, so that nobody hangs from a ceiling: the cheapest order of walls, where each change costs. */
-function walls(mids: Mid[]): (1 | -1)[] {
+/** The main tunnel, from the mouth down to where it leaves the window. */
+function depths(plan: NestPlan): Mid[] {
+  const main = plan.tunnels.find((t) => t.line[0][0] === plan.mouth)!;
+  return main.line.map(([x, y], i): Mid => ({ x, y, r: lerp(main.from, main.to, i / (main.line.length - 1)) }));
+}
+/** The three ways there are in a nest: from the ground into a chamber, from the ground to the deep, and from the deep into a chamber. */
+export type Ways = { ground: Road; deep: Road; under: Road };
+export function waysOf(plan: NestPlan, room: Room, sky: number, out: Out): Ways {
+  const down = depths(plan), into = shafts(plan, room), fork = into.findIndex((p, i) => p.x !== down[i]?.x || p.y !== down[i]?.y);
+  return { ground: new Road(plan, room, sky, out), deep: new Road(plan, null, sky, out, down), under: new Road(plan, room, sky, null, [...down.slice(fork - 1).reverse(), ...into.slice(fork)]) };
+}
+
+/** On which wall the feet are, so that nobody hangs from a ceiling: the cheapest order of walls, where each change costs.
+ * `first`: the wall next to the ground it comes from; 0 when it does not come from there. */
+function walls(mids: Mid[], first: 1 | -1 | 0): (1 | -1)[] {
   const change = 5, back: [number, number][] = [];
-  let cost = [30, 0]; // it comes over the ground from the right, and goes down the right wall
+  let cost = [first < 0 ? 30 : 0, first > 0 ? 30 : 0];
   mids.forEach((_, i) => {
     const [dx] = slope(mids, i, 2), hangs = [1, -1].map((s) => (Math.max(0, -s * dx - 0.2) ** 2) * STEP), from = [cost[1] + change < cost[0] ? 1 : 0, cost[0] + change < cost[1] ? 0 : 1];
     back.push(from as [number, number]);
@@ -55,6 +68,9 @@ function walls(mids: Mid[]): (1 | -1)[] {
   for (let i = mids.length - 1; i >= 0; i--) { out[i] = k ? -1 : 1; k = back[i][k]; }
   return out;
 }
+
+/** The way begins `far` out on the ground, at the right (1) or the left (-1) of the mouth, in the open and with no brow. */
+export type Out = { dir: 1 | -1; far: number };
 
 export class Road {
   readonly length: number;
@@ -69,25 +85,27 @@ export class Road {
   /** For each STEP of ground: the feet, the feet on the other wall, the wall, how much of a tunnel it is, and the size that fits. */
   #feet: Point[]; #across: Point[]; #walls: number[]; #tunnel: number[]; #fits: number[];
   #inside: Stretch;
+  #end: number;
 
-  /** `sky`: how far up the ground may be seen, under what the page has there. */
-  constructor(plan: NestPlan, room: Room, sky = 0) {
-    const { mouth } = plan, lip = mouth + plan.tunnels[0].from, high = surface(plan, mouth);
+  /** `sky`: how far up the ground may be seen, under what the page has there. `out`: null does not touch the ground, and
+   * without it the way comes from behind the brow. `room`: null ends in the tunnel. */
+  constructor(plan: NestPlan, room: Room | null, sky = 0, out?: Out | null, tunnel?: Mid[]) {
+    const { mouth } = plan, dir = out?.dir ?? 1, end = out?.far ?? BROW + SINKS, high = surface(plan, mouth);
     const over: Mid[] = [];
-    for (let off = BROW + SINKS; mouth + off > lip + 3; off -= STEP) over.push({ x: mouth + off, y: surface(plan, mouth + off) + soft(off, BROW, BROW + SINKS) * DEEP, r: 0 });
+    if (out !== null) for (let off = end; off > plan.tunnels[0].from + 3; off -= STEP) over.push({ x: mouth + dir * off, y: surface(plan, mouth + dir * off) + (out ? 0 : soft(off, BROW, BROW + SINKS) * DEEP), r: 0 });
     // the same steps everywhere, so that a mean of neighbours is a mean of ground
-    const down = evenly(shafts(plan, room).filter((p) => p.y > high + 5)), on = walls(down), side = this.side = on.at(-1)!;
+    const down = evenly((tunnel ?? shafts(plan, room!)).filter((p) => p.y > high + 5)), on = walls(down, out === null ? 0 : dir > 0 ? -1 : 1), side = this.side = on.at(-1)!;
     const wall = even(even(on, 3), 2), foot = (p: Mid, i: number, s: number): Point => { const [dx, dy] = slope(down, i, 2); return [p.x - dy * p.r * FEET * s, p.y + dx * p.r * FEET * s]; };
     const near = down.map((p, i) => foot(p, i, wall[i])), far = down.map((p, i) => foot(p, i, -wall[i]));
     // along the edge of the chamber: from the point where the tunnel lets it in, down, and over most of the floor
-    const edge = rim(room).slice(0, 56), start = nearest(edge, near.at(-1)!).i, into: Point[] = [];
-    for (let k = 0, i = start; k < 56; k++, i = (i - side + 56) % 56) {
+    const edge = room ? rim(room).slice(0, 56) : [], start = nearest(edge, near.at(-1)!).i, into: Point[] = [];
+    for (let k = 0, i = start; room && k < 56; k++, i = (i - side + 56) % 56) {
       const [x, y] = edge[i];
       if (y >= near.at(-1)![1] - 1 || Math.abs(x - room.x) > room.half * 0.5) into.push([x, y - 1]);
-      if (y > room.floor - 3 && (x - room.x) * side > room.half * 0.5) break;
+      if (y > room.floor - 3 && (x - room.x) * side > room.half * (out === undefined ? 0.5 : 0.76)) break;
     }
     const all = [
-      ...over.map(({ x, y }) => ({ x, y, X: x, Y: y, wall: -1, tunnel: 0, r: 0, part: 0 })),
+      ...over.map(({ x, y }) => ({ x, y, X: x, Y: y, wall: -dir, tunnel: 0, r: 0, part: 0 })),
       ...down.map(({ r }, i) => ({ x: near[i][0], y: near[i][1], X: far[i][0], Y: far[i][1], wall: wall[i], tunnel: 1, r, part: 1 })),
       ...into.map(([x, y]) => ({ x, y, X: x, Y: y, wall: side, tunnel: 0, r: 0, part: 2 })),
     ];
@@ -97,11 +115,15 @@ export class Road {
     this.#across = pair(of((p) => p.X), of((p) => p.Y));
     this.#walls = of((p) => p.wall, 0);
     this.#tunnel = of((p) => +(p.part === 1), 3);
-    const last = down.at(-1)!.r, free = way.map((p) => (p.part === 0 ? clamp((high - sky) / 78, 0.2, 0.44) : (p.part === 1 ? p.r || last : last) * FITS));
+    const last = down.at(-1)!.r, free = way.map((p) => (p.part === 0 ? clamp((high - sky) / 78, 0.2, out === undefined ? 0.44 : 0.6) : (p.part === 1 ? p.r || last : last) * FITS));
     this.#fits = even(free.map((_, i) => Math.min(...free.slice(Math.max(0, i - 4), i + 5))), 4);
-    const at = (test: (p: (typeof way)[number]) => boolean) => Math.max(0, way.findIndex(test)) * STEP, ground = (off: number) => at((p) => p.x <= mouth + off);
-    this.brow = ground(BROW + SINKS * 0.72);
+    const at = (test: (p: (typeof way)[number]) => boolean) => Math.max(0, way.findIndex(test)) * STEP, ground = (off: number) => at((p) => (p.x - mouth) * dir <= off);
+    this.brow = out === undefined ? ground(BROW + SINKS * 0.72) : 0;
+    this.#end = end;
     this.scouts = Array.from({ length: SCOUTS }, (_, i) => [ground(NEAR + (i + 1) * PLACE - 10), ground(NEAR + i * PLACE + 10)]);
+    this.door = this.floor = [this.length, this.length];
+    this.#inside = [this.length, this.length + 1];
+    if (!room) return;
     const door = at((p) => p.part === 2), middle = at((p) => p.part === 2 && p.y > room.floor - 3 && (p.x - room.x) * side >= 0), reach = room.half * 0.24;
     this.floor = [middle - reach, Math.min(this.length, middle + reach)];
     this.#inside = [door - 4, Math.max(door + 8, middle - reach * 0.9)];
@@ -109,6 +131,10 @@ export class Road {
     const { from: thick } = room.branch, first = nearest(this.#feet.slice(0, door / STEP), room.branch.line[0]).i * STEP, body = 50 * this.size(door - 12, 1);
     this.door = [Math.min(door - 6, first + thick * 2 + body), door - 6];
   }
+  /** A point of the ground, `off` pixels from the mouth. The ground is nearly flat, so a pixel to the side is a pixel walked. */
+  onGround(off: number): number { return Math.max(0, this.#end - off); }
+  /** The ground walked to the point of the way that is nearest to this one. */
+  nearest(x: number, y: number): number { return nearest(this.#feet, [x, y]).i * STEP; }
   /** Where on the floor a point `off` pixels from the middle is. */
   onFloor(off: number): number { return (this.floor[0] + this.floor[1]) / 2 + off * this.side; }
   /** `fits` in the tunnels, on the way to `whole`, the size it has in its chamber. */

@@ -217,3 +217,87 @@ test("nest: who reviews goes to the call itself, and a task that failed is left"
   for (let i = 0; i < 30 * 60; i++) workers.step(1 / 30, []);
   assert.equal(workers.all.length, 0);
 });
+
+const { Colony, FIRST } = await import("../ui/src/scene/colony.ts");
+const { waysOf } = await import("../ui/src/scene/road.ts");
+type Told = import("../ui/src/scene/types.ts").Leaf;
+/** An invented project of `count` parts, and a minute of its life in a second. */
+const colony = (count: number) => {
+  const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), 1366, 718, undefined, { half: count < 5 ? 118 : 70, wide: 1.36, below: 140, under: 27 });
+  const homes = plan.rooms.map((room) => ({ part: `p${room.id}`, room, seed: room.seat, ways: waysOf(plan, room, 0, { dir: plan.mouth < 683 ? 1 : -1, far: FIRST + 800 }), garden: { half: 24, height: 20 } })) as ConstructorParameters<typeof import("../ui/src/scene/colony.ts").Job>[1][];
+  const c = new Colony(), told = new Map(homes.map((h) => [h.part, 3]));
+  const tell = (leaves: Partial<Told>[], seen = true, moves = true) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves);
+  /** Steps on, and holds that nobody comes, goes or jumps in sight, and that no piece of a leaf is made or lost. */
+  const live = (seconds: number, each?: () => void) => {
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      const before = new Map(c.ants.map((a) => [a, a.stand]));
+      c.step(1 / 30);
+      each?.();
+      for (const a of c.ants) { const was = before.get(a)!, is = a.stand; assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 12, `${a.duty} jumps from ${was.x},${was.y} to ${is.x},${is.y}`); before.delete(a); }
+      for (const [a, { y }] of before) assert.ok(y > 718, `${a.duty} disappears in sight`);
+    }
+  };
+  const hidden = () => c.ants.filter((a) => a.duty !== "lookout").every((a) => a.stand.y > 718);
+  return { c, tell, live, told, hidden };
+};
+
+test("parts: a leaf called, cut, worked and laid, and nobody appears or disappears in sight", () => {
+  const { c, tell, live, told, hidden } = colony(3), job = () => [...c.jobs.values()][0];
+  tell([{ state: "queued" }], false);
+  tell([{ state: "called" }]);
+  assert.ok(hidden());
+  live(5);
+  const lookout = c.ants.find((a) => a.duty === "lookout")!, at = c.ants[0].home.ways.deep.onGround(job().at);
+  assert.ok(Math.abs(lookout.d - at) < 60, "the lookout is at the leaf within seconds of the click");
+  tell([{ work: "scout" }]);
+  live(25);
+  assert.ok(job().met && job().left === 1 && job().pile === 0);
+  for (let cut = 0; cut <= 1; cut += 0.1) { tell([{ work: "carrier", cut }]); live(4); assert.ok(job().pile <= cut + 0.35); }
+  const pile = job().pile;
+  tell([{ work: "gardener", cut: 1 }]);
+  assert.equal(job().pile, pile, "a change of stage brings nothing in by itself");
+  live(30);
+  tell([{ work: "soldier", cut: 1 }]);
+  live(15);
+  assert.ok(job().left === 0 && job().pile > 0.97, `${job().left} ${job().pile}`);
+  told.set("p0", 4);
+  tell([{ state: "done", cut: 1 }]);
+  assert.equal(c.shown("p0"), 3, "the grain is counted when it is laid");
+  let glowed = false;
+  live(60, () => { glowed ||= c.glows.length === 1; });
+  assert.ok(glowed && c.shown("p0") === 4);
+  tell([]);
+  live(30);
+  assert.deepEqual([c.jobs.size, c.ants.map((a) => a.duty)], [0, ["lookout"]]);
+});
+
+test("parts: refused, the leaf stays; stopped, its pieces go back out", () => {
+  const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0];
+  tell([{ state: "queued" }], false);
+  tell([{ state: "called" }]);
+  live(4);
+  tell([{ state: "queued" }]);
+  live(40);
+  assert.ok(job().left === 1 && job().pile === 0 && c.ants.length === 1);
+  tell([{ work: "carrier", cut: 0.7 }]);
+  live(60);
+  assert.ok(job().pile > 0.4);
+  tell([{ state: "queued" }]);
+  assert.ok(job().pile > 0.4);
+  live(90);
+  assert.ok(job().left > 0.99 && job().pile === 0 && c.ants.length === 1, `${job().left} ${job().pile} ${c.ants.map((a) => a.duty)}`);
+});
+
+test("parts: opened in the middle, everybody is in place at once; two tasks of a part have a pile each", () => {
+  const { c, tell, live } = colony(14);
+  tell([{ work: "carrier", cut: 0.5 }, { state: "waits", cut: 0.4 }, { part: "p1", work: "gardener", cut: 1 }, { part: "p2", work: "soldier", cut: 1 }, { part: "p3", work: "scout" }], false);
+  const [a, b] = c.jobs.values(), of = (duty: string) => c.ants.find((ant) => ant.duty === duty)!;
+  assert.notEqual(a.spot, b.spot);
+  assert.ok(of("caller").inFront && of("gardener").inFront && of("scout").onGround);
+  assert.ok(of("soldier").d >= of("soldier").road.door[0] - 1);
+  live(20);
+  const still = colony(3);
+  still.tell([{ work: "carrier", cut: 0.5 }], false, false);
+  still.tell([{ work: "gardener", cut: 1 }], true, false);
+  assert.deepEqual(still.c.ants.map((ant) => ant.duty).sort(), ["gardener", "lookout"], "with little movement nobody walks there");
+});

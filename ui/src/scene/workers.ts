@@ -1,11 +1,11 @@
 /** Who works in a nest: one ant for each task that runs, waits or is done, where its kind works. When the stage changes
  * the old one goes out by the tunnel, the new one comes in, and they greet where they meet. No drawing. */
 import { SIZES } from "./antSide.ts";
-import { chance, clamp, lerp, soft, type Point } from "./math.ts";
+import { chance, lerp, soft, type Point } from "./math.ts";
 import type { Room } from "./nestPlaces.ts";
 import type { Road, Stand, Stretch } from "./road.ts";
 import type { Body, Chamber } from "./types.ts";
-import { CYCLE } from "./walk.ts";
+import { Goer, INWARD, OUTWARD } from "./walk.ts";
 
 /** What a task asks for. `state`: "waits" is the call for the person, "done" the garden. */
 export type Post = { room: Room; road: Road; state: "runs" | "waits" | "done"; caste: NonNullable<Body>; ai: string | null };
@@ -16,23 +16,15 @@ type Errand = { to: number; pace: number; rest: number; bow: number };
 const PACE: Record<NonNullable<Body>, number> = { carrier: 76, gardener: 34, soldier: 40, scout: 46 };
 /** Who comes or goes for good is quicker, the more so the longer the way. */
 const hurry = ({ length }: Road) => lerp(115, 170, soft(length, 500, 1500));
-const GREETS = 1.4, LEAF = 0.66, INWARD = 0, OUTWARD = Math.PI;
+const GREETS = 1.4, LEAF = 0.66;
 /** A body is 100 units long, 50 to each side; with the feelers it reaches a little more. */
 const BODY = 50, REACH = 62;
 
 export const placeOf = ({ state, work, ai }: Chamber): Pick<Post, "state" | "caste" | "ai"> | null =>
   state === "runs" ? { state, caste: work ?? "carrier", ai } : state === "waits" ? { state, caste: "soldier", ai } : state === "done" ? { state, caste: "gardener", ai } : null;
 
-export class Worker {
+export class Worker extends Goer {
   post: Post;
-  /** Ground walked on its road. */
-  d = 0;
-  /** 0 goes to the chamber, half a turn goes out. */
-  yaw = INWARD;
-  lane = 1;
-  phase = 0;
-  still = 0;
-  bow = 0;
   load: number;
   /** Goes out for good. */
   leaves = false;
@@ -44,11 +36,11 @@ export class Worker {
   met: Worker | null = null;
   #errand: Errand | null = null;
   #rested = 0;
-  #speed = 0;
   #next: () => number;
   #far = false;
 
   constructor(post: Post) {
+    super();
     this.post = post;
     this.seed = 3 + post.room.seat * 4;
     this.#next = chance(this.seed * 17 + 3);
@@ -117,44 +109,20 @@ export class Worker {
   }
 
   step(dt: number, side: 1 | -1): void {
-    const { caste, state } = this.post, own = SIZES[caste], size = this.size;
-    if (Math.abs(this.lane - side) > 0.01) this.phase += dt;
-    this.lane += clamp(side - this.lane, -dt * 4, dt * 4);
-    const calm = (to: number) => { this.still += (to - this.still) * Math.min(1, dt * 6); };
-    if (this.greets > 0) { this.greets -= dt; this.#speed = 0; calm(1); return; }
-    const errand = (this.#errand ??= this.#plan(true)), left = errand.to - this.d;
-    if (Math.abs(left) < 0.5) {
-      this.#speed = 0;
-      calm(1);
-      this.#rested += dt;
-      const r = this.#rested, down = soft(r, 0, 0.6) * soft(errand.rest - r, 0, 0.6);
-      if (state === "waits") { if (this.#turn(this.#front, dt)) this.bow = errand.bow * down; return; }
-      this.bow = errand.bow * down;
-      // the leaf is cut up in the chamber, and the next one is taken behind the hill
-      if (caste === "carrier" && state === "runs") this.load = this.#far ? Math.min(this.load, LEAF * soft(errand.rest - r, 0.6, 3.6)) : LEAF;
-      if (r < errand.rest || this.leaves) return;
-      this.bow = this.#rested = 0;
-      this.#errand = this.#plan(false);
-      return;
-    }
-    this.#rested = 0;
-    this.bow *= Math.max(0, 1 - dt * 6);
-    const way = left > 0 ? 1 : -1;
-    if (!this.#turn(way > 0 ? INWARD : OUTWARD, dt)) { this.#speed = 0; return; }
-    calm(0);
-    this.#speed += (errand.pace * size * own - this.#speed) * Math.min(1, dt * 4);
-    const go = Math.min(this.#speed * dt, Math.abs(left));
-    this.d += go * way;
-    this.phase += go / (CYCLE * size);
-  }
-  /** Turns its body round where it stands. True when it is done. */
-  #turn(to: number, dt: number): boolean {
-    const left = to - this.yaw;
-    if (Math.abs(left) < 0.01) { this.yaw = to; return true; }
-    this.yaw += clamp(left, -dt * 4.2, dt * 4.2);
-    this.phase += dt * 1.5 * SIZES[this.post.caste];
-    this.still = 0.6;
-    return false;
+    const { caste, state } = this.post, own = SIZES[caste];
+    this.keep(side, dt);
+    if (this.greets > 0) { this.greets -= dt; this.hold(dt); return; }
+    const errand = (this.#errand ??= this.#plan(true));
+    if (!this.go(errand.to, errand.pace, this.size, own, dt)) { this.#rested = 0; return; }
+    this.#rested += dt;
+    const r = this.#rested, down = soft(r, 0, 0.6) * soft(errand.rest - r, 0, 0.6);
+    if (state === "waits") { if (this.turn(this.#front, own, dt)) this.bow = errand.bow * down; return; }
+    this.bow = errand.bow * down;
+    // the leaf is cut up in the chamber, and the next one is taken behind the hill
+    if (caste === "carrier" && state === "runs") this.load = this.#far ? Math.min(this.load, LEAF * soft(errand.rest - r, 0.6, 3.6)) : LEAF;
+    if (r < errand.rest || this.leaves) return;
+    this.bow = this.#rested = 0;
+    this.#errand = this.#plan(false);
   }
 }
 

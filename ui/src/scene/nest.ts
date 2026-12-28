@@ -170,7 +170,7 @@ export class Nest implements NestView {
   }
   /** Whose ant is there. One in its chamber is found by the chamber. */
   #antAt(x: number, y: number): number | null {
-    const near = (w: Worker) => { const s = w.stand; return Math.hypot(x - s.x - Math.sin(s.angle) * w.reach * 0.4 * s.roll, y - s.y + Math.cos(s.angle) * w.reach * 0.4 * s.roll) / Math.max(13, w.reach * 0.9); };
+    const near = (w: Worker) => { const s = w.stand; return Math.hypot(x - s.x - Math.sin(s.angle) * w.reach * 0.4, y - s.y + Math.cos(s.angle) * w.reach * 0.4) / Math.max(13, w.reach * 0.9); };
     return this.#dug ? this.#workers.all.filter((w) => !w.hidden && near(w) < 1).sort((a, b) => near(a) - near(b))[0]?.post.room.id ?? null : null;
   }
   /** The names and the leaves of the queue. */
@@ -248,7 +248,7 @@ export class Nest implements NestView {
       for (let X = plan.mouth; X <= plan.mouth + 400; X += 8) c.lineTo(X, surface(plan, X));
       c.lineTo(plan.mouth + 400, 0); c.clip();
     }
-    if (lit > 0.05) shine(c, this.#lamp, x + Math.sin(angle) * up * Math.sign(roll), y - Math.cos(angle) * up, w.reach * (over ? 3 : 2.3), lit * (over ? 1 : 0.7), light);
+    if (lit > 0.05) shine(c, this.#lamp, x + Math.sin(angle) * up, y - Math.cos(angle) * up, w.reach * (over ? 3 : 2.3), lit * (over ? 1 : 0.7), light);
     const flat = Math.max(0.3, Math.abs(roll)), place = c.getTransform();
     c.translate(x, y); c.rotate(angle); c.scale(1, flat);
     const yaw = roll < 0 ? Math.PI - w.yaw : w.yaw;

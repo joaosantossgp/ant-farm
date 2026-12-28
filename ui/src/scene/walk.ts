@@ -67,3 +67,48 @@ export class Walker {
     this.dir += clamp(this.#way - this.dir, -dt * 6, dt * 6);
   }
 }
+
+/** Half a turn of the body: to the end of its way, or back to the start. */
+export const INWARD = 0, OUTWARD = Math.PI;
+/** Who goes from one place of its way to another. `d` is ground walked on it, so the step is that of the ground. */
+export class Goer {
+  d = 0;
+  yaw = INWARD;
+  /** 1 on its own wall of a tunnel, -1 on the other one. */
+  lane = 1;
+  phase = 0;
+  still = 0;
+  /** 0 to 1 and a little more: how low it bows. Under 0 it rears up. */
+  bow = 0;
+  #speed = 0;
+  /** `pace`: ground in a second for each unit of its size, and 71 is two steps of each leg. `own`: how large its kind is. True when it is there. */
+  protected go(to: number, pace: number, size: number, own: number, dt: number): boolean {
+    const left = to - this.d;
+    if (Math.abs(left) < 0.5) { this.#speed = 0; this.calm(1, dt); return true; }
+    this.bow *= Math.max(0, 1 - dt * 6);
+    if (!this.turn(left > 0 ? INWARD : OUTWARD, own, dt)) { this.#speed = 0; return false; }
+    this.calm(0, dt);
+    this.#speed += (pace * size * own - this.#speed) * Math.min(1, dt * 4);
+    const go = Math.min(this.#speed * dt, Math.abs(left));
+    this.d += go * Math.sign(left);
+    this.phase += go / (CYCLE * size);
+    return false;
+  }
+  /** Stops where it is. */
+  protected hold(dt: number): void { this.#speed = 0; this.calm(1, dt); }
+  protected calm(to: number, dt: number): void { this.still += (to - this.still) * Math.min(1, dt * 6); }
+  /** Turns its body round where it stands. True when it is done. */
+  protected turn(to: number, own: number, dt: number): boolean {
+    const left = to - this.yaw;
+    if (Math.abs(left) < 0.01) { this.yaw = to; return true; }
+    this.yaw += clamp(left, -dt * 4.2, dt * 4.2);
+    this.phase += dt * 1.5 * own;
+    this.still = 0.6;
+    return false;
+  }
+  /** Steps over to a wall. */
+  protected keep(side: 1 | -1, dt: number): void {
+    if (Math.abs(this.lane - side) > 0.01) this.phase += dt;
+    this.lane += clamp(side - this.lane, -dt * 4, dt * 4);
+  }
+}

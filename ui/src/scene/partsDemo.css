@@ -1,0 +1,33 @@
+/* Only for parts.html. The colors come from tokens.css, by `data-mode` on the root. */
+html, body { margin: 0; height: 100%; overflow: hidden; }
+#stage { position: absolute; inset: 0; font-family: var(--font-sans); line-height: 1.4; color: var(--color-line); user-select: none; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#words { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.part-name, .part-tasks { position: absolute; transform: translate(-50%, -100%); width: max-content; }
+.part-tasks { transform: translate(-50%, 0); display: grid; gap: 4px; justify-items: center; }
+.part-pill, .part-task, .part-tip, .part-turn { background: var(--color-cave); border: 1px solid var(--color-edge); border-radius: 2rem; white-space: nowrap; }
+.part-pill { display: flex; align-items: center; gap: .55rem; padding: .3rem .95rem; font-size: 1.12rem; font-weight: 650; }
+.part-pill b { display: flex; align-items: center; gap: .3rem; font-weight: 450; color: var(--color-soft); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.part-pill i { width: .62rem; height: .62rem; border-radius: 50%; background: #f3e4b8; box-shadow: 0 0 0 1px rgb(60 38 20 / .8); }
+.part-pill.lost { border-style: dashed; font-weight: 500; }
+.part-task { display: flex; align-items: center; gap: .4rem; padding: .16rem .75rem .16rem .55rem; pointer-events: auto; cursor: pointer; font: inherit; color: var(--color-line); border-color: color-mix(in srgb, var(--color-hot) 65%, transparent); }
+.part-task svg, .part-turn svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.part-task svg { color: var(--color-hot); }
+.part-task.waits { background: var(--color-need); border-color: var(--color-need); color: var(--color-on-need); font-weight: 600; }
+.part-task.waits svg { color: inherit; }
+.part-task.failed, .part-task.failed svg { color: var(--color-bad); border-color: var(--color-bad); }
+.part-task.on { outline: 2px solid var(--color-line); outline-offset: 1px; }
+.part-tip { position: absolute; transform: translate(-50%, -100%); padding: .3rem .9rem; z-index: 3; }
+.part-tip small { color: var(--color-soft); font-size: 1em; }
+#bar { position: absolute; left: 0; right: 0; bottom: 0; height: 50px; box-sizing: border-box; display: flex; align-items: center; gap: 1.3rem; padding: 0 18px; background: var(--color-cave); border-top: 1px solid var(--color-rule); font-family: var(--font-sans); color: var(--color-line); white-space: nowrap; overflow: hidden; }
+#bar fieldset { display: flex; align-items: center; gap: .2rem; border: 0; margin: 0; padding: 0; color: var(--color-soft); }
+#bar button, #top button { min-width: 28px; height: 30px; padding: 0 .65rem; border: 1px solid transparent; border-radius: .5rem; background: none; color: var(--color-line); font: inherit; cursor: pointer; }
+#bar button:hover, #top button:hover { background: var(--color-wash); }
+#bar button[aria-pressed="true"] { border-color: var(--color-hot); background: var(--color-chosen); }
+#top button { border-color: var(--color-edge); background: var(--color-cave); }
+#top { position: absolute; left: 0; right: 0; top: 0; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 1.3rem; padding: 0 18px; font-family: var(--font-sans); color: var(--color-line); white-space: nowrap; pointer-events: none; }
+#top output { font-size: 1.12rem; overflow: hidden; text-overflow: ellipsis; }
+#top .acts { margin-left: auto; display: flex; gap: .4rem; pointer-events: auto; }
+.part-tasks.small { display: flex; }
+.part-tasks.small .part-task { padding: .3rem; }
+.part-tasks.small span { display: none; }
