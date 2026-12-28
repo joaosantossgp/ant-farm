@@ -6,7 +6,8 @@ Aplicativos feitos em volta de IA usam peças prontas: a lista de passos, o pedi
 coleções dessas peças para achar funções que faltam aqui. Nada foi instalado nem testado: tudo vem da leitura das páginas e do código deste app.
 
 **O que descobrimos.** A janela já tem boa parte: as etapas, o que o agente diz e pensa, as perguntas com opções, o seu sim antes de entrar, a fila e o limite.
-O que mais falta é ver a prova. A janela já não deixa entrar o que falhou nos testes. Mas, antes do seu sim, quem conta o que mudou é só o próprio agente.
+O que mais falta é ver a prova. A janela já não deixa entrar o que falhou nos testes, e o cartão já diz por que a tarefa espera você: por exemplo, ela muda uma tela, mexe nas regras ou apaga um arquivo.
+Mas não diz quais partes mudaram, de que tamanho é a mudança nem quais conferências passaram. Da revisão, diz no máximo que ainda há pontos abertos, e não quais.
 
 **Seis funções, na ordem em que valem a pena.** Nenhuma pede um lugar novo na janela.
 
@@ -26,7 +27,8 @@ cada fase, e ver o plano antes de começar já foram pedidos em outras tarefas (
 A biblioteca que já usamos na lista de passos continua onde está.
 
 **O que arrisca.** Quase todas dependem de o programa que faz as tarefas anotar mais coisas, e ele fica fora deste app. O recado é a mais trabalhosa, porque muda como ele conversa
-com o agente. Uma foto pode mostrar algo particular, então ela não poderia ir para um projeto público.
+com o agente. O recado também daria ao app permissão para fazer uma coisa a mais nos seus projetos: falar com quem está trabalhando. Isso muda uma regra, e só vale com o seu sim.
+Uma foto pode mostrar algo particular, então ela não poderia ir para um projeto público.
 
 **Quanto custa.** Nenhuma assinatura. As funções 1, 2, 3 e 5 não chamam IA nenhuma. Um recado ou uma foto gasta um pouco do limite, e não sabemos quanto.
 
@@ -36,13 +38,13 @@ com o agente. Uma foto pode mostrar algo particular, então ela não poderia ir 
 
 Quais dessas funções entram primeiro na janela?
 
-- **Ver a prova antes do sim**: primeiro as funções 1 e 2; você decide vendo o que mudou e o que falhou, sem abrir o GitHub
-- **Acompanhar e corrigir no meio**: primeiro as funções 3 e 4; você vê o que falta e corrige o rumo, mas depende de mudar mais o programa que faz as tarefas
+- **Ver a prova antes do sim**: primeiro as funções 1 e 2; você decide vendo o que mudou e o que falhou; a 2 e os pontos da revisão dependem de o programa que faz as tarefas anotar mais
+- **Acompanhar e corrigir no meio**: primeiro as funções 3 e 4; você vê o que falta e corrige o rumo, mas o programa que faz as tarefas muda mais, e o app ganha uma permissão nova
 - **Ensinar com um toque**: primeiro as funções 5 e 6; são simples para você, mas o ganho só aparece depois de muitas entregas
-- **As seis, nesta ordem**: tudo entra aos poucos, da primeira à sexta; ocupa os agentes por mais tempo
-- **Nenhuma por agora**: não custa nada; antes do sim você continua lendo a frase do agente ou abrindo o GitHub
+- **As seis, nesta ordem**: tudo entra aos poucos, da primeira à sexta; ocupa os agentes por mais tempo, e a quarta pede a permissão nova
+- **Nenhuma por agora**: não custa nada; antes do sim você continua com o motivo da espera e a frase do agente, ou abre o GitHub
 
-Recomendada: Ver a prova antes do sim. O seu sim é o momento que só você pode fazer, e hoje quem conta o que mudou é quem fez o trabalho.
+Recomendada: Ver a prova antes do sim. O sim é a parte que só você pode fazer, e hoje o cartão diz por que a tarefa espera, mas não quais partes mudaram nem o que foi conferido.
 
 ### Próximos passos
 
@@ -50,7 +52,7 @@ Recomendada: Ver a prova antes do sim. O seu sim é o momento que só você pode
 - Mostrar o que foi conferido e o que a revisão achou: o cartão que espera o seu sim mostra o resultado, e diz quando ninguém o anotou
 - Mostrar a resposta do comando que falhou: o erro aparece dobrado embaixo do comando, na lista de passos
 - Mostrar a lista do que o agente vai fazer: cada item anotado por ele fica marcado quando termina, embaixo da etapa
-- Mandar um recado a quem está trabalhando: você corrige o rumo sem parar a tarefa, e o cartão diz quando o recado foi lido
+- Mandar um recado a quem está trabalhando: você corrige o rumo sem parar a tarefa, e o cartão diz quando o recado foi lido; muda uma regra do app, com o seu sim
 - Perguntar se a entrega serviu: um toque na tarefa entregue fica guardado neste computador, e a "Gestão" soma
 - Juntar uma foto à ideia ou à resposta: a foto fica neste computador e vai só para o agente da tarefa
 
@@ -88,7 +90,7 @@ AE is the new AI Elements of shadcn/ui [3], SH its base components [23], AU assi
 | Plan and steps, todo list | AE (Plan, Queue, Task), AU, PK (Steps) | **Part.** Stages of the driver and a bar (`ui/src/screens/Task.tsx`), never the agent's own list | A run on the wrong path is seen early. **Proposed, 3** |
 | Reasoning that folds | AE, AU, PK | **Has it.** Thoughts in italics, commands folded (`ui/src/screens/Steps.tsx`) | |
 | Tool call with input and result | AE, AU, CK, PK | **Part.** The command and a refusal, never what it answered (`docs/driver.md`: `<tool> <detail>`) | The cause of a failure without leaving the window. **Proposed, 2** |
-| Files changed, test results | AE (File Tree, Test Results) | **Part.** Work enters only when the checks passed, or on the word of the driver where a project has none (`ant_farm/acts.py`), and the reason of a held run can say that the review has open points (`ui/src/lib/projects.ts`). What changed is told by the agent's own text (`docs/data-sources.md`, "Ready to be let in"), without files or size | A yes that rests on facts. **Proposed, 1** |
+| Files changed, test results | AE (File Tree, Test Results) | **Part.** Work enters only when the checks passed, or on the word of the driver where a project has none (`ant_farm/acts.py`), and the card of a held run gives the driver's reason for holding it: it changes a screen, the rules or how the program works (`ui/src/lib/request.ts`), it deletes a file, the review has open points (`ui/src/lib/projects.ts`). The rest is the agent's own text (`docs/data-sources.md`, "Ready to be let in"). Which files, how large, which checks and what the review found are not there | A yes that rests on facts. **Proposed, 1** |
 | Approval before an act | AE, AU, CK | **Has it**, for letting work in, with a dialog of Windows (`ui/src/screens/Deeds.tsx`). The ready part asks before each command [50] | Little: a run that nobody watches would stop at each one |
 | Questions with options | SH (Questionnaire, since August 2026 [1]) | **Has it**, up to 8 one by one, with a way back, as the ready part [49] (`ui/src/lib/interview.ts`) | |
 | Sources | AE, AU, PK | **Part.** They are in the text of a research (`ui/src/screens/Reports.tsx`) | Little: the person reads the part in Portuguese |
@@ -111,9 +113,9 @@ The order and the value are our reasoning. **Own code in all six**, for three re
 | | Home, which exists | What the ready part does | What is missing here |
 |---|---|---|---|
 | 1. What changed | The card of the task that waits, whole under "Detalhes" | File Tree takes a list of files that the app gives [26]; Test Results draws suites that a tool gave back [25] | For work that waits for the yes `ant_farm/github.py` asks for the title, the text, the commit and whether it comes from a fork, and at the click for the state of the checks as one word. The files, the lines and each check have to be asked for. The ledger has `change` and `reviews`, in a line for each run that ended (`docs/driver.md`), so what the review found may need a new optional field in the state of a held run |
-| 2. The answer of a failed command | The steps in the card | Tool shows a failed call as a line that opens to its error [28] | A new optional line in `run.log`, cut to a few lines. Claude Code can give a program its events as they come, and the page names calls and results of tools among those of a subagent [34]. An output can hold a secret or a path: it stays in the records and is drawn as text |
+| 2. The answer of a failed command | The steps in the card | Tool shows a failed call as a line that opens to its error [28] | A new optional line in `run.log`, cut to a few lines. Claude Code can give a program its events as they come, and the page names calls and results of tools among those of a subagent [34]; for the main talk it does not say so outright, and whether the driver gets and can write them is not proven. An output can hold a secret or a path: it stays in the records and is drawn as text |
 | 3. The agent's list | The card of the task that runs, under the bar of stages | Queue reads the newest list that the agent wrote with a tool [27]; Plan replaces the list in place [24] | A new optional line in `run.log`. A list is what the agent says, not proof, so it never moves the bar |
-| 4. A message without a stop | The card of the task that runs, in the field that an answer uses | It lists what was sent meanwhile, and lets one take it back [32] | The driver has to keep the session open for messages; Claude reads one after the tool calls that are under way [33]. A new command in `docs/driver.md`, perhaps with a new version |
+| 4. A message without a stop | The card of the task that runs, in the field that an answer uses | It lists what was sent meanwhile, and lets one take it back [32] | The driver has to keep the session open for messages; Claude reads one after the tool calls that are under way [33]. A new command in `docs/driver.md`, perhaps with a new version. **It changes hard rule 2 of `AGENTS.md`**, which lets the window leave the driver only a stop or an answer, and an answer goes to a run that waits (`docs/driver.md`). A change to the rules waits for the owner's yes (`docs/workflow.md`, Merge) |
 | 5. Was it useful | The card of the delivered task; the sum in "Gestão" | Two callbacks and a title, nothing more [36] | A file of our own, on this computer. It serves #43, where for idea, plan and look only the person can judge (`docs/research/2026-12-28-skill-for-each-phase.md`) |
 | 6. A picture | The field for an idea, and the one for an answer | Preview, progress and removal [9] | Claude takes pictures in a message [33], but an answer of the standard has only `text`. An idea goes to no agent yet. On a task without a run the answer is a public comment, so there it cannot be offered |
 
@@ -143,7 +145,7 @@ These come from the files of this session and of this repository. The list of op
 | skills.sh [42] | A public list ordered by installs | One command | Not described | Only by installs, which says how known it is and not how good (our reasoning) |
 | CopilotKit [43] | A panel with the talks each came from | Proposed from past runs, and a person approves | Delivery on or off, a version pinned. The learning itself is not offered in the plans of today | Not described |
 
-- **The component libraries have no part for this.** What assistant-ui and shadcn/ui call skills are texts that teach a coding agent to use them [44][45]. In the patterns and parts we listed [3][9][14][23] there is no manager of skills.
+- **Of the other four libraries, none has a part for this** in the lists we read [3][9][14][23]. What assistant-ui and shadcn/ui call skills are texts that teach a coding agent to use them [44][45]. CopilotKit has a panel, but in the dashboard of its own product and not as a part to copy [43]: an example to look at.
 - **The window shows no skill today:** the word is nowhere in `ui/src`.
 - **For #43:** three things to take are the switch for each skill, what it costs beside how often it is used, and the pinned version. The comparison with and without is rare: of the six, only Claude Code describes it. Its home would be "Gestão", with the name of the skill on the card of the task (our reasoning).
 - The maker of Claude advises to read a skill before it is turned on, because it can carry orders or code that do harm [39].
@@ -152,11 +154,11 @@ These come from the files of this session and of this repository. The list of op
 
 **First 1 and 2, the proof before the yes, with own code and no new library.** Our reasoning:
 
-- For work that is held, the yes is an act that only the person can do (hard rule 2 of `AGENTS.md`). The checks have passed by then, but what changed is told only by the author of the work. The other way is to open GitHub.
+- For work that is held, the yes is an act that only the person can do (hard rule 2 of `AGENTS.md`). The checks have passed by then, and the card already gives the driver's reason for holding the work, as a screen, the rules or a deleted file (`ui/src/lib/request.ts`, `ui/src/lib/projects.ts`). What lacks is which files, how large, which checks and what the review found: for these the person opens GitHub or trusts the text of the author.
 - Both are read-only, call no AI, and need no change that an older side would misread: a new optional field takes no new version (`docs/driver.md`).
-- Half of 1 needs no driver: GitHub knows the files, the lines and the checks. 2 does need one that writes the answer of a command.
+- Half of 1 needs no driver: GitHub knows the files, the lines and the checks. What the review found, and all of 2, need a driver that writes more, so 2 begins with a look at whether it can.
 
-Then 3 to 6, in their order. 4 is the largest and begins with a look at how the driver talks with its agent; if that turns out hard, 5 can go before it. 6 comes last: it is of use only where an agent reads the picture.
+Then 3 to 6, in their order. 4 is the largest: it needs the owner's yes for a change of hard rule 2, and begins with a look at how the driver talks with its agent; if that turns out hard, 5 can go before it. 6 comes last: it is of use only where an agent reads the picture.
 
 **Libraries:** keep assistant-ui for the steps, where it is loaded on demand, and add none. The patterns of shadcn/ui are worth reading as drawings: what a line says while it runs, when it failed, when it was denied [28].
 What would change this: a real conversation with an agent inside the window. Then the message list and the queue of assistant-ui are the first to try, because its weight is already paid (`docs/decisions.md`, "ready parts instead of our own").
@@ -175,7 +177,7 @@ What would change this: a real conversation with an agent inside the window. The
 - That any of the six saves time. No figure of how long the person takes to say yes was looked for; "Gestão" has one ("Esperaram para entrar").
 - That Trace, or any other copied part, works in this window with its policy. Only assistant-ui is known to.
 - What each feature weighs in memory. Measure with `tests/measure_window.py` when one is built.
-- Whether the driver can keep a session open for a message, can write the list of the agent, and what it records of a held run: its code is not here.
+- Whether the driver can write what a failed command answered (feature 2, half of the recommended option), can keep a session open for a message, can write the list of the agent, and what it records of a held run, the findings of the review included: its code is not here.
 - Whether typing by voice works in this window: Windows promises it for text boxes in general, and nobody tried here.
 - That the issues named are still open, and that none of the others asks for one of the six.
 - The seven places of the window as #225 counts them: `docs/design.md` names the land, the nest, the list of the day, the card and the thin bars, and every home above is in one of these or in "Gestão", which exists.
