@@ -24,7 +24,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     defaultBranchRef { name target { oid } }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
       totalCount
-      nodes { ...facts comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }
+      nodes { ...facts comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }
               timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } } }
     }
     ready: issues(first: 100, states: OPEN, labels: $ready, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -46,7 +46,7 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
 _FACTS = """fragment facts on Issue {
   number title state body labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
-_COMMENTED = "comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }"
+_COMMENTED = "comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }"
 _LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
 _TASK = """query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) { nameWithOwner issue(number: %d) { ...facts """ + f"{_LABELLED} {_COMMENTED}" + """
@@ -281,15 +281,20 @@ def _labelled(node: dict, label: str) -> datetime | None:
 def _comments(node: dict, since: datetime | None = None) -> dict:
     """The last comment by somebody of the repository, but the answers of this window, which ask nothing, and who wrote a newer one from outside, if anyone did: its text is not what
     the task asks. `explained`: when the person asked after it for a better request, which is no question and hides none. `version`: the mark
-    of its text, for an answer to say which one it is for. `since`: when the label that waits came. One that was answered before that asks nothing."""
-    def short(found: dict) -> dict:
-        return {"at": datetime.fromisoformat(found["createdAt"]).astimezone(), "by": found["author"] and found["author"]["login"]}
+    of its text, for an answer to say which one it is for. `since`: when the label that waits came. One that was answered before that asks nothing.
+    A comment counts at its last edit, when it has one."""
+    def when(found: dict) -> datetime:
+        created, edited = found["createdAt"], found["lastEditedAt"]
+        return datetime.fromisoformat(edited or created).astimezone()
 
-    newest = node["comments"]["nodes"][::-1]
+    def short(found: dict) -> dict:
+        return {"at": when(found), "by": found["author"] and found["author"]["login"]}
+
+    newest = sorted(node["comments"]["nodes"][::-1], key=when, reverse=True)
     inside = [found for found in newest if found["authorAssociation"] in WRITERS]
     ours = next((found for found in inside if not found["body"].startswith(OURS)), None)
     answers = inside[:inside.index(ours)] if ours and since else []
-    if any(asking.EXPLAIN not in found["body"] and short(found)["at"] < since for found in answers):
+    if any(asking.EXPLAIN not in found["body"] and when(found) < since for found in answers):
         ours = None  # the label came back, and nobody wrote what it asks now
     return {"comment": ours and short(ours) | {"text": ours["body"]},
             "version": ours and hashlib.sha256(ours["body"].encode()).hexdigest()[:16],

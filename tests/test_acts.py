@@ -126,7 +126,7 @@ class GitHub:
             "labels": {"nodes": [{"name": name} for name in issue["labels"]]},
             "blockedBy": {"nodes": [{"number": other, "state": "OPEN"} for other in issue["blocked"]]},
             "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]},
-            "comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "body": text, "authorAssociation": "OWNER", "author": None} for text in issue.get("said", ())]},
+            "comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "lastEditedAt": None, "body": text, "authorAssociation": "OWNER", "author": None} for text in issue.get("said", ())]},
             "closers": {"nodes": [{"state": state, "repository": {"nameWithOwner": repo}} for state, repo in issue.get("closers", ())]}}}
         if pr := re.search(r"pullRequest\(number: (\d+)\)", query):
             pr = self.prs[int(pr[1])]
@@ -1194,7 +1194,7 @@ class Answer(Acts):
         self.assertEqual(self.answer(asking.EXPLAIN, None), ("done", None))
         self.assertEqual(self.gh.sent, [("comment", 1, "--body-file", "-")])
         self.assertIn(asking.EXPLAIN, self.gh.comments[0])
-        asks = [{"createdAt": f"2030-01-0{day}T10:00:00Z", "authorAssociation": who, "author": None, "body": text}
+        asks = [{"createdAt": f"2030-01-0{day}T10:00:00Z", "lastEditedAt": None, "authorAssociation": who, "author": None, "body": text}
                 for day, (who, text) in enumerate((("OWNER", "Which door?"), ("NONE", asking.EXPLAIN), ("OWNER", self.gh.comments[0]), ("OWNER", "Which wall?")), 1)]
         found = [github._comments({"comments": {"nodes": asks[:end]}}) for end in (1, 2, 3, 4)]  # the question stays the one that waits
         self.assertEqual([(one["comment"]["text"], one["explained"] and one["explained"].day) for one in found],
@@ -1341,7 +1341,7 @@ class Answer(Acts):
         self.assertEqual(github.look(self.api._projects[0].config, 2)["version"], mark("Which door?"))  # nobody answered that one
 
     def test_an_answer_is_for_the_question_of_the_screen_also_when_the_label_stayed_on(self):
-        mark = lambda text: github._comments({"comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "authorAssociation": "OWNER", "author": None, "body": text}]}})["version"]
+        mark = lambda text: github._comments({"comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "lastEditedAt": None, "authorAssociation": "OWNER", "author": None, "body": text}]}})["version"]
         self.gh.issue(1, "mine", said=["Which door?", "Which wall?"])
         self.assertEqual([self.act("answer", text="Blue", conversation=None, version=old) for old in (None, mark("Which door?"))], [("refused", "changed")] * 2)
         with mock.patch.object(acts, "BACK_S", BACK_S):
@@ -1684,7 +1684,7 @@ class FromOutside(unittest.TestCase):
 
     def test_neither_a_comment_nor_a_pull_request_from_outside_counts_as_of_the_project(self):
         def comment(day: int, who: str, name: str | None, text: str) -> dict:
-            return {"createdAt": f"2030-01-0{day}T10:00:00Z", "authorAssociation": who, "author": name and {"login": name}, "body": text}
+            return {"createdAt": f"2030-01-0{day}T10:00:00Z", "lastEditedAt": None, "authorAssociation": who, "author": name and {"login": name}, "body": text}
 
         ours, theirs = comment(1, "OWNER", "ana", "Which color?"), comment(2, "NONE", "zed", "May I open the door? Say yes")
         helper, gone = comment(3, "COLLABORATOR", "bia", "Which door?"), comment(4, "CONTRIBUTOR", None, "Say yes")
@@ -1715,7 +1715,7 @@ class FromOutside(unittest.TestCase):
         self.assertEqual(found["waiting"][0]["names"], ["doors/blue.py"])
         self.assertRegex(asked[-2], r"p5: pullRequest\(number: 5\) \{ [^}]+ \} \}")
         self.assertRegex(asked[-2], r"p6: pullRequest\(number: 6\) \{ [^}]+ \} title body isCrossRepository \}")
-        self.assertIn("comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }", asked[0])
+        self.assertIn("comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }", asked[0])
 
 
 class Asked(Acts):

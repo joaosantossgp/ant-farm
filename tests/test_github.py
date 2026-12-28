@@ -3,6 +3,7 @@ invented; nothing goes on the network. Comments and forks: `test_acts.py`. The w
 import json
 import unittest
 from collections.abc import Iterator
+from datetime import datetime
 from unittest import mock
 
 from ant_farm import github
@@ -75,7 +76,7 @@ class Look(Answers):
     def answer(self, state: str | None, commit: str = HEAD) -> dict:
         closer = {"state": "MERGED", "repository": {"nameWithOwner": "demo/doors"}}
         return {"nameWithOwner": "demo/doors", "issue": issue(7, n3="OPEN") | SINCE | {"state": "CLOSED", "closers": {"nodes": [closer]},
-                "comments": {"nodes": [{"createdAt": "2030-01-08T10:00:00Z", "authorAssociation": "OWNER", "author": None, "body": "Which door?"}]}},
+                "comments": {"nodes": [{"createdAt": "2030-01-08T10:00:00Z", "lastEditedAt": None, "authorAssociation": "OWNER", "author": None, "body": "Which door?"}]}},
                 "pr": {"title": "Doors are blue", "state": "OPEN", "isCrossRepository": False, "headRefOid": HEAD,
                        "commits": {"nodes": [{"commit": {"oid": commit, "statusCheckRollup": state and {"state": state}}}]}}}
 
@@ -155,7 +156,7 @@ class Fetch(Answers):
 
     def unnoticed(self) -> set[str]:
         """What `fetch` does not miss, in an answer with one of each thing it asks for."""
-        said = {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "authorAssociation": "OWNER", "author": {"login": "ana"}}
+        said = {"createdAt": "2030-01-01T10:00:00Z", "lastEditedAt": None, "body": "Blue", "authorAssociation": "OWNER", "author": {"login": "ana"}}
         closes = {"number": 101, "isCrossRepository": False, "headRefOid": HEAD, "closingIssuesReferences": {"nodes": [{"number": 5}]}}
         pull = pr(101, "MERGED", mergedAt="2030-01-01T10:00:00Z", mergeCommit={"oid": OLD}, title="Blue doors", body="All blue", isCrossRepository=False)
         merged = {"number": 90, "title": "Red doors", "mergedAt": "2030-01-01T10:00:00Z", "headRefOid": OLD}
@@ -181,6 +182,36 @@ class Fetch(Answers):
 
     def test_a_pull_request_that_lacks_a_part_raises(self):
         self.assertEqual({name for name in self.unnoticed() if name.startswith("p101.")}, set())
+
+    def test_a_question_edited_after_the_answer_shows_as_a_new_question(self):
+        label = {"timelineItems": {"nodes": [{"createdAt": "2030-01-02T10:00:00Z", "label": {"name": "mine"}}]}}
+        comment = lambda at, text, edited=None: {"createdAt": at, "lastEditedAt": edited, "authorAssociation": "OWNER", "author": {"login": "ana"}, "body": text}
+        answer = comment("2030-01-01T11:00:00Z", f"{github.OURS}a -->\nBlue")
+        for edited, shown in ((None, False), ("2030-01-01T10:30:00Z", False), ("2030-01-01T11:00:00Z", False),
+                              ("2030-01-02T09:00:00Z", True), ("2030-01-02T11:00:00Z", True)):
+            task = issue(5) | label | {"comments": {"nodes": [comment("2030-01-01T10:00:00Z", "Which wall?", edited), answer]}}
+            with self.subTest(edited):
+                waiting, = self.fetch(page(waiting=listed(task)))["waiting"]
+                looked = self.ask(github.look, {"nameWithOwner": "demo/doors", "issue": task | {"closers": {"nodes": []}}}, 5)
+                if shown:
+                    self.assertEqual((waiting["comment"]["text"], waiting["comment"]["at"], waiting["version"]),
+                                     ("Which wall?", datetime.fromisoformat(edited), looked["version"]))
+                    self.assertIsNotNone(looked["version"])
+                else:
+                    self.assertEqual((waiting["comment"], waiting["version"], looked["version"]), (None, None, None))
+        # Edited after an answer, then answered again before the label returned: counts as answered.
+        again = {"timelineItems": {"nodes": [{"createdAt": "2030-01-03T10:00:00Z", "label": {"name": "mine"}}]}}
+        answered = issue(5) | again | {"comments": {"nodes": [comment("2030-01-01T10:00:00Z", "Which wall?", "2030-01-02T09:00:00Z"),
+                                                              answer, comment("2030-01-02T12:00:00Z", f"{github.OURS}b -->\nRed")]}}
+        self.assertIsNone(self.fetch(page(waiting=listed(answered)))["waiting"][0]["comment"])
+        # Edited after a request to explain better: no longer waits for a better request.
+        explained = issue(5) | label | {"comments": {"nodes": [comment("2030-01-01T10:00:00Z", "Which wall?", "2030-01-01T12:00:00Z"),
+                                                               comment("2030-01-01T11:00:00Z", f"{github.OURS}a -->\n{github.asking.EXPLAIN}")]}}
+        found, = self.fetch(page(waiting=listed(explained)))["waiting"]
+        self.assertEqual((found["comment"]["text"], found["explained"]), ("Which wall?", None))
+        self.assertIn("lastEditedAt", " ".join(self.asked[0]))
+        self.ask(github.look, {"nameWithOwner": "demo/doors", "issue": answered | {"closers": {"nodes": []}}}, 5)
+        self.assertIn("lastEditedAt", " ".join(self.asked[0]))
 
 
 if __name__ == "__main__":
