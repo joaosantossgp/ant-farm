@@ -26,8 +26,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
-- **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window only reads the kept rows,
-  in `land.py`, for what a task usually takes.
+- **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window reads the kept rows
+  in `land.py`, for what a task usually takes, and brings them up to date only in `Api.management`, when the person opens "Gestão" (`lately`).
 - **Where the agents lose time:** `stumbles.py`, a command of its own that only reads those rows. The window does not load it.
 - **Where each open issue stands, and why:** `triage.py`, a command of its own that only reads. The window does not load it.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
@@ -77,8 +77,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   pull request from a fork never counts.
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
-  imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
-  the first command.
+  imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
+  the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.
 - **A broken file of ours:** it is reported and left as it is. Never write over it.
 - **The page's types:** nothing compares a field here with `ui/src/lib/bridge.ts`.
   Change both.
