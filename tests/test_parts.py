@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import github, parts, records, standard
+from ant_farm import github, parts, records, standard, turns
 from ant_farm.board import Project
 from test_land import misfits
 from test_records import LOG, Demo, ledger_line
@@ -628,6 +628,16 @@ class Turns(Repository):
 HASH = hashlib.sha256(b"demo/demo").hexdigest()[:8]
 
 
+class Line(unittest.TestCase):
+    def test_a_look_that_breaks_does_not_stop_the_ones_behind_it(self):
+        line, done = turns.Turns(), threading.Event()
+        with mock.patch.object(turns.failures, "caught") as caught:
+            line.put(mock.Mock(side_effect=KeyError("x")))
+            line.put(done.set)
+            self.assertTrue(done.wait(5))
+        caught.assert_called_once()
+
+
 class Kept(Repository):
     """What the last window found, for the next one to begin with."""
 
@@ -666,6 +676,22 @@ class Kept(Repository):
         self.tell(n1=["tools/a.py"], n3=["shop/a.py"])
         self.assertEqual(self.now()["tasks"], {"1": "tools", "2": None, "3": "shop"})
         self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))[HASH]["tasks"], {"1": "tools", "3": "shop"})
+
+    def test_a_first_reading_that_fails_leaves_everyone_in_the_place_that_was_kept(self):
+        self.branch("feat/1-sum", "shop/basket/sum.py")
+        for more in ({}, {"parts": SHOP}):  # by the folders, and by the list of the config
+            with self.subTest(more):
+                self.next_window(**more)
+                self.github([(1, ["ready"]), (2, ["ready"])], branches={1: "feat/1-sum"})
+                self.look()
+                kept = self.now()["tasks"]
+                self.assertEqual((kept["1"], kept["2"]), ("Baskets" if more else "shop/basket", None))
+                self.next_window()
+                self.github([(1, ["ready"]), (2, ["ready"]), (3, ["ready"])], branches={1: "feat/1-sum"})
+                with mock.patch.object(parts, "git", side_effect=RuntimeError("git timed out after 60 s")):
+                    self.look()
+                failed = self.now()
+                self.assertEqual((failed["tasks"], failed["reading"], failed["why"]), (kept | {"3": "not read"}, False, "git timed out after 60 s"))
 
     def test_a_part_that_is_gone_from_the_config_is_not_read(self):
         self.next_window(parts=SHOP)

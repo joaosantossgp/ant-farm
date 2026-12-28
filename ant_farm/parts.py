@@ -167,7 +167,7 @@ class Parts:
     def _look(self) -> None:
         (gh, heads), why = self._asked, None
         self._mark, self._tried = self._now(gh), time.monotonic()
-        for step in (lambda: self._read(f"origin/{gh['base']}" if gh else "origin/HEAD"), lambda: gh and self._place(gh, heads(gh))):
+        for step in (lambda: self._read(f"origin/{gh['base']}" if gh else "origin/HEAD"), lambda: gh and self._place(gh, heads(gh), failed=why is not None)):
             try:
                 step()
             except Exception as exc:  # whatever failed, the page says so and keeps what it had
@@ -244,12 +244,13 @@ class Parts:
             "prs": {pr: (most(files, find), at) for own in (False, True) for at, pr, merge, files in merges if pr and merge is own}}
         self._seen = {number: files for number, files in self._seen.items() if files}  # something was fetched: the others may be here now
 
-    def _place(self, gh: dict, heads: dict[int, list[str]]) -> None:
-        """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names."""
+    def _place(self, gh: dict, heads: dict[int, list[str]], failed: bool = False) -> None:
+        """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names. `failed`: git was not read, so it
+        moves nobody, and says of no other that it has no part."""
         find = self.history["find"] if self.history else finder(self._prefixes)
         names = _names(gh)
-        self._places |= {number: most(self._changed(gh, heads.get(number, [])) or [self._whole(name, find) for name in names[number]], find)
-                         for number in names}
+        found = {number: most(self._changed(gh, heads.get(number, [])) or [self._whole(name, find) for name in names[number]], find) for number in names}
+        self._places |= {number: part for number, part in found.items() if part and number not in self._places} if failed else found
         merged = {number: pr["headRefOid"] for number, pr in gh["prs"].items() if pr.get("state") == "MERGED"} | {pr["pr"]: pr["head"] for pr in gh["merged"]}
         late = sorted(merged.keys() - (self.history["prs"] if self.history else {}).keys() - self._seen.keys())[-LATE:]
         self._seen |= {number: self._changed(gh, [merged[number]]) for number in late}
@@ -295,9 +296,11 @@ class Parts:
             part = prs[item["pr"]][0] if item["pr"] in prs else self._late.get(item["pr"]) or self._places.get(item["issue"])
             return part if part in known else None
 
+        looked = self._placed and history is not None
+
         def told(issue: int, part: str | None, cut: float | None, read: bool = False) -> dict:
             """`read`: that it has no part was read too. Else, without one, nobody looked yet, and nothing is said of it."""
-            read = read or issue in self._places and (self._placed or self._places[issue] is None)
+            read = read or issue in self._places and (looked or self._places[issue] is None)
             return ({"part": part} if part in known else {"part": None} if read else {}) | {"cut": cut}
 
         late = {item["pr"]: (place(item), item["at"].timestamp()) for item in merged if item["pr"] and item["pr"] not in prs}  # one can close two tasks
@@ -305,7 +308,7 @@ class Parts:
         ever, lately = Counter(part for part, _ in grains), Counter(part for part, at in grains if at >= since)
         count = lambda part: {"delivered": ever[part] if whole else None, "recent": lately[part] if whole else None}
         found = {issue: told(issue, self._places.get(issue), cut) for issue, cut in tasks.items()} | {
-            item["issue"]: told(item["issue"], place(item), 1.0, read=self._placed or item["pr"] in prs) for item in merged if item["issue"] not in tasks}
+            item["issue"]: told(item["issue"], place(item), 1.0, read=looked or item["pr"] in prs) for item in merged if item["issue"] not in tasks}
         gh = self._asked[0]
         coming = history is None or gh and any("part" not in found.get(issue, {"part": None}) for issue in _names(gh))  # one that GitHub just told of
         return {

@@ -64,6 +64,7 @@ export function calledOf(acts: Act[], project: number, last: Click | null): numb
 export function nestOf(land: Land, answer: Board | NoBoard | null, called: number[]): Nest {
   const board = answer?.error === null ? answer : null, { list, lost, reading, tasks, done } = board?.parts ?? { list: null, lost: null, reading: !answer, tasks: {} as Parts["tasks"], done: [] };
   const found = new Map<number, Leaf>(), queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
+  const failed = Boolean(board && (board.parts.why || !board.github.at)); // else GitHub only did not name a task yet
   let unread = false;
   const add = (task: { issue: number; title: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
     const said = tasks[task.issue], { part, cut = null } = said ?? {};
@@ -81,7 +82,7 @@ export function nestOf(land: Land, answer: Board | NoBoard | null, called: numbe
   land.failed.forEach((task) => add(task, "failed"));
   queue.forEach((task) => add(task, "queued"));
   for (const issue of done) add(board?.delivered?.find((task) => task.issue === issue) ?? { issue, title: null }, "done");
-  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], reading, nowhere: reading && !list ? "Lendo as partes" : list && (reading || !unread) ? "Sem lugar certo" : "As partes não foram lidas" };
+  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], reading, nowhere: list && !(unread && failed) ? "Sem lugar certo" : reading ? "Lendo as partes" : "As partes não foram lidas" };
 }
 
 /** Who needs the person comes first, wherever tasks of a part are together. */

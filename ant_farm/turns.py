@@ -5,6 +5,8 @@ import threading
 from collections import deque
 from collections.abc import Callable
 
+from ant_farm import failures
+
 
 class Turns:
     """A line with a thread of its own."""
@@ -29,4 +31,7 @@ class Turns:
             with self.lock:
                 self.lock.wait_for(lambda: self.waiting)
                 look = self.waiting.popleft()
-            look()
+            try:
+                look()
+            except Exception as exc:  # the ones behind it still have their turn
+                failures.caught(exc)

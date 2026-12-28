@@ -156,7 +156,7 @@ test("what a project shows on the land", () => {
 // ---- The nest
 const task = (issue, more = {}) => ({ issue, title: `T${issue}`, ...more });
 const { read: READ, no_git: NO_GIT, first_look: FIRST_LOOK } = JSON.parse(readFileSync(new URL("../ui/src/lib/parts.example.json", import.meta.url), "utf8"));
-const BOARD = { error: null, replay: null, running: [], next: [], delivered: [], parts: { ...READ, tasks: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, { part: null, cut: null }])), done: [] } };
+const BOARD = { error: null, replay: null, github: { at: "2030-01-08T15:00:00Z" }, running: [], next: [], delivered: [], parts: { ...READ, tasks: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, { part: null, cut: null }])), done: [] } };
 const told = ({ leaves }) => leaves.map(({ id, state, part, cut }) => [id, state, part, cut].join(" "));
 
 test("every task is a leaf in its state and in its part, once, and as what asks more of the person", () => {
@@ -197,7 +197,10 @@ test("while the parts are read, a nest has its chambers and only the tasks whose
   const tasks = { 2: { cut: 1 }, 3: { part: null, cut: 0 }, 4: { part: "Telas", cut: 0 }, 5: { cut: 0 } };
   assert.deepEqual(of({ tasks, reading: true }), [true, "Sem lugar certo", "3 failed  0", "4 queued Telas 0"]);
   assert.deepEqual(of({ tasks: { ...tasks, 2: { part: "Dados", cut: 1 }, 5: { part: null, cut: 0 } } }), [false, "Sem lugar certo", "2 waits Dados 1", "3 failed  0", "4 queued Telas 0", "5 queued  0"]);
-  assert.deepEqual(of({ tasks }), [false, "As partes não foram lidas", "2 waits  1", "3 failed  0", "4 queued Telas 0", "5 queued  0"]); // it failed: nobody is left out
+  const all = ["2 waits  1", "3 failed  0", "4 queued Telas 0", "5 queued  0"]; // nobody is left out
+  assert.deepEqual(of({ tasks }), [false, "Sem lugar certo", ...all]); // GitHub did not name 2 and 5 yet: nothing failed
+  assert.deepEqual(of({ tasks, why: "git timed out" }), [false, "As partes não foram lidas", ...all]);
+  assert.deepEqual(of({ tasks }, { github: { at: null } }), [false, "As partes não foram lidas", ...all]); // GitHub never answered
   assert.deepEqual(of({ tasks: { 3: tasks[3], 4: tasks[4], 5: { part: null, cut: 0 } } }), [false, "Sem lugar certo", "3 failed  0", "4 queued Telas 0", "5 queued  0"]); // the board does not know 2 yet
   assert.deepEqual(told(nestOf(nest, { error: "no folder" }, [])), ["2 waits  0", "3 failed  0", "4 queued  0"]);
   const waits = { ...BOARD, delivered: [task(8)], parts: { ...READ, tasks: { 8: { cut: 1 } }, reading: true, done: [] } }, half = nestOf(land(0, quiet), waits, []);
