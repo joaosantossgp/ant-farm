@@ -302,7 +302,7 @@ test("the day: what waits, what failed and runs and is next, and what came in, o
   assert.equal(day["Com você"], "cerca de 4 min 2 Blue or red? P1 · há 5 h Uma tarefa parou no meio. E agora? P0 · sem data");
   assert.equal(day.Andando, "1 Roof falhou Paint 1 min 3 na fila");
   assert.equal(day["Entregue hoje"], "4 Door 7 há 2 h Door 8 há 2 h mais 2");
-  assert.equal(parts([land(0, { today: [came(7)] }), land(1, { today: null })])["Entregue hoje"], "1 Door 7 há 2 h Só do que foi lido");
+  assert.equal(parts([land(0, { today: [came(7)] }), land(1, { today: null })])["Entregue hoje"], "só do que foi lido 1 Door 7 há 2 h");
 });
 
 test("the day: nothing, nobody knows and from before have each their words", { skip }, () => {

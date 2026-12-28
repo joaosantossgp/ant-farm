@@ -97,10 +97,9 @@ export function List({ day, inside, now, old, most: [waits, runs, done], picked,
       {inside?.next && !inside.failed.some(({ issue }) => issue === inside.next!.issue) ? <Line icon="leaf" title={inside.next.title} under={underOf(inside.next.title, inside.next.original)} beside={`${day.queued} na fila`} onOpen={onQueue} />
         : day.queued ? <Line icon="leaf" title={`${day.queued} na fila${day.queueLost ? ", do que foi lido" : ""}`} onOpen={onQueue} /> : day.queueLost ? <Words>A fila não foi lida</Words> : null}
     </Part>
-    <Part name="Entregue hoje" count={day.today?.length}>
+    <Part name="Entregue hoje" count={day.today?.length} beside={day.today?.length && day.todayLost ? "só do que foi lido" : ""}>
       <Some most={done}>{(day.today ?? []).map(({ land, issue, at, ...task }) => <Line key={`${land.index} ${issue}`} icon="check" title={titleOf({ issue, ...task })} under={underOf(`${titleOf({ issue, ...task })}${on(land)}`, task.original)} beside={agoOf(at, now)} current={is(land, issue)} onOpen={() => onTask(land.index, issue)} />)}</Some>
       {day.today === null ? <Lost>As entregas não foram lidas</Lost> : day.today.length ? null : <Words>{old ? "Nada até a última leitura" : day.todayLost ? "Nada ainda, do que foi lido" : "Nada ainda"}</Words>}
-      {day.today?.length && day.todayLost ? <Words>Só do que foi lido</Words> : null}
       {inside ? <Line icon="history" title="As de antes" onOpen={onAll} /> : null}
     </Part>
   </>;
