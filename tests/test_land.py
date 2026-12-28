@@ -67,7 +67,7 @@ class WithoutDriver(Demo):
         self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         board = self.project.board(opened=1)
         self.assertEqual((board["error"], board["lock"], board["running"], board["delivered"], board["last_run"]),
-                         (None, "none", None, [], None))
+                         (None, "none", [], [], None))
         self.assertEqual([notice["title"] for notice in board["notices"]], ["This project has no driver here"])
         self.assertEqual([(item["issue"], item["kind"]) for item in board["needs"]], [(8, "label")])
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, None)])
@@ -155,7 +155,41 @@ class Land(Demo):
 
     def test_driver_unreadable(self):
         (self.records / "run.lock").write_text("{", encoding="utf-8")
-        self.assertEqual(self.land()["driver"], "unreadable")
+        self.assertEqual((self.land()["driver"], self.land()["problem"]), ("unreadable", None))
+
+    def several(self) -> tuple[str, list[int], str | None]:
+        with mock.patch("ant_farm.records.pid_alive", lambda pid: pid == os.getpid()):
+            answer = self.land()
+        return answer["driver"], [run["issue"] for run in answer["running"]], answer["problem"]
+
+    def test_every_run_is_shown_and_none_as_left_behind(self):
+        self.save(7)
+        self.save(9, stopped="the disk is full", stopped_machine=True)  # of before this run
+        self.github(labels={7: ["size:s"], 9: ["size:s"]})
+        self.lock(os.getpid(), 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.assertEqual(self.several(), ("running", [7, 9], None))
+        self.assertEqual((self.land()["failed"], self.land()["queued"]), ([], 0))
+        (self.records / "run.lock").unlink()
+        self.assertEqual(self.several(), ("running", [9], None))
+        self.lock(os.getpid(), 0)
+        self.assertEqual(self.several(), ("running", [9], None))  # the other is still picking
+
+    def test_a_run_that_died_is_failed_for_its_own_task_only(self):
+        for issue in (7, 8, 9):
+            self.save(issue)
+        self.lock(1, 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.assertEqual(self.several(), ("running", [9], None))
+        with mock.patch("ant_farm.records.pid_alive", lambda pid: pid == os.getpid()):
+            self.assertEqual([(run["issue"], run["why"]) for run in self.land()["failed"]], [(7, "its process is gone")])
+        self.lock(1, 5)  # it saved nothing: no task can tell it
+        self.assertEqual(self.several(), ("running", [9], "A run ended without cleaning up. Process 1 of issue #5 is gone, and its lock is still there."))
+
+    def test_a_lock_that_cannot_be_read_is_said_beside_the_run_that_can(self):
+        self.lock(os.getpid(), 7)
+        (self.records / "run-2.lock").write_text("{", encoding="utf-8")
+        self.assertEqual(self.several(), ("running", [7], "A lock of the driver cannot be read. Whether one more task runs now is not known."))
 
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})

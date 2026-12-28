@@ -10,6 +10,7 @@ The records folder of a project holds:
                           question {"text", "options": [{"name", "meaning"}], "recommended", "why"}, conversation: the id of
                           the newest one with the agent
   run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
+  run-<number>.lock       the same, of each further run at the same time
   queue.log               "--- <instant>" and then how that queue ended, a line each
 """
 from __future__ import annotations
@@ -93,16 +94,33 @@ def pid_alive(pid: int) -> bool:
     return code.value == 259  # still active; an exited process opens while someone holds a handle to it
 
 
-def read_lock(folder: Path) -> dict:
+def read_lock(folder: Path, name: str = "run.lock") -> dict:
     """{"state": "none" | "alive" | "dead" | "unreadable", "issue", "pid"}"""
     try:
-        holder = json.loads(read_text(folder / "run.lock"))
+        holder = json.loads(read_text(folder / name))
         pid, issue = int(holder["pid"]), int(holder["issue"])
     except FileNotFoundError:
         return {"state": "none"}
     except (OSError, ValueError, KeyError, TypeError):
         return {"state": "unreadable"}
     return {"state": "alive" if pid_alive(pid) else "dead", "issue": issue, "pid": pid}
+
+
+def read_locks(folder: Path) -> list[dict]:
+    """Every run there is, as `read_lock` says it, with its `file`: the ones alive first. A task that two files name counts once."""
+    names, found, seen = ["run.lock"], [], set()
+    try:
+        names += sorted((name for name in os.listdir(folder) if re.fullmatch(r"run-\d+\.lock", name)), key=lambda name: (len(name), name))
+    except FileNotFoundError:
+        pass  # nothing ran yet
+    except OSError:
+        found.append({"state": "unreadable", "file": "run-<number>.lock"})
+    for lock in sorted((read_lock(folder, name) | {"file": name} for name in names), key=lambda lock: lock["state"] != "alive"):
+        if lock["state"] != "none" and lock.get("issue") not in seen:
+            found.append(lock)
+        if lock.get("issue"):  # 0 is no task: two can pick at once
+            seen.add(lock["issue"])
+    return found
 
 
 def version(folder: Path) -> int | str | None:
@@ -467,12 +485,12 @@ def run_folders(folder: Path) -> dict[int, str]:
         return {}  # nothing ran yet
 
 
-def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dict], list[int]]:
+def kept_runs(folder: Path, files: Files, running: Iterable[int]) -> tuple[list[dict], list[int]]:
     """The saved states of runs that are not over, the one that stopped first in front, and the issues whose state could
-    not be read. The state of the running issue is not opened: the driver could not replace it in that moment."""
+    not be read. The state of a `running` issue is not opened: the driver could not replace it in that moment."""
     found, bad = [], []
     for issue, run in run_folders(folder).items():
-        if issue == running:
+        if issue in running:
             continue
         path = f"{run}/state.json"
         try:
