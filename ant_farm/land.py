@@ -24,15 +24,19 @@ def every(projects: list[Project], now: datetime, said: dict | None = None) -> d
     for number, project in enumerate({project.folder: project for project in projects}.values()):  # two may follow one folder
         with suppress(Exception):  # the project says so itself, below
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
-        with suppress(Exception):  # the other readings of the limit count then
+        try:
             logs += project._logs(LOGS_EVERY_S)
+        except Exception as exc:  # the other readings of the limit count then
+            failures.caught(exc)
     left = limit(rows, logs, now, said)
     # The window turned after the last reading: nobody knows how much of the new one is used, by all or by one project.
     rates = {window: None if left[window] and left[window]["over"] else records.share_per_cost(rows, window) for window in records.WINDOWS}
     found = [land(project, index, now, rates) for index, project in enumerate(projects)]
     for project, one in zip(projects, found):
-        with suppress(Exception):  # the project says so itself
+        try:
             one["limited"] = _limited(records.caps(project._logs(LOGS_EVERY_S, records.log_caps)), left)
+        except Exception as exc:  # the rest of the project is still shown
+            failures.caught(exc)
         one["spent"]["week_share"] = _within(one["spent"]["week_share"], left["seven_day"])
         one["usual"] = _usual(project, rates["seven_day"])
     return {"projects": found, "limit": left}
@@ -46,13 +50,21 @@ def _minutes(text: str) -> dict[str, dict]:
 def _usual(project: Project, rate: float | None) -> dict:
     """What a past task of the project took: the 25th and the 75th percentile, and how many tasks each rests on."""
     found = {"minutes": None, "week_share": None}
-    with suppress(Exception):  # no kept rows, or too few of this project
-        minutes = _kept.get(shared() / "measures.jsonl", _minutes)[project.config["repo"]]
-        found["minutes"] = {"low": minutes["p25"], "high": minutes["p75"], "tasks": minutes["tasks"]}
-    with suppress(Exception):  # the project says itself that its ledger was not read
+    try:
+        if minutes := _kept.get(shared() / "measures.jsonl", _minutes).get(project.config["repo"]):  # None: too few of this project
+            found["minutes"] = {"low": minutes["p25"], "high": minutes["p75"], "tasks": minutes["tasks"]}
+    except FileNotFoundError:
+        pass  # no kept rows
+    except Exception as exc:
+        failures.caught(exc)
+    try:
         if rate is not None and (usual := records.usual_cost(project._ledger()[0])):
             cheap, dear, tasks = usual
             found["week_share"] = {"low": rate * cheap, "high": rate * dear, "tasks": tasks}
+    except OSError:
+        pass  # the project says itself that its ledger was not read
+    except Exception as exc:
+        failures.caught(exc)
     return found
 
 

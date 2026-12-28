@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import acts, failures, kept
+from ant_farm import acts, dev, failures, kept, land, records
 from test_dev import Page, Shared
 
 PRIVATE = "Zebra Bakery"
@@ -21,8 +21,8 @@ class Failures(Shared):
         super().setUp()
         self.path = self.folder / "failures.json"
         config = self.write("demo.local.json", json.dumps({"projects": [
-            {"name": PRIVATE, "repo": "example-org/bakery", "root": str(self.folder / PRIVATE), "labels": {}}]}))
-        for patch in (mock.patch.object(failures, "_config", None), mock.patch.object(threading, "excepthook", lambda _: None)):
+            {"name": PRIVATE, "repo": "example-org/bakery", "root": str(self.folder / PRIVATE), "labels": {"waits": "waits", "ready": "ready"}}]}))
+        for patch in (mock.patch.object(failures, "_config", None), mock.patch.object(failures, "PAUSE_S", 0), mock.patch.object(threading, "excepthook", lambda _: None)):
             patch.start()
             self.addCleanup(patch.stop)
         failures.start(config)
@@ -112,6 +112,8 @@ class Failures(Shared):
 
     def test_an_expected_one_is_not_kept(self):
         for exc in (RuntimeError("gh exited with 1: error connecting to api.github.com"), RuntimeError("gh exited with 1: API rate limit exceeded"),
+                    RuntimeError('gh exited with 1: Post "https://api.github.com/graphql": net/http: TLS handshake timeout'),
+                    RuntimeError("gh exited with 1: read tcp 192.0.2.1:5000->192.0.2.2:443: wsarecv: An existing connection was forcibly closed by the remote host."),
                     RuntimeError("gh timed out after 20 s"), RuntimeError("C:\\x\\claude.exe timed out after 60 s"), PermissionError(13, "in use")):
             failures.caught(exc)
         self.api.note_failure({"place": "assets/index-a1.js:1:2", "kind": "Error", "message": "ResizeObserver loop completed with undelivered notifications."})
@@ -119,6 +121,34 @@ class Failures(Shared):
         failures.caught(RuntimeError("git timed out after 60 s"))
         failures.caught(FileNotFoundError(2, "gone"))
         self.assertCountEqual([(kind, count) for _, kind, count in self.kept()], [("RuntimeError", 1), ("FileNotFoundError", 1)])
+
+    def test_each_broken_file_of_ours_is_an_entry_of_its_own(self):
+        self.write("acts.json", "{")
+        self.write("picks.json", "{")
+        for read in (acts._load, acts._load, dev.picks):
+            try:
+                read()
+            except ValueError as exc:
+                failures.caught(exc)
+        self.assertCountEqual(self.kept(), [("ant_farm/acts.py", "ValueError", 2), ("ant_farm/dev.py", "ValueError", 1)])
+
+    def test_one_that_the_land_leaves_out_and_one_of_a_command_of_an_agent(self):
+        now = failures.datetime.now().astimezone()
+        with mock.patch.object(records, "caps", side_effect=TypeError(PRIVATE)):
+            self.assertIsNone(land.every(self.api._projects, now)["projects"][0]["limited"])
+        land.every(self.api._projects, now)  # no kept rows: nothing is wrong
+        folder = self.write("windows/1/1-1.command.json", "{").parent  # a wrong command is the agent's
+        self.write("windows/1/2-1.command.json", '{"do": "enter"}')
+        dev.take(folder, mock.Mock(run_js=mock.Mock(side_effect=KeyError(PRIVATE))))
+        self.assertCountEqual(self.kept(), [("ant_farm/land.py", "TypeError", 1), ("ant_farm/dev.py", "KeyError", 1)])
+
+    def test_many_in_a_row_are_few_writes(self):
+        with mock.patch.object(failures, "PAUSE_S", 0.3), mock.patch.object(failures, "_keep", wraps=failures._keep) as keep:
+            for _ in range(20):
+                failures.note(PLACE, "KeyError")
+                time.sleep(0.005)
+            self.assertEqual(self.kept(), [("ant_farm/board.py", "KeyError", 20)])
+        self.assertLess(keep.call_count, 10)
 
     def test_the_page_tells_its_own(self):
         for _ in range(2):

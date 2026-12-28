@@ -16,6 +16,7 @@ import json
 import re
 import sys
 import threading
+import time
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,15 +30,16 @@ FIELDS = {"place", "kind", "first", "last", "count", "expected", "came", "lines"
 # What fails without a defect of ours: the kind (None: any), words of its message, and why it is not noted.
 EXPECTED = (
     ("PermissionError", "", "another program has the file open for a moment"),
-    ("RuntimeError", r"error connecting|internet connection|no such host|dial tcp", "there is no network"),
-    ("RuntimeError", r"\b(gh|claude)(\.\w+)? timed out", "the network is slow, or there is none"),
+    ("RuntimeError", r"error connecting|internet connection|no such host|(dial|read|write) tcp|connection reset", "there is no network, or it was cut"),
+    ("RuntimeError", r"\b(gh|claude)(\.\w+)? timed out|TLS handshake timeout|i/o timeout", "the network is slow, or there is none"),
     ("RuntimeError", r"rate limit", "GitHub answers only so often in an hour"),
     (None, r"^ResizeObserver loop", "the browser leaves a new size for the next frame, and nothing is lost"),
 )
 OUTSIDE = "outside the app"  # no line of ours led there, or it was not said
 _PLACE = re.compile(r"(ant_farm|assets|ui/src)/[\w./-]{1,50}(:\d{1,9}){0,2}( \w{1,40})?")
 _KIND = re.compile(r"\w{1,40}")
-_PASS_ON = {"run", "git", "_git", "patiently"}  # whatever fails in one of these, who called it says more
+_PASS_ON = re.compile(r"ant_farm/kept\.py:|.* (run|git|_git)$")  # whatever fails in one of these, who called it says more
+PAUSE_S = 1  # between two writes: an error of the page can come with every frame it draws
 
 _config: Path | None = None  # whose settings say whether to keep them. None: nothing is kept
 _waiting: dict[tuple[str, str], dict] = {}
@@ -88,10 +90,9 @@ def caught(exc: Exception) -> None:
         if _config is None or expected(kind, str(exc)):
             return
         codes = [(frame.f_code, line) for frame, line in traceback.walk_tb(exc.__traceback__)]
-        ours = [(code.co_name, f"{Path(code.co_filename).relative_to(HOME).as_posix()}:{line} {code.co_name.strip('<>')}")
-                for code, line in codes if Path(code.co_filename).is_relative_to(HOME / "ant_farm")]
-        lines = [line for _, line in ours]
-        place = next((line for name, line in reversed(ours) if name not in _PASS_ON), lines[-1] if lines else OUTSIDE)
+        lines = [f"{Path(code.co_filename).relative_to(HOME).as_posix()}:{line} {code.co_name.strip('<>')}"
+                 for code, line in codes if Path(code.co_filename).is_relative_to(HOME / "ant_farm")]
+        place = next((line for line in reversed(lines) if not _PASS_ON.match(line)), lines[-1] if lines else OUTSIDE)
         note(place, kind, came=getattr(exc, "errno", None), lines=lines)
     except Exception as wrong:
         _lost(wrong)
@@ -144,6 +145,7 @@ def _write() -> None:
             _keep(new)
         except Exception as wrong:
             _lost(wrong)
+        time.sleep(PAUSE_S)  # what comes meanwhile is added up
 
 
 def _keep(new: list[dict]) -> None:
