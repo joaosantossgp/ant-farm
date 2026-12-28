@@ -29,7 +29,6 @@ export function paintSkin(soil: Soil, light: boolean): OffscreenCanvas {
   c.fillStyle = "rgba(24,10,4,.5)"; c.beginPath(); c.ellipse(wide * 0.93, tall * 0.2, 120, 170, 0, 0, TAU); c.fill();
   // no light gets into the corners, nor under the garden
   c.strokeStyle = "rgba(14,6,2,.42)"; c.lineWidth = 24; c.beginPath(); for (let x = -20; x <= wide + 20; x += 20) c.lineTo(x, tall * (0.285 + 0.012 * Math.sin(x * 0.03))); c.stroke();
-  // its sides stand up, so what is painted there is laid narrower, and looks round again
   const gx = GARDEN_AT.d - LIP, gy = GARDEN_AT.v * tall, gw = GARDEN_AT.half, gh = GARDEN_AT.across * tall;
   c.fillStyle = "rgba(12,5,2,.75)"; c.beginPath(); c.ellipse(gx + 8, gy, gw + 15, gh + 17, 0, 0, TAU); c.fill();
   c.filter = "none";
@@ -40,13 +39,11 @@ export function paintSkin(soil: Soil, light: boolean): OffscreenCanvas {
   const flesh = c.createRadialGradient(gx - 24, gy + gh * 0.1, 4, gx, gy, gw);
   GARDEN.flesh.forEach((color, i) => flesh.addColorStop([0, 0.45, 0.8, 1][i], color));
   c.fillStyle = flesh; c.beginPath();
-  c.ellipse(gx, gy, gw, gh, 0, 0, TAU); c.fill(); c.strokeStyle = INSIDE.cut; c.lineWidth = 1.6; c.stroke();
-  for (let i = 0; i < 900; i++) {
-    const a = next() * TAU, k = Math.sqrt(1 - next() ** 2) * 0.985, x = gx + Math.cos(a) * gw * k, y = gy + Math.sin(a) * gh * k, r = 1.3 + next() ** 1.8 * 3.8, t = Math.atan2(Math.sin(a) * gh, Math.cos(a) * gw), steep = Math.hypot(1, ((GARDEN_AT.tall / (Math.hypot(Math.cos(a) * gw, Math.sin(a) * gh) || 1)) * k) / Math.sqrt(1 - k * k)), long = (0.8 + next() * 0.7) / steep, leaf = next();
-    if (leaf < 0.16) { c.fillStyle = `rgba(${GARDEN.deep[Math.floor(next() * 5)]},.7)`; c.beginPath(); c.ellipse(x, y, r * 1.6 * long, r * 0.9, t, 0, TAU); c.fill(); continue; }
-    c.fillStyle = `rgba(${GARDEN.fuzz},.75)`; c.beginPath(); c.ellipse(x - 0.5, y + 0.8, r * long + 1 / steep, r + 1, t, 0, TAU); c.fill();
-    c.fillStyle = GARDEN.hole; c.beginPath(); c.ellipse(x, y, r * long, r, t, 0, TAU); c.fill();
-  }
+  c.ellipse(gx, gy, gw * 1.03, gh * 1.04, 0, 0, TAU); c.fill(); c.strokeStyle = INSIDE.cut; c.lineWidth = 1.6; c.stroke();
+  // where the leaf is fresh it is greener; the holes are not painted here but lie on it, in `props`
+  c.filter = "blur(3px)";
+  for (let i = 0; i < 60; i++) { const a = next() * TAU, k = Math.sqrt(next()) * 0.9; c.fillStyle = `rgba(${GARDEN.deep[Math.floor(next() * 5)]},.4)`; c.beginPath(); c.ellipse(gx + Math.cos(a) * gw * k, gy + Math.sin(a) * gh * k, 3 + next() * 9, 2 + next() * 4, next() * 3, 0, TAU); c.fill(); }
+  c.filter = "none";
   c.restore();
   // the ground outside, from above
   c.save(); c.translate(0, H); c.beginPath(); c.rect(0, 0, W, G); c.clip();
@@ -71,6 +68,12 @@ export function props(out: Parts): void {
     out.ball(add(p, up, r * 0.15), [along[0] * r * 1.35, along[1] * r * 1.35, along[2] * r * 1.35], [over[0] * r, over[1] * r, over[2] * r], [up[0] * r * 0.6, up[1] * r * 0.6, up[2] * r * 0.6], stone);
   }
   for (let i = 0; i < 9; i++) { const p = point(END - 60 - next() * 150, 0.56 + next() * 0.28, true), r = 1.6 + next() * 1.9; out.ball(add(p, [0, 1, 1]), [r, 0, 0], [0, r * 1.5, 0], [0, 0, r], [206, 226, 232], 0); }
+  // the garden is a sponge: its holes, with a pale rim
+  const hole = rgb(GARDEN.hole), rim = GARDEN.fuzz.split(",").map(Number);
+  for (let i = 0; i < 330; i++) {
+    const a = next() * TAU, k = Math.sqrt(1 - next() ** 2) * 0.98, { p, along, over, up } = place(GARDEN_AT.d + Math.cos(a) * k * GARDEN_AT.half, GARDEN_AT.v + Math.sin(a) * k * GARDEN_AT.across), r = 1.3 + next() ** 2 * 4.6, long = 1 + next() * 0.7, t = next() * 3, x = add([along[0] * Math.cos(t), along[1] * Math.cos(t), along[2] * Math.cos(t)], over, Math.sin(t)), y = add([-along[0] * Math.sin(t), -along[1] * Math.sin(t), -along[2] * Math.sin(t)], over, Math.cos(t));
+    for (const [wide, lift, color] of [[r + 1, 0.2, rim], [r, 1.2, hole]] as const) out.ball(add(p, up, lift), [x[0] * wide * long, x[1] * wide * long, x[2] * wide * long], [y[0] * wide, y[1] * wide, y[2] * wide], [up[0] * 0.3, up[1] * 0.3, up[2] * 0.3], color as number[], 0);
+  }
   // one grain for each task delivered, the recent ones brighter
   for (let i = 0; i < 31; i++) { const a = next() * TAU, r = Math.sqrt(next()) * 0.8; grain(out, GARDEN_AT.d + Math.cos(a) * r * GARDEN_AT.half, GARDEN_AT.v + Math.sin(a) * r * GARDEN_AT.across, i > 25 ? 1 : 0.8); }
   for (let i = 0; i < 110; i++) {
@@ -144,40 +147,48 @@ export function paintFront({ view: { width: W, height: H, k, x, y }, soil, light
 
 // ---------------------------------------------------------------- the cave with its light, point by point, once
 function paintCave({ view: { width: W, height: H, k, x, y }, soil, light }: Ask, box: Painted["box"]): [ImageBitmap, ImageBitmap, ImageBitmap] {
-  const { points, faces } = mesh(5), skin = paintSkin(soil, light), sw = skin.width, sh = skin.height, tex = skin.getContext("2d")!.getImageData(0, 0, sw, sh).data, n = points.length / 8, P = new Float32Array(n * 5);
+  const { points, faces } = mesh(4), skin = paintSkin(soil, light), sw = skin.width, sh = skin.height, tex = skin.getContext("2d")!.getImageData(0, 0, sw, sh).data, n = points.length / 8, P = new Float32Array(n * 5);
   skin.width = skin.height = 0;
-  for (let i = 0; i < n; i++) { const o = i * 8, p: V3 = [points[o], points[o + 1], points[o + 2]], [X, Y] = seen(p, REST), [day, lamp] = lightAt(p, [points[o + 3], points[o + 4], points[o + 5]]); P.set([X * k + x, Y * k + y, p[2], day, lamp], i * 5); }
-  const near = new Float32Array(W * H).fill(-1e9), rgbs = new Uint8ClampedArray(W * H * 3), lights = new Float32Array(W * H * 2);
-  for (let f = 0; f < faces.length; f += 3) {
-    const [a, b, c] = [faces[f] * 5, faces[f + 1] * 5, faces[f + 2] * 5], [A, B, C] = [faces[f] * 8 + 6, faces[f + 1] * 8 + 6, faces[f + 2] * 8 + 6], area = (P[b] - P[a]) * (P[c + 1] - P[a + 1]) - (P[c] - P[a]) * (P[b + 1] - P[a + 1]);
-    if (!area) continue;
-    const x0 = Math.max(0, Math.floor(Math.min(P[a], P[b], P[c]))), x1 = Math.min(W - 1, Math.ceil(Math.max(P[a], P[b], P[c]))), y0 = Math.max(0, Math.floor(Math.min(P[a + 1], P[b + 1], P[c + 1]))), y1 = Math.min(H - 1, Math.ceil(Math.max(P[a + 1], P[b + 1], P[c + 1])));
-    for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) {
-      const u = ((P[b] - X) * (P[c + 1] - Y) - (P[c] - X) * (P[b + 1] - Y)) / area, v = ((P[c] - X) * (P[a + 1] - Y) - (P[a] - X) * (P[c + 1] - Y)) / area, w = 1 - u - v;
-      if (u < -0.001 || v < -0.001 || w < -0.001) continue;
-      const i = Y * W + X, z = P[a + 2] * u + P[b + 2] * v + P[c + 2] * w;
-      if (z <= near[i]) continue;
-      near[i] = z;
-      const t = (Math.min(sh - 1, ((points[A + 1] * u + points[B + 1] * v + points[C + 1] * w) * sh) | 0) * sw + Math.min(sw - 1, ((points[A] * u + points[B] * v + points[C] * w) * sw) | 0)) * 4;
-      rgbs[i * 3] = tex[t]; rgbs[i * 3 + 1] = tex[t + 1]; rgbs[i * 3 + 2] = tex[t + 2];
-      lights[i * 2] = P[a + 3] * u + P[b + 3] * v + P[c + 3] * w; lights[i * 2 + 1] = P[a + 4] * u + P[b + 4] * v + P[c + 4] * w;
+  // twice as fine as the picture, in bands so that it takes little memory
+  const N = 2, W2 = W * N, ROWS = 64;
+  for (let i = 0; i < n; i++) { const o = i * 8, p: V3 = [points[o], points[o + 1], points[o + 2]], [X, Y] = seen(p, REST), [day, lamp] = lightAt(p, [points[o + 3], points[o + 4], points[o + 5]]); P.set([(X * k + x) * N, (Y * k + y) * N, p[2], Math.min(1.02, day), lamp], i * 5); }
+  const colors = colorsOf(light), parts = new Parts(), [lx, ly, lw, lh] = box, byDay = new Uint8ClampedArray(W * H * 4), byLamp = new Uint8ClampedArray(lw * lh * 4);
+  const near = new Float32Array(W2 * ROWS * N), rgbs = new Uint8ClampedArray(W2 * ROWS * N * 3), lights = new Float32Array(W2 * ROWS * N * 2), day = [0, 0, 0], lamp = [0, 0, 0];
+  for (let top = 0; top < H; top += ROWS) {
+    const from = top * N, to = Math.min(H, top + ROWS) * N; near.fill(-1e9);
+    for (let f = 0; f < faces.length; f += 3) {
+      const [a, b, c] = [faces[f] * 5, faces[f + 1] * 5, faces[f + 2] * 5], y0 = Math.max(from, Math.floor(Math.min(P[a + 1], P[b + 1], P[c + 1]))), y1 = Math.min(to - 1, Math.ceil(Math.max(P[a + 1], P[b + 1], P[c + 1])));
+      const area = y1 < y0 ? 0 : (P[b] - P[a]) * (P[c + 1] - P[a + 1]) - (P[c] - P[a]) * (P[b + 1] - P[a + 1]);
+      if (!area) continue;
+      const [A, B, C] = [faces[f] * 8 + 6, faces[f + 1] * 8 + 6, faces[f + 2] * 8 + 6], x0 = Math.max(0, Math.floor(Math.min(P[a], P[b], P[c]))), x1 = Math.min(W2 - 1, Math.ceil(Math.max(P[a], P[b], P[c])));
+      for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) {
+        const u = ((P[b] - X) * (P[c + 1] - Y) - (P[c] - X) * (P[b + 1] - Y)) / area, v = ((P[c] - X) * (P[a + 1] - Y) - (P[a] - X) * (P[c + 1] - Y)) / area, w = 1 - u - v;
+        if (u < -0.001 || v < -0.001 || w < -0.001) continue;
+        const i = (Y - from) * W2 + X, z = P[a + 2] * u + P[b + 2] * v + P[c + 2] * w;
+        if (z <= near[i]) continue;
+        near[i] = z;
+        const t = (Math.min(sh - 1, ((points[A + 1] * u + points[B + 1] * v + points[C + 1] * w) * sh) | 0) * sw + Math.min(sw - 1, ((points[A] * u + points[B] * v + points[C] * w) * sw) | 0)) * 4;
+        rgbs[i * 3] = tex[t]; rgbs[i * 3 + 1] = tex[t + 1]; rgbs[i * 3 + 2] = tex[t + 2];
+        lights[i * 2] = P[a + 3] * u + P[b + 3] * v + P[c + 3] * w; lights[i * 2 + 1] = P[a + 4] * u + P[b + 4] * v + P[c + 4] * w;
+      }
+    }
+    for (let Y = top; Y < Math.min(H, top + ROWS); Y++) for (let X = 0; X < W; X++) {
+      let count = 0; day.fill(0); lamp.fill(0);
+      for (let q = 0; q < N * N; q++) { const i = ((Y - top) * N + (q >> 1)) * W2 + X * N + (q & 1); if (near[i] < -1e8) continue; count++; for (let e = 0; e < 3; e++) { day[e] += rgbs[i * 3 + e] * lights[i * 2]; lamp[e] += rgbs[i * 3 + e] * lights[i * 2 + 1]; } }
+      if (!count) continue;
+      const o = (Y * W + X) * 4, inside = X >= lx && Y >= ly && X < lx + lw && Y < ly + lh, l = ((Y - ly) * lw + X - lx) * 4;
+      for (let e = 0; e < 3; e++) { byDay[o + e] = (day[e] / count) * colors.day[e]; if (inside) byLamp[l + e] = lamp[e] / count; }
+      byDay[o + 3] = (255 * count) / (N * N); if (inside) byLamp[l + 3] = byDay[o + 3];
     }
   }
-  const colors = colorsOf(light), parts = new Parts(); props(parts);
+  props(parts);
   const layer = (which: "day" | "warm" | "red"): ImageBitmap => {
     const [bx, by, bw, bh] = which === "day" ? [0, 0, W, H] : box, [out, c] = sheet(bw, bh), image = c.createImageData(bw, bh), to = image.data, hue = colors[which], l = which === "day" ? 0 : 1;
-    for (let Y = 0; Y < bh; Y++) for (let X = 0; X < bw; X++) {
-      const i = (Y + by) * W + X + bx, o = (Y * bw + X) * 4;
-      if (near[i] < -1e8) continue;
-      // the edge of what stands before something deeper is made soft
-      const j = near[i + 1] - near[i] > 14 ? i + 1 : near[i + W] - near[i] > 14 ? i + W : i;
-      for (let q = 0; q < 3; q++) to[o + q] = ((rgbs[i * 3 + q] * Math.min(1.02, lights[i * 2 + l]) + rgbs[j * 3 + q] * Math.min(1.02, lights[j * 2 + l])) / 2) * hue[q];
-      to[o + 3] = 255;
-    }
+    if (which === "day") to.set(byDay); else for (let i = 0; i < to.length; i += 4) { for (let e = 0; e < 3; e++) to[i + e] = byLamp[i + e] * hue[e]; to[i + 3] = byLamp[i + 3]; }
     c.putImageData(image, 0, 0);
     c.setTransform(k, 0, 0, k, x - bx, y - by); c.lineCap = "round";
     if (which === "day") {
-      const { sky, edge } = tones(light ? "light" : "dark"); c.globalCompositeOperation = "destination-over"; c.fillStyle = sky; c.fillRect(-x / k, -y / k, W / k, H / k); c.globalCompositeOperation = "source-over";
+      const { sky, edge } = tones(light ? "light" : "dark"); c.globalCompositeOperation = "destination-over"; c.fillStyle = INSIDE.cut; c.fillRect(-x / k, GROUND, W / k, H / k); c.fillStyle = sky; c.fillRect(-x / k, -y / k, W / k, H / k); c.globalCompositeOperation = "source-over";
       grass(c, -BACK, 60, triple(edge), 0.4, 3); grass(c, -BACK * 0.55, 13, triple(edge), 0.4, 21);
     }
     drawParts(c, parts, REST, (p, up) => { const q = lightAt(p, up)[l] * 1.1, dim = l ? 0 : 0.24; return [q * hue[0] + dim, q * hue[1] + dim, q * hue[2] + dim]; }, 1, true);

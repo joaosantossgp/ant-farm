@@ -2,7 +2,7 @@
  * 100 units from the end of the gaster to the jaws; x forward, y to its left, z up from where its feet stand. */
 import { rgb } from "../scene/soils.ts";
 import { INSIDE } from "../scene/soils.ts";
-import { add, between, cross, dot, long, sub, unit, type V3 } from "./cave.ts";
+import { add, between, cross, dot, long, sub, TO_EYE, unit, type V3 } from "./cave.ts";
 
 /** Balls: center, three axes as long as their radius, color. Rods: from, to, radius at each end, color. `line`: 1 has an outline. */
 export const BALL = 16, ROD = 12;
@@ -102,11 +102,10 @@ export function build(q: Pose, out: Parts): void {
   if (q.load === "leaf") { // held upright over the back, and it sways
     const u = unit(add(add(up, front, -0.42), left, q.sway)), f = unit(add(front, u, -dot(front, u))), l = cross(u, f), c = add(head(23, 0, 2), u, 23 * s), w = 1.3 * s;
     out.ball(c, [u[0] * 25 * s, u[1] * 25 * s, u[2] * 25 * s], [f[0] * 18 * s, f[1] * 18 * s, f[2] * 18 * s], [l[0] * w, l[1] * w, l[2] * w], q.green);
-    for (const g of [1, -1]) {
-      const o = add(c, l, g * 1.8 * s), vein = dim(q.green, 0.55);
-      out.rod(add(o, u, -22 * s), add(o, u, 22 * s), 0.7 * s, 0.5 * s, vein, 0);
-      for (const y of [-10, 2, 12]) for (const h of [1, -1]) out.rod(add(o, u, y * s), add(add(o, u, (y + 8) * s), f, h * 11 * s), 0.5 * s, 0.35 * s, vein, 0);
-    }
+    // the veins of the side one sees
+    const o = add(c, l, (dot(l, TO_EYE) > 0 ? 1.8 : -1.8) * s), vein = dim(q.green, 0.55);
+    out.rod(add(o, u, -22 * s), add(o, u, 22 * s), 0.7 * s, 0.5 * s, vein, 0);
+    for (const y of [-10, 2, 12]) for (const h of [1, -1]) out.rod(add(o, u, y * s), add(add(o, u, (y + 8) * s), f, h * 11 * s), 0.5 * s, 0.35 * s, vein, 0);
   } else if (q.load) {
     const pale = q.load === "ball" ? [236, 228, 208] : [122, 92, 62], r = q.load === "ball" ? 5.4 : 4.4;
     for (const [x, y, z, k] of [[25, 0, -2, 1.3], [29, 4, 0, 0.9], [29, -4, -1, 1], [27, 1, 4, 0.8]]) out.ball(head(x, y, z), ...axes(hf, hu, r * k, r * k, r * k * 0.9), pale);

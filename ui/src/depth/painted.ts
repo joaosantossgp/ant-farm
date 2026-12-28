@@ -10,6 +10,9 @@ import { colorsOf, PAD, REST, type Painted, type View } from "./paint.ts";
 import { EDGE, grains, GREEN, LEAF_FOOT, MIDDLE, pile, shadeOf, type Mood, type Stage } from "./stage.ts";
 import type { Swarm } from "./swarm.ts";
 
+/** Points of the picture in a side of what is drawn again at once. */
+const TILE = 48;
+
 export class PaintedStage implements Stage {
   readonly canvas: HTMLCanvasElement;
   #c: CanvasRenderingContext2D;
@@ -17,6 +20,7 @@ export class PaintedStage implements Stage {
   #parts = new Parts();
   #shade: OffscreenCanvas; #lamps = { hot: glow(INSIDE.hot), need: glow(INSIDE.need) };
   #edge = new Path2D();
+  #over = new OffscreenCanvas(1, 1); #glass = ""; #still = ""; #were = new Uint8Array(0);
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas; this.#c = canvas.getContext("2d", { alpha: false })!;
     EDGE.forEach(([x, y], i) => (i ? this.#edge.lineTo(x, y) : this.#edge.moveTo(x, y)));
@@ -25,23 +29,37 @@ export class PaintedStage implements Stage {
     c.fillStyle = g; c.fillRect(0, 0, 64, 64); this.#shade = shade;
   }
   show(view: View, painted: Painted, pale: boolean): void {
-    this.stop(); this.#view = view; this.#made = painted; this.#colors = colorsOf(pale);
+    this.stop(); this.#glass = this.#still = ""; this.#view = view; this.#made = painted; this.#colors = colorsOf(pale);
     this.canvas.width = view.width; this.canvas.height = view.height;
   }
-  stop(): void { for (const picture of [this.#made?.front, this.#made?.back, this.#made?.warm, this.#made?.red]) picture?.close(); this.#made = null; }
+  stop(): void { for (const picture of [this.#made?.front, this.#made?.back, this.#made?.warm, this.#made?.red]) picture?.close(); this.#made = null; this.#over.width = this.#over.height = 0; }
 
-  frame(swarm: Swarm, { lean, lamp, need, edge, beat, light: pale }: Mood): void {
+  frame(swarm: Swarm, { lean, lamp, need, edge, light: pale }: Mood): void {
     const c = this.#c, made = this.#made, view = this.#view;
     if (!made || !view) return;
-    const { k, x, y } = view, [bx, by] = made.box, { day, warm, red } = this.#colors, px = 1.05 / Math.min(1.4, k);
+    const { k, x, y, width: W, height: H } = view, [bx, by, bw, bh] = made.box, { day, warm, red } = this.#colors, px = 1.05 / Math.min(1.4, k), { left, falls, pile: heaped, laid } = swarm.things, step = (v: number) => Math.round(v * 50) / 50;
     // all that lies behind the glass moves together, so that no foot slides on the floor, and never more than the rim hides
-    const dx = lean.x * 0.5 * k, dy = (lean.y + 14) * 0.25 * k, px0 = dx - PAD, py0 = dy - PAD;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = "copy";
-    c.drawImage(made.back!, px0, py0);
-    c.globalCompositeOperation = "lighter";
-    if (lamp * (1 - need) > 0.01) { c.globalAlpha = lamp * (1 - need); c.drawImage(made.warm!, bx + px0, by + py0); }
-    if (lamp * need > 0.01) { c.globalAlpha = lamp * need * (0.85 + 0.15 * beat); c.drawImage(made.red!, bx + px0, by + py0); }
-    c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+    const dx = Math.round(lean.x * 0.5 * k), dy = Math.round((lean.y + 14) * 0.25 * k), px0 = dx - PAD, py0 = dy - PAD, lights = [step(lamp * (1 - need)), step(lamp * need)], glass = [step(edge), need > 0.5].join();
+    if (glass !== this.#glass) { this.#glass = glass; this.#front(step(edge), need > 0.5, pale); }
+
+    // only where an ant is, or was, is anything drawn again
+    const still = [dx, dy, lights, glass, left, falls, heaped, laid.length].join(), columns = Math.ceil(W / TILE), rows = Math.ceil(H / TILE), now = new Uint8Array(columns * rows);
+    for (const ant of swarm.ants) {
+      const [X, Y, s] = seen(ant.at, REST), r = (ant.load === "leaf" ? 78 : 62) * ant.size * s * k, u = X * k + x + dx, v = Y * k + y + dy;
+      for (let j = Math.max(0, Math.floor((v - r) / TILE)); j <= Math.min(rows - 1, Math.floor((v + r) / TILE)); j++) for (let i = Math.max(0, Math.floor((u - r) / TILE)); i <= Math.min(columns - 1, Math.floor((u + r) / TILE)); i++) now[j * columns + i] = 1;
+    }
+    const all = still !== this.#still || this.#were.length !== now.length, runs: [number, number, number, number][] = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) { if (!all && !now[j * columns + i] && !this.#were[j * columns + i]) continue; const from = i; while (i < columns && (all || now[j * columns + i] || this.#were[j * columns + i])) i++; runs.push([from * TILE, j * TILE, Math.min(W, i * TILE) - from * TILE, Math.min(H, (j + 1) * TILE) - j * TILE]); }
+    this.#still = still; this.#were = now;
+
+    c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false; c.save(); c.beginPath();
+    for (const [X, Y, w, h] of runs) { c.rect(X, Y, w, h); c.drawImage(made.back!, X - px0, Y - py0, w, h, X, Y, w, h); }
+    c.clip(); c.globalCompositeOperation = "lighter";
+    for (const [n, picture] of [made.warm!, made.red!].entries()) if (lights[n]) {
+      c.globalAlpha = lights[n];
+      for (const [X, Y, w, h] of runs) { const a = Math.max(X, bx + px0), b = Math.max(Y, by + py0), e = Math.min(X + w, bx + px0 + bw) - a, f = Math.min(Y + h, by + py0 + bh) - b; if (e > 0 && f > 0) c.drawImage(picture, a - bx - px0, b - by - py0, e, f, a, b, e, f); }
+    }
+    c.globalAlpha = 1; c.globalCompositeOperation = "source-over"; c.imageSmoothingEnabled = true;
     c.setTransform(k, 0, 0, k, x + dx, y + dy); c.lineCap = c.lineJoin = "round";
 
     const hue = [0, 1, 2].map((i) => (warm[i] * (1 - need) + red[i] * need) * lamp);
@@ -60,12 +78,18 @@ export class PaintedStage implements Stage {
     actors.sort((a, b) => a.deep - b.deep);
     for (const actor of actors) actor.draw();
 
-    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(made.front, 0, 0); c.setTransform(k, 0, 0, k, x, y);
-    if (edge > 0.01) {
-      const calls = need > 0.5;
-      shine(c, calls ? this.#lamps.need : this.#lamps.hot, MIDDLE[0], MIDDLE[1], 400, edge * (calls ? 0.36 + 0.12 * beat : 0.26), pale);
-      c.strokeStyle = `rgba(${calls ? INSIDE.need : INSIDE.hot},${edge})`; c.lineWidth = calls ? 5 : 3; c.stroke(this.#edge);
-    }
+    c.restore(); c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false;
+    for (const [X, Y, w, h] of runs) c.drawImage(this.#over, X, Y, w, h, X, Y, w, h);
+  }
+  /** The glass: the soil, and the light and the line of the chamber on it. */
+  #front(edge: number, calls: boolean, pale: boolean): void {
+    const { width, height, k, x, y } = this.#view!, over = this.#over, c = over.getContext("2d")!;
+    over.width = width; over.height = height;
+    c.drawImage(this.#made!.front, 0, 0);
+    if (!edge) return;
+    c.setTransform(k, 0, 0, k, x, y); c.lineCap = c.lineJoin = "round";
+    shine(c, calls ? this.#lamps.need : this.#lamps.hot, MIDDLE[0], MIDDLE[1], 400, edge * (calls ? 0.42 : 0.26), pale);
+    c.strokeStyle = `rgba(${calls ? INSIDE.need : INSIDE.hot},${edge})`; c.lineWidth = calls ? 5 : 3; c.stroke(this.#edge);
   }
   #leaf({ things }: Swarm, pale: boolean): void {
     const [X, Y, s] = seen(LEAF_FOOT, REST), f = things.falls;

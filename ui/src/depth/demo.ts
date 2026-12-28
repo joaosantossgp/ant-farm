@@ -38,8 +38,7 @@ const box = (name: string, x: number, y: number) => { const el = document.create
 // ---------------------------------------------------------------- the versions
 const size = () => ({ w: host.clientWidth, h: host.clientHeight, scale: Math.min(2, devicePixelRatio || 1) });
 let stop = () => {}, changed = () => {}, draw = (_dt: number) => {};
-const lean: Eye = { x: 0, y: 0 }, aim: Eye = { x: 0, y: 0 }, mood = { lean, lamp: 1, need: 0, edge: 1, beat: 0, light: false };
-let clock = 0;
+const lean: Eye = { x: 0, y: 0 }, aim: Eye = { x: 0, y: 0 }, mood = { lean, lamp: 1, need: 0, edge: 1, light: false };
 
 function today(): void {
   const wrap = document.createElement("div"), canvas = document.createElement("canvas"), words = document.createElement("div"), { w, h, scale } = size();
@@ -77,12 +76,11 @@ function deep(kind: "painted" | "solid"): void {
   draw = (dt) => {
     if (!ready || !stage) return;
     const still = set.motion === "little";
-    clock += dt;
     if (!still) for (let left = dt; left > 0.0005; left -= 1 / 60) swarm.step(Math.min(1 / 60, left));
     const go = still ? 1 : nearing(dt, 4), to = set.state === "waits" ? 1 : 0;
     lean.x += ((still ? 0 : aim.x) - lean.x) * go; lean.y += ((still ? 0 : aim.y) - lean.y) * go;
     mood.need += (to - mood.need) * go; mood.edge += (+(set.state !== "idle") - mood.edge) * go;
-    mood.lamp = swarm.lamp; mood.beat = still ? 0.5 : 0.5 + 0.5 * Math.sin(clock * 2.6); mood.light = ask.light;
+    mood.lamp = swarm.lamp; mood.light = ask.light;
     stage.frame(swarm, mood);
   };
   stop = () => { gone = true; helper?.terminate(); stage?.stop(); canvas.width = canvas.height = 0; };
@@ -105,7 +103,7 @@ function choose(of: keyof typeof set, value: unknown): void {
   if (of === "ants") { swarm = new Swarm(set.ants, COLORS); swarm.set(set.state); }
   if (of === "state") swarm.set(set.state);
   // without movement one sees how it ends up
-  if (set.motion === "little" && (of === "state" || of === "ants")) for (let i = 0; i < 60 * 14; i++) swarm.step(1 / 60);
+  if (set.motion === "little" && (of === "state" || of === "ants" || of === "motion")) for (let i = 0; i < 60 * 14; i++) swarm.step(1 / 60);
   bar();
   if (of === "version" || of === "mode") open(); else changed();
 }

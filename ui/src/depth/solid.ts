@@ -167,7 +167,7 @@ export class SolidStage implements Stage {
     const all: [V3, V3, V3] = [[0, 0, 0], [1, 0, 0], [0, -1, 0]];
     this.#flat(flat, "front", false, ...all, [1, 1, 1, 1]);
     if (mood.edge > 0.01) {
-      const calls = mood.need > 0.5, color = (calls ? INSIDE.need : INSIDE.hot).split(",").map((x) => (+x / 255)), a = mood.edge * (calls ? 0.36 + 0.12 * mood.beat : 0.26), R = 400;
+      const calls = mood.need > 0.5, color = (calls ? INSIDE.need : INSIDE.hot).split(",").map((x) => (+x / 255)), a = mood.edge * (calls ? 0.42 : 0.26), R = 400;
       gl.blendFunc(gl.ONE, mood.light ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
       this.#flat(flat, "glow", true, [MIDDLE[0], MIDDLE[1], 0], [R, 0, 0], [0, R, 0], [...color.map((x) => x * a), a]);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

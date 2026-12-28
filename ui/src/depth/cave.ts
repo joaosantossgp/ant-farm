@@ -26,7 +26,7 @@ const floor: { x: number; y: number; a: number }[] = [];
 export const END = (floor.length - 1) * STEP;
 /** Where the ground starts to go down, where the tunnel is all round, and where the chamber begins and ends. */
 export const LIP = 640, HOLE = LIP + 46, DOOR = HOLE + 112 + 236, LAST = END - 96;
-export const GARDEN_AT = { d: lerp(DOOR, END, 0.57), v: 0.205, half: 132, across: 0.135, tall: 84 };
+export const GARDEN_AT = { d: lerp(DOOR, END, 0.57), v: 0.205, half: 132, across: 0.135, tall: 80 };
 export const PILE_AT = { d: DOOR + 104, v: 0.13 };
 export const LEAF_AT = { d: LIP - 118, v: 0.2 };
 
@@ -52,7 +52,7 @@ const LUMPS = (() => { const next = chance(31); return Array.from({ length: 15 }
 export function garden(d: number, v: number): number {
   const x = (d - GARDEN_AT.d) / GARDEN_AT.half, y = (v - GARDEN_AT.v) / GARDEN_AT.across, r = Math.hypot(x, y);
   if (r >= 1) return 0;
-  let k = (1 - r * r) ** 0.66;
+  let k = (1 - r * r) ** 0.56;
   for (const [a, b, wide, high] of LUMPS) k += high * Math.exp(-((x - a) ** 2 + (y - b) ** 2) / (wide * wide)) * (1 - r * r);
   return k * GARDEN_AT.tall;
 }
@@ -107,7 +107,7 @@ export function mesh(step = 6): { points: Float32Array; faces: Uint32Array } {
   // from the top of the tunnel up to the ground, where the lip does not go round
   const ring = lerp(LIP, END, rows / n);
   grid(4, m, (i, j) => { const v = row(j); if (v < 12 / 40) return null; const p = point(ring, v), k = i / 4; return [[lerp(p[0], point(HOLE, v)[0], k), lerp(p[1], GROUND, k), p[2]], place(ring, v).up, rows / n, (v * SKIN[1]) / total]; });
-  grid(250, 12, (i, j) => { const x = lerp(-320, 1700, i / 250), h = holeAt(x); return [[x, GROUND, -lerp(h, BACK, j / 12)], [0, -1, 0], i / 250, (SKIN[1] + 4 + (SKIN[2] - 8) * (lerp(h, BACK, j / 12) / BACK)) / total]; });
+  grid(250, 12, (i, j) => { const x = lerp(-320, 1700, i / 250), h = Math.max(0, holeAt(x) - 3); return [[x, GROUND, -lerp(h, BACK, j / 12)], [0, -1, 0], i / 250, (SKIN[1] + 4 + (SKIN[2] - 8) * (lerp(h, BACK, j / 12) / BACK)) / total]; });
   return { points: new Float32Array(points), faces: new Uint32Array(faces) };
 }
 

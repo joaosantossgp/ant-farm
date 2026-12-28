@@ -8,7 +8,7 @@ import type { Ant, Swarm } from "./swarm.ts";
 
 export const GREEN = GARDEN.greens[1].split(",").map(Number);
 /** `need`: 0 the light of work, 1 the call for the person. `edge`: how much the line of the chamber shows. */
-export type Mood = { lean: Eye; lamp: number; need: number; edge: number; beat: number; light: boolean };
+export type Mood = { lean: Eye; lamp: number; need: number; edge: number; light: boolean };
 export interface Stage { readonly canvas: HTMLCanvasElement; show(view: View, painted: Painted, light: boolean): void; frame(swarm: Swarm, mood: Mood): void; stop(): void }
 
 const HEAP = (() => { const next = chance(12); return Array.from({ length: 14 }, (_, i) => { const row = i < 7 ? 0 : i < 11 ? 1 : 2, many = [7, 4, 3][row], n = i - [0, 7, 11][row]; return { x: (n - (many - 1) / 2) * 13 + (next() - 0.5) * 7, y: (next() - 0.5) * (26 - row * 8), z: 4 + row * 8.5, a: next() * TAU, tilt: (next() - 0.5) * 0.9, r: 10 + next() * 4 }; }); })();

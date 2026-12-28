@@ -230,7 +230,7 @@ export class Swarm {
         if (gives && a.aside < 1) { a.aside = 2.6; a.asideTo = clamp(o.v + (o.v < 0.34 || a.v > o.v ? 1 : -1) * (wide * 1.35) / perV, 0.06, 0.56); }
         if (x < reach * 1.2 && Math.abs(y) < wide * 0.8) want *= gives ? 0.45 : 0.6;
       } else if (Math.abs(y) < wide * 0.8 && x > reach * 0.35) {
-        if (o.speed > 8 || o.greets > 0) want = Math.min(want, o.speed * clamp((x - reach * 0.7) / (reach * 0.4), 0, 1.3));
+        if (o.speed > 8 || o.greets > 0) want = Math.min(want, o.speed * clamp((x - reach * (a.load === "leaf" ? 0.95 : 0.7)) / (reach * 0.4), 0, 1.3));
         else if (a.aside < 0.4 && a.greets <= 0) { a.aside = 1.6; a.asideTo = clamp(o.v + (y > 0 ? -1 : 1) * (wide * 1.3) / perV, 0.06, 0.56); }
       }
     }
