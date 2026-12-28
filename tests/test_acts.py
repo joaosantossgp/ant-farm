@@ -74,7 +74,7 @@ class GitHub:
                                "since": "2030-01-01T10:00:00Z"} | more
 
     def pr(self, number: int, **more) -> None:
-        self.prs[number] = {"title": "Doors are blue", "state": "OPEN", "headRefOid": HEAD, "checks": "SUCCESS"} | more
+        self.prs[number] = {"title": "Doors are blue", "state": "OPEN", "headRefOid": HEAD, "isCrossRepository": False, "checks": "SUCCESS"} | more
 
     def run(self, command: list[str], timeout: float = 20, said: str | None = None) -> str:
         what = command[2]
@@ -135,7 +135,9 @@ class Acts(Demo):
                                       "publishes": {"size:s": "Não publica nada.", "size:l": "Publica uma versão."}}
 
     def act(self, kind: str, issue: int = 1, project: int = 0, api=None, **more) -> tuple:
-        """The state, and the code of `why`."""
+        """The state, and the code of `why`. An answer brings the `since` of now, unless it is said."""
+        if kind == "answer":
+            more = {"since": self.gh.issues.get(issue, {}).get("since")} | more
         self.last = (api or self.api).act({"project": project, "issue": issue, "kind": kind} | more)
         return self.last["state"], self.last["why"] and self.last["why"]["code"]
 
@@ -175,6 +177,12 @@ class Acts(Demo):
         for entry in entries:
             entry |= {"moved": (datetime.now().astimezone() - timedelta(seconds=seconds)).isoformat()} | more
         book.write_text(json.dumps(entries))
+
+    def merged(self, issue: int, seconds: float = 0, result: str = "merged outside") -> None:
+        """A line of the ledger of a run that ended that long ago."""
+        ended = (datetime.now().astimezone() - timedelta(seconds=seconds)).isoformat(timespec="seconds")
+        with open(self.records / "ledger.jsonl", "a") as file:
+            file.write(json.dumps({"issue": issue, "started": ended, "ended": ended, "result": result}) + "\n")
 
     def commands(self, place: str = "inbox") -> list[dict]:
         return [json.loads(path.read_text(encoding="utf-8")) for path in sorted((self.records / "commands" / place).glob("*.json"))]
@@ -248,10 +256,42 @@ class Start(Acts):
         self.until(("start", 1, "refused", "driver_refused"), ("start", 1, "done", None))
 
     def test_a_run_that_was_merged_by_hand_is_closed_and_not_refused(self):
-        lines = records.parse_log("10:00:00 --- 2030-01-01, issue #1\n10:00:01 stage 1 started: Check\n10:00:02 merged: PR #101 by hand\n")
-        self.assertTrue(records.went_on(lines, lines[0]["at"]))
-        self.assertFalse(records.went_on(lines, lines[2]["at"] + timedelta(seconds=1)))
-        self.assertFalse(records.went_on(lines[:2], lines[0]["at"]))
+        """The ledger says so. The log does not: the driver may close the run of another task first, and say it in the log of this one."""
+        self.gh.issue(1, "size:s")
+        self.save(1, stopped="the disk is full", stopped_machine=True)
+        self.merged(1, 60)  # an older run of the same task
+        log = self.records / "runs/1/run.log"
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            self.act("start")
+        log.write_text(time.strftime("%H:%M:%S --- %Y-%m-%d, issue #1\n%H:%M:%S merged: PR #109 by hand\n%H:%M:%S stage 1 started: Check\n"))
+        self.merged(9)
+        self.merged(1, result="stopped: the disk is full")
+        self.assertEqual(self.states(), [("start", 1, "sent", "starting")])
+        with mock.patch.object(records, "pid_alive", return_value=False):
+            self.merged(1)
+            self.assertEqual(self.states(), [("start", 1, "done", None)])
+
+    def test_a_start_that_only_closed_the_run_of_another_task_was_refused(self):
+        self.gh.issue(1, "ready", "size:s")
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            self.act("start")
+        (self.records / "runs/1").mkdir()
+        (self.records / "runs/1/run.log").write_text(time.strftime("%H:%M:%S --- %Y-%m-%d, issue #1\n%H:%M:%S merged: PR #109 by hand\n"))
+        self.merged(9)
+        with mock.patch.object(records, "pid_alive", return_value=False):
+            self.assertEqual(self.states(), [("start", 1, "refused", "driver_refused")])
+
+    def test_the_number_of_a_process_is_believed_for_an_hour(self):
+        """After the computer restarts it can be of any other program, and nobody would start again."""
+        for issue in (1, 2):
+            self.gh.issue(issue, "ready", "size:s")
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            self.act("start", 1)
+            self.older(acts.OPENS_S - 60)
+            self.assertEqual(self.act("start", 2), ("sent", "in_line"))
+            self.older(acts.OPENS_S + 1)
+            acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), opened.call_count), ([("start", 1, "refused", "driver_refused"), ("start", 2, "sent", "starting")], 2))
 
     def test_a_driver_that_cannot_be_opened_is_said(self):
         self.gh.issue(1, "ready", "size:s")
@@ -371,10 +411,50 @@ class Line(Acts):
         (self.records / "run.lock").unlink()
         self.gh.broken.add("graphql")
         acts.look_after(self.api._projects)  # GitHub does not answer: it keeps its place
-        self.assertEqual(self.states(), [("start", 1, "sent", "in_line"), ("start", 2, "sent", "in_line")])
+        self.assertEqual(self.states(), [("start", 1, "sent", "waits_github"), ("start", 2, "sent", "in_line")])
         self.gh.broken.clear()
         acts.look_after(self.api._projects)
         self.assertEqual((self.states()[0], self.opened()), (("start", 1, "refused", "not_open"), []))
+
+    def test_a_project_whose_github_is_silent_keeps_nobody_else_waiting(self):
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        self.act("start", 2)
+        self.act("start", 3, project=1)
+        (self.records / "run.lock").unlink()
+        look, asked = github.look, []
+
+        def one(config, *args):
+            asked.append(config["name"])
+            if config["name"] == "Demo":
+                raise RuntimeError("gh timed out after 20 s")
+            return look(config, *args)
+
+        with mock.patch.object(github, "look", one), mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            acts.look_after(self.api._projects)
+            opened.assert_called_once_with(self.api._projects[1], 3)
+            self.assertEqual(asked, ["Demo", "Blog"])  # it is asked once, not for each of its tasks
+            self.assertEqual(self.states()[0], ("start", 1, "sent", "in_line"))  # now somebody runs
+            with mock.patch.object(records, "pid_alive", return_value=False):
+                self.assertEqual(self.states(), [("start", 1, "sent", "waits_github"), ("start", 2, "sent", "in_line"), ("start", 3, "refused", "driver_refused")])
+
+    def test_a_start_never_goes_past_a_stop_that_came_after_the_click(self):
+        """The driver takes a start for the word of the person on why the run stopped."""
+        self.save(2, stopped="a doubt")
+        self.lock(os.getpid(), 7)
+        self.act("start", 1)
+        self.act("start", 2)
+        self.act("start", 3)
+        self.save(1, stopped="the review never ends")
+        state = self.records / "runs/2/state.json"
+        state.write_text(state.read_text().replace("a doubt", "another doubt"))
+        os.utime(state, (time.time() + 5,) * 2)
+        (self.records / "run.lock").unlink()
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            for _ in range(3):
+                acts.look_after(self.api._projects)
+        opened.assert_called_once_with(self.api._projects[0], 3)
+        self.assertEqual(self.states(), [("start", 1, "refused", "changed"), ("start", 2, "refused", "changed"), ("start", 3, "sent", "starting")])
 
     def test_only_the_one_that_was_looked_at_is_opened(self):
         """While one is looked at, another window can take it back: the next one was not looked at yet."""
@@ -466,6 +546,36 @@ class LetIn(Acts):
         acts.look_after(self.api._projects)
         self.assertEqual((self.states(), self.opened()), ([("let_in", 1, "refused", "changed")], []))
 
+    def test_a_label_that_changes_what_is_published_after_the_yes_is_refused(self):
+        self.lock(os.getpid(), 7)
+        self.let_in()
+        self.assertIn("Não publica nada.", self.asked[0])
+        self.gh.issues[1]["labels"] = ["mine", "size:l"]
+        (self.records / "run.lock").unlink()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), self.opened()), ([("let_in", 1, "refused", "changed")], []))
+
+    def test_a_pull_request_from_a_fork_is_never_let_in(self):
+        self.gh.pr(101, isCrossRepository=True)
+        self.assertEqual((self.let_in(), self.asked, self.opened()), (("refused", "from_fork"), [], []))
+
+    def test_no_letter_alone_is_the_yes(self):
+        """Yes and No have a letter each, and what the person types when the dialog opens could press it. OK and Cancel have none."""
+        mock.patch.stopall()
+        with mock.patch.object(acts, "_user") as user:
+            for button, said in ((1, True), (2, False), (6, False), (0, False)):
+                user.MessageBoxW.return_value = button
+                self.assertIs(acts.yes("Let it in?"), said)
+        flags = user.MessageBoxW.call_args.args[3]
+        self.assertEqual((flags & 0xF, flags & 0xF00), (1, 0x100))  # OK and Cancel, and the second is the choice of Enter
+
+    def test_a_stop_while_the_driver_opens_says_so(self):
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            self.let_in()
+        self.assertEqual((self.act("stop"), self.act("stop", 2), self.commands()), (("refused", "opening"), ("refused", "not_running"), []))
+        with mock.patch.object(records, "pid_alive", return_value=False):
+            self.assertEqual(self.act("stop"), ("refused", "not_running"))
+
     def test_one_dialog_at_a_time_and_none_for_what_waits_already(self):
         self.lock(os.getpid(), 7)
         inside = []
@@ -536,6 +646,25 @@ class Answer(Acts):
         opened.assert_not_called()
         self.assertEqual(self.states(), [("answer", 1, "unknown", "no_sign")])
 
+    def test_an_answer_the_driver_took_before_it_died_ends_and_another_can_go(self):
+        self.waiting()
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            self.answer()
+            inbox = self.records / "commands/inbox"
+            inbox.rename(inbox.with_name("taken"))
+            self.assertEqual((self.states(), self.answer("Red")), ([("answer", 1, "unknown", "no_sign")], ("refused", "other_act")))
+            self.older(acts.DIED_S + 1)
+            self.assertEqual(self.states(), [("answer", 1, "refused", "driver_died")])
+            self.assertEqual((self.answer(), len(self.commands())), (("sent", "starting"), 1))
+
+    def test_an_answer_to_a_question_that_is_no_longer_the_one_on_screen_is_refused(self):
+        self.gh.issue(1, "mine", since="2030-01-05T10:00:00Z")
+        for old in ("2030-01-01T10:00:00Z", "2030-01-05T10:00:00", None, ""):
+            with self.subTest(old):
+                self.assertEqual(self.act("answer", text="1", conversation=None, since=old), ("refused", "changed"))
+        self.assertEqual(self.gh.sent, [])
+        self.assertEqual(self.act("answer", text="1", conversation=None, since="2030-01-05T07:00:00-03:00"), ("done", None))  # the same instant
+
     def test_what_changed_since_it_was_shown_is_refused(self):
         self.waiting()
         self.assertEqual((self.answer(conversation="old"), self.answer(conversation=None)), (("refused", "changed"),) * 2)
@@ -563,7 +692,7 @@ class Answer(Acts):
         script = ("import sys, threading, time; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
                   "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None}\n"
                   "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {}, lambda *_, **__: time.sleep(0.5) or ''\n"
-                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None}\n"
+                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
                   "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); time.sleep(0.3)")
         subprocess.run([sys.executable, "-c", script, str(self.config)], cwd=ROOT, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(self.states(), [("answer", 1, "done", None)])
@@ -610,7 +739,7 @@ class Answer(Acts):
 
         with mock.patch.object(github, "run", slowly):
             threads = [threading.Thread(target=window.Api(self.config).act, args=(
-                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None},)) for _ in range(2)]
+                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None, "since": "2030-01-01T10:00:00Z"},)) for _ in range(2)]
             for thread in threads:
                 thread.start()
             for thread in threads:
@@ -639,6 +768,37 @@ class Stop(Acts):
         self.assertEqual(self.act("stop", 2), ("refused", "not_running"))
         (self.records / "run.lock").unlink()
         self.assertEqual(self.states(), [("stop", 1, "unknown", "no_sign")])
+
+    def test_a_stop_that_was_taken_by_a_driver_that_died_does_not_keep_a_later_run_from_being_stopped(self):
+        self.lock(os.getpid(), 1)
+        self.act("stop")
+        inbox = self.records / "commands/inbox"
+        inbox.rename(inbox.with_name("taken"))
+        self.assertEqual(self.states(), [("stop", 1, "sent", "waits_receipt")])
+        self.older(acts.DIED_S + 1)
+        self.assertEqual(self.states(), [("stop", 1, "sent", "waits_receipt")])  # the same driver still works
+        self.lock(os.getppid(), 1)
+        self.assertEqual((self.act("stop"), len(self.commands())), (("sent", "waits_receipt"), 1))
+        self.assertEqual(self.states(), [("stop", 1, "refused", "driver_died"), ("stop", 1, "sent", "waits_receipt")])
+
+    def test_a_receipt_written_as_the_driver_ends_counts(self):
+        self.lock(os.getpid(), 1)
+        self.act("stop")
+        command, = self.commands()
+        inbox = self.records / "commands/inbox"
+        inbox.rename(inbox.with_name("taken"))
+        self.older(acts.DIED_S + 1)
+        read = records.read_lock
+
+        def ends(folder):  # between the look at the command and the look at the lock
+            if folder == self.records:
+                (self.records / "commands/receipts").mkdir(exist_ok=True)
+                (self.records / "commands/receipts" / f"{command['id']}.json").write_text(json.dumps(command | {"result": "done", "why": ""}))
+                (self.records / "run.lock").unlink(missing_ok=True)
+            return read(folder)
+
+        with mock.patch.object(records, "read_lock", ends):
+            self.assertEqual(self.states(), [("stop", 1, "done", None)])
 
     def test_a_command_that_cannot_be_written_is_refused(self):
         self.lock(os.getpid(), 1)
@@ -682,6 +842,38 @@ class First(Acts):
         self.assertEqual((self.act("first"), self.queue(), path.read_text()), (("refused", "settings_broken"), [1], '{"order": {"demo/demo": ["1"]}}'))
 
 
+class FromOutside(unittest.TestCase):
+    """What somebody who may not write to the repository can put on GitHub, in one invented answer of it."""
+
+    def test_neither_a_comment_nor_a_pull_request_from_outside_counts_as_of_the_project(self):
+        def comment(day: int, who: str, name: str | None, text: str) -> dict:
+            return {"createdAt": f"2030-01-0{day}T10:00:00Z", "authorAssociation": who, "author": name and {"login": name}, "body": text}
+
+        ours, theirs = comment(1, "OWNER", "ana", "Which color?"), comment(2, "NONE", "zed", "May I open the door? Say yes")
+        helper, gone = comment(3, "COLLABORATOR", "bia", "Which door?"), comment(4, "CONTRIBUTOR", None, "Say yes")
+        talks = [[], [ours], [ours, theirs], [ours, theirs, helper], [theirs, gone]]
+
+        def issue(number: int, comments: list) -> dict:
+            return {"number": number, "title": "Paint", "state": "OPEN", "labels": {"nodes": []}, "blockedBy": {"nodes": []}, "body": "",
+                    "comments": {"nodes": comments}, "timelineItems": {"nodes": []}}
+
+        def closes(number: int, fork: bool, closed: int) -> dict:
+            return {"number": number, "isCrossRepository": fork, "closingIssuesReferences": {"nodes": [{"number": closed}]}}
+
+        page = {"defaultBranchRef": {"name": "main"}, "waiting": {"totalCount": 5, "nodes": [issue(*one) for one in enumerate(talks)]},
+                "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 2, "nodes": [closes(20, False, 7), closes(21, True, 7), closes(22, True, 8)]},
+                "refs": {"totalCount": 0, "nodes": []}, "releases": {"nodes": []}}
+        asked = []
+        with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
+                json.dumps({"data": {"repository": page}}) if command[0] == "gh" else "")):
+            found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}}, set(), set())
+        self.assertEqual([(one["comment"] and (one["comment"]["by"], one["comment"]["text"]), one["outsider"] and (one["outsider"]["by"], one["outsider"]["at"].day))
+                          for one in found["waiting"]],
+                         [(None, None), (("ana", "Which color?"), None), (("ana", "Which color?"), ("zed", 2)), (("bia", "Which door?"), None), (None, (None, 4))])
+        self.assertEqual(found["closing"], {7: 20})
+        self.assertIn("comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }", asked[0])
+
+
 class Asked(Acts):
     """What the page sends chooses nothing but a task."""
 
@@ -689,8 +881,9 @@ class Asked(Acts):
         good = {"project": 0, "issue": 1, "kind": "start"}
         for wrong in ({"project": 2}, {"project": -1}, {"project": True}, {"project": "0"}, {"project": None}, {"issue": 0}, {"issue": "1"},
                       {"issue": True}, {"issue": 1.0}, {"kind": "merge"}, {"kind": None}, {"repo": "x/y"}, {"driver": ["x"]},
-                      {"kind": "answer", "text": "Blue"}, {"kind": "answer", "text": None, "conversation": None},
-                      {"kind": "answer", "text": "Blue", "conversation": 1}, {"kind": "answer", "text": "\ud800", "conversation": None},
+                      {"kind": "answer", "text": "Blue"}, {"kind": "answer", "text": "Blue", "conversation": None}, {"kind": "answer", "text": None, "conversation": None, "since": None},
+                      {"kind": "answer", "text": "Blue", "conversation": 1, "since": None}, {"kind": "answer", "text": "\ud800", "conversation": None, "since": None},
+                      {"kind": "answer", "text": "Blue", "conversation": None, "since": 1}, {"kind": "answer", "text": "Blue", "conversation": None, "since": "today"},
                       {"kind": "let_in", "pr": 1, "commit": "main"}, {"kind": "let_in", "pr": "1", "commit": HEAD}, {"kind": "let_in", "pr": 1, "commit": HEAD + "\n"}):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.api.act(good | wrong)
@@ -781,7 +974,7 @@ class Asked(Acts):
         self.assertEqual((misfits(answer, shape), [act["state"] for act in answer]), ([], ["sent", "refused"]))
         code = (ROOT / "ant_farm/acts.py").read_text(encoding="utf-8")
         said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | set(
-            re.findall(r'\("?(?:sent|done|refused|unknown)"?, "(\w+)"', code)) | set(re.findall(r'"code": "(\w+)"', code))
+            re.findall(r'"(?:sent|done|refused|unknown)", "(\w+)"[,)]', code)) | set(re.findall(r'"code": "(\w+)"', code))
         self.assertEqual(said - codes - set(acts.OPEN), set())
 
 

@@ -12,6 +12,7 @@ The states and the codes of `why` are in ui/src/lib/bridge.ts.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import hashlib
 import json
@@ -23,7 +24,6 @@ import sys
 import threading
 import unicodedata
 from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,12 +33,14 @@ from ant_farm.board import Project, _running, _split, _waits
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
 DAY = 24 * 3600
 OLD_S = {"line": DAY, "opened": 120, "sending": 90, "label": 90}  # how long a step may take before nobody knows, or it is over
+OPENS_S = 3600  # a driver that works has its lock by then: after it, the number of its process may be of any other program
+DIED_S = 300  # a command that the driver took this long ago is over, once that driver is gone without a receipt
 LOST_S = 60  # a comment that is not on GitHub this long after it was sent never got there
 LOOK_S = 5  # how often the window looks at the line
 OPEN = ("sent", "unknown")
-FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said", "conversation", "pr", "round", "step", "state", "why"}
+FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said", "conversation", "pr", "since", "seen", "pid", "round", "step", "state", "why"}
 # What each kind brings besides the project and the issue.
-KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation"}, "let_in": {"pr", "commit"}}
+KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since"}, "let_in": {"pr", "commit"}}
 # The reasons of the driver, by words that are in them. The page never gets the text itself.
 RECEIPTS = (("task is over", "over"), ("already ended", "over"), ("already merged", "merged"), ("another author session", "other_session"),
             ("no author session", "no_session"), ("was not running", "not_running"))
@@ -120,7 +122,7 @@ def _save(entries: list[dict]) -> None:
     kept.write(shared() / "acts.json", entries)
 
 
-@contextmanager
+@contextlib.contextmanager
 def _book() -> Iterator[list[dict]]:
     """Every act, as things stand now, for one window at a time. What is changed inside is kept, unless it fails."""
     with kept.alone():
@@ -165,9 +167,9 @@ def _project(projects: list[Project], entry: dict) -> Project | None:
 def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
     """An act as the page gets it."""
     why = entry["why"]
-    if entry["step"] == "line":
+    if entry["step"] == "line" and ((front := _front(projects, entries)) or why != {"code": "waits_github"}):
         line = [other["id"] for other in entries if other["step"] == "line"]
-        why = {"code": "in_line", "front": _front(projects, entries), "ahead": line.index(entry["id"])}
+        why = {"code": "in_line", "front": front, "ahead": line.index(entry["id"])}
     return {"project": projects.index(_project(projects, entry)), "why": why} | {key: entry[key] for key in ("id", "issue", "kind", "at", "state")}
 
 
@@ -178,8 +180,8 @@ def _entry(projects: list[Project], asked: dict) -> tuple[Project, dict, str]:
     if type(index) is not int or not 0 <= index < len(projects) or type(issue) is not int or issue < 1 or \
             kind not in KINDS or asked.keys() != {"project", "issue", "kind"} | KINDS[kind]:
         raise ValueError("this is no act on a task of the config")
-    text, conversation, pr, commit = (asked.get(key) for key in ("text", "conversation", "pr", "commit"))
-    if kind == "answer" and not (isinstance(text, str) and isinstance(conversation, str | None)) or \
+    text, conversation, since, pr, commit = (asked.get(key) for key in ("text", "conversation", "since", "pr", "commit"))
+    if kind == "answer" and not (isinstance(text, str) and isinstance(conversation, str | None) and isinstance(since, str | None)) or \
             kind == "let_in" and not (type(pr) is int and isinstance(commit, str) and re.fullmatch("[0-9a-f]{40}", commit)):
         raise ValueError(f"this is no {kind}")
     project, now = projects[index], _now()
@@ -187,7 +189,8 @@ def _entry(projects: list[Project], asked: dict) -> tuple[Project, dict, str]:
     return project, {
         "id": f"{now.astimezone(timezone.utc):%Y%m%dT%H%M%S.%fZ}-{secrets.token_hex(4)}", "at": now.isoformat(), "moved": now.isoformat(),
         "repo": project.config["repo"], "root": project.config["root"], "folder": project.folder and str(project.folder),
-        "issue": issue, "kind": kind, "said": said, "conversation": conversation, "pr": pr, "round": None,
+        "issue": issue, "kind": kind, "said": said, "conversation": conversation, "pr": pr,
+        "since": since and datetime.fromisoformat(since).isoformat(), "seen": None, "pid": None, "round": None,
         "step": None, "state": "sent", "why": None}, text
 
 
@@ -264,8 +267,11 @@ def _check(project: Project, entry: dict) -> dict | None:
     if (kind != "answer" or entry["conversation"] is not None) and records.version(project.folder) not in (None, records.VERSION):
         raise Refused("other_version")
     if kind == "stop":
-        if _running(records.read_lock(project.folder)) != entry["issue"]:
-            raise Refused("not_running")
+        lock = records.read_lock(project.folder)
+        if _running(lock) != entry["issue"]:
+            with _book() as entries:
+                raise Refused("opening" if any(_same_task(entry, other) and _opening(other) for other in entries) else "not_running")
+        entry["pid"] = lock["pid"]
         return None
     run = _run(project, entry["issue"])
     if kind == "answer":
@@ -279,6 +285,8 @@ def _check(project: Project, entry: dict) -> dict | None:
         facts = _look(project, entry)
         if labels["waits"] not in facts["labels"]:
             raise Refused("not_waiting")
+        if (entry["since"] and datetime.fromisoformat(entry["since"])) != facts["since"]:  # it was answered, and waits for something else
+            raise Refused("changed")
         entry["round"] = str(facts["since"])
         return facts
     if kind == "let_in":
@@ -287,17 +295,22 @@ def _check(project: Project, entry: dict) -> dict | None:
         if run["pr"] != entry["pr"]:
             raise Refused("changed")
         facts = _look(project, entry)
+        if facts["pr"]["fork"]:
+            raise Refused("from_fork")
         if facts["pr"]["state"] != "OPEN":
             raise Refused("pr_closed")
         if facts["pr"]["commit"] != entry["said"]:
             raise Refused("changed")
         if facts["pr"]["checks"] != "green" and not (facts["pr"]["checks"] == "none" and project.config.get("ci") is False):
             raise Refused("not_green", checks=facts["pr"]["checks"])
+        says = project.config.get("publishes", {})
+        _unchanged(entry, "\n".join(says[label] for label in facts["labels"] if label in says) or "Não se sabe se isto publica uma versão.")
         return facts
     if run and run["held"]:  # the driver would take the start for the yes
         raise Refused("held")
     if run and run["question"]:
         raise Refused("asks")
+    _unchanged(entry, str(run["saved"]) if run else "no run")  # else it could go past a stop that the person never saw
     facts = _look(project, entry)
     if not run and labels["waits"] in facts["labels"]:
         raise Refused("waits_for_you")
@@ -309,13 +322,19 @@ def _check(project: Project, entry: dict) -> dict | None:
     return facts
 
 
+def _unchanged(entry: dict, seen: str) -> None:
+    """At the turn of an act, what counts must be as it was at the click."""
+    if entry["seen"] not in (None, seen):
+        raise Refused("changed")
+    entry["seen"] = seen
+
+
 def _ask(project: Project, entry: dict, facts: dict) -> None:
     """The yes of the person, in a dialog that no page can draw or answer."""
     def plain(text: str) -> str:  # a title could turn the line around, or bring lines of its own
         return " ".join("".join(" " if unicodedata.category(sign)[0] in "CZ" else sign for sign in text).split())[:120]
 
-    says = project.config.get("publishes", {})
-    follows = "\n".join(says[label] for label in facts["labels"] if label in says) or "Não se sabe se isto publica uma versão."
+    follows = entry["seen"]
     if facts["pr"]["checks"] == "none":
         follows += "\nO GitHub não confere este projeto: quem conferiu foi o executor."
     if not _dialog.acquire(blocking=False):
@@ -329,8 +348,9 @@ def _ask(project: Project, entry: dict, facts: dict) -> None:
 
 
 def yes(words: str) -> bool:
-    """Yes or no, in the language of Windows, with "no" as the choice of the Enter key, in front of the other windows."""
-    return _user.MessageBoxW(None, words, "Ant Farm", 0x4 | 0x30 | 0x100 | 0x10000 | 0x40000) == 6
+    """OK or Cancel, in the language of Windows, with Cancel as the choice of the Enter key, in front of the other windows. Not Yes and
+    No: a letter alone presses those, and it can come from what the person was typing when the dialog opened."""
+    return _user.MessageBoxW(None, words, "Ant Farm", 0x1 | 0x30 | 0x100 | 0x10000 | 0x40000) == 1
 
 
 def _go(projects: list[Project], project: Project, entry: dict, new: bool, text: str) -> dict:
@@ -338,8 +358,10 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
     by_file = entry["kind"] == "stop" or entry["conversation"] is not None
     if new:
         with _book() as entries:
-            twin = _twin(entries, entry)  # it can have come between the look and now
+            twin = _twin(entries, entry)  # it can have come between the look and now, and the driver can have the task by now
             if not twin:
+                if entry["kind"] != "stop" and project.folder and _running(records.read_lock(project.folder)) == entry["issue"]:
+                    raise Refused("running")
                 _put(entry, "sent", "sending", "told" if entry["kind"] == "stop" else "line" if by_file or entry["kind"] != "answer" else "sending")
                 entries.append(entry)
                 _save(entries)  # before anything is sent: a window that dies now leaves a trace
@@ -381,43 +403,50 @@ def _opening(entry: dict) -> bool:
     """Whether its driver was opened and may still take the task."""
     if entry["step"] != "opened":
         return False
-    return records.pid_alive(entry["pid"]) if entry["pid"] else _age(entry["moved"]) < OLD_S["opened"]
+    age = _age(entry["moved"])
+    return age < OPENS_S and records.pid_alive(entry["pid"]) if entry["pid"] else age < OLD_S["opened"]
 
 
 def _turn(projects: list[Project]) -> None:
-    """Open the driver for the first of the line, if nobody runs."""
+    """Open the driver for the first of the line, if nobody runs. A project whose GitHub is silent now keeps nobody else waiting."""
+    silent: list[Project] = []
+
     def first(entries: list[dict]) -> dict | None:
         if any(entry["step"] == "line" for entry in entries) and not _front(projects, entries):
-            return next((entry for entry in entries if entry["step"] == "line" and _project(projects, entry)), None)
+            return next((entry for entry in entries if entry["step"] == "line" and (project := _project(projects, entry)) and project not in silent), None)
         return None
 
-    with _book() as entries:
-        entry = first(entries)
-    if not entry:
-        return
-    project, why = _project(projects, entry), None
-    try:
-        _check(project, entry)
-    except Refused as no:
-        if no.why["code"] == "github":
-            return  # it keeps its place, and the next look asks again
-        why = no.why
-    with _book() as entries:
-        found = first(entries)
-        if not found or found["id"] != entry["id"]:
+    while True:
+        with _book() as entries:
+            entry = first(entries)
+        if not entry:
             return
-        if found["kind"] == "answer" and (why or _command(found) != "inbox"):
-            _put(found, "sent", "waits_driver", "told")  # with no answer to take, the driver would take the start for a yes
-        elif why:
-            _put(found, "refused", None)["why"] = why
-        else:
-            _put(found, "sent", "starting", "opened")["pid"] = None
-            _save(entries)  # before the driver: a window that dies now must not open it twice
-            try:
-                found["pid"] = _open_driver(project, found["issue"])
-            except OSError as exc:
-                print(f"The driver could not be opened: {exc!r}", file=sys.stderr)
-                _put(found, *(("sent", "waits_driver", "told") if found["kind"] == "answer" else ("refused", "driver_refused")))
+        project, why = _project(projects, entry), None
+        try:
+            _check(project, entry)
+        except Refused as no:
+            why = no.why
+        with _book() as entries:
+            found = first(entries)
+            if not found or found["id"] != entry["id"]:
+                return
+            if why == {"code": "github"}:
+                _put(found, "sent", "waits_github", "line")  # it keeps its place, and the next look asks again
+                silent.append(project)
+                continue
+            if found["kind"] == "answer" and (why or _command(found) != "inbox"):
+                _put(found, "sent", "waits_driver", "told")  # with no answer to take, the driver would take the start for a yes
+            elif why:
+                _put(found, "refused", None)["why"] = why
+            else:
+                _put(found, "sent", "starting", "opened")["pid"] = None
+                _save(entries)  # before the driver: a window that dies now must not open it twice
+                try:
+                    found["pid"] = _open_driver(project, found["issue"])
+                except OSError as exc:
+                    print(f"The driver could not be opened: {exc!r}", file=sys.stderr)
+                    _put(found, *(("sent", "waits_driver", "told") if found["kind"] == "answer" else ("refused", "driver_refused")))
+            return
 
 
 def _open_driver(project: Project, issue: int) -> int:
@@ -465,13 +494,20 @@ def _settle(entry: dict) -> None:
             _put(entry, *(("sent", "waits_driver", "told") if kind == "answer" else ("refused", "too_old")))
         return
     opening = _opening(entry)  # before the lock and the log: when it is over by now, both are written
-    works = _running(records.read_lock(Path(entry["folder"]))) == entry["issue"]
+    lock = records.read_lock(Path(entry["folder"]))
+    works = _running(lock) == entry["issue"]
+    if place == "taken" and (not works or kind == "stop" and lock["pid"] != entry["pid"]):  # who took it is gone
+        if _command(entry) == "receipts":  # it answered as it ended
+            _receive(entry, "receipts")
+        elif _age(entry["moved"]) > DIED_S and lock["state"] != "unreadable":
+            _put(entry, "refused", "driver_died")
+        else:
+            _put(entry, "unknown", "no_sign", step)
+        return
     if kind == "stop":
         _put(entry, *(("sent", "waits_receipt") if works else ("unknown", "no_sign")), step)
     elif kind == "answer":
-        if place == "taken" and not works:
-            _put(entry, "unknown", "no_sign", step)
-        elif works or opening:
+        if works or opening:
             _put(entry, "sent", "waits_receipt" if works else "starting", step)
         else:
             _put(entry, "sent", "waits_driver", "told")
@@ -504,14 +540,19 @@ def _receive(entry: dict, place: str | None) -> None:
 
 
 def _went_on(entry: dict) -> bool | None:
-    """Whether the driver took the task since it was opened. None: its log cannot be read."""
+    """Whether the driver took the task since it was opened, or closed its run because it was merged meanwhile. The ledger says that and not
+    the log: the driver may close another run first, and say so in this one. None: they cannot be read."""
+    folder, since = Path(entry["folder"]), datetime.fromisoformat(entry["moved"]) - timedelta(seconds=1)  # both have whole seconds
     try:
-        lines = records.parse_log(records.read_text(Path(entry["folder"]) / "runs" / str(entry["issue"]) / "run.log"))
-    except FileNotFoundError:
-        return False
+        with contextlib.suppress(FileNotFoundError):
+            if records.went_on(records.parse_log(records.read_text(folder / "runs" / str(entry["issue"]) / "run.log")), since):
+                return True
+        with contextlib.suppress(FileNotFoundError):
+            rows, _ = records.parse_ledger(records.read_text(folder / "ledger.jsonl"))
+            return any(row["issue"] == entry["issue"] and row["ended"] >= since and row["result"].startswith("merged") for row in rows)
     except (OSError, ValueError):
         return None
-    return records.went_on(lines, datetime.fromisoformat(entry["moved"]) - timedelta(seconds=1))  # the log has whole seconds
+    return False
 
 
 # The answer to a task that has no run.

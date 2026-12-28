@@ -70,7 +70,7 @@ class Example(Demo):
     def test_the_commands_of_the_example_are_the_ones_the_window_writes_and_reads(self):
         written, = (EXAMPLE / "logs/commands/inbox").glob("*.json")
         given = json.loads(written.read_text(encoding="utf-8"))
-        _, entry, text = acts._entry([self.shop()], {"project": 0, "kind": "answer"} | {key: given[key] for key in ("issue", "text", "conversation")})
+        _, entry, text = acts._entry([self.shop()], {"project": 0, "kind": "answer", "since": None} | {key: given[key] for key in ("issue", "text", "conversation")})
         acts._tell(entry | {"id": given["id"]}, text)
         self.assertEqual(json.loads((self.place / "logs/commands/inbox" / written.name).read_text(encoding="utf-8")), given)
         self.assertEqual(written.stem, given["id"])

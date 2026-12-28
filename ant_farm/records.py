@@ -227,10 +227,8 @@ def parse_log(text: str) -> list[dict]:
 
 
 def went_on(lines: list[dict], since: datetime) -> bool:
-    """Whether a run got past its first two stages from `since` on, or was closed because it was merged meanwhile. A start that
-    is refused does neither."""
-    return any(line["at"] >= since and (line["text"].startswith("merged") or (stage := _STAGE.match(line["text"])) and int(stage[1]) > 2)
-               for line in lines)
+    """Whether a run got past its first two stages from `since` on. A start that is refused does not."""
+    return any(line["at"] >= since and (stage := _STAGE.match(line["text"])) and int(stage[1]) > 2 for line in lines)
 
 
 def _newest(readings: Iterable[tuple[datetime, dict]]) -> dict[str, tuple[datetime, float]]:

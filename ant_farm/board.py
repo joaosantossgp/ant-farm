@@ -214,10 +214,10 @@ class Project:
             why = run["stopped"] or "no reason was saved"
             found.append({"issue": run["issue"], "title": run["title"], "pr": run["pr"], "since": _saved(run),
                           "kind": "green" if run["held"] else "stopped",
-                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None})
+                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None, "outsider": None})
         seen = {item["issue"] for item in found} | {active}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
-                         "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"]}
+                         "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"], "outsider": issue["outsider"]}
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
     def _next(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:

@@ -61,7 +61,7 @@ class WithoutDriver(Demo):
         self.project = Project({key: value for key, value in self.full.items() if key not in DRIVER})
 
     def test_project_without_driver_shows_github(self):
-        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         board = self.project.board(opened=1)
         self.assertEqual((board["error"], board["lock"], board["running"], board["delivered"], board["last_run"]),
                          (None, "none", None, [], None))
@@ -154,7 +154,7 @@ class Land(Demo):
 
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
-        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         self.assertEqual((self.land(project=project)["week"], project.board()["delivered"]), ([None] * 7, None))  # GitHub was not read
         project.github = self.project.github | {"merged": [
             {"issue": pr, "title": f"Door {pr}", "pr": pr, "at": NOW - timedelta(days=days)} for pr, days in ((5, 9), (6, 1), (7, 1))]}
@@ -259,7 +259,7 @@ class Land(Demo):
         away, broken = Project(config | {"name": "Away", "records": "gone"}), Project(config | {"name": "Broken"})
         self.ledger(*(self.delivery(n, NOW, usage={"cost_usd": 10}, quota_before={"five_hour": 0}, quota_after={"five_hour": 0.1})
                       for n in range(5)))
-        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         away.github = self.project.github
         broken.folder = self.root / "logs" / "other"
         broken.folder.mkdir()
