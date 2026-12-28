@@ -1,7 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react";
-
 import { Icon } from "@/components/Icon";
-import { useFocusBack } from "@/components/useFocusBack";
+import { Sheet } from "@/components/Sheet";
 import type { Fit, Land, Lands } from "@/lib/bridge";
 import { formatNext } from "@/lib/format";
 import { agoOf, nearestOf, percentOf, roomOf, WINDOWS } from "@/lib/projects";
@@ -47,14 +45,14 @@ export function LimitLines({ plans, now, open, tight, onOpen }: { plans: Plan[];
   );
 }
 
-/** How many more tasks fit in what is left of each window. */
-export function Room({ limit }: { limit: Lands["limit"] }) {
-  const { lines, basis } = roomOf(limit);
-  return <div>{lines.map(({ says, known }) => <p key={says} className={known ? "" : "text-soft"}>{says}</p>)}{basis ? <p className="text-note text-soft">{basis}</p> : null}</div>;
+/** How many more tasks fit in what is left of each window: what the person came to know, so the first one that is known is large. */
+function Room({ limit }: { limit: Lands["limit"] }) {
+  const { lines, basis } = roomOf(limit), large = lines.findIndex(({ known }) => known);
+  return <div>{lines.map(({ says, known }, place) => <p key={says} className={place === large ? "mb-[0.2rem] text-lead/[1.3] font-semibold" : known ? "" : "text-soft"}>{says}</p>)}{basis ? <p className="text-note text-soft">{basis}</p> : null}</div>;
 }
 
 /** When the window renews, or why that is not known. */
-export const renewsOf = (fit: Fit, now: Date) => (fit.over ? "virou depois da última leitura" : fit.resets ? `renova ${formatNext(fit.resets, now)}` : "renovação não lida");
+const renewsOf = (fit: Fit, now: Date) => (fit.over ? "virou depois da última leitura" : fit.resets ? `renova ${formatNext(fit.resets, now)}` : "renovação não lida");
 
 function Window({ name, fit, now }: { name: string; fit: Fit | null; now: Date }) {
   return (
@@ -67,69 +65,50 @@ function Window({ name, fit, now }: { name: string; fit: Fit | null; now: Date }
   );
 }
 
-const Line = ({ name, children }: { name: string; children: string }) => <p className="flex min-h-[1.9rem] items-center gap-[0.7rem]"><span className="min-w-0 flex-1 truncate" title={name}>{name}</span><span className="text-soft tabular-nums">{children}</span></p>;
+const Line = ({ name, own = false, children }: { name: string; own?: boolean; children: string }) => <p className={`flex min-h-[1.9rem] items-center gap-[0.7rem] ${own ? "font-semibold" : ""}`}><span className="min-w-0 flex-1 truncate" title={name}>{name}</span><span className="text-soft tabular-nums">{children}</span></p>;
 const SHOWN = 6;
 const aboutOf = (share: number) => (share < 0.01 ? percentOf(share) : `cerca de ${percentOf(share)}`);
 
-/** What each project used of the week. One where no agent works alone uses nothing by itself, and is not there. */
-function Users({ projects, week }: { projects: Land[]; week: Fit }) {
+/** What each project used of the week, the one the person is in first, and what is left. One where no agent works alone uses nothing by itself, and is not there. */
+function Users({ projects, inside, week }: { projects: Land[]; inside: Land | null; week: Fit }) {
   const all = projects.filter(({ driver }) => driver !== "none"), used = all.filter(({ spent }) => spent.week_share).sort((a, b) => b.spent.week_share! - a.spent.week_share!);
   const unknown = all.filter(({ spent }) => spent.week_share === null).length, rest = week.share - used.reduce((sum, { spent }) => sum + spent.week_share!, 0);
-  const others = used.slice(SHOWN).reduce((sum, { spent }) => sum + spent.week_share!, 0);
+  const own = all.find((land) => land === inside), listed = used.filter((land) => land !== own), others = listed.slice(SHOWN).reduce((sum, { spent }) => sum + spent.week_share!, 0);
   if (!all.length) return null;
   return (
     <div className="border-t border-rule pt-[0.4rem]">
-      {used.slice(0, SHOWN).map((land) => <Line key={land.index} name={land.name}>{aboutOf(land.spent.week_share!)}</Line>)}
-      {others ? <Line name={`Outros ${used.length - SHOWN} projetos`}>{aboutOf(others)}</Line> : null}
+      <h3 className="text-note text-soft">Quem usou a semana</h3>
+      {own ? <Line own name={own.name}>{own.spent.week_share === null ? "não medido" : aboutOf(own.spent.week_share)}</Line> : null}
+      {listed.slice(0, SHOWN).map((land) => <Line key={land.index} name={land.name}>{aboutOf(land.spent.week_share!)}</Line>)}
+      {others ? <Line name={listed.length - SHOWN === 1 ? "Outro projeto" : `Outros ${listed.length - SHOWN} projetos`}>{aboutOf(others)}</Line> : null}
       {used.length && rest >= 0.005 ? <Line name={unknown ? "O resto" : "Fora destes projetos"}>{aboutOf(rest)}</Line> : null}
+      <Line name="Livre">{percentOf(Math.max(0, 1 - week.share))}</Line>
       {unknown ? <p className="text-note text-soft">{unknown === 1 ? "1 projeto ainda não medido" : `${unknown} projetos ainda não medidos`}</p> : null}
     </div>
   );
 }
 
-/** A panel under the header, at the right. Esc or a click outside closes it. */
-export function Corner({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
-  useFocusBack(ref);
-  useEffect(() => {
-    const outside = (event: PointerEvent) => {
-      const on = event.target instanceof Element ? event.target : null;
-      if (!ref.current?.contains(on) && !on?.closest('[aria-expanded="true"]')) onClose();
-    };
-    window.addEventListener("pointerdown", outside, true);
-    return () => window.removeEventListener("pointerdown", outside, true);
-  });
-  return (
-    <section
-      ref={ref} tabIndex={-1} aria-label={label} onKeyDown={(event) => { if (event.key !== "Escape") return; event.preventDefault(); event.stopPropagation(); onClose(); }}
-      className="part scroll-thin absolute right-screen top-[calc(22px+var(--spacing-control))] z-20 flex max-h-[calc(100%-36px-var(--spacing-control))] w-[25rem] max-w-[calc(100%-36px)] flex-col gap-[0.7rem] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel outline-none! transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0"
-    >
-      {children}
-    </section>
-  );
-}
+type Props = { plans: Plan[]; projects: Land[]; /** The project the person is in. */ inside: Land | null; now: Date; onAsk: () => void };
 
-type Props = { plans: Plan[]; projects: Land[]; now: Date; onAsk: () => void; onClose: () => void };
-
-/** All there is to know of each limit, under its line. */
-export function LimitPanel({ plans, projects, now, onAsk, onClose }: Props): ReactNode {
-  return (
-    <Corner label="Limite" onClose={onClose}>
-      {plans.map(({ ai, limit, usage }) => {
-        const { five_hour: short, seven_day: week } = limit;
-        const at = [short, week].flatMap((fit) => fit?.at ?? []).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
-        return (
-          <div key={ai} className="grid gap-[0.7rem]">
-            <h2 className="flex items-baseline justify-between gap-[0.8rem] text-name font-semibold">{ai}<small className="text-note font-normal text-soft">{at ? `lido ${agoOf(at, now)}` : "ainda não lido"}</small></h2>
-            <Window name="5 horas" fit={short} now={now} />
-            <Window name="Semana" fit={week} now={now} />
-            {week && !week.over ? <Users projects={projects} week={week} /> : null}
-            <div className="border-t border-rule pt-[0.6rem]"><Room limit={limit} /></div>
-            {usage.failed ? <p role="alert" title={usage.failed} className="flex items-center gap-[0.5rem] text-note text-bad"><Icon name="alert" />O {ai} não respondeu</p> : null}
-            {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : onAsk} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? "Lendo, leva uns 10 segundos" : "Ler agora"}</span></button> : null}
-          </div>
-        );
-      })}
-    </Corner>
-  );
-}
+/** All there is to know of each limit: how much still fits, how full each window is, and who used it. */
+export const LimitPanel = ({ plans, projects, inside, now, onAsk }: Props) => (
+  <Sheet
+    title="Limite" icon="coins" inner="grid gap-[1.4rem] p-panel"
+    // the age of the oldest figure that shows: one that renewed since shows none
+    beside={plans.map(({ ai, limit: { five_hour: short, seven_day: week } }) => { const at = [short, week].flatMap((fit) => fit ?? []).sort((a, b) => Number(a.over) - Number(b.over) || Date.parse(a.at) - Date.parse(b.at))[0]?.at; return `${ai}, ${at ? `lido ${agoOf(at, now)}` : "ainda não lido"}`; }).join("; ")}
+  >
+    {plans.map(({ ai, limit, usage }) => {
+      const { five_hour: short, seven_day: week } = limit;
+      return (
+        <div key={ai} className="grid gap-[0.7rem]">
+          <Room limit={limit} />
+          <Window name="5 horas" fit={short} now={now} />
+          <Window name="Semana" fit={week} now={now} />
+          {week && !week.over ? <Users projects={projects} inside={inside} week={week} /> : null}
+          {usage.failed ? <p role="alert" title={usage.failed} className="flex items-center gap-[0.5rem] text-note text-bad"><Icon name="alert" />O {ai} não respondeu</p> : null}
+          {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : onAsk} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? "Lendo, leva uns 10 segundos" : "Ler agora"}</span></button> : null}
+        </div>
+      );
+    })}
+  </Sheet>
+);

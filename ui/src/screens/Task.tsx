@@ -3,12 +3,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { Failure } from "@/components/Failure";
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
-import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
+import { Sheet } from "@/components/Sheet";
+import { useFocusKept } from "@/components/useFocusBack";
 import { changeOf, isOpen } from "@/lib/acts";
 import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Need, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
 import { decideRest, move, placeOf, saidOf, versionOf } from "@/lib/interview";
-import { requestOf } from "@/lib/request";
+import { KINDS, requestOf } from "@/lib/request";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
@@ -105,10 +106,11 @@ function Progress({ running, stages }: { running: Running; stages: number }) {
   );
 }
 
-const LOOK: Record<string, { icon: IconName; color: string; edge: string }> = {
-  waits: { icon: "bell", color: "text-need", edge: "border-need" }, failed: { icon: "alert", color: "text-bad", edge: "border-bad" }, runs: { icon: "ant", color: "text-hot", edge: "border-frame" },
-  queued: { icon: "leaf", color: "text-soft", edge: "border-frame" }, unplanned: { icon: "minus", color: "text-soft", edge: "border-frame" }, done: { icon: "check", color: "text-soft", edge: "border-frame" }, gone: { icon: "minus", color: "text-soft", edge: "border-frame" },
+const LOOK: Record<ReturnType<typeof stateOfTask>, { icon: IconName; color: string; edge?: string; says: string }> = {
+  waits: { icon: "bell", color: "text-need", edge: "border-need", says: "Tarefa que espera você" }, failed: { icon: "alert", color: "text-bad", edge: "border-bad", says: "Tarefa que falhou" }, runs: { icon: "ant", color: "text-hot", says: "Tarefa rodando" },
+  queued: { icon: "leaf", color: "text-soft", says: "Tarefa na fila" }, unplanned: { icon: "minus", color: "text-soft", says: "Tarefa sem plano" }, done: { icon: "check", color: "text-soft", says: "Tarefa pronta" }, gone: { icon: "minus", color: "text-soft", says: "Tarefa" },
 };
+const GAP = "gap-[calc(0.5rem+0.3rem*var(--air))]";
 
 type Props = {
   land: Land;
@@ -120,15 +122,15 @@ type Props = {
   /** When that list was read. null: it was not, and what the board knows stands in its place. */
   listedAt?: string | null;
   now: Date;
-  /** The person asked for this task: its steps are here too, and it can be closed. */
-  onClose?: () => void;
+  /** The person asked for this task: its steps are here too. */
+  steps?: boolean;
   /** What the person asked for before, and why it could not be read. */
   acts: Act[];
   unread: string | null;
   onAct: (issue: number, deed: Deed) => Promise<Act>;
   /** The person went to GitHub, and may answer there. */
   onAway: () => void;
-  /** Alone on the "Mesa", with room, in place of beside the nest. */
+  /** Alone on the "Mesa", with room, in place of in the sheet. */
   big?: boolean;
   /** Leave it for later: the next one that waits comes in its place. */
   onLater?: () => void;
@@ -140,10 +142,8 @@ type Props = {
   others?: number;
 };
 
-/** The card beside the nest: one task, whole. */
-export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, onClose, onAway, big = false, onLater, onMoved, onDesk, others = 0 }: Props) {
-  const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
-  useFocusBack(onClose ? ref : none);
+/** One task, whole, in the sheet or on the "Mesa". */
+export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, steps = false, onAway, big = false, onLater, onMoved, onDesk, others = 0 }: Props) {
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
   const waits = of(land.waits), shown = useRef(waits), [, draw] = useState(0);
   // What the person reads stays under the pointer: only a click brings another request, also of the same task.
@@ -152,8 +152,8 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   const wait = shown.current, moved = !left ? null : { says: waits ? "O pedido mudou enquanto estava aberto. Este não espera mais você." : "Este pedido não espera mais você.",
     goes: waits ? "Ver o pedido novo" : onMoved ? "Continuar" : "Ver como está", onGo: onMoved ?? (() => { shown.current = waits; setWhole(false); draw((times) => times + 1); }) };
   const failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
-  const running = of(board?.running), opened = onClose && board?.opened?.issue === issue ? board.opened : null;
-  const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
+  const running = of(board?.running), opened = steps && board?.opened?.issue === issue ? board.opened : null;
+  const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge, says } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
   const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title), last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current?.title ?? null }), original = last.current?.original;
@@ -178,13 +178,9 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       {wait && onDesk ? <Quiet onClick={onDesk}>Na mesa</Quiet> : null}
     </>
   );
-  return (
-    <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={ask?.title ?? title} className={`part scroll-thin flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto bg-cave outline-none! ${big ? "h-full px-[2rem] py-[1.2rem]" : `rounded-panel border p-panel shadow-panel ${edge}`}`}>
-      <header className={`flex shrink-0 items-start gap-[0.55rem] ${color}`}>
-        {ask ? <KindLine ask={ask} beside={[big ? land.name : "", wait!.since ? agoOf(wait!.since, now) : "", others > 0 ? `mais ${others} aqui` : ""]} /> : <><Icon name={live?.work ? WORKS[live.work].icon : icon} />
-        <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={underOf(title, original)}>{title}</h2></>}
-        {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
-      </header>
+  const inner = (
+    <>
+      {ask ? null : <h3 className="line-clamp-3 shrink-0 text-lead/[1.25] font-semibold wrap-anywhere" title={underOf(title, original)}>{title}</h3>}
       {/* In a low window these words give their room to the steps, but not a question nor the whole text: then the card scrolls. */}
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : wait && wait.questions.length > 1 ? -1 : undefined}>
         {wait && ask ? (
@@ -212,10 +208,19 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {acting || moved ? <Deeds moved={moved} land={land} lands={lands} issue={issue} state={moved ? "waits" : state} wait={wait} ask={ask} askedAt={asked} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
           : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{ask?.choices.length ? <div className="w-full"><Choices ask={ask} of={{ project: land.index, issue }} picked={null} big={big} tight={tight} held onPick={() => {}} /></div> : null}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
       </div>
-      {!onClose || wait && !whole ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
+      {!steps || wait && !whole ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>
         : stages.length ? <Failure key={issue}><Suspense fallback={<p role="status" className="text-note text-soft">Lendo os passos</p>}><Steps stages={stages} /></Suspense></Failure>
         : state === "gone" || state === "unplanned" || (state === "queued" && acting) ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : state === "queued" ? "Nenhum agente começou esta tarefa ainda." : "Os passos dela não estão guardados."}</p>}
+    </>
+  );
+  const beside = wait ? [wait.since ? agoOf(wait.since, now) : "", others > 0 ? `mais ${others} aqui` : ""] : [];
+  return big ? (
+    <section aria-label={ask?.title ?? title} className={`part scroll-thin flex h-full min-h-0 flex-col overflow-y-auto bg-cave px-[2rem] py-[1.2rem] outline-none! ${GAP}`}>
+      <header className="flex shrink-0 items-start">{ask ? <KindLine ask={ask} beside={[land.name, ...beside]} /> : <p className={`flex items-center gap-[0.55rem] text-note ${color}`}><Icon name={icon} />{says}</p>}</header>
+      {inner}
     </section>
+  ) : (
+    <Sheet title={ask ? KINDS[ask.kind].name : says} icon={ask ? KINDS[ask.kind].icon : live?.work ? WORKS[live.work].icon : icon} look={color} edge={edge} beside={ask ? [ask.time, ...beside].filter(Boolean).join(" · ") : ""} inner={`flex flex-col p-panel ${GAP}`}>{inner}</Sheet>
   );
 }
