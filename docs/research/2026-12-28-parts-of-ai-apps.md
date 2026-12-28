@@ -28,7 +28,7 @@ A biblioteca que já usamos na lista de passos continua onde está.
 
 **O que arrisca.** Quase todas dependem de o programa que faz as tarefas anotar mais coisas, e ele fica fora deste app. O recado é a mais trabalhosa, porque muda como ele conversa
 com o agente. O recado também daria ao app permissão para fazer uma coisa a mais nos seus projetos: falar com quem está trabalhando. Isso muda uma regra, e só vale com o seu sim.
-Uma foto pode mostrar algo particular, então ela não poderia ir para um projeto público.
+Uma foto pode mostrar algo particular, então ela não poderia ir junto de uma resposta que fica pública.
 
 **Quanto custa.** Nenhuma assinatura. As funções 1, 2, 3 e 5 não chamam IA nenhuma. Um recado ou uma foto gasta um pouco do limite, e não sabemos quanto.
 
@@ -40,7 +40,7 @@ Quais dessas funções entram primeiro na janela?
 
 - **Ver a prova antes do sim**: primeiro as funções 1 e 2; você decide vendo o que mudou e o que falhou; a 2 e os pontos da revisão dependem de o programa que faz as tarefas anotar mais
 - **Acompanhar e corrigir no meio**: primeiro as funções 3 e 4; você vê o que falta e corrige o rumo, mas o programa que faz as tarefas muda mais, e o app ganha uma permissão nova
-- **Ensinar com um toque**: primeiro as funções 5 e 6; são simples para você, mas o ganho só aparece depois de muitas entregas
+- **Ensinar com um toque**: primeiro as funções 5 e 6; o ganho da 5 só aparece depois de muitas entregas; a 6 ajuda logo, mas não vale onde a resposta fica pública
 - **As seis, nesta ordem**: tudo entra aos poucos, da primeira à sexta; ocupa os agentes por mais tempo, e a quarta pede a permissão nova
 - **Nenhuma por agora**: não custa nada; antes do sim você continua com o motivo da espera e a frase do agente, ou abre o GitHub
 
@@ -54,7 +54,7 @@ Recomendada: Ver a prova antes do sim. O sim é a parte que só você pode fazer
 - Mostrar a lista do que o agente vai fazer: cada item anotado por ele fica marcado quando termina, embaixo da etapa
 - Mandar um recado a quem está trabalhando: você corrige o rumo sem parar a tarefa, e o cartão diz quando o recado foi lido; muda uma regra do app, com o seu sim
 - Perguntar se a entrega serviu: um toque na tarefa entregue fica guardado neste computador, e a "Gestão" soma
-- Juntar uma foto à ideia ou à resposta: a foto fica neste computador e vai só para o agente da tarefa
+- Juntar uma foto à ideia ou à resposta: a foto fica guardada neste computador e vai só para o agente que lê a ideia ou a resposta
 
 ## Question
 
@@ -117,7 +117,7 @@ The order and the value are our reasoning. **Own code in all six**, for three re
 | 3. The agent's list | The card of the task that runs, under the bar of stages | Queue reads the newest list that the agent wrote with a tool [27]; Plan replaces the list in place [24] | A new optional line in `run.log`. A list is what the agent says, not proof, so it never moves the bar |
 | 4. A message without a stop | The card of the task that runs, in the field that an answer uses | It lists what was sent meanwhile, and lets one take it back [32] | The driver has to keep the session open for messages; Claude reads one after the tool calls that are under way [33]. A new command in `docs/driver.md`, perhaps with a new version. **It changes hard rule 2 of `AGENTS.md`**, which lets the window leave the driver only a stop or an answer, and an answer goes to a run that waits (`docs/driver.md`). A change to the rules waits for the owner's yes (`docs/workflow.md`, Merge) |
 | 5. Was it useful | The card of the delivered task; the sum in "Gestão" | Two callbacks and a title, nothing more [36] | A file of our own, on this computer. It serves #43, where for idea, plan and look only the person can judge (`docs/research/2026-12-28-skill-for-each-phase.md`) |
-| 6. A picture | The field for an idea, and the one for an answer | Preview, progress and removal [9] | Claude takes pictures in a message [33], but an answer of the standard has only `text`. An idea goes to no agent yet. On a task without a run the answer is a public comment, so there it cannot be offered |
+| 6. A picture | The field for an idea, and the one for an answer | Preview, progress and removal [9] | Claude takes pictures in a message [33], but an answer of the standard has only `text` (`docs/driver.md`). Agents already read the ideas that wait, as text, with `ideas` of `ant_farm/dev_control.py` (`docs/data-sources.md`, "The ideas"): that command and the file of the ideas would have to carry the picture, or say where it lies. On a task without a run the answer is a public comment, so there it cannot be offered |
 
 What each costs in memory was not measured. 1 to 5 are lines of text in a card that is there; a picture is the only heavy one, and `docs/driver.md` already limits those of a request to 4 MB each.
 
@@ -158,7 +158,7 @@ These come from the files of this session and of this repository. The list of op
 - Both are read-only, call no AI, and need no change that an older side would misread: a new optional field takes no new version (`docs/driver.md`).
 - Half of 1 needs no driver: GitHub knows the files, the lines and the checks. What the review found, and all of 2, need a driver that writes more, so 2 begins with a look at whether it can.
 
-Then 3 to 6, in their order. 4 is the largest: it needs the owner's yes for a change of hard rule 2, and begins with a look at how the driver talks with its agent; if that turns out hard, 5 can go before it. 6 comes last: it is of use only where an agent reads the picture.
+Then 3 to 6, in their order. 4 is the largest: it needs the owner's yes for a change of hard rule 2, and begins with a look at how the driver talks with its agent; if that turns out hard, 5 can go before it. 6 comes last, though it helps from the first picture: it is the only heavy one, it changes two ways to the agent (the ideas and the answer), and it cannot go with an answer that is a public comment. For ideas alone it needs no driver, so that half could come sooner.
 
 **Libraries:** keep assistant-ui for the steps, where it is loaded on demand, and add none. The patterns of shadcn/ui are worth reading as drawings: what a line says while it runs, when it failed, when it was denied [28].
 What would change this: a real conversation with an agent inside the window. Then the message list and the queue of assistant-ui are the first to try, because its weight is already paid (`docs/decisions.md`, "ready parts instead of our own").
