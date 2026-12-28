@@ -1,11 +1,8 @@
 /** What lies in a nest seen by its parts: the leaves outside, the cut pieces, and the fungus garden of each chamber. */
 import { chance, clamp, lerp, sheet, TAU, type Pen, type Point } from "./math.ts";
-import { INSIDE } from "./soils.ts";
+import { GARDEN, INSIDE } from "./soils.ts";
 
-/** The greens of leaves. Each task has one, on the ground, on the way and in its chamber; it is a help, and never says a state. */
-const GREENS = ["166,196,104", "118,186,140", "206,204,104", "132,176,178", "190,214,150", "142,168,84", "110,196,112"];
-const GREENS_ON_PALE = ["98,130,52", "44,118,78", "128,118,20", "52,108,112", "106,136,60", "84,104,34", "38,124,46"];
-export const greenOf = (id: number, light: boolean) => (light ? GREENS_ON_PALE : GREENS)[id % GREENS.length];
+export const greenOf = (id: number, light: boolean) => (light ? GARDEN.deep : GARDEN.greens)[id % GARDEN.greens.length];
 
 // ---------------------------------------------------------------- a leaf on the ground
 /** 60 long, from its stem at 0 to its tip at the right. */
@@ -46,10 +43,9 @@ const HEAP: [x: number, y: number, r: number, turn: number][] = [[0, 0, 6.6, 0.2
 /** Cut out in one round bite: a bow, and the bay of the bite before. */
 const PIECE = new Path2D("M-1 .35C-1.05-.55-.35-1.1 .35-1C1-.85 1.2-.1 .95 .55C.5 .25-.45 .3-1 .35Z"), VEIN = new Path2D("M-.75 .15Q0-.15 .8-.6M-.15 0L-.35-.7M.3-.22L.3-.8");
 const mix = (a: string, b: string, k: number) => { const [p, q] = [a, b].map((s) => s.split(",").map(Number)); return p.map((v, i) => Math.round(lerp(v, q[i], k))).join(); };
-const PULP = "236,228,208";
 /** `much`: how much of the leaf is there. `chewed`: 0 fresh pieces, 1 one pale ball. The middle of its foot is on x, y. */
 export function drawPile(c: Pen, x: number, y: number, size: number, much: number, chewed: number, green: string, alpha = 1): void {
-  const count = Math.max(1, Math.round(much * HEAP.length)), close = clamp(chewed * 1.15 - 0.15, 0, 1), color = mix(green, PULP, clamp(chewed * 1.2, 0, 0.9)), place = c.getTransform();
+  const count = Math.max(1, Math.round(much * HEAP.length)), close = clamp(chewed * 1.15 - 0.15, 0, 1), color = mix(green, GARDEN.pulp, clamp(chewed * 1.2, 0, 0.9)), place = c.getTransform();
   c.globalAlpha = alpha;
   c.translate(x, y - 6.4 * size); c.scale(size, size);
   for (let i = count - 1; i >= 0; i--) {
@@ -57,7 +53,7 @@ export function drawPile(c: Pen, x: number, y: number, size: number, much: numbe
     c.translate(px * (1 - close * 0.52), py * (1 - close * 0.46) + close * 1.5); c.rotate(turn); c.scale(R, R);
     c.strokeStyle = INSIDE.cut; c.lineWidth = 2 / R; c.stroke(PIECE);
     c.fillStyle = `rgb(${color})`; c.fill(PIECE);
-    if (close < 0.7) { c.strokeStyle = `rgba(26,16,10,${0.55 * (1 - close)})`; c.lineWidth = 0.9 / R; c.stroke(VEIN); }
+    if (close < 0.7) { c.strokeStyle = `rgba(${GARDEN.vein},${0.55 * (1 - close)})`; c.lineWidth = 0.9 / R; c.stroke(VEIN); }
     c.setTransform(at);
   }
   c.setTransform(place);
@@ -94,11 +90,11 @@ export function paintGarden(size: Size, delivered: number, recent: number, seed:
     body.bezierCurveTo(p[0] + dx * 0.12 + dy * out, p[1] + dy * 0.12 - dx * out, q[0] - dx * 0.12 + dy * out, q[1] - dy * 0.12 - dx * out, q[0], q[1]);
   }
   body.closePath();
-  c.strokeStyle = "rgba(255,250,236,.55)"; c.lineWidth = 0.7; c.beginPath();
+  c.strokeStyle = `rgba(${GARDEN.fuzz},.55)`; c.lineWidth = 0.7; c.beginPath();
   for (let i = 0; i < size.half * 2.4; i++) { const u = next() * 1.9 - 0.95, [x, y] = top(u), a = -Math.PI / 2 + u * 1.1 + (next() - 0.5) * 0.9, l = 4 + next() * 3.4; c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); }
   c.stroke();
   const flesh = c.createLinearGradient(0, -size.height, 0, 0);
-  for (const [at, color] of [[0, "#dfe3c2"], [0.35, "#efe6cd"], [0.7, "#dcc8a0"], [1, "#a98a5f"]] as const) flesh.addColorStop(at, color);
+  GARDEN.flesh.forEach((color, i) => flesh.addColorStop(i / 3, color));
   c.strokeStyle = INSIDE.cut; c.lineWidth = 2.4; c.stroke(body);
   c.fillStyle = flesh; c.fill(body);
   c.save(); c.clip(body);
@@ -106,11 +102,11 @@ export function paintGarden(size: Size, delivered: number, recent: number, seed:
   for (let row = 0; row * gap * 0.82 < size.height * 1.1; row++) for (let x = -size.half - gap; x < size.half + gap; x += gap) {
     const X = x + (row % 2) * gap * 0.5 + (next() - 0.5) * gap * 0.55, Y = -3 - row * gap * 0.82 + (next() - 0.5) * gap * 0.5, r = gap * (0.13 + next() ** 1.4 * 0.27), long = 1 + next() * 0.9, turn = (next() - 0.5) * 1.6 + X / size.half, leaf = next();
     if (leaf < 0.3 && -Y > size.height * 0.5) { // what was brought last is still green
-      c.fillStyle = `rgba(${GREENS_ON_PALE[Math.floor(next() * 5)]},.75)`; c.beginPath(); c.ellipse(X, Y, r * 1.3, r * 0.8, turn, 0, TAU); c.fill();
+      c.fillStyle = `rgba(${GARDEN.deep[Math.floor(next() * 5)]},.75)`; c.beginPath(); c.ellipse(X, Y, r * 1.3, r * 0.8, turn, 0, TAU); c.fill();
       continue;
     }
-    c.fillStyle = "rgba(255,253,242,.6)"; c.beginPath(); c.ellipse(X + 0.7, Y + 1, r * long + 0.9, r + 0.9, turn, 0, TAU); c.fill();
-    c.fillStyle = "#4a321d"; c.beginPath(); c.ellipse(X, Y, r * long, r, turn, 0, TAU); c.fill();
+    c.fillStyle = `rgba(${GARDEN.fuzz},.6)`; c.beginPath(); c.ellipse(X + 0.7, Y + 1, r * long + 0.9, r + 0.9, turn, 0, TAU); c.fill();
+    c.fillStyle = GARDEN.hole; c.beginPath(); c.ellipse(X, Y, r * long, r, turn, 0, TAU); c.fill();
   }
   c.restore();
   const fresh = Math.min(recent, NEWEST);
@@ -121,6 +117,6 @@ export function paintGarden(size: Size, delivered: number, recent: number, seed:
 export function drawGrain(c: Pen, x: number, y: number, fresh: number, glow = 0): void {
   const r = lerp(2.7, 3.3, fresh) + glow * 1.6;
   if (fresh) { c.fillStyle = `rgba(${INSIDE.hot},${0.28 + glow * 0.3})`; c.beginPath(); c.arc(x, y, r + 2.4 + glow * 9, 0, TAU); c.fill(); }
-  c.fillStyle = fresh ? "#fff6dc" : "#e9d9ae"; c.strokeStyle = "rgba(60,38,20,.85)"; c.lineWidth = 0.9;
+  c.fillStyle = fresh ? GARDEN.fresh : GARDEN.grain; c.strokeStyle = GARDEN.rim; c.lineWidth = 0.9;
   c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke();
 }

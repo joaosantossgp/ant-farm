@@ -106,11 +106,11 @@ export class Ant extends Goer {
   get stand(): Stand { return this.road.at(this.d, this.lane, this.reach * 0.6); }
   get onGround(): boolean { return this.way !== "under" && this.d < this.road.onGround(20); }
   /** At its place in the chamber, or at the door of it. */
-  get arrived(): boolean { return this.way === "under" && this.d >= (this.duty === "soldier" ? this.road.door[0] - 2 : this.road.floor[0]); }
+  get arrived(): boolean { return this.duty === "soldier" ? this.way === "under" && this.d >= this.road.door[0] - 2 : this.inRoom; }
   /** In its chamber, past the door. */
   get inRoom(): boolean { return this.way !== "deep" && this.d > this.road.door[1] + 6; }
   /** At its own pile, where the garden does not hide it. */
-  get inFront(): boolean { return this.inRoom && this.job !== null && !this.retires && Math.abs(this.d - this.#pile()) < 6 + this.#arm; }
+  get inFront(): boolean { return this.inRoom && this.job !== null && !this.retires && Math.abs(this.d - this.#pile()) < 6 + this.#arm * 1.3; }
   /** From its feet to its jaws, in the chamber. */
   get #arm(): number { return JAWS * this.#whole * this.own; }
 
@@ -129,7 +129,7 @@ export class Ant extends Goer {
   #throat(deep: number): number { let d = this.road.onGround(-deep); while (d < this.road.length && Math.abs(this.road.at(d, 1, 8).roll) < 0.95) d += 6; return d; }
   /** The place of its pile, and where it stands to work there: on the side of the garden, or where it comes from. */
   #pile(): number { return this.road.onFloor(SPOTS[this.job!.spot % SPOTS.length] * this.home.room.half * this.home.ways.ground.side); }
-  #beside(): number { const pile = this.#pile(), middle = this.road.onFloor(0); return pile + Math.sign(middle - pile) * this.#arm; }
+  #beside(): number { const pile = this.#pile(), middle = this.road.onFloor(0); return pile + Math.sign(middle - pile) * this.#arm * (this.duty === "caller" ? 1.3 : 1); }
   /** At the edge of a leaf, a little apart from the others there. */
   #atLeaf(job: Job): number { return this.road.onGround(job.at - 30 + (1 - job.left) * 40 - 26 * this.size - this.index * 22); }
 
@@ -162,7 +162,7 @@ export class Ant extends Goer {
       return { to: this.#pile() - this.#arm, pace: WORKS, rest: 1, bow: 0.7, done: () => { this.load = 0; job.pile = Math.min(1, job.pile + this.#taken); this.#taken = 0; } };
     }
     if (duty === "soldier") { const { door } = this.road, out = this.#errand?.to === door[1]; return { to: door[+!out] , pace: this.#errand ? SLOW : CLIMBS, rest: out ? 8 + next() * 6 : 1 + next() * 2, bow: 0 }; }
-    if (duty === "caller") return { to: this.#beside(), pace: CLIMBS, rest: Infinity, bow: -0.55 };
+    if (duty === "caller") return { to: this.#beside(), pace: CLIMBS, rest: Infinity, bow: -0.4 };
     if (job.leaf.state !== "done") return { to: this.#beside() + (next() - 0.5) * 7, pace: this.#errand ? SLOW : CLIMBS, rest: 3 + next() * 4, bow: 1.3 };
     // let in: it takes the ball to the garden, and there it is a grain
     if (!this.load) return { to: this.#beside(), pace: CLIMBS, rest: 0.9, bow: 1.2, done: () => { if (job.pile > 0.97) { this.load = 0.9; job.pile = 0; } } };
@@ -233,7 +233,7 @@ export class Ant extends Goer {
     }
     this.phase = share;
     this.still = moves && duty === "carrier" ? 0 : 1;
-    this.bow = duty === "caller" ? -0.55 : duty === "gardener" ? 1.1 : duty === "scout" ? 0.8 : 0;
+    this.bow = duty === "caller" ? -0.4 : duty === "gardener" ? 1.1 : duty === "scout" ? 0.8 : 0;
   }
   #atLeafFor(job: Job): number { return this.home.ways.ground.onGround(job.at - 40); }
 }
@@ -342,7 +342,8 @@ export class Colony {
     for (const a of tells) for (const b of this.ants) {
       if (b.met.has(a) || b === a || b.retires || !(a.duty === "lookout" ? b.duty === "scout" || (b.duty === "carrier" && b.index === 0) : b.duty === "carrier" && b.job === a.job && b.index === 0)) continue;
       const p = a.stand, q = b.stand;
-      if (Math.hypot(p.x - q.x, p.y - q.y) > (a.reach + b.reach) * 1.15) continue;
+      // not while one of them goes over to the other wall: it would stand there on edge
+      if (Math.abs(p.roll) < 0.9 || Math.abs(q.roll) < 0.9 || Math.hypot(p.x - q.x, p.y - q.y) > (a.reach + b.reach) * 1.15) continue;
       b.met.add(a);
       a.greets = b.greets = GREETS;
     }

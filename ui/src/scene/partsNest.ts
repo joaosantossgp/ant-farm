@@ -10,7 +10,7 @@ import { glow, outline, shine, surface } from "./nestGround.ts";
 import type { NestPlan } from "./nestPlaces.ts";
 import { waysOf, type Stand } from "./road.ts";
 import { drawSign } from "./signs.ts";
-import { caveOf, coatOf, INSIDE, tones } from "./soils.ts";
+import { caveOf, coatOf, GARDEN, INSIDE, tones } from "./soils.ts";
 import type { Leaf, Look, Margin, Part, PartsEvents, Soil } from "./types.ts";
 import { Path, Walker } from "./walk.ts";
 
@@ -79,11 +79,11 @@ export class PartsNest {
     const key = JSON.stringify([this.#width, this.#height, this.#scale, planHeight, soil, light, rooms]);
     if (key === this.#key) return void (this.#dug && this.#live(true));
     this.#key = key;
-    const before = this.#dug?.plan, half = parts.length <= 4 ? 118 : parts.length <= 8 ? 88 : 70;
+    const before = this.#fresh ? undefined : this.#dug?.plan, half = parts.length <= 4 ? 118 : parts.length <= 8 ? 88 : 70;
     this.#helper.ask("nest", "nest", { rooms, planWidth: this.#width, planHeight, before, big: { half, wide: 1.36, below: this.#height - planHeight + 90, under: 27 }, width: this.#width, height: this.#height, scale: this.#scale, soil, light, states: {} }, ({ plan, picture }) => {
       if (key !== this.#key) return picture.close();
       const old = this.#dug, dir = plan.mouth < this.#width / 2 ? 1 : -1, far = FIRST + PITCH * LYING, same = old && old.dir === dir && old.plan.mouth === plan.mouth;
-      this.colony.whole = clamp(plan.rooms[0].half * 0.0068, 0.38, 0.6);
+      this.colony.whole = clamp(plan.rooms[0].half * 0.0062, 0.4, 0.5);
       const halls = plan.rooms.map((room): Hall => {
         const part = parts[room.id]?.id ?? null, had = same && old.halls.find((h) => h.home.room.x === room.x && h.home.room.y === room.y && h.home.part === part);
         if (had) return had;
@@ -203,7 +203,7 @@ export class PartsNest {
     c.beginPath();
     for (const [x, y] of crumbs) { c.moveTo(x + 2, y); c.arc(x, y, over ? 2.4 : 1.5, 0, 7); }
     if (job.left > 0.03) for (let d = from; d < road.onGround(FIRST - 40); d += 17) { const p = road.at(d, 1, 6); c.moveTo(p.x + 2, p.y - 2); c.arc(p.x, p.y - 2, over ? 2.4 : 1.5, 0, 7); }
-    if (light) { c.strokeStyle = "rgba(26,16,10,.5)"; c.lineWidth = 0.7; c.stroke(); }
+    if (light) { c.strokeStyle = `rgba(${GARDEN.vein},.5)`; c.lineWidth = 0.7; c.stroke(); }
     c.fill();
   }
   /** A chamber from the back to the front: who passes behind the garden, the garden and who lives on it, the piles and who works at them. */
@@ -227,14 +227,16 @@ export class PartsNest {
       if (state === "runs" || state === "done" || over) shine(c, this.#lamp, x, y - 8, over ? 40 : 30, over ? 1 : 0.7, light);
       if (state === "waits") shine(c, this.#call, x, y - 8, 46, 1, light);
       drawPile(c, x, y, 1, Math.max(job.pile, marks ? 0.15 : 0), job.chewed, greenOf(job.leaf.id, false), state === "failed" ? 0.6 : 1);
-      if (marks) {
-        const T = tones("dark"), Y = y - 36, color = state === "waits" ? T.need : T.failed;
-        c.fillStyle = state === "waits" ? color : T.plate; c.strokeStyle = state === "waits" ? T.plate : color; c.lineWidth = 1.4;
-        c.beginPath(); c.arc(x, Y, 10.5, 0, 7); c.fill(); c.stroke();
-        drawSign(c, state === "waits" ? "bell" : "alert", x - 7, Y - 7, 14, state === "waits" ? T.onNeed : color);
-      }
     }
     for (const { ant, stand } of here) if (ant.inFront) this.#ant(ant, stand, cave, light);
+    for (const job of mine) {
+      const { state } = job.leaf;
+      if (state !== "waits" && state !== "failed") continue;
+      const { x, y } = this.#heap(job), T = tones("dark"), Y = y - 45, color = state === "waits" ? T.need : T.failed;
+      c.fillStyle = state === "waits" ? color : T.plate; c.strokeStyle = state === "waits" ? T.plate : color; c.lineWidth = 1.4;
+      c.beginPath(); c.arc(x, Y, 10.5, 0, 7); c.fill(); c.stroke();
+      drawSign(c, state === "waits" ? "bell" : "alert", x - 7, Y - 7, 14, state === "waits" ? T.onNeed : color);
+    }
   }
   /** The leaves on the ground, in their order. */
   #outside(jobs: Job[], light: boolean, back: string): void {
