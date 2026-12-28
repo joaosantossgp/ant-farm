@@ -109,12 +109,17 @@ function sessionOf(_: string, number: string, kind: string, facts: string): stri
 }
 
 /** What Python writes in English about a task that cannot start or that stopped, and about what it could not read, in
- * ant_farm/board.py and ant_farm/land.py, and what the driver itself writes in the log of a run. */
+ * ant_farm/board.py and ant_farm/land.py, and what the driver itself writes in the log of a run and at the end of a queue. */
 const REASONS: [RegExp, string | ((...found: string[]) => string)][] = [
   [/^Session (\d+) ended \((.+?)\): (.*)$/, sessionOf],
   [/^green: PR #(\d+) is ready and waits for the owner$/, "A entrega $1 está pronta e espera você"],
   [/^green: PR #(\d+) is ready and waits for the owner: (.+)$/s, (_, pr, why) => `A entrega ${pr} está pronta e espera você. ${stopsOf(why, true)}`],
   [/^stopped at stage (\d+): (.+)$/s, (_, stage, why) => `Parou na etapa ${stage}${stopOf(why) ? `. ${stopOf(why)}` : `: ${why}`}`],
+  [/^stopped: (.+)$/s, (_, why) => stopOf(why) || `Parou: ${why}`],
+  [/^nothing can start$/, "Nada podia começar"],
+  [/^nothing can start: 1 issue waits? for the owner$/, "Nada podia começar, 1 tarefa esperava você"],
+  [/^nothing can start: (\d+) issues wait for the owner$/, "Nada podia começar, $1 tarefas esperavam você"],
+  [/^nothing can start: (.+)$/s, "Nada podia começar: $1"],
   [/^refused: (\d+)% of the 5-hour Claude quota is used.*$/, "Não começou: $1% do limite de 5 horas já foi usado"],
   [/^refused: (\d+)% of the 7-day Claude quota is used.*$/, "Não começou: $1% do limite da semana já foi usado"],
   [/^waits for you$/, "Espera você"],
@@ -197,6 +202,23 @@ export const UNKNOWN_STOP = "O motivo está no texto todo";
  * the person lets the work in by it. */
 export function stopsOf(why: string, held = false): string {
   return held ? why.split("; ").map((part) => stopOf(part) || part).join(". ") : stopOf(why) || UNKNOWN_STOP;
+}
+
+/** How something ended, to go on inside a sentence. What no rule knows stays as it came. */
+function endOf(why: string): string {
+  const said = whyOf(why), words = said === why ? stopOf(why) : said;
+  return words ? words[0].toLowerCase() + words.slice(1) : why;
+}
+/** How the last queue of the driver ended, and the last run: a sentence each. None in a project without a driver. */
+export function endsOf(land: Land, { queue_end: queue, last_run: last, delivered }: Board, now: Date): string[] {
+  if (land.driver === "none") return [];
+  // Not in REASONS: in the log of a run a line that begins with "merged" can be about something else.
+  const result = last && (last.result === "merged" ? "foi entregue" : /^merged\b/.test(last.result) ? "foi entregue, mas não pelo executor" : endOf(last.result));
+  return [
+    queue ? `A última fila terminou ${agoOf(queue.at, now)}${queue.why ? `: ${endOf(queue.why)}` : ", sem dizer por quê"}` : "Não se sabe como a última fila terminou",
+    last ? `A última tarefa, “${titleOf({ issue: last.issue, title: last.title || null })}”, rodou ${last.minutes < 1 ? "menos de 1 min" : minutesOf(last.minutes)}${result ? `: ${result}` : ", sem dizer como terminou"}`
+      : delivered ? "Nenhuma tarefa terminada no histórico ainda" : "Não se sabe o que rodou por último: o histórico não foi lido",
+  ];
 }
 
 /** The stages, by the words the drivers of today use for them. */
