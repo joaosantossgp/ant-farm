@@ -7,6 +7,8 @@ by `test_kit.py` and `test_scene.py`.
   of the window on its page. Fixtures are written in the test and every value is invented.
 - `test_land.py`: projects without a driver, every project at once, and that the invented example of
   the page has the same shape as the real answer. `Demo` in `test_records.py` gives it a project folder.
+- `test_tasks.py`: every task of a project in its group, its text, and what the AI says of its own limit. GitHub and the
+  program of the AI are stand-ins.
 - `test_dev.py`: picks, queue and the agents' command, with a stand-in for the window. Derive a
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `test_acts.py`: what a click does. GitHub is a stand-in, `GitHub`; the driver is a real process that the test writes. Derive

@@ -6,13 +6,14 @@ import re
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from ant_farm import github, records
 
 GITHUB_EVERY_S = 5 * 60
-_turns: deque[Project] = deque()  # whose GitHub is read next: never two at once
+_turns: deque[Callable[[], None]] = deque()  # the boards and the lists that are read from GitHub next, one at a time
 _asking = threading.Condition()
 
 
@@ -26,19 +27,23 @@ class Project:
         self.reading = False
         self.order: list[int] = []  # what the person put first, in the window's own order
         self._asked = float("-inf")
+        self.listed: dict | None = None  # {"at", "open", "done"}, the last lists of tasks that were read; "done" None: not yet
+        self.unlisted: dict | None = None  # as `failed`, of that list
+        self.listing = False
+        self._list_asked = float("-inf")
         self._quotas: tuple[float, list] | None = None  # when `_logs` looked, and what it found
 
     def look_at_github(self, now: bool = False) -> None:
         """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
-        the front. At worst it waits for the one being read, whose three calls take up to `github.CALL_S` each: a minute.
-        The others wait as long for each one before them. Without a network each call fails at once."""
+        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
+        and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
         with _asking:
-            if now and self in _turns:
-                _turns.remove(self)
+            if now and self._fetch in _turns:
+                _turns.remove(self._fetch)
             elif self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
                 return
             self.reading, self._asked = True, time.monotonic()
-            _turns.insert(0 if now else len(_turns), self)
+            _turns.insert(0 if now else len(_turns), self._fetch)
             _asking.notify()
 
     def _fetch(self) -> None:
@@ -56,6 +61,72 @@ class Project:
             self.failed = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
         finally:
             self.reading = False
+
+    def look_at_tasks(self, now: bool = False) -> None:
+        """Read every task of GitHub in the background, only while the person has the list open, and before what waits for
+        its turn. `now`: the person asked for it."""
+        with _asking:
+            if self.listing or not now and time.monotonic() - self._list_asked < GITHUB_EVERY_S:
+                return
+            self.listing, self._list_asked = True, time.monotonic()
+            _turns.appendleft(self._list)
+            _asking.notify()
+
+    def _list(self) -> None:
+        try:
+            at, found = datetime.now().astimezone(), github.opened(self.config)
+            self.listed = {"at": at, "open": found, "done": self.listed and self.listed["done"], "done_at": self.listed and self.listed["done_at"]}  # shown while the longer one is read
+            self.listed, self.unlisted = self.listed | {"done": github.finished(self.config), "done_at": at}, None
+        except Exception as exc:
+            self.unlisted = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
+        finally:
+            self.listing = False
+
+    def tasks(self) -> dict:
+        """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the
+        ones that can start in front, `unplanned` and `done`. Before GitHub gave the whole list, only what the board knows."""
+        gh, listed, labels = self.github, self.listed, self.config["labels"]
+        lock, kept, bad, unlisted = self._saved_runs()
+        unread = unlisted or self.folder and not self.folder.is_dir()
+        (kept, over), active = _split(kept, gh), _running(lock)
+        over = {run["issue"] for run in over}
+        rows: dict[int, dict] = {}
+        opened = {issue["issue"]: issue for issue in listed["open"]} if listed else {}
+
+        def add(group: str, issue: dict, at: datetime | None = None, why: str | None = None) -> None:
+            known = opened.get(issue["issue"], issue)
+            rows.setdefault(issue["issue"], {"issue": issue["issue"], "title": known["title"], "group": group, "why": why,
+                                             "at": at if group in ("waits", "runs") else known.get("at")})
+
+        look = gh
+        if listed:
+            since = {issue["issue"]: issue["since"] for issue in gh["waiting"]} if gh else {}
+            look = (gh or {"issues": {}, "prs": {}, "closing": {}, "branches": {}}) | {
+                "ready": [issue for issue in listed["open"] if labels["ready"] in issue["labels"]],
+                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "outsider": None}
+                            for issue in listed["open"] if labels["waits"] in issue["labels"]]}
+        if active:
+            add("runs", {"issue": active, "title": _titles([], kept, look).get(active)})
+        for need in self._needs(kept, look, active):
+            add("waits", need, need["since"])
+        # Without the saved runs, or a first look at GitHub, nobody knows whether something was started for a task already.
+        doubt = "the records were not read" if unread else "?" if gh is None else None
+        queue = [item | {"why": item["why"] or doubt} for item in self._next(kept, look, active)]
+        goals = {number for number, issue in opened.items() if issue["parent"] or labels["goal"] in issue["labels"]} - rows.keys()
+        for item in sorted(queue, key=lambda item: item["why"] is not None):
+            if item["issue"] not in goals:
+                add("queue", item, why=item["why"])
+        for issue in opened.values():
+            if issue["issue"] in bad:
+                add("queue", issue, why="the records were not read")
+            elif issue["issue"] not in goals | over and labels["ready"] not in issue["labels"]:
+                add("unplanned", issue)  # one with a plan that is in no group got ready after the list was read
+        for issue in listed and listed["done"] or ():
+            if labels["goal"] not in issue["labels"]:
+                add("done", issue)
+        return {"at": listed and listed["at"], "failed": self.unlisted and self.unlisted["at"],
+                "why": self.unlisted and self.unlisted["why"], "reading": self.listing, "goals": len(goals) if listed else None, "done": listed and listed["done_at"],
+                "tasks": list(rows.values())}
 
     def _ledger(self) -> tuple[list[dict], list[int]]:
         return ([], []) if self.folder is None else self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
@@ -317,8 +388,8 @@ def _take_turns() -> None:
     while True:
         with _asking:
             _asking.wait_for(lambda: _turns)
-            project = _turns.popleft()
-        project._fetch()
+            look = _turns.popleft()
+        look()
 
 
 threading.Thread(target=_take_turns, daemon=True).start()

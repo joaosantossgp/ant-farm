@@ -75,9 +75,9 @@ function Row({ land, now, starred, most, onStar }: ItemProps) {
       <Count value={land.queued} />
       <span className={`truncate pl-[0.9rem] ${land.next ? "text-soft" : "text-faint"}`} title={nextOf(land)}>{nextOf(land)}</span>
       <span className="truncate text-soft">{lastOf(land, now)}</span>
-      <span className="flex items-center justify-end gap-[0.6rem]" title={shareBasis(land)}>
+      <span className="flex items-center justify-end gap-[0.6rem]" title={share === null && land.driver === "none" ? undefined : shareBasis(land)}>
         {used ? <span className="flex w-[3rem] justify-end"><i className="h-[2px] bg-line" style={{ width: `${(used / most) * 100}%` }} /></span> : null}
-        <span className={`tabular-nums ${used ? "" : "text-faint"}`}>{share ?? "sem conta"}</span>
+        <span className={`tabular-nums ${used ? "" : "text-faint"}`}>{share ?? (land.driver === "none" ? "" : "não medido")}</span>
       </span>
     </>
   );

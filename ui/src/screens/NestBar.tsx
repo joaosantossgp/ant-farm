@@ -2,13 +2,15 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { Icon, type IconName } from "@/components/Icon";
 import { Bar, BarButton } from "@/components/OutlineButton";
-import type { Board, Fit, Land, Lands } from "@/lib/bridge";
-import { agoOf, whyOf } from "@/lib/projects";
+import type { Board, Land, Lands } from "@/lib/bridge";
+import { agoOf, percentOf, whyOf } from "@/lib/projects";
 
-export type PanelName = "queue" | "delivered" | "limit";
+import { renewsOf, Room } from "./Limits";
+
+export type PanelName = "tasks" | "queue" | "delivered" | "limit";
 
 const BUTTONS: { name: PanelName; words: string; icon: IconName }[] = [
-  { name: "queue", words: "Fila", icon: "leaf" }, { name: "delivered", words: "Entregas", icon: "history" }, { name: "limit", words: "Limite", icon: "coins" },
+  { name: "tasks", words: "Tarefas", icon: "rows" }, { name: "queue", words: "Fila", icon: "leaf" }, { name: "delivered", words: "Entregas", icon: "history" }, { name: "limit", words: "Limite", icon: "coins" },
 ];
 
 function Panel({ title, beside = "", children }: { title: string; beside?: string; children: ReactNode }) {
@@ -59,12 +61,6 @@ function Delivered({ board, now, onTask }: { board: Board | null; now: Date; onT
   );
 }
 
-const percent = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : `${Math.round(share * 100)}%`);
-function Room({ fit }: { fit: Fit }) {
-  if (!fit.fits) return <p className="text-soft">Ainda não dá para dizer quantas tarefas cabem</p>;
-  const [few, many] = fit.fits;
-  return <p>{many === 0 ? "Não cabe mais nenhuma tarefa" : few === many ? (few === 1 ? "Cabe cerca de 1 tarefa" : `Cabem cerca de ${few} tarefas`) : `Cabem de ${few} a ${many} tarefas`}<span className="block text-note text-soft">pela conta de {fit.tasks} {fit.tasks === 1 ? "passada" : "passadas"}, de todos os projetos</span></p>;
-}
 function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: Date }) {
   const { five_hour: short, seven_day: week } = limit, own = land.spent.week_share;
   if (!week) return <Panel title="Limite da semana"><Empty>Nenhuma leitura do limite ainda</Empty></Panel>;
@@ -72,7 +68,7 @@ function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: D
   if (week.over) return <Panel title="Limite da semana" beside={beside}><Empty>A semana virou depois da última leitura: não dá para saber quanto foi usado</Empty></Panel>;
   const mine = own === null ? null : Math.min(own, week.share), rest = week.share - (mine ?? 0);
   const row = (mark: string, name: string, share: number | null) => (
-    <p className="flex min-h-[2.2rem] items-center gap-[0.7rem]"><i className={`h-[0.8rem] w-[0.8rem] rounded-full border border-edge ${mark}`} /><span className="min-w-0 flex-1 truncate">{name}</span><span className="text-soft tabular-nums">{share === null ? "sem conta" : percent(share)}</span></p>
+    <p className="flex min-h-[2.2rem] items-center gap-[0.7rem]"><i className={`h-[0.8rem] w-[0.8rem] rounded-full border border-edge ${mark}`} /><span className="min-w-0 flex-1 truncate">{name}</span><span className="text-soft tabular-nums">{share === null ? "não medido" : percentOf(share)}</span></p>
   );
   return (
     <Panel title="Limite da semana" beside={beside}>
@@ -82,9 +78,10 @@ function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: D
       {row("bg-hot", mine === null ? land.name : `${land.name}, cerca de`, mine)}
       {row("bg-faint", mine === null ? "Usado por todos" : "Os outros", rest)}
       {row("", "Livre", Math.max(0, 1 - week.share))}
+      <p className="text-note text-soft">{renewsOf(week, now)}</p>
       <hr className="my-[0.6rem] border-rule" />
       <Room fit={week} />
-      <p className="mt-[0.6rem] text-soft">{!short ? "O limite de 5 horas não foi lido" : short.over ? "O limite de 5 horas virou depois da última leitura" : `Do limite de 5 horas, ${percent(short.share)} usado`}</p>
+      <p className="mt-[0.6rem] text-soft">{!short ? "O limite de 5 horas não foi lido" : short.over ? "O limite de 5 horas virou depois da última leitura" : `Do limite de 5 horas, ${percentOf(short.share)} usado, ${renewsOf(short, now)}`}</p>
     </Panel>
   );
 }
@@ -100,7 +97,8 @@ type Props = {
   onSearch: () => void;
 };
 
-/** What there is to see in a project, at the foot of its nest, and the panel that each button opens over it. */
+/** What there is to see in a project, at the foot of its nest, and the panel that each button opens over it. The one of all the
+ * tasks is `AllTasks`: it is larger, and stays beside the nest. */
 export function NestBar({ land, board, limit, now, open, onOpen, onTask, onSearch }: Props) {
   const holder = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { // over its button
@@ -111,11 +109,11 @@ export function NestBar({ land, board, limit, now, open, onOpen, onTask, onSearc
     <div ref={holder} className="absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "queue" ? <Queue land={land} board={board} onTask={onTask} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "queue" ? <Queue land={land} board={board} onTask={onTask} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">
-        {BUTTONS.map(({ name, words, icon }) => <BarButton key={name} icon={icon} aria-expanded={open === name} onClick={() => onOpen(open === name ? null : name)}>{words}{name === "queue" && land.queued ? <b className="font-semibold tabular-nums">{land.queued}</b> : null}</BarButton>)}
+        {BUTTONS.filter(({ name }) => name !== "limit" || land.driver !== "none").map(({ name, words, icon }) => <BarButton key={name} icon={icon} aria-expanded={open === name} onClick={() => onOpen(open === name ? null : name)}>{words}{name === "queue" && land.queued ? <b className="font-semibold tabular-nums">{land.queued}</b> : null}</BarButton>)}
         <BarButton icon="search" hotkey="/" onClick={onSearch}>Procurar</BarButton>
       </Bar>
     </div>

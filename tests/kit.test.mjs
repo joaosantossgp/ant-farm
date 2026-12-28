@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, silentOf, staleOf, stateOf, stateOfTask, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -15,7 +16,7 @@ const EMPTY = {
 const say = (land) => [nowOf(land), nextOf(land), lastOf(land, NOW), weekOf(land), shareWords(land), shareBasis(land), staleOf(land, NOW) ?? "", unreadOf(land) ?? ""].join("|");
 
 test("what is not known has words, and never a zero", () => {
-  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|não lido|dias não lidos|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
+  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|não lido|dias não lidos|Uso do limite ainda não medido|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
   assert.equal(shareOf(EMPTY), null);
   assert.equal(runningOf({ ...EMPTY, driver: "unreadable" }), null);
   const lost = { ...EMPTY, driver: "idle", problem: "the ledger" };
@@ -94,6 +95,37 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("the disk is full"), "the disk is full");
 });
 
+test("why a run stopped is one short sentence, and what is not known is not guessed", () => {
+  assert.deepEqual(["at stage 4: the author is blocked: Which door?\nThe blue one", "at stage 8: review limit reached: the owner decides", "at stage 8: still red after two rounds",
+    "author session cap reached (3)", "91% of the 5-hour Claude quota is used (cap 90%)", "You've hit your session limit",
+    "the branch is behind main again after 3 merges", "a text for GitHub still holds a private name", "it changes a screen: look at it", "at stage 2: the door fell: conflict"].map(stopOf),
+    ["O agente parou e precisa de algo", "A revisão chegou ao limite", "As verificações falharam", "O agente já tentou o máximo de vezes", "O executor chegou ao teto de uso dele", "O limite da IA acabou por agora",
+      "O projeto mudou de novo enquanto ela esperava", "Um texto para o GitHub tem um nome privado", "Muda uma tela", ""]);
+});
+
+test("a reason that is not known never disappears, and what waits to go in shows it as it came", () => {
+  assert.deepEqual(["the disk is full", "at stage 8: still red after two rounds"].map((why) => stopsOf(why)), ["O motivo está no texto todo", "As verificações falharam"]);
+  assert.equal(stopsOf("it changes a screen: look at it; touches the oven", true), "Muda uma tela. touches the oven");
+  assert.equal(stopsOf("it changes the rules or the checks of the project (oven.txt)", true), "Muda as regras ou as verificações do projeto");
+});
+
+test("in the list the same fits in a few words", () => {
+  assert.deepEqual(["blocked by #42", "blocked by #42, #43", "waits for you", "needs one size:* label, has 0", "pull request #9 already closes it", "already started by someone: branch feat/1-x", "?", "the disk is full"].map(shortWhyOf),
+    ["depende de outra", "depende de outras", "espera você", "falta uma etiqueta", "já tem entrega", "alguém já começou", "falta ler o GitHub", "the disk is full"]);
+});
+
+test("when a limit renews, and how much is used", () => {
+  const now = new Date(2030, 0, 8, 22, 30), next = (...at) => formatNext(new Date(2030, 0, ...at).toISOString(), now);
+  assert.deepEqual([next(8, 23, 5), next(9, 1, 10), next(12, 16, 0), next(15, 16, 0)], ["hoje, 23:05", "amanhã, 01:10", "sábado, 16:00", "terça, dia 15, 16:00"]);
+  assert.deepEqual([0, 0.004, 0.37].map(percentOf), ["0%", "menos de 1%", "37%"]);
+});
+
+test("the limit nearer its end, and never one that renewed since it was read", () => {
+  const fit = (share, over = false) => ({ share, over });
+  assert.deepEqual([[fit(0.54), fit(0.39)], [fit(0.2), fit(0.39)], [fit(0.9, true), fit(0.39)], [fit(0.9, true), null], [null, null]].map(([five_hour, seven_day]) => nearestOf({ five_hour, seven_day })),
+    ["five_hour", "seven_day", "seven_day", null, null]);
+});
+
 test("the first paragraph of an issue that says something", () => {
   const issue = "<!-- a form -->\n## Parent\r\n\r\n#12\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
   assert.equal(leadOf(issue), "The price of each carrier shows before the payment.");
@@ -123,6 +155,8 @@ test("a task that is in no list is not said to be ready", () => {
   const board = { next: [{ issue: 7 }], delivered: [{ issue: 8 }], running: null, replay: null };
   assert.deepEqual([7, 8, 9].map((issue) => stateOfTask(land, board, issue)), ["queued", "done", "gone"]);
   assert.equal(stateOfTask(land, { ...board, replay: {} }, 3), "gone"); // what runs is not what the replay shows
+  assert.deepEqual(["queue", "unplanned", "done"].map((group) => stateOfTask(land, board, 9, { issue: 9, group })), ["queued", "unplanned", "done"]);
+  assert.equal(stateOfTask(land, board, 1, { issue: 1, group: "unplanned" }), "waits"); // the list may be older
 });
 
 test("why GitHub is silent, and what of the records was not read", () => {
