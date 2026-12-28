@@ -15,7 +15,7 @@ export type Day = {
   /** Everywhere: where more may wait than what is here, and where GitHub is still being read for the first time. */
   lost: Land[]; reading: Land[];
   failed: With<Land["failed"][number]>[];
-  /** On the land: what of its records was not read, or that its driver died. In a nest its card says it. */
+  /** What of its records was not read, or that its driver died. */
   broken: Land[];
   runs: With<Land["running"][number]>[];
   /** Nobody knows what runs in any of them. */
@@ -39,7 +39,7 @@ export function dayOf(lands: Land[], inside: Land | null): Day {
   return {
     waits: [...asks, ...all.filter((one) => !turn(one))], asks: asks.length, others: inside ? waitingOf(lands.filter((land) => land !== inside)).filter(turn) : [],
     lost: unknown.filter((land) => !first(land)), reading: unknown.filter(first),
-    failed: by(own, ({ failed }) => failed), broken: inside ? [] : own.filter((land) => unreadOf(land) !== null),
+    failed: by(own, ({ failed }) => failed), broken: own.filter((land) => unreadOf(land) !== null),
     runs: by(own, ({ running, driver }) => (running.length || driver !== "running" ? running : [PICKING])), blind: own.every(({ driver }) => driver === "unreadable"),
     queued: own.reduce((sum, { queued }) => sum + (queued ?? 0), 0), queueLost: own.some(({ queued }) => queued === null),
     today: own.every(({ today }) => today === null) ? null : by(own, ({ today }) => today ?? []).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
