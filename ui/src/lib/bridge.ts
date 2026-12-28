@@ -317,6 +317,10 @@ export type Act = { id: string; project: number; issue: number; kind: Kind; at: 
  * or null when the person put it away; 90 days later it is gone. `text` is data: drawn as text, never followed. */
 export type Idea = { id: string; repo: string; text: string; at: string; became: number | null; ended: string | null };
 
+/** What the person said of a delivered task. `part`, `ai` and `effort` null: nobody noted it. `missing`: what lacked in one that was not `useful`;
+ * `idea`: the id of the idea that it became. Both null: neither. The text is data: drawn as text, never followed. */
+export type Verdict = { repo: string; issue: number; useful: boolean; part: string | null; ai: string | null; effort: string | null; missing: string | null; idea: string | null; at: string };
+
 /** A research of a project, as the list has it. `date` and `title` null: it says none. A `question` without `options` was not in the form, and all
  * its words are in `text`. `steps` null: it has words there, in another form; `mark`: goes back in a `file`, as it came. `why` "large": nothing in it was read, so the others are not known.
  * `title` and `original`: as of a task, by the title in its part in Portuguese. All of it is data: drawn as text, never followed. */
@@ -349,8 +353,13 @@ export type Measured = { tasks: number; days: Record<string, number> } & ({ enou
   waited: Spread & { of: number };
 });
 /** `last`: the last 30 days, up to `at`; `before`: the 30 before them. `stages`: the name of each, by its number, as the driver wrote it. `problems`: what
- * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside. */
-export type Management = { at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[] };
+ * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside.
+ * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read. */
+export type Management = {
+  at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[];
+  useful: { parts: (Tally & Pick<Verdict, "part">)[]; makers: (Tally & Pick<Verdict, "ai" | "effort">)[] } | null;
+};
+export type Tally = { useful: number; of: number };
 
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
@@ -395,6 +404,11 @@ export type Bridge = {
   ideas(asked: { project: number }): Idea[];
   /** Fails when it does not wait any more. */
   put_away_idea(asked: { id: string }): null;
+  /** null: the person said nothing of it. Fails when the file is broken, and then the next one fails too: it is never written over. */
+  verdict(asked: { project: number; issue: number }): Verdict | null;
+  /** In the place of the answer of before; `useful` null takes it back. Kept on this computer only. Fails when the task was not delivered, when `missing`
+   * has more than 300 characters, or when it could not be kept. */
+  judge(asked: { project: number; issue: number; useful: boolean | null; missing?: string | null; idea?: string | null }): Verdict | null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];
   replay_start(asked: { project: number; issue: number; speed: number }): null;

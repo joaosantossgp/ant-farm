@@ -38,6 +38,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
   kept already, and no screen uses them yet.
+- **Whether a delivered task was useful to the person:** `verdicts.py` keeps the answers of the card, and `sums` adds them up for "Gestão".
 - **What failed in the app itself:** `failures.py` keeps it, only while a window is open, and as a command lists it. An `except` that hides what
   nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason, and a refusal with a sentence for the person
   is raised as `failures.Foreseen`. **Never give it a text that was read.**
@@ -97,5 +98,5 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## Check
 
 `tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
-`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_verdicts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

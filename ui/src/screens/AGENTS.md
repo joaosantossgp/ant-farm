@@ -14,7 +14,8 @@ The one screen: the land with every project, and the nest of the one the person 
 - `KeptFailures.tsx`: in the settings, whether the app keeps its own failures, and the way to delete them.
 - `Management.tsx`: "Gestão", how the work of a project goes. Its words are in `ui/src/lib/management.ts`.
 - `Queue.tsx`: the queue of a project, and what is in one of its parts. `Task.tsx`: one task, whole. `Deeds.tsx`: what a click does to it, and what became of the last one. **What is written and what came
-  back are kept by project and task, not by sheet:** a sheet closes, and two projects have a task 5. `Steps.tsx`: its run, stage by stage.
+  back are kept by project and task, not by sheet:** a sheet closes, and two projects have a task 5. `Steps.tsx`: its run, stage by stage. `Useful.tsx`: of a delivered one, whether it was useful, and what
+  was missing.
 
 **Something new goes in a place that exists, or takes the place of something** (`docs/design.md`, "Everywhere"): no new panel, button or screen without what leaves for it.
 

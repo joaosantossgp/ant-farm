@@ -123,9 +123,10 @@ export function leadOf(markdown: string): string {
 }
 
 const EFFORTS = new Map([["low", "baixo"], ["medium", "médio"], ["high", "alto"], ["xhigh", "muito alto"], ["max", "máximo"]]);
+export const effortOf = (effort: string) => `esforço ${EFFORTS.get(effort) ?? effort}`;
 /** `run_view` in ant_farm/records.py writes this line, and counts as a repair every kind but these two. */
 function sessionOf(_: string, number: string, kind: string, facts: string): string {
-  const said = facts.replace(/\b1 turns/, "1 rodada").replace("turns", "rodadas").replace(/(\w+) effort/, (_, effort) => `esforço ${EFFORTS.get(effort) ?? effort}`);
+  const said = facts.replace(/\b1 turns/, "1 rodada").replace("turns", "rodadas").replace(/(\w+) effort/, (_, effort) => effortOf(effort));
   return `A tentativa ${number} do agente${kind === "first" ? "" : kind === "continue" ? ", que continuou a anterior," : ", para corrigir,"} terminou${said && `: ${said}`}`;
 }
 

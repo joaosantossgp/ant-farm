@@ -12,8 +12,8 @@ const full = (more) => ({
 });
 const small = (tasks, days = {}) => ({ tasks, enough: false, days });
 const STAGES = { 1: "Check the machine", 4: "Author session", 7: "Wait for the checks and the review", 8: "Act on the result", 9: "Merge" };
-const heard = (last, more) => ({ at: "2030-01-08T23:50:00-03:00", last, before: small(3), stages: STAGES, problems: [], others: [], ...more });
-const lines = (...given) => linesOf(heard(...given)), says = (...given) => lines(...given).map((line) => line.says), plain = (words) => words.replace(/ /g, " ");
+const heard = (last, more) => ({ at: "2030-01-08T23:50:00-03:00", last, before: small(3), stages: STAGES, problems: [], others: [], useful: { parts: [], makers: [] }, ...more });
+const lines = (...given) => linesOf(heard(...given)).slice(0, 6), served = (useful) => linesOf(heard(full(), { useful }))[6], says = (...given) => lines(...given).map((line) => line.says), plain = (words) => words.replace(/ /g, " ");
 
 test("enough tasks: six lines in their order, each with its figure and its usual range", () => {
   const found = lines(full());
@@ -77,6 +77,16 @@ test("a part that is missing says which and why, and the others stay", () => {
   assert.ok(found.slice(3).every(({ note, known }) => note && !known));
   const alone = { ...spread(0), per_task: null };
   assert.deepEqual([says(full({ points_five_hour: alone, beside: 23 }))[2], says(full({ waited: { ...spread(0), of: 20 } }))[5]], ["Não dá para dizer", "Nenhuma esperou você"]);
+});
+
+test("what was useful: the best part first, and under 5 answers only how many there are", () => {
+  const part = (part, useful, of) => ({ part, useful, of }), maker = (ai, effort, useful, of) => ({ ai, effort, useful, of });
+  const found = served({ parts: [part("Dados", 4, 4), part("Avisos", 1, 1), part(null, 3, 6), part("Telas", 9, 10), part("Preços", 2, 5)], makers: [maker(null, null, 2, 3), maker("claude-opus-5-6", "high", 17, 23)] });
+  assert.deepEqual([found.name, found.says, found.note, found.known], ["Serviram para você", "Telas acerta 9 de 10", "Sem lugar certo: 3 de 6; Preços acerta 2 de 5; mais 2 partes", true]);
+  assert.deepEqual(found.details, ["Dados: 4 respostas", "Avisos: 1 resposta", "Por quem fez:", "Opus 5.6, esforço alto: 17 de 23", "IA não informada: 3 respostas"]); // an older driver names no AI
+  const few = served({ parts: [part("Telas", 4, 4)], makers: [maker("demo-1", null, 4, 4)] });
+  assert.deepEqual([few.says, few.note, few.known, few.details], ["Telas: 4 respostas", "", false, ["Por quem fez:", "demo-1: 4 respostas"]]);
+  assert.deepEqual([null, { parts: [], makers: [] }].map((useful) => [served(useful).says, served(useful).known]), [["Não lido", false], ["Nenhuma resposta ainda", false]]);
 });
 
 test("what was not read, and why, in Portuguese", () => {
