@@ -44,8 +44,9 @@ export function waitOf(wait: Land["waits"][number]): string {
 /** What cannot be read of this project, or null. */
 export function unreadOf(land: Land): string | null {
   if (land.driver === "unreadable") return "Os registros não foram lidos";
-  if (land.problem !== null) return "Nem tudo foi lido";
-  return land.driver === "dead" && !land.failed.length ? "O executor parou no meio" : null;
+  const died = land.problem?.split("; ").every((one) => one.startsWith("A run ended ")); // beside one that is alive: all was read
+  if (land.problem !== null && !died) return "Nem tudo foi lido";
+  return died || (land.driver === "dead" && !land.failed.length) ? "O executor parou no meio" : null;
 }
 
 /** Why GitHub did not answer, from what `gh` says. What is not known here shows whole under the pointer. */

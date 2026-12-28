@@ -36,6 +36,13 @@ test("what cannot be read never seems calm", () => {
   }
 });
 
+test("a run that died beside a live one is told as that, and not as something unread", () => {
+  const died = "A run ended without cleaning up. Process 1 of issue #5 is gone, and its lock is still there.";
+  const land = { ...EMPTY, driver: "running", running: [{ issue: 9, title: null }], problem: `${died}; ${died}` };
+  assert.deepEqual([stateOf(land), nowOf(land)], ["failed", "O executor parou no meio"]);
+  assert.equal(unreadOf({ ...land, problem: `The ledger could not be read: x; ${died}` }), "Nem tudo foi lido");
+});
+
 test("nothing read is not the same as something missing, and a long GitHub is healthy", () => {
   assert.equal(unreadOf({ ...EMPTY, driver: "unreadable", problem: "the folder" }), "Os registros não foram lidos");
   const long = { ...EMPTY, driver: "idle", cut: ["refs"], github: { at: NOW.toISOString(), failed: null, reading: false } };
