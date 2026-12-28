@@ -26,7 +26,7 @@ class Command(unittest.TestCase):
     def test_a_push_runs_the_fast_part_and_refuses_a_private_name(self):
         given = f"refs/heads/x {'b' * 40} refs/heads/x {'a' * 40}\n"
         with mock.patch("sys.argv", ["check.py", "--push"]), mock.patch.object(check, "run_tests") as tests, \
-                mock.patch.object(check, "read_terms", return_value=["invented"]), \
+                mock.patch.object(check, "read_terms", return_value=["invented"]), mock.patch.object(check, "find_addresses", return_value=[]), \
                 mock.patch.object(check, "find_in_push", side_effect=[[], ["a.md: term of line 1"]]):
             with mock.patch("sys.stdin", io.StringIO(given)):
                 check.main()

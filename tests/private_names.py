@@ -55,9 +55,16 @@ def pushed(given: str) -> list[tuple[str, str]]:
     return [(sha, name) for _, sha, name, _ in refs if set(sha) != {"0"}]
 
 
+def find_addresses(root: Path, refs: list[tuple[str, str]]) -> list[str]:
+    """The commits no remote has yet that would publish the address of a person, who wrote it or who applied it."""
+    log = git(root, "log", *[sha for sha, _ in refs], "--not", "--remotes", "--format=%h %ae %ce").decode("utf-8", "replace")
+    return [f"commit {line.split()[0]}: a personal address in its author" for line in log.splitlines()
+            if not all(address.endswith(("noreply.github.com", "noreply@github.com")) for address in line.split(" ")[1:])]
+
+
 def find_in_push(root: Path, terms: list[str], refs: list[tuple[str, str]]) -> list[str]:
     """In the names of the branches, and in the messages, file names and contents of every commit no remote has yet."""
-    # shortcut: the author's name and the message of an annotated tag are not looked at; add them if tags are ever used.
+    # shortcut: the message of an annotated tag is not looked at; add it if tags are ever used.
     # A branch cannot have a space in its name, so a dash in it is read as one too.
     found = [hit for _, name in refs for hit in find_terms(terms, "name of the branch", f"{name}\n{name.replace('-', ' ')}")]
     log = git(root, "-c", "log.showRoot=true", "log", *[sha for sha, _ in refs], "--not", "--remotes", "-c", "--raw",

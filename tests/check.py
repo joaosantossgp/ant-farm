@@ -13,7 +13,7 @@ import unittest
 from fnmatch import fnmatch
 from pathlib import Path
 
-from private_names import find_in_push, pushed, read_terms
+from private_names import find_addresses, find_in_push, pushed, read_terms
 
 ROOT = Path(__file__).resolve().parents[1]
 START_LIMIT = 810_000  # bytes. On 2026-12-27 the page took 784,796: 538,228 of fonts, the rest code and style.
@@ -44,9 +44,9 @@ def main() -> None:
         refs = pushed(sys.stdin.read())
         if not refs:
             return  # only deletions
-        if found := find_in_push(ROOT, read_terms(ROOT) or [], refs):
-            sys.exit("\n".join(found) + "\nThese private names are in commits no remote has yet, or in the name of the branch. Rewrite\n"
-                     "them (git commit --amend, or git reset --soft to before the first one and commit again), or rename\n"
+        if found := find_in_push(ROOT, read_terms(ROOT) or [], refs) + find_addresses(ROOT, refs):
+            sys.exit("\n".join(found) + "\nThese are in commits no remote has yet, or in the name of the branch. Rewrite them (git commit\n"
+                     "--amend --reset-author, or git reset --soft to before the first one and commit again), or rename\n"
                      "the branch. A new commit on top would still publish the old one.")
     if not run_tests("test_repository.py" if args.commit or args.push else "test*.py"):
         sys.exit("The tests failed.")

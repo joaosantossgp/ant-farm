@@ -40,3 +40,8 @@ The second one replays the past run of issue 12, marked as a replay on screen. I
 the window, Ctrl+Alt+D enters and leaves dev mode, where a replay can be started too.
 
 Rules for changing the code: [AGENTS.md](AGENTS.md).
+
+## Use by others
+
+The code is here to be read. It has no licence for now, so all rights are reserved: ask before you use, copy or
+change it. The letter and the icons are of others, with their own licences in `ui/public/fonts/LICENSES.md`.
