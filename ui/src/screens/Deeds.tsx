@@ -125,7 +125,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
       {limited ? <p className="text-note text-soft">{limited.says}</p> : null}
       <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem] empty:hidden">
         {writes ? <Main icon="arrow-right" disabled={off || !text || older} title="Ctrl+Enter" onClick={() => answer()}>Responder</Main> : null}
-        {act?.state === "sent" && act.why.code === "waits_driver" ? <>{land.can_start ? <Quiet disabled={off} onClick={() => send({ kind: "again", act: act.id })}>Tentar agora</Quiet> : null}<Quiet disabled={off} onClick={() => send({ kind: "give_up", act: act.id })}>Desistir da resposta</Quiet></> : null}
+        {act?.state === "sent" && act.why.code === "waits_driver" && land.can_start ? <Quiet disabled={off} onClick={() => send({ kind: "again", act: act.id })}>Tentar agora</Quiet> : null}
         {writes && older ? <Quiet disabled={off} onClick={() => { write({ of: ofNow(wait) }); answer(ofNow(wait)); }}>Mandar assim mesmo</Quiet> : null}
         {open && told?.line && act.kind !== "answer" ? <Quiet disabled={off} onClick={() => send({ kind: "stop" }, act)}>Tirar da vez</Quiet> : null}
         {open || !land.can_start ? null : (

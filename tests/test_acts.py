@@ -764,7 +764,7 @@ class Answer(Acts):
         self.assertIn(self.act("again", act=kept), GOES)
         self.assertEqual(self.last["id"], kept)
         self.until(("answer", 1, "done", None))
-        self.assertEqual((self.act("again", act=kept), self.act("give_up", act=kept)), (("done", None),) * 2)  # it went on: nothing more is done
+        self.assertEqual(self.act("again", act=kept), ("done", None))  # it went on: nothing more is done
         receipt, = self.commands("receipts")
         self.assertEqual((receipt["text"], len(self.opened()), self.commands()), ("Blue", 1, []))
 
@@ -780,28 +780,6 @@ class Answer(Acts):
             acts.look_after(self.api._projects)
             self.assertEqual(self.act("again", act=kept), ("unknown", "no_sign"))
         opened.assert_not_called()
-
-    def test_one_can_give_up_on_it_and_answer_something_else(self):
-        kept = self.kept(held=True, question=None)
-        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
-            self.assertEqual(self.act("give_up", act=kept), ("refused", "taken_back"))
-            self.assertEqual((self.act("again", act=kept), self.commands()), (("refused", "taken_back"), []))
-            opened.assert_not_called()
-            self.assertEqual((self.answer("Red"), [one["text"] for one in self.commands()]), (("sent", "starting"), ["Red"]))
-
-    def test_it_is_not_taken_back_from_a_driver_that_works_or_opens(self):
-        """That driver may count on it, and without it take its start for a yes."""
-        kept = self.kept(held=True, question=None)
-        busy = (("sent", "waits_driver"), "driver_busy", 1)
-        for issue in (0, 7):
-            self.lock(os.getpid(), issue)
-            with self.subTest(issue):
-                self.assertEqual((self.act("give_up", act=kept), self.last["why"]["because"], len(self.commands())), busy)
-        (self.records / "run.lock").unlink()
-        self.gh.issue(2, "ready", "size:s")
-        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
-            self.act("start", 2)
-        self.assertEqual((self.act("give_up", act=kept), self.last["why"]["because"], len(self.commands())), busy)
 
     def test_what_keeps_it_there_is_said_and_it_is_never_taken_for_lost(self):
         kept, project = self.kept(), self.api._projects[0]
@@ -821,14 +799,13 @@ class Answer(Acts):
         self.assertEqual(because(), "run_unreadable")
         state.write_text(saved)
         away = self.records.rename(self.root / "away")
-        for kind in ("again", "give_up"):
-            self.act(kind, act=kept)
-            self.assertEqual(because(), "run_unreadable")
+        self.act("again", act=kept)
+        self.assertEqual(because(), "run_unreadable")
         away.rename(self.records)
         with mock.patch.dict(project.config):
             del project.config["driver"]
             self.assertEqual(because(), "no_driver")
-        self.assertEqual((self.act("give_up", act=kept), self.commands()), (("refused", "taken_back"), []))
+        self.assertEqual(len(self.commands()), 1)
 
     def test_only_an_answer_of_that_task_is_tried_again(self):
         kept = self.kept()
@@ -836,9 +813,8 @@ class Answer(Acts):
         self.lock(os.getpid(), 7)
         self.act("start", 2)
         for wrong in ({"act": "x"}, {"act": kept, "issue": 2}, {"act": kept, "project": 1}, {"act": self.last["id"], "issue": 2}):
-            for kind in ("again", "give_up"):
-                with self.subTest(wrong, kind=kind), self.assertRaises(ValueError):
-                    self.act(kind, **wrong)
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.act("again", **wrong)
         self.assertEqual((len(self.commands()), self.states()), (1, [("answer", 1, "sent", "waits_driver"), ("start", 2, "sent", "in_line")]))
 
     def test_the_driver_is_never_opened_when_the_answer_is_gone(self):
@@ -1167,7 +1143,7 @@ class Asked(Acts):
                       {"kind": "answer", "text": "Blue"}, {"kind": "answer", "text": "Blue", "conversation": None}, {"kind": "answer", "text": None, "conversation": None, "since": None},
                       {"kind": "answer", "text": "Blue", "conversation": 1, "since": None}, {"kind": "answer", "text": "\ud800", "conversation": None, "since": None},
                       {"kind": "answer", "text": "Blue", "conversation": None, "since": 1}, {"kind": "answer", "text": "Blue", "conversation": None, "since": "today"},
-                      {"kind": "again"}, {"kind": "give_up", "act": 1}, {"kind": "again", "act": "x", "text": "Blue"},
+                      {"kind": "again"}, {"kind": "again", "act": 1}, {"kind": "again", "act": "x", "text": "Blue"},
                       {"kind": "let_in", "pr": 1, "commit": "main"}, {"kind": "let_in", "pr": "1", "commit": HEAD}, {"kind": "let_in", "pr": 1, "commit": HEAD + "\n"}):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.api.act(good | wrong)

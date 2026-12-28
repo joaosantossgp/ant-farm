@@ -15,7 +15,7 @@ function ofTask(lands: Land[], project: number, issue: number, here: number): st
 
 function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: number): Told {
   if (why.code === "waits_limit") return { tone: "soft", line: true, text: why.until ? `Começa às ${formatTime(why.until)}, quando o limite renovar` : "Começa quando o limite renovar" };
-  if (why.code === "waits_driver") return why.because ? { tone: "bad", text: `Resposta guardada, ainda não foi. ${REFUSED[why.because]}` } : { tone: "soft", text: "Resposta guardada, vai quando o executor abrir de novo" };
+  if (why.code === "waits_driver") return why.because ? { tone: "bad", text: `Resposta guardada, ainda não foi. ${REFUSED[why.because]}` } : { tone: "soft", text: "Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia" };
   if (why.code !== "in_line") return {
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
     sending: { tone: "soft" as const, text: "Enviando a resposta ao GitHub" },
@@ -29,7 +29,7 @@ function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: numbe
 
 const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too_long" | "not_green" | "other_act">]: string } = {
   no_driver: "Este projeto não tem executor aqui", other_version: "O executor deste projeto é de outra versão", replay: "Isto é uma repetição, nada começa daqui", github: "O GitHub não respondeu, nada foi feito", disk: "Não deu para gravar neste computador",
-  not_open: "A tarefa já foi fechada", too_old: "Ficou um dia na vez e saiu dela", running: "Já está rodando", not_running: "Já não está rodando", opening: "O executor ainda está abrindo, tente em um instante", driver_busy: "Não deu para desistir com o executor aberto, tente quando ele acabar",
+  not_open: "A tarefa já foi fechada", too_old: "Ficou um dia na vez e saiu dela", running: "Já está rodando", not_running: "Já não está rodando", opening: "O executor ainda está abrindo, tente em um instante",
   held: "Está pronta e espera o seu “pode entrar”", asks: "O agente fez uma pergunta, responda primeiro", run_unreadable: "O que ficou guardado dela não pôde ser lido", waits_for_you: "Ela espera você, responda primeiro", not_ready: "Ainda não está marcada como pronta para começar",
   not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Mudou desde que você viu. Confira de novo", no_text: "Falta escrever a resposta",
   not_waiting: "Ela já não espera resposta", not_held: "Ela já não espera o seu sim", pr_closed: "A entrega dela já foi fechada", said_no: "Você cancelou, nada entrou", asking: "A pergunta do Windows já está aberta", driver_refused: "O executor não aceitou",
@@ -48,7 +48,7 @@ function refusedOf(why: Code<"refused">): Told {
 /** One act in one line. `here`: the project on the screen. */
 export function actOf(act: Act, lands: Land[], here: number): Told {
   if (act.state === "sent") return sentOf(act.why, act.kind, lands, here);
-  if (act.state === "refused") return act.kind === "answer" && act.why.code === "taken_back" ? { tone: "soft", text: "Você desistiu da resposta" } : refusedOf(act.why);
+  if (act.state === "refused") return refusedOf(act.why);
   if (act.state === "unknown") return { tone: "bad", text: "Não deu para confirmar se chegou" };
   if (act.why) return { tone: "bad", text: "A resposta chegou, mas a marca de espera ficou na tarefa" };
   return { tone: "soft", text: { first: "É a próxima", start: "Começou", stop: "Parou, e o trabalho está guardado", answer: "Resposta entregue", let_in: "Entrando, o executor confere e termina" }[act.kind] };

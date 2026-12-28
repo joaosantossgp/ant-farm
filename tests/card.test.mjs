@@ -51,14 +51,14 @@ test("what was written for one question is not sent to the next without a word",
   assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
 });
 
-test("an answer that waits for the driver can be tried again or given up without its text, and what keeps it there is said", { skip }, () => {
-  const see = (because, more) => card(land(9, { waits: [wait()], ...more }), { acts: [act({ project: 9, kind: "answer", why: { code: "waits_driver", because } })] }), both = ["Tentar agora", "Desistir da resposta"];
-  assert.deepEqual(buttons(see(null)).slice(0, 2), both);
-  assert.match(see(null), /Resposta guardada, vai quando o executor abrir de novo/);
+test("an answer that waits for the driver can be tried again without its text, and what keeps it there is said", { skip }, () => {
+  const see = (because, more) => card(land(9, { waits: [wait()], ...more }), { acts: [act({ project: 9, kind: "answer", why: { code: "waits_driver", because } })] });
+  assert.equal(buttons(see(null))[0], "Tentar agora");
+  assert.match(see(null), /Resposta guardada, vai quando o executor abrir de novo; se você tentar agora, espera a vez por até um dia/);
   assert.match(see("run_unreadable", { waits: [], problem: "the disk is away" }), /ainda não foi\. O que ficou guardado dela não pôde ser lido/);
   const mute = see("no_driver", { can_start: false });
   assert.match(mute, /ainda não foi\. Este projeto não tem executor aqui/);
-  assert.ok(buttons(mute).includes(both[1]) && !buttons(mute).includes(both[0]));
+  assert.ok(!buttons(mute).includes("Tentar agora"));
 });
 
 test("a task that runs can be stopped, unless a stop is on its way", { skip }, () => {

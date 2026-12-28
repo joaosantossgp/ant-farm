@@ -44,7 +44,7 @@ OPEN = ("sent", "unknown")
 FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said", "conversation", "pr", "since", "seen", "pid", "round", "step", "state", "why"}
 # What each kind brings besides the project and the issue.
 KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since"}, "let_in": {"pr", "commit"},
-         "again": {"act"}, "give_up": {"act"}}  # no acts of their own: `act` is the id of an answer that waits for the driver
+         "again": {"act"}}  # no act of its own: `act` is the id of an answer that waits for the driver
 # The reasons of the driver, by words that are in them. The page never gets the text itself.
 RECEIPTS = (("task is over", "over"), ("already ended", "over"), ("already merged", "merged"), ("another author session", "other_session"),
             ("no author session", "no_session"), ("was not running", "not_running"))
@@ -61,8 +61,8 @@ class Refused(Exception):
 def act(projects: list[Project], config: Path, asked: dict) -> dict:
     """Do what one click asks, and say its first state. Raises ValueError for what no page of ours asks."""
     project, entry, text = _entry(projects, asked)
-    if entry["kind"] in ("again", "give_up"):
-        return kept.surely(lambda: _kept_answer(projects, project, asked))
+    if entry["kind"] == "again":
+        return kept.surely(lambda: _again(projects, project, asked))
     try:
         if entry["kind"] == "first":
             _first(project, config, entry["issue"])
@@ -414,35 +414,17 @@ def _keep(entry: dict, because: str | None = None) -> None:
     _put(entry, "sent", "waits_driver", "told")["why"]["because"] = because
 
 
-def _kept_answer(projects: list[Project], project: Project, asked: dict) -> dict:
-    """Try it again as it was written, or give up on it. One that went on since it was on screen is left alone, and says how it is."""
+def _again(projects: list[Project], project: Project, asked: dict) -> dict:
+    """Try it again as it was written. One that went on since it was on screen is left alone, and says how it is."""
     with _book() as entries:
         found = next((entry for entry in entries if (entry["id"], entry["issue"], entry["kind"]) == (asked["act"], asked["issue"], "answer")
                       and _project(projects, entry) is project), None)
         if not found:
             raise ValueError("this answer is not kept here")
-        waits = _waits_driver(found) and _command(found) == "inbox"
-        if waits and asked["kind"] == "give_up":
-            _give_up(entries, found)
-        if not waits or asked["kind"] == "give_up":
+        if not _waits_driver(found) or _command(found) != "inbox":
             return _view(projects, found, entries)
         _put(found, "sent", None, "line")
     return _go(projects, project, found, False, "")
-
-
-def _give_up(entries: list[dict], entry: dict) -> None:
-    """Take it back from the driver, but not while one works or opens there: that one may count on it, and without it take its start for a yes."""
-    folder = Path(entry["folder"])
-    if records.read_lock(folder)["state"] in ("alive", "unreadable") or any(_opening(other) and other["folder"] == entry["folder"] for other in entries):
-        return _keep(entry, "driver_busy")
-    try:
-        (folder / "commands/inbox" / f"{entry['id']}.json").unlink()
-    except FileNotFoundError:
-        return  # a driver took it just now: the next look says what became of it
-    except OSError as exc:
-        print(f"An answer could not be taken back: {exc!r}", file=sys.stderr)
-        return _keep(entry, "disk")
-    _put(entry, "refused", "taken_back")
 
 
 # The driver: its line, its start, its commands.
