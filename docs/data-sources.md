@@ -23,7 +23,8 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `works` | Optional. The kind of work of a stage, by its number: `carrier` builds, `gardener` tests, `soldier` reviews, `scout` researches. A stage that is not here has no kind on screen |
 | `parts` | Optional. The parts of the project, which are the chambers of its nest, in their order: a list, each with a `name` and its `paths`. A path is how a file begins, from the root and with `/`: "app/src/basket" takes "app/src/basket/a.ts" and "app/src/basketList.ts", and "app/src/basket/" only what is in the folder. The longest that fits wins. Without this key the folders make them ("The parts of a project", below). A list of another shape, or with a name or a path twice, is a config that cannot be read; a path that fits no file is a line of `--check-projects` |
 | `file_sections` | Optional. How the issues of this project call the section that names the files they touch, a list. Without it: "Files it touches" and "Files and areas" |
-| `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… |
+| `outcome_sections`, `done_sections` | Optional, only for "Where each open issue stands" below. The same, for the section that says the outcome and the one that says how we know it is done. Without them: the headings of `.github/ISSUE_TEMPLATE` of this repository |
+| `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… `parked`: optional, a sixth one, what the person put aside on purpose |
 
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
 GitHub is shown then, and a notice says so.
@@ -166,6 +167,28 @@ knows is there: what waits, runs or is next. Then the foot says that the others 
 An issue with other issues under it, or with the label of a goal, is not a task: it is left out, and the foot says how
 many. The text of a task and its last 30 comments are read when the person asks for them, one task at a time, and are
 kept nowhere. Whoever wrote each is named, with "de fora do projeto" when they cannot write in the repository.
+
+### Where each open issue stands
+
+`python -m ant_farm.triage [--config FILE]` prints how many open issues of each project are in each place; `--project NAME`, the issues of one
+with the reasons and the notes; `--json`, all of it. No screen shows it yet. By rules alone, read at that moment, and nothing is written or kept.
+All pages of the issues and of the branches are read. Of the labels, the blockers and the pull requests of one issue, the first 50, and `cut` names a list with more.
+When GitHub cannot be read, `error` says why, the numbers are null, and the other projects go on.
+
+| Place, the first that fits | When |
+|---|---|
+| `done` | A pull request of the project that closes it was merged. One that was opened again says so in the reasons |
+| `running` | An open pull request closes it, not one from a fork, or there is a branch `<type>/<number>-...`, on GitHub or only here |
+| `parked` | The word "parked" in the title, or the label `parked` of the config |
+| `goal` | The label `goal`, or other issues under it |
+| `waits_person`, `waits_task`, `ready` | The label `waits`; a blocker that is open; the label `ready` |
+| `lacks` | The text has no outcome, no way to know that it is done, or no files: the heading is not there, or has nothing under it |
+| `sort` | No rule fits: somebody has to read it |
+
+The notes decide nothing: a file it names that git knew once in the main branch, as last fetched, and that is not there now (a new one is not noted, and a clone with only the newest
+history misses the older ones); an issue whose title is the same in 85% or more, with the same numbers in it, or that names exactly the same files; no movement for 60 days, a comment
+counting as one; the label `waits` with every blocker closed; the place `ready` with a part missing. When the local git cannot be read `unread` says why: then nobody knows of a branch that is only here
+nor of a file that is gone.
 
 ## Every project at once
 
