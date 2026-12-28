@@ -24,6 +24,7 @@ by `test_kit.py` and `test_scene.py`.
   `main` of the window must stand in for `failures.start`, or every test after it keeps them too.
 - `test_habits.py`: what was used in the window, only counted, that nothing else can be kept, and that its lists are the ones of the app.
 - `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
+- `test_levels.py`: the level of four answers, a refused answer, and what a folder has and lacks, in folders it makes.
 - `test_stumbles.py`: each kind of finding over and under its threshold, from kept rows, and what is said when nobody can tell.
 - `test_triage.py`: the place of each open issue, the order between the places, and the notes. GitHub and git are stand-ins.
 - `test_replay.py`: a past run played again by the real `Replay`: stage, clock, the wait between two starts, and what stays after `close`. A skipped
@@ -35,8 +36,9 @@ by `test_kit.py` and `test_scene.py`.
 - `card.test.mjs`: the card of a task, the panels of a nest and the researches as React writes them, without a browser: what it says and which buttons it has. Also run by `test_kit.py`,
   and it needs `ui/node_modules`.
 - `pictures.mjs`: pictures of the built page in Edge, for a pull request that changes `ui/`: `docs/workflow.md`. Not in `check.py`. Python is
-  `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its test, `pictures.test.mjs`, opens no browser, and
-  `test_kit.py` runs it.
+  `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its `STATES` are what is seldom seen (empty, failed, old, waiting),
+  each a small change of the example, in the smallest window: one whose words do not show fails the run, so a change of those words on the page changes
+  them there too. Its test, `pictures.test.mjs`, opens no browser, and `test_kit.py` runs it.
 - `eye.mjs`: what `pictures.mjs` looks for in each view: words cut and not whole under the pointer, what is too small to click, parts that lie over
   each other or leave the window, a page that scrolls sideways. It fails nothing: the figure of each view is in the log of the run, the list in a
   file beside its picture. It does not see words drawn on a canvas. `eye.test.mjs` tests it with boxes written there, and `test_kit.py` runs it.

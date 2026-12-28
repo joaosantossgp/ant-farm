@@ -17,8 +17,9 @@ _turns = Turns()  # the boards and the lists that are read from GitHub
 
 
 class Project:
-    def __init__(self, config: dict) -> None:
+    def __init__(self, config: dict, computer: int = 1) -> None:
         self.config = config
+        self.computer = computer  # how many runs at once the whole computer takes, of any project
         self.folder = Path(config["root"]) / config["records"] if "records" in config else None  # None: no driver here
         self.files = records.Files()
         self.parts = Parts(config)
