@@ -1,6 +1,7 @@
 /** Takes pictures of the built page in the Edge that Windows has, with no window: node tests/pictures.mjs
  *
- * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures. Python is a stand-in
+ * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures; and each of the STATES of tests/stand_in.mjs, in both
+ * modes and the smallest size: one that does not show its words fails it. When time runs out, light ones are left out, and it says which. Python is a stand-in
  * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Beside
  * each picture, a file of the same name has what tests/eye.mjs found in that view, which fails nothing. Build the page before.
  * GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
@@ -13,15 +14,18 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { eye } from "./eye.mjs";
-import { faultOf, standIn } from "./stand_in.mjs";
+import { faultOf, standIn, STATES } from "./stand_in.mjs";
 
 const UI = fileURLToPath(new URL("../ui/", import.meta.url)), PICTURES = join(UI, "dist/pictures");
 const EDGE = join(process.env["ProgramFiles(x86)"] ?? "", "Microsoft/Edge/Application/msedge.exe");
 // The inside of a window of 900 x 600, the smallest that ant_farm/__main__.py allows, and the usual one of ui/AGENTS.md.
 const SIZES = [[884, 561], [1366, 720]], MODES = ["dark", "light"];
 const PATIENCE_MS = 20_000;
+/** Since the script began: after it no light picture is begun. The whole run on GitHub, with the install and the build, is to stay under 4 minutes, and is ended at 5. */
+const LIGHT_UNTIL_MS = 150_000;
 const read = (name) => JSON.parse(readFileSync(join(UI, "src/lib", name), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
-const STAND_IN = `(${standIn})(${JSON.stringify(read("land.example.json"))}, ${JSON.stringify(read("parts.example.json").read)}, "${HOUR}")`;
+const LAND = read("land.example.json"), PARTS = read("parts.example.json").read;
+const standInOf = ({ change, fails = {} } = {}) => `(${standIn})(${JSON.stringify(change ? change(LAND) : LAND)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails)})`;
 
 /** The browser, by its own protocol: `send` asks, and `faults` has every error that a page or a worker had. */
 async function openEdge(folder) {
@@ -74,14 +78,33 @@ async function openPage({ send }, [width, height]) {
 /** An error made on purpose in a page, and in a worker whose page handles it, as ui/src/scene/helper.ts does: if they are not seen, no other would be, and every page would look good. */
 async function tryTheNet(edge) {
   const page = await openPage(edge, SIZES[0]), made = ["on purpose, page", "on purpose, worker"];
-  await page.run(STAND_IN);
+  await page.run(standInOf());
   await page.run(`setTimeout(() => { throw new Error("${made[0]}"); }); new Worker("data:text/javascript,throw new Error('${made[1]}')").onerror = (e) => e.preventDefault(); 0`);
   for (const one of made) await page.until(`the error made ${one}`, () => edge.faults.some((fault) => fault.includes(one)));
   await page.close();
   edge.faults.length = 0;
 }
 
-async function photograph(edge, address, mode, size) {
+/** Opens what the state is about, by the search, and waits for the words that prove it. */
+async function goTo({ find, typed = find, at = "land", words }, { run, until }) {
+  if (typed) {
+    await run(`dispatchEvent(new KeyboardEvent("keydown", { key: "/" }))`);
+    await until("the search", () => run(`document.querySelector("dialog input") !== null`));
+    // by the setter of the browser: React puts its own on the field, and would hear no change
+    await run(`{ const field = document.querySelector("dialog input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(typed)}); field.dispatchEvent(new Event("input", { bubbles: true })); }`);
+  }
+  if (find) {
+    const found = `[...document.querySelectorAll('dialog [role="option"]')].find((one) => one.textContent.includes(${JSON.stringify(find)}))`;
+    await until(`"${find}" in the search`, () => run(`${found} !== undefined`));
+    await run(`${found}.click()`);
+  }
+  for (const some of words) await until(`the words "${some}"`, () => run(`document.body.innerText.includes(${JSON.stringify(some)})`));
+  await run("stir()");
+  await until(`the ${at} to rest`, () => run(`document.querySelector(".scene").dataset.at === "${at}" && resting()`));
+}
+
+/** The three views, or the one of a `state`. */
+async function photograph(edge, address, mode, size, state) {
   const page = await openPage(edge, size), { tell, run, until } = page;
   const take = async (what) => {
     const { data } = await tell("Page.captureScreenshot", { format: "png" }), name = `${mode}-${size.join("x")}-${what}.png`;
@@ -91,9 +114,13 @@ async function photograph(edge, address, mode, size) {
     console.log(`${name}: ${count.join(", ") || "nothing to say"}`); // it only tells: none of these fails the run
   };
   try {
-    await tell("Page.addScriptToEvaluateOnNewDocument", { source: STAND_IN });
+    await tell("Page.addScriptToEvaluateOnNewDocument", { source: standInOf(state) });
     await tell("Page.navigate", { url: `${address}#mode=${mode}&motion=little` }); // with little motion everything stands still
     await until("the land", () => run(`document.querySelector(".scene")?.dataset.at === "land" && resting()`));
+    if (state) {
+      await goTo(state, page);
+      return await take(state.name);
+    }
     await take("1-land");
     await run(`for (let i = 0; i < 6; i++) document.querySelector('[aria-label="Aproximar"]').click(); stir()`); // as near as it goes
     await until("the cards of the land", () => run(`document.querySelector(".scene-card") !== null && resting()`));
@@ -104,10 +131,11 @@ async function photograph(edge, address, mode, size) {
     await until("the nest and its card", () => run(`document.querySelector(".scene").dataset.at === "nest" && document.querySelector("aside h2") !== null && resting()`));
     await take("3-nest");
   } catch (error) {
-    edge.faults.push(`${mode}, ${size.join("x")}: ${error.message}`);
-    await take("stuck").catch(() => {});
+    edge.faults.push(`${mode}, ${size.join("x")}${state ? `, ${state.name}` : ""}: ${error.message}`);
+    await take(state ? `${state.name}-stuck` : "stuck").catch(() => {});
+  } finally {
+    await page.close();
   }
-  await page.close();
 }
 
 assert.ok(existsSync(EDGE), `there is no Edge in ${EDGE}`);
@@ -120,7 +148,12 @@ const folder = mkdtempSync(join(tmpdir(), "ant-farm-pictures-"));
 const edge = await openEdge(folder);
 try {
   await tryTheNet(edge);
-  for (const mode of MODES) for (const size of SIZES) await photograph(edge, `http://127.0.0.1:${server.httpServer.address().port}/`, mode, size);
+  const address = `http://127.0.0.1:${server.httpServer.address().port}/`, left = [];
+  for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.map((state) => [SIZES[0], state])]) { // every dark one before the first light one
+    if (mode === "light" && performance.now() > LIGHT_UNTIL_MS) left.push(state?.name ?? size.join("x"));
+    else await photograph(edge, address, mode, size, state);
+  }
+  if (left.length) console.warn(`No time left, so these have no picture in the light mode: ${left.join(", ")}`);
 } finally {
   await edge.close();
   await server.close();
