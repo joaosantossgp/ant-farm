@@ -5,7 +5,7 @@ import { Bar, BarButton } from "@/components/OutlineButton";
 import { useFocusKept } from "@/components/useFocusBack";
 import { oneClick } from "@/lib/acts";
 import type { Board, Land, Lands } from "@/lib/bridge";
-import { agoOf, percentOf, whyOf } from "@/lib/projects";
+import { agoOf, endsOf, percentOf, whyOf } from "@/lib/projects";
 
 import { renewsOf, Room } from "./Limits";
 
@@ -44,8 +44,10 @@ function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; 
 }
 
 type OnTask = (issue: number) => void;
-function Queue({ land, board, onTask, onFirst }: { land: Land; board: Board | null; onTask: OnTask; onFirst: OnTask | null }) {
-  if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty></Panel>;
+function Queue({ land, board, now, onTask, onFirst }: { land: Land; board: Board | null; now: Date; onTask: OnTask; onFirst: OnTask | null }) {
+  const ends = board ? endsOf(land, board, now) : [];
+  const foot = ends.length ? <div className="mt-[0.6rem] border-t border-rule pt-[0.6rem] text-note text-soft">{ends.map((end) => <p key={end} title={end} className="mt-[0.3rem] line-clamp-3 wrap-anywhere first:mt-0">{end}</p>)}</div> : null;
+  if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty>{foot}</Panel>;
   const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null), alone = land.driver === "none";
   return (
     <Panel title="Fila" beside={can.length ? `${can.length} ${alone ? (can.length === 1 ? "anotada" : "anotadas") : `${can.length === 1 ? "pode" : "podem"} começar`}` : ""}>
@@ -54,6 +56,7 @@ function Queue({ land, board, onTask, onFirst }: { land: Land; board: Board | nu
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
       {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
+      {foot}
     </Panel>
   );
 }
@@ -121,7 +124,7 @@ export function NestBar({ land, board, limit, now, open, onOpen, onTask, onFirst
     <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "tasks" ? null : open === "queue" ? <Queue land={land} board={board} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">

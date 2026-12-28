@@ -1,0 +1,34 @@
+# Pictures of the page, for each pull request that changes it: a file to download at the end of the run. An error in the page fails it.
+# Beside `checks`, with the same limits: GitHub's machine, no secret, only reads. Never `pull_request_target`.
+name: pictures
+on:
+  pull_request:
+    paths: ["ui/**", tests/pictures.mjs, tests/stand_in.mjs, .github/workflows/pictures.yml]
+permissions:
+  contents: read
+concurrency:
+  group: pictures-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pictures:
+    name: pictures
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui run build
+      - run: node tests/pictures.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: ${{ !cancelled() }} # of a page with an error too
+        with:
+          name: pictures
+          path: ui/dist/pictures
+          retention-days: 14
