@@ -25,16 +25,17 @@ GIT_S, AGAIN_S = 60, 60  # the limit of one command, and how long after a failur
 LATE = 10  # merges that the local git does not have yet: how many are looked for each time, the newest first
 SHORT = "This clone has only the newest part of the history. git fetch --unshallow brings the rest"
 _turns = Turns()  # the projects whose git is read, one at a time
-_one = threading.Lock()  # one `git` at a time in the whole window: each takes some 36 MB
+_one = threading.Lock()  # one `git` at a time in the whole window: each takes up to some 12 MB
 
 _PR = re.compile(r"Merge pull request #(\d+) |.*\(#(\d+)\)$")  # how GitHub calls a merge, and a pull request that became one commit
 _BESIDE = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e|docs?)/|(^|/)(test_[^/]*|conftest\.py|[^/]*(_test|[.-](test|spec))\.\w+)$|\.(md|mdx|rst)$", re.IGNORECASE)
 
 
 def git(root: str, *command: str, said: str | None = None) -> str:
-    """`command` of git, without the network: a clone made with --filter would else download what it lacks, and write it in the project."""
+    """`command` of git, without the network: a clone made with --filter would else download what it lacks, and write it in the project.
+    Git for Windows reserves 34 MB for the smallest command, and with MIMALLOC_EAGER_COMMIT=0 only what it uses."""
     with _one:
-        return github.run(["git", "-C", root, "-c", "core.quotePath=false", *command], GIT_S, said, env=os.environ | {"GIT_NO_LAZY_FETCH": "1"})
+        return github.run(["git", "-C", root, "-c", "core.quotePath=false", *command], GIT_S, said, env=os.environ | {"GIT_NO_LAZY_FETCH": "1", "MIMALLOC_EAGER_COMMIT": "0"})
 
 
 def wrong(config: dict) -> str | None:
@@ -123,7 +124,7 @@ def _merges(log: str) -> list[tuple[int, int | None, bool, list[str]]]:
         head, *files = block.split("\n")
         at, _, title = head.partition(" ")
         pr = _PR.match(title)
-        found.append((int(at), pr and int(pr[1] or pr[2]), bool(pr and pr[1]), [path for path in files if path]))
+        found.append((int(at), pr and int(pr[1] or pr[2]), bool(pr and pr[1]), [sys.intern(path) for path in files if path]))  # each path is kept once
     return found
 
 
@@ -230,7 +231,7 @@ class Parts:
             merges += before["merges"]
         elif short == "true":
             merges.pop()  # the last one there is has no change before it, so it shows every file as its own
-        tree = self._git("ls-tree", "-r", "--name-only", "--full-tree", head).splitlines()
+        tree = [sys.intern(path) for path in self._git("ls-tree", "-r", "--name-only", "--full-tree", head).splitlines()]
         if self.given:
             parts, find = self.given, finder(self._prefixes)
         else:

@@ -629,6 +629,11 @@ HASH = hashlib.sha256(b"demo/demo").hexdigest()[:8]
 
 
 class Line(unittest.TestCase):
+    def test_a_git_reserves_only_what_it_uses(self):
+        with mock.patch.object(github, "run") as run:
+            parts.git("x", "log")
+        self.assertEqual(run.call_args.kwargs["env"]["MIMALLOC_EAGER_COMMIT"], "0")
+
     def test_a_look_that_breaks_does_not_stop_the_ones_behind_it(self):
         line, done = turns.Turns(), threading.Event()
         with mock.patch.object(turns.failures, "caught") as caught:

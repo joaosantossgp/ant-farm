@@ -320,8 +320,10 @@ window: the note above still holds.
 
 Every time the owner opened a project, all of its tasks stood in one chamber for some seconds, and then went to their own (#208).
 
-- **The parts of every project are read while the person is on the land**, not at the click. It costs what one nest cost before, once for each project: up to 1.9 MB
-  kept and some seconds of `git`, one at a time.
+- **The parts of every project are read while the person is on the land**, not at the click. It costs what one nest cost before, once for each project: up to 0.9 MB
+  kept and some seconds of `git`, one at a time. Measured in the whole window with the real `git` of three real projects: a peak of 320 MB with the three, and 409 with 40
+  copies of them, over the 400 allowed. Two things bounded it: `git` reserves only what it uses, and each path is kept once. With both, and a `gh` for each of the 40 in
+  the same minute: 351 MB. That is one try of each, for histories of up to some 900 changes.
 - **What was found last is kept on this computer**, only the numbers of the tasks and the names of the parts. The size of a part is not in it, so a chamber
   can still grow or shrink once, when git is read.
 - **A task whose place is not known yet is not shown**, and the nest says so once, at the top. Any chamber would be a wrong one. When the place is known the task
