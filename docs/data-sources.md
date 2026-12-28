@@ -74,6 +74,8 @@ What each file and field means: `docs/driver.md`. Their format is at the top of 
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened | A warning names the issue |
 | Delivered | The ledger, and saved runs that GitHub says are merged. "Ran" is the time by the log or by the ledger, whichever is longer: a start that was killed leaves no line in the ledger | No ledger in the records folder: no run ended yet, so nothing was delivered. Lines that cannot be read are counted in a warning and left out |
+| Why the last queue ended, and when | The last entry of `queue.log`, with the first line of its reason | "Não se sabe como a última fila terminou": no file yet, or one that cannot be read |
+| The last run, its result and minutes | The last line of the ledger that can be read: that run alone, from its start to its end | No line: none in the records yet. A ledger that cannot be read, or where no line can: says so |
 | Plan limit | The newest share written in a log or in the ledger, or said by the AI itself (below). Claude only | It is as old as the last run: the time is beside it, and a reading older than its window says it has reset |
 
 The words the code looks for, besides that format. A project whose driver writes others needs a
@@ -85,7 +87,9 @@ change in the code:
 - in the log, a refusal for the plan limit, as `docs/driver.md` writes it;
 - how the reason of a stop begins, for one short sentence about it (`STOPS` in `ui/src/lib/projects.ts`). With another
   beginning the card says that the reason is under "Ver o texto todo", where all of them are. What waits to go in is let in
-  by its reasons, so there one without a sentence shows as it was written.
+  by its reasons, so there one without a sentence shows as it was written;
+- why a queue ended, as `nothing can start: 2 issues wait for the owner`, and the result of a run (`endsOf` in the same file). One without
+  a rule shows as it was written.
 
 ## GitHub
 
