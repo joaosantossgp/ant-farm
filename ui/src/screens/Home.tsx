@@ -86,10 +86,6 @@ export function Home() {
   const known = Boolean(answer) || late === ahead?.id;
   const nest = useMemo(() => (ahead && known ? { place: ahead, tasks: insideOf(ahead.land, board) } : null), [ahead, known, board]);
 
-  // The first answer tells whether the window was opened with --replay.
-  const [first] = useState(() => callBridge("read", { project: 0, opened: null, stamp: null }));
-  useEffect(() => { void first.then((found) => { if ("replay" in found && found.replay) { setDev(true); setInside((now) => now); } }, () => {}); }, [first]);
-
   const enter = useCallback((id: string, task: number | null = null) => { setUsed(true); setOpen(null); setMap(null); setInside(id); setPicked(task); setAsked(0); }, []);
   const enterAt = (index: number, task: number | null = null) => { const place = places.find(({ land }) => land.index === index); if (place) enter(place.id, task); };
   const leave = useCallback(() => { setOpen(null); setMap(null); setPicked(null); setInside(null); }, []);
@@ -99,6 +95,11 @@ export function Home() {
   }, []);
   const lit = useCallback((id: string | null) => scene.current?.land.pick(id), []);
   const drawMap = useCallback((canvas: HTMLCanvasElement | null) => scene.current?.map(canvas), []);
+  // Opened with --replay: into the nest of the first project, whose run it is.
+  const begin = places[0]?.id;
+  useEffect(() => {
+    if (begin !== undefined) void callBridge("read", { project: 0, opened: null, stamp: null }).then((found) => { if ("replay" in found && found.replay) { setDev(true); enter(begin); } }, () => {});
+  }, [begin, enter]);
   const star = (place: Place) => change({ stars: { [place.id]: !place.starred } });
   const toggle = (name: NonNullable<typeof open>) => { setUsed(true); setMap(null); setOpen(open === name ? null : name); };
   const leaveDev = () => { setDev(false); void callBridge("replay_stop", {}).then(readBoard); };

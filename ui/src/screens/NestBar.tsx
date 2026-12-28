@@ -37,7 +37,7 @@ function Queue({ land, board, onTask }: { land: Land; board: Board | null; onTas
   if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty></Panel>;
   const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null);
   return (
-    <Panel title="Fila" beside={land.driver === "none" ? "ninguém começa sozinho" : "começam sozinhas"}>
+    <Panel title="Fila" beside={can.length ? `${can.length} ${can.length === 1 ? "pode" : "podem"} começar` : ""}>
       {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place ? "" : "é a próxima"} onOpen={() => onTask(task.issue)} />)}
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
@@ -114,7 +114,7 @@ export function NestBar({ land, board, limit, now, open, onOpen, onTask, onSearc
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">
-        {BUTTONS.map(({ name, words, icon }) => <BarButton key={name} icon={icon} aria-expanded={open === name} onClick={() => onOpen(open === name ? null : name)}>{words}</BarButton>)}
+        {BUTTONS.map(({ name, words, icon }) => <BarButton key={name} icon={icon} aria-expanded={open === name} onClick={() => onOpen(open === name ? null : name)}>{words}{name === "queue" && land.queued ? <b className="font-semibold tabular-nums">{land.queued}</b> : null}</BarButton>)}
         <BarButton icon="search" hotkey="/" onClick={onSearch}>Procurar</BarButton>
       </Bar>
     </div>

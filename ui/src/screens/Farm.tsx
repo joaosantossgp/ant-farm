@@ -71,7 +71,7 @@ export function Farm(props: Props) {
   const tasks = new Map(nest?.tasks.map((task) => [task.id, task]));
   return (
     <>
-      <div ref={stage} className="absolute inset-0" />
+      <div className="absolute inset-0"><div ref={stage} className="h-full" /></div>
       {[...cards].map(([id, box]) => {
         const place = places.find((one) => one.id === id);
         return place ? createPortal(<ProjectCard land={place.land} now={now} onEnter={() => props.onEnter(id)} />, box, id) : null;
