@@ -21,6 +21,8 @@ that it and the window agree on, the same for every project. This is **version 1
   cannot know that no run waits, and starts nothing. They hold titles, prompts and paths, and never go to GitHub.
 - **Who may let work in.** The driver merges alone only what the project allows, and holds everything else, green, for the person.
   `publishes` in the config says in words what each label makes of a merge, for the dialog that asks.
+- **Where its work lands**, for the parts in its nest: a section in each issue that names the files it touches (`file_sections`), and, when the
+  folders do not say it well, `parts`. Both are optional.
 - **One check** that ends with 0 when the work is good. The driver runs it; the window only sees the checks on GitHub.
   A project that has none there says `ci: false`: then `held` is the word of the driver that the check and the review passed.
 
@@ -33,7 +35,7 @@ window never holds one open against the driver.
 |---|---|---|
 | `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
-| `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
+| `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task. Stage 3 makes its branch and its work folder, once for each run: with it the window forgets what the log says of a run that was discarded | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
 | `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
@@ -58,6 +60,9 @@ the refusal is one like any other; `(cap N%)`, and nothing is said before the cl
   is not shown as a question.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
+
+**A branch called `<type>/<number>-...`**, and a `git fetch` after each merge: by the first the window knows which part of the project a task
+works on, and by the second, without the network, what was delivered in each. Without them it goes by the text of the issue, and by what is fetched later.
 
 **A line of the ledger:** `issue`, `started`, `ended`, and `result`, which is `merged` when the driver merged it itself and begins so
 when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`

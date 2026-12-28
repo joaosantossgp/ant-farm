@@ -13,7 +13,7 @@ def missing(project: Project) -> list[str]:
     config, found = project.config, []
     if not Path(config["root"]).is_dir():
         return [f"its folder is not on this computer: {config['root']}"]
-    found += _on_github(config)
+    found += _on_github(config) + _parts(project)
     if project.folder is None:
         return [*found, "it has no driver: the config has no records, so the window shows only its GitHub"]
     if "driver" not in config:
@@ -41,6 +41,18 @@ def _on_github(config: dict) -> list[str]:
     return [f"GitHub has no label {labels[key]}, which the config calls {key}" for key in ("waits", "ready", "goal") if labels[key] not in names] + [
         f"GitHub has no label that begins with {labels[key]}, which the config calls {key}"
         for key in ("exactly_one", "priority") if not any(name.startswith(labels[key]) for name in names)]
+
+
+def _parts(project: Project) -> list[str]:
+    """The paths of the parts of the config that are of no file."""
+    if "parts" not in project.config:
+        return []
+    try:
+        tree = project.parts.files()
+    except (RuntimeError, OSError) as exc:
+        return [f"its git cannot be read, so the paths of its parts were not looked at: {exc}"]
+    return [f"no file of today begins with {path}, a path of the part {part['name']}" for part in project.config["parts"]
+            for path in part["paths"] if not any(f"{name}/".startswith(path) for name in tree)]
 
 
 def _records(project: Project) -> list[str]:
