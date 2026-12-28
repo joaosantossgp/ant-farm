@@ -1,4 +1,4 @@
-/** The parts of the scene that need no page, run by Node itself: from where the land is looked at, and the helper that breaks. */
+/** The parts of the scene that need no page, run by Node itself: from where the land is looked at, how far the ground goes, and the helper that breaks. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -74,6 +74,16 @@ for (const [count, width, height, left] of [[40, 1366, 768, LISTED.left], [40, 1
         assert.ok(has(eye.x + ((X - 0.5) * width) / eye.z, eye.y + ((Y - 0.5) * height) / eye.z), `${near} times nearer, at ${X}, ${Y} of the window`);
     }
   });
+
+test("camera: with 40 projects the window sees past the ground when the list opens, and not when it closes", () => {
+  const c = opened(40, 1366, 768, 18), closed = c.reach;
+  assert.equal(c.seesPast(closed), false);
+  c.margin = LISTED;
+  assert.equal(c.seesPast(closed), true);
+  const listed = c.reach;
+  c.margin = { ...LISTED, left: 18 };
+  assert.equal(c.seesPast(listed), false);
+});
 
 test("ground: only an open list asks for more points, and for half as many again at the most", () => {
   const near = { x: -660, y: -440, step: 5, nx: 585, ny: 324 }, points = (count: number, left: number) => { const { grid } = widen(near, opened(count, 1366, 768, left).reach); return (grid.nx * grid.ny) / (near.nx * near.ny); };

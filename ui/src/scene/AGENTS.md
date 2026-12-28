@@ -51,7 +51,7 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 
 ## Check
 
-`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
+`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the ground and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
 `?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.

@@ -86,8 +86,7 @@ export class Land implements LandView {
     const whole = this.camera.isWhole;
     this.camera.margin = margin;
     if ((whole || this.camera.isTooFar) && this.#hills.length) this.camera.fly(this.camera.whole(), 420);
-    const [a, b, c, d] = this.camera.reach, had = this.#reach;
-    if (had && (a < had[0] || b < had[1] || c > had[2] || d > had[3])) this.#raise = true;
+    if (this.#reach && this.camera.seesPast(this.#reach)) this.#raise = true;
     this.loop.wake();
   }
   get #light(): boolean { return this.#look.mode === "light"; }

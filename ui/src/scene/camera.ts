@@ -80,6 +80,8 @@ export class Camera {
     const ends = (way: 1 | -1) => [stops.map((e) => e.x + (way * this.width) / 2 / e.z), stops.map((e) => e.y + (way * this.height) / 2 / e.z)], [lefts, tops] = ends(-1), [rights, bottoms] = ends(1);
     return [Math.min(...lefts), Math.min(...tops), Math.max(...rights), Math.max(...bottoms)];
   }
+  /** Whether the window may now show more than `had`, a `reach` of before. */
+  seesPast(had: Rect): boolean { const [a, b, c, d] = this.reach; return a < had[0] || b < had[1] || c > had[2] || d > had[3]; }
   #outside(): boolean { const b = this.within(this.eye); return Math.hypot(b.x - this.eye.x, b.y - this.eye.y) * this.eye.z > 0.3; }
 
   halt(): void { this.#flight = this.#zoom = this.#glide = null; }
