@@ -50,7 +50,7 @@ Recomendada: Uma, e a segunda quando houver folga. Usa o limite que sobra sem ap
 
 ### Próximos passos
 
-- Guardar a memória que cada tarefa usou: a conta passa a usar números deste computador, e não de relatos
+- Fazer a conta com a memória medida aqui: a que cada tarefa usou já é guardada; falta guardar quanta estava livre no começo, e com cinco tarefas os números deste computador entram no lugar dos relatos
 - Criar a fila única de entrada: cada tarefa pronta se atualiza e confere uma vez, na sua vez
 - Escolher só tarefas que não mexem nos mesmos arquivos: duas juntas não se atrapalham
 - Testar e instalar uma tarefa por vez: duas nunca pesam juntas na memória, e a segunda só é permitida depois disso
@@ -68,7 +68,7 @@ On a laptop with 8 GB of memory and Windows 11, how many tasks should agents wor
 | Option | Gives | Costs and risks |
 |---|---|---|
 | Always one | What runs today: a driver refuses a start while any other run lives on the computer (`docs/driver.md`) | What is left of the week is lost when one at a time does not use it up |
-| One, and a second with room | Uses that rest when memory, limit, files and the line allow it | A change of the driver, of the standard and of the window; the figures for memory are not measured here yet |
+| One, and a second with room | Uses that rest when memory, limit, files and the line allow it | A change of the driver, of the standard and of the window; the figures for memory in the rule are not from tasks of this computer yet |
 | Always two | Simple | At the 0.7 to 1.5 GB free that were measured (`docs/decisions.md`), our sum says that two do not fit |
 | As many as the rule allows | Grows with a larger computer | On 8 GB almost the same as the second option; a wrong figure has no ceiling to stop it |
 
@@ -215,29 +215,31 @@ A driver already may leave these in the ledger (`docs/driver.md`):
 
 | Figure of the rule | Field | What it lacks |
 |---|---|---|
-| Memory of a task | `peak_private_mb` of the run and of each stage | It looks every few seconds, so a short burst can be missed. The kept table of `docs/data-sources.md` does not have it, so it is lost when the records are cleaned |
-| Free memory | `free_start_mb` | Only at the start, and not while the person works |
+| Memory of a task | `peak_private_mb` of the run and of each stage | It looks every few seconds, so a short burst can be missed. The kept table has the largest of the runs of a task, as `memory_mb` (`docs/data-sources.md`), and `ant_farm/measures.py` prints its percentiles from 5 tasks on. It does not keep the peak of each stage, which goes when the records are cleaned. `memory_mb` is null when a run of the task does not say its peak |
+| Free memory | `free_start_mb` | Only at the start, and not while the person works. The kept table does not have it, so it goes with the records |
 | Tasks side by side | `other_runs` | It also counts a run that only waits |
 | Limit of a task | `quota_start`, `quota_end`, `usage.cost_usd` | Clean only with `other_runs` at 0, and a chat can still be in it |
 | Wait for checks and for the review | `checks_s`, `review_s` | Not why they ran: a repeat because `main` moved looks like any other |
 
 **Still missing:**
 
-- `S` apart from `B`. Writing and testing happen in the same session, so the peak of that stage has both. Until they are apart, use the 75th percentile of `peak_private_mb` as `S + B` for each task, with no shared burst: `M = floor((free - R) / peak)`. That is the sum without turns, so it is on the careful side with them.
+- `S` apart from `B`. Writing and testing happen in the same session, so the peak of that stage has both. Until they are apart, use the 75th percentile of the kept `memory_mb` as `S + B` for each task, with no shared burst: `M = floor((free - R) / peak)`. That is the sum without turns, so it is on the careful side with them.
+- `free_start_mb` in the kept table, beside `memory_mb`. A driver refuses to start while another run lives (`docs/driver.md`), so by our reading it is the free memory with no other task at work, which is what `M` asks for.
 - The processor: no field has it.
 - The size of the driver itself, how long a finished task stood in the line, and how often two tasks met in the same file.
 
-With five or more merged tasks that have `peak_private_mb`, the guesses in the table of the rule can be replaced. Before the ceiling goes from 2 to 3, we would ask for ten pairs run side by side without the free memory falling under the reserve; that number is ours.
+With five or more merged tasks that have `memory_mb`, `S` and `B` in the table of the rule can give way to that peak. The kept table may have them already: this session did not read it. Before the ceiling goes from 2 to 3, we would ask for ten pairs run side by side without the free memory falling under the reserve; that number is ours.
 
 ## Recommendation
 
 One, and a second when there is room, with the rule above. Memory is what holds it back on this laptop: 0.7 to 1.5 GB free (`docs/decisions.md`) against some 1.8 GB that our sum asks for with one already running. So approving the rule changes nothing
 on the first day: the second place opens when more memory is free, or when a measure shows that a task takes less than we assume.
 
-The order matters: measure the memory first, since it needs no change of behaviour, and it says whether the rest is worth building. Then the line and the choice by files, which help also with one at a time when finished work waits. Then the turn for
+The order matters: first read the `memory_mb` that is already kept, keep `free_start_mb` beside it, and put both in the sum once five tasks have them. It changes nothing in how tasks run, and it says whether the rest is worth building. Then the line and the choice by files, which help also with one at a time when finished work waits. Then the turn for
 tests and installs, and only after it the second place. That last one changes the standard: `run.lock` names one run, and an older window would misread two, so it takes a new version (`docs/driver.md`).
 
-**What would change the answer:** a second task fits in the 1.5 GB measured only if the peak of a usual one, tests included, is 1 GB or less, and with a higher peak it is one at a time there; more memory in the laptop moves `M` alone; and a week that one at a time already uses up makes the second place not worth building.
+**What would change the answer:** the peak of a usual task, tests included, against the 1.5 GB that was free at best. If no task ran when that was measured, two fit only with a peak of 0.5 GB or less, `(1.5 - 0.5) / 2`. If one
+already ran at its full size, a second fits with 1 GB or less, `1.5 - 0.5`. `docs/decisions.md` does not say which it was, so count on 0.5 GB until `free_start_mb` tells: a peak between the two is no reason yet to build the second place. Also, more memory in the laptop moves `M` alone; and a week that one at a time already uses up makes the second place not worth building.
 
 **Going back:** set the number to 1. A task that runs ends by itself, and the line and the measures stay useful.
 
@@ -251,7 +253,7 @@ tests and installs, and only after it the second place. That last one changes th
 
 ## Not proven
 
-- What one task takes on this laptop, in any stage. `S` is the top of one report [6], on a computer with 32 GB and an older version, of sessions that stood idle. One comment there names up to 860 MB without saying which kind of memory. `B` is a guess.
+- What one task takes on this laptop, in any stage. The records and the kept table may say it, and this session did not read them. `S` is the top of one report [6], on a computer with 32 GB and an older version, of sessions that stood idle. One comment there names up to 860 MB without saying which kind of memory. `B` is a guess.
 - That private memory is the right thing to set against the free one. Part of it can lie in the page file: the report behind `S` saw only 0.1 to 0.3 GB of each session in memory [6]. So `S` may be too careful.
 - That the reserve holds. It is a margin and no wall: nothing stops a task that grows past `S`, or a test that passes `B`, once it started.
 - That every test and install can be made to wait for its turn, also those that an agent starts by itself.
