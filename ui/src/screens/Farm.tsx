@@ -79,7 +79,7 @@ export function Farm(props: Props) {
       {[...tags].map(([id, { box, alone }]) => {
         const task = tasks.get(id);
         // The name of what is done shows only under the pointer: the keys reach it by the list of deliveries.
-        return task ? createPortal(<Tag {...task} alone={alone} onWork={props.onWork} onOpen={task.state === "done" ? undefined : () => props.onPick(id)} className="max-w-[20rem]" />, box, String(id)) : null;
+        return task ? createPortal(<Tag {...task} alone={alone} onWork={props.onWork} onOpen={task.state === "done" ? undefined : () => props.onPick(id)} className="max-w-[20rem]!" />, box, String(id)) : null;
       })}
     </>
   );
