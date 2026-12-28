@@ -281,3 +281,14 @@ after somebody fetched it, and the window never does: that would write in the pr
 - **The person says the parts, in the config; without that, a rule and never an AI.** A rule gives folders, which is what the project is made of and not
   how the person calls it, but it gives the same ones every day.
 - **Only commits count for the part of a task that runs**, not the files being written: to look at those would be in the way of the agent.
+
+## 2026-12-28: pictures of the page on GitHub, by the Edge that is already there
+
+Work on the look waited for the one laptop, one window at a time. `tests/pictures.mjs` opens the built page in the Edge of GitHub's Windows
+machine, the same family of engine as WebView2, and takes the pictures beside `checks`, with invented projects in the place of Python.
+
+- **No library.** Playwright and Puppeteer can drive that same Edge, but the script needs some ten questions of the browser's own protocol,
+  and Node has the socket for them. Take one of the two when it has to do much more than open, click and take a picture.
+- **Nothing is compared.** The owner picks the look, so a picture that changed is no fault, and a set to compare with would have to be
+  kept and approved again at each change. What fails is an error in the page or in its worker; the script first makes one of each on purpose, to know that it sees them.
+- **With little motion**, so that a picture is of a drawing that stands still.
