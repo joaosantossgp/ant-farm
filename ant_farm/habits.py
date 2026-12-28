@@ -24,7 +24,7 @@ KEEP = timedelta(days=90)
 PANELS = ("delivered", "ideas", "limit", "list", "management", "part", "plans", "queue", "reports", "search", "settings", "tasks", "waiting")
 # the codes of `Refusal` in ui/src/lib/bridge.ts, and the methods of `Api` in __main__.py.
 CODES = ("asking", "asks", "cannot_start", "changed", "disk", "driver_died", "driver_refused", "from_fork", "github", "held", "limit_far", "merged",
-         "no_driver", "no_session", "no_text", "not_green", "not_held", "not_in_queue", "not_open", "not_ready", "not_running", "not_sent", "not_waiting",
+         "no_driver", "no_git", "no_session", "no_text", "not_green", "not_held", "not_in_queue", "not_open", "not_ready", "not_running", "not_sent", "not_waiting",
          "opening", "other_act", "other_session", "other_version", "over", "pr_closed", "replay", "run_unreadable", "running", "said_no",
          "settings_broken", "taken_back", "too_long", "too_old", "waits_for_you")
 METHODS = ("act", "acts", "delete_failures", "dev_answer", "dev_pick", "dev_picks", "dev_queue", "ideas", "land", "management", "note_failure", "open_link",

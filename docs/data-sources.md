@@ -25,7 +25,7 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `parts` | Optional. The parts of the project, which are the chambers of its nest, in their order: a list, each with a `name` and its `paths`. A path is how a file begins, from the root and with `/`: "app/src/basket" takes "app/src/basket/a.ts" and "app/src/basketList.ts", and "app/src/basket/" only what is in the folder. The longest that fits wins. Without this key the folders make them ("The parts of a project", below). A list of another shape, or with a name or a path twice, is a config that cannot be read; a path that fits no file is a line of `--check-projects` |
 | `file_sections` | Optional. How the issues of this project call the section that names the files they touch, a list. Without it: "Files it touches" and "Files and areas" |
 | `outcome_sections`, `done_sections` | Optional, only for "Where each open issue stands" below. The same, for the section that says the outcome and the one that says how we know it is done. Without them: the headings of `.github/ISSUE_TEMPLATE` of this repository |
-| `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… `parked`: optional, a sixth one, what the person put aside on purpose |
+| `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… `parked`: optional, a sixth one, what the person put aside on purpose. `new`: optional too, what nobody looked at yet: a step of a research that becomes an issue gets it, and without this key the issue has no label |
 
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
 GitHub is shown then, and a notice says so.
@@ -55,7 +55,7 @@ kept, and the file stays as it was until the person corrects or deletes it.
 ## The acts
 
 `%USERPROFILE%\.ant-farm\acts.json`: what the person clicked, for every window of this computer. The text of an answer is not in it,
-only a mark to know the same one again. Ended ones stay a day, the others up to 7, and so does a start that was refused
+only a mark to know the same one again, nor that of a step of a research. Ended ones stay a day, but the last 100 steps that were filed stay; the others up to 7 days, and so does a start that was refused
 after its click until the person saw it: the nest says it until its card shows, the task is asked for again, or it runs or is delivered all the same. What the last driver said while it was opened
 is in `driver.log` beside it. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
 
@@ -68,6 +68,7 @@ is in `driver.log` beside it. When the file is broken nothing is sent, the act i
 | Before a click, that a start would wait | The newest reading of the plan limit is above the newest `cap` that a refusal in the logs of the project names. The driver writes it only when it refuses, so one that was changed since is not seen: the note says that it is of the last refusal | The button says nothing of the limit: the driver never said what it accepts |
 | A stop, an answer to a run | The receipt of the driver. An answer is refused before it is sent when the run was saved again since it was on screen: it may ask something else | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), or at once for a stop when the task runs again, and a new click can go |
 | An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
+| The task that a step of a research became | The address that GitHub answered, or the issue that has the mark of the step, looked for among all of them at each click | As the line above, by the mark: not found a minute later, it is refused (`not_sent`) and can be tried again. When GitHub cannot say whether it is there, nothing is filed |
 | What the dialog says | GitHub, asked at that moment, and again right before the driver is opened: another commit, or labels that say something else of what is published, and it is refused | Refused |
 
 ## The ideas
@@ -119,7 +120,8 @@ only names it can have: the top of `ant_farm/habits.py`. Nothing notes one yet, 
 ## The researches
 
 "Pesquisas", in the search of a nest: `docs/research/*.md` of the project (form: `docs/driver.md`), read by the local git from the main branch **as this
-computer last fetched it**, once when the panel opens and once for each one that is opened. Nothing is fetched, written or asked of an AI.
+computer last fetched it**, once when the panel opens and once for each one that is opened. Nothing is fetched or asked of an AI,
+and only "Virar tarefa" writes: it files that step as an issue ("The acts", above).
 
 | On screen | From | When it is not known |
 |---|---|---|

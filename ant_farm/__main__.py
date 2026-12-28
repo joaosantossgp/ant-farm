@@ -128,15 +128,15 @@ class Api:
             project.order = order.get(project.config["repo"], [])
 
     def act(self, asked: dict) -> dict:
-        """One click of the person on one task: `Deed` in ui/src/lib/bridge.ts. Its first state."""
+        """One click of the person on one task, or on a step of a research: `Deed` in ui/src/lib/bridge.ts. Its first state."""
         if self._replay:  # what is on screen is not what is there
             index = self._projects.index(self._projects[asked["project"]])
             return {"id": "", "project": index, "issue": asked["issue"], "kind": asked["kind"], "at": datetime.now().astimezone().isoformat(),
-                    "state": "refused", "why": {"code": "replay"}, "unsaid": False}
+                    "state": "refused", "why": {"code": "replay"}, "unsaid": False, "mark": asked.get("mark")}
         return acts.act(self._projects, self._config, asked)
 
     def acts(self, _: dict) -> list[dict]:
-        """The acts on their way, ended in the last day or still to be said. Raises when their file is broken."""
+        """The acts on their way, ended in the last day or still to be said, and the steps that were filed. Raises when their file is broken."""
         return acts.every(self._projects)
 
     def saw_act(self, asked: dict) -> None:

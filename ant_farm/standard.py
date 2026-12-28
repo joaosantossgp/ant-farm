@@ -38,7 +38,7 @@ def _on_github(config: dict) -> list[str]:
     except (RuntimeError, OSError):
         return [f"its GitHub cannot be read, so its labels were not looked at: {config['repo']}"]
     labels = config["labels"]
-    return [f"GitHub has no label {labels[key]}, which the config calls {key}" for key in ("waits", "ready", "goal") if labels[key] not in names] + [
+    return [f"GitHub has no label {labels[key]}, which the config calls {key}" for key in ("waits", "ready", "goal", *({"new"} & labels.keys())) if labels[key] not in names] + [
         f"GitHub has no label that begins with {labels[key]}, which the config calls {key}"
         for key in ("exactly_one", "priority") if not any(name.startswith(labels[key]) for name in names)]
 

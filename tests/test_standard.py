@@ -98,6 +98,7 @@ class Example(Demo):
         says("its driver has never run", self.shop(records="other"))
         says("it has no driver", self.shop(without=("driver", "records", "worktrees", "stages")))
         says("GitHub has no label blocked, which the config calls waits", self.shop(labels=self.given["labels"] | {"waits": "blocked"}))
+        says("GitHub has no label unseen, which the config calls new", self.shop(labels=self.given["labels"] | {"new": "unseen"}))
         says("GitHub has no label that begins with rank:", self.shop(labels=self.given["labels"] | {"priority": "rank:"}))
         self.ignored = False
         says("git does not ignore its records")
