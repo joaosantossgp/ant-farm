@@ -36,6 +36,8 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
   all but the first three stars walk once to the seats of a land that can grow. `Camera.whole` is the one answer to
   "all of it": the start, `land.whole()`, the way out of a nest and the map use it. It reckons with room for the
   card of the page, not its tallest (`Camera.card`, set in `land.ts`): change it when `ui/src/components/ProjectCard.tsx` grows.
+- **The ground ends where the camera can no longer stop:** `Camera.reach` says how far that is, and `widen` in `ground.ts` takes
+  the ground there. Let the camera go farther and `reach` must know, or the window shows a bare band with a straight edge.
 - **Places are kept:** one more project or chamber moves none of the others. A change in the sums of
   `places.ts` or in the order of the random numbers moves every project of the owner.
 - **Random numbers have an order.** The drawing was compared point by point with the one the owner approved. A call
@@ -49,7 +51,7 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 
 ## Check
 
-`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
+`node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the ground and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
 `?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.
