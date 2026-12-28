@@ -82,7 +82,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
           <Icon name={told.tone === "bad" ? "alert" : open ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
           <div className="min-w-0 wrap-anywhere">
             <p>{told.text}{agoOf(act.at, now) === "agora" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
-            {told.line ? <p className="text-note text-soft">Fechar a janela para a vez, não o que já roda.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
+            {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
           </div>
         </div>
       ) : null}
