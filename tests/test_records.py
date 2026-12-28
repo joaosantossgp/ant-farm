@@ -82,6 +82,49 @@ class Reading(unittest.TestCase):
         self.assertEqual(records.quota(rows, [[(last, {"five_hour": True, "seven_day": -1})]], last), {"five_hour": None, "seven_day": None})
         self.assertEqual(records.quota([], [], last), {"five_hour": None, "seven_day": None})
 
+    def test_no_folder_leaves_the_text_as_it_is(self):
+        text = r"Read C:/work/demo/.trees/7-blue-door/src\door.py"
+        for worktrees in ("", ".trees"):
+            self.assertEqual(records.shorten(text, "", worktrees), text)
+
+    def test_the_folder_of_the_project_and_of_a_worktree_are_dropped(self):
+        for text, short in (
+                ("Read C:/work/demo/src/door.py", "Read src/door.py"),
+                (r"Read C:\work\demo\src\door.py", r"Read src\door.py"),
+                ("Read C:/work/demo/.trees/7-blue-door/src/door.py", "Read src/door.py"),
+                (r"Read C:\work\demo\.trees\7-blue-door\src\door.py", r"Read src\door.py"),
+                ("Read c:/WORK/Demo/.Trees/7-Blue-Door/src/Door.py", "Read src/Door.py"),
+                (r"Bash cp C:/work/demo/a.py C:\work\demo\.trees\7-blue-door\b.py", "Bash cp a.py b.py"),
+                ('Bash cd "C:/work/demo/.trees/7-blue-door" && ls', 'Bash cd "" && ls'),
+                ("It works in C:/work/demo.", "It works in .")):
+            for root in ("C:/work/demo", r"C:\work\demo", "C:/work/demo/"):
+                with self.subTest(text=text, root=root):
+                    self.assertEqual(records.shorten(text, root, ".trees"), short)
+
+    def test_a_folder_that_only_begins_with_the_same_letters_stays_whole(self):
+        for name in ("demo-two", "demo2", "demolition", "demo_old", "demo.old"):
+            for text in (f"Read C:/work/{name}/src/door.py", rf"Read C:\work\{name}\src\door.py"):
+                with self.subTest(text=text):
+                    self.assertEqual(records.shorten(text, "C:/work/demo", ".trees"), text)
+
+    def test_the_last_queue_counts_with_the_first_line_of_its_reason(self):
+        first = "--- 2030-01-01T10:00:00+00:00\nnothing can start\n"
+        self.assertEqual(records.queue_end(first), {"at": records.instant("2030-01-01T10:00:00+00:00"), "why": "nothing can start"})
+        self.assertEqual(records.queue_end(first + "--- 2030-01-02T11:00:00+00:00\nthe limit --- 80%\nmore of it\n"),
+                         {"at": records.instant("2030-01-02T11:00:00+00:00"), "why": "the limit --- 80%"})
+
+    def test_a_queue_with_no_date_that_can_be_read_is_none(self):
+        good = "--- 2030-01-01T10:00:00+00:00\nnothing can start\n"
+        for text in ("", "nothing can start\n", good.removeprefix("--- "), "--- soon\nnothing can start\n",
+                     good + "--- soon\nnothing can start\n"):
+            with self.subTest(text=text):
+                self.assertIsNone(records.queue_end(text))
+
+    def test_a_queue_with_nothing_under_it_has_an_empty_reason(self):
+        for end in ("", "\n"):
+            self.assertEqual(records.queue_end(f"--- 2030-01-01T10:00:00+00:00{end}"),
+                             {"at": records.instant("2030-01-01T10:00:00+00:00"), "why": ""})
+
 
 def spending(*runs: tuple) -> list[dict]:
     """Rows of runs of an hour each, one after the other: (issue, cost, five_hour before and after, result)."""
