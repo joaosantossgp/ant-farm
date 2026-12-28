@@ -1,13 +1,15 @@
-"""One read-only look at a project's GitHub: two calls of `gh` and one of `git`."""
+"""Read-only looks at a project's GitHub: `fetch` for the board, `tasks` for the whole list, `text` for one task."""
 from __future__ import annotations
 
 import contextlib
 import json
 import re
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 
 LIMIT = 100  # what one page of the query holds
+LIST_S = 60  # for each of the two lists; one of 300 tasks takes 3 to 4 s
+DONE_DAYS = 30
 CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
@@ -64,13 +66,12 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     """What GitHub knows of the project now, with the state of these issues and pull requests. Raises when a call
     fails."""
     at = datetime.now().astimezone()
-    owner, _, name = project["repo"].partition("/")
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
         f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName mergeCommit {{ oid }} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
-    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}", "-f", f"owner={owner}",
-                          "-f", f"name={name}", "-f", f"waits[]={labels['waits']}", "-f",
+    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}", *_names(project),
+                          "-f", f"waits[]={labels['waits']}", "-f",
                           f"ready[]={labels['ready']}"]))["data"]["repository"]
     base = raw["defaultBranchRef"]["name"]
     release = next((found for found in raw["releases"]["nodes"] if not found["isDraft"] and found["tagCommit"]), None)
@@ -94,6 +95,60 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
                      if (found := re.match(r"[a-z]+/(\d+)-", name))},
         "cut": [what for what in ("waiting", "ready", "open", "refs") if raw[what]["totalCount"] > LIMIT],
     }
+
+
+_LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    list: issues(first: 100, after: $endCursor, states: %s, filterBy: {since: $since}, orderBy: {field: CREATED_AT, direction: DESC}) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title state createdAt closedAt stateReason labels(first: 50) { nodes { name } }
+              blockedBy(first: 20) { nodes { number state } } subIssuesSummary { total } }
+    }
+  }
+}"""
+
+
+def tasks(project: dict) -> dict:
+    """Every open issue, the newest first, and the ones that got ready in the last days, the last first. Raises when a call
+    fails."""
+    at = datetime.now().astimezone()
+    since = at - timedelta(days=DONE_DAYS)
+
+    def pages(state: str, *more: str) -> list[dict]:
+        said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_LIST % state}", *_names(project), *more], LIST_S)
+        return [node for page in json.loads(said) for node in page["data"]["repository"]["list"]["nodes"]]
+
+    closed = [_issue(node) | {"at": datetime.fromisoformat(node["closedAt"]).astimezone()}
+              for node in pages("CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
+    return {"at": at, "open": [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
+                               for node in pages("OPEN")],
+            "done": sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)}
+
+
+_TEXT = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) { body comments(last: 30) { totalCount nodes { createdAt body author { login } } } }
+  }
+}"""
+
+
+def text(project: dict, number: int) -> dict:
+    """What an issue says, and its last comments, the newest last. `more`: how many older ones there are."""
+    issue = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TEXT}", *_names(project), "-F", f"number={int(number)}"])
+                       )["data"]["repository"]["issue"]
+    said = issue["comments"]["nodes"]
+    return {"body": issue["body"], "more": issue["comments"]["totalCount"] - len(said),
+            "comments": [{"by": (node["author"] or {}).get("login"), "at": datetime.fromisoformat(node["createdAt"]).astimezone().isoformat(),
+                          "text": node["body"]} for node in said]}
+
+
+def _names(project: dict) -> list[str]:
+    owner, _, name = project["repo"].partition("/")
+    return ["-f", f"owner={owner}", "-f", f"name={name}"]
+
+
+def _parent(node: dict) -> bool:
+    return node["subIssuesSummary"]["total"] > 0
 
 
 def _issue(node: dict) -> dict:

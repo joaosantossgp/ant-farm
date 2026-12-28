@@ -246,7 +246,8 @@
     }
   ],
   "limit": {
-    "five_hour": {"share": 0.42, "at": "2030-01-08T09:12:00-03:00", "over": true, "fits": null, "tasks": 34},
-    "seven_day": {"share": 0.37, "at": "2030-01-08T14:31:00-03:00", "over": false, "fits": [9, 21], "tasks": 34}
-  }
+    "five_hour": {"share": 0.42, "at": "2030-01-08T09:12:00-03:00", "over": true, "fits": null, "tasks": 34, "resets": null},
+    "seven_day": {"share": 0.37, "at": "2030-01-08T14:31:00-03:00", "over": false, "fits": [9, 21], "tasks": 34, "resets": "2030-01-11T16:00:00-03:00"}
+  },
+  "usage": {"can": true, "reading": false, "failed": null}
 }

@@ -198,3 +198,12 @@ Measured with `tests/measure_window.py`, 40 invented projects, 1538 by 812 point
 the land, 369 to 392 in a nest with a task open, 393 at the peak; 11 to 12 ms between two frames (95% under).
 A minimized window makes its page invisible, which stops the drawing and the questions to Python. That was not measured:
 a hidden window does not say that it was minimized.
+
+## 2026-12-27: every task in the nest, and the limit always in sight
+
+- **The list of tasks is read only when it is opened.** The land stays as light with 300 tasks as with none.
+- **The limit is asked of the AI's own program, by a click.** The other documented way, the status line, would need a
+  change in the person's own settings, and only speaks while a session is open. The pages behind the program are not
+  documented and need its token: not used. The price: some 240 MB reserved for about 10 seconds, outside the window.
+- **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
+- **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.

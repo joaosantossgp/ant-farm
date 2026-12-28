@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, silentOf, staleOf, stateOf, stateOfTask, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -94,6 +95,17 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("the disk is full"), "the disk is full");
 });
 
+test("in the list the same fits in a few words", () => {
+  assert.deepEqual(["blocked by #42", "blocked by #42, #43", "waits for you", "needs one size:* label, has 0", "pull request #9 already closes it", "already started by someone: branch feat/1-x", "?", "the disk is full"].map(shortWhyOf),
+    ["depende de outra", "depende de outras", "espera você", "falta uma etiqueta", "já tem entrega", "alguém já começou", "falta ler o GitHub", "the disk is full"]);
+});
+
+test("when a limit renews, and how much is used", () => {
+  const now = new Date(2030, 0, 8, 22, 30), next = (...at) => formatNext(new Date(2030, 0, ...at).toISOString(), now);
+  assert.deepEqual([next(8, 23, 5), next(9, 1, 10), next(12, 16, 0)], ["hoje, 23:05", "amanhã, 01:10", "sábado, 16:00"]);
+  assert.deepEqual([0, 0.004, 0.37].map(percentOf), ["0%", "menos de 1%", "37%"]);
+});
+
 test("the first paragraph of an issue that says something", () => {
   const issue = "<!-- a form -->\n## Parent\r\n\r\n#1088\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
   assert.equal(leadOf(issue), "The price of each carrier shows before the payment.");
@@ -109,6 +121,8 @@ test("a task that is in no list is not said to be ready", () => {
   const board = { next: [{ issue: 7 }], delivered: [{ issue: 8 }], running: null, replay: null };
   assert.deepEqual([7, 8, 9].map((issue) => stateOfTask(land, board, issue)), ["queued", "done", "gone"]);
   assert.equal(stateOfTask(land, { ...board, replay: {} }, 3), "gone"); // what runs is not what the replay shows
+  assert.deepEqual(["queue", "unplanned", "done"].map((group) => stateOfTask(land, board, 9, { issue: 9, group })), ["queued", "unplanned", "done"]);
+  assert.equal(stateOfTask(land, board, 1, { issue: 1, group: "unplanned" }), "waits"); // the list may be older
 });
 
 test("why GitHub is silent, and what of the records was not read", () => {

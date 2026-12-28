@@ -16,15 +16,16 @@ LOGS_EVERY_S = 30
 WORKS = {"carrier", "gardener", "soldier", "scout"}
 
 
-def every(projects: list[Project], now: datetime) -> dict:
-    """All the projects, and how much still fits in the plan limit, which they share."""
+def every(projects: list[Project], now: datetime, said: dict | None = None) -> dict:
+    """All the projects, and how much still fits in the plan limit, which they share. `said`: what the AI itself answered
+    last, as `Usage.last` has it."""
     rows, logs = [], []
     for number, project in enumerate({project.folder: project for project in projects}.values()):  # two may follow one folder
         with suppress(Exception):  # the project says so itself, below. One in its first run has a log and no ledger yet
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
         with suppress(Exception):  # the other readings of the limit count then
             logs += project._logs(LOGS_EVERY_S)
-    left = limit(rows, logs, now)
+    left = limit(rows, logs, now, said)
     # The window turned after the last reading: nobody knows how much of the new one is used, by all or by one project.
     rates = {window: None if left[window] and left[window]["over"] else records.share_per_cost(rows, window) for window in records.WINDOWS}
     found = [land(project, index, now, rates) for index, project in enumerate(projects)]
@@ -138,9 +139,20 @@ def _spent(rows: list[dict], since: datetime, rate: float | None) -> dict:
     return {"week": week, "week_share": None if week is None or rate is None else week * rate, "tasks": len(tasks)}
 
 
-def limit(all_rows: list[dict], all_logs: list[list[tuple[datetime, dict]]], now: datetime) -> dict:
-    """The newest reading of each window and how many tasks still fit in it. `all_rows`: an issue is one key in all of them."""
+def limit(all_rows: list[dict], all_logs: list[list[tuple[datetime, dict]]], now: datetime, said: dict | None = None) -> dict:
+    """The newest reading of each window, when that window renews if the AI said it, and how many tasks still fit in it.
+    `all_rows`: an issue is one key in all of them."""
     tasks = len(records.task_costs(all_rows))
-    return {window: reading and reading | {
-        "fits": None if reading["over"] else records.fits(all_rows, window, 1 - reading["share"]), "tasks": tasks}
-        for window, reading in records.quota(all_rows, all_logs, now).items()}
+    own = said["windows"] if said else {}
+    logs = [*all_logs, [(said["at"], {window: one["share"] for window, one in own.items()})]] if said else all_logs
+    found = records.quota(all_rows, logs, now)
+    for window, reading in found.items():
+        if reading:
+            resets = own.get(window, {}).get("resets")
+            if resets and resets - records.WINDOWS[window] <= reading["at"] < resets:  # the window of the reading ends then
+                reading["over"] = now >= resets
+            else:
+                resets = None
+            reading |= {"resets": resets, "tasks": tasks,
+                        "fits": None if reading["over"] else records.fits(all_rows, window, 1 - reading["share"])}
+    return found

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { callBridge, type Board, type Lands, type NoBoard } from "./bridge";
+import { callBridge, type AllTasks, type Board, type Lands, type NoBoard } from "./bridge";
 import { poll, type Heard } from "./poll";
 
 const EVERY_MS = 3000;
-const REPLAY_EVERY_MS = 1000;
+const REPLAY_EVERY_MS = 1000; // and a list that the person waits for
 const NOTHING = { answer: null, at: null, failed: null };
 
 function usePoll<T extends { stamp: string }>(ask: ((stamp: string | null) => Promise<T | { stamp: string }>) | null, every: number): [Heard<T>, () => void] {
@@ -23,6 +23,16 @@ function usePoll<T extends { stamp: string }>(ask: ((stamp: string | null) => Pr
 /** Every project in short, asked again and again. */
 export const useLand = () => usePoll<Lands>(askLand, EVERY_MS);
 const askLand = (stamp: string | null) => callBridge("land", { stamp });
+
+/** Every task of one project, asked only while the list is `open`: asking is what reads GitHub. The last one stays when it
+ * closes, and goes when it is another project. */
+export function useTasks(project: number | null, open: boolean): [Heard<AllTasks>, () => void] {
+  const last = useRef<{ project: number; answer: AllTasks } | null>(null);
+  const ask = useCallback((stamp: string | null) => callBridge("tasks", { project: project!, stamp }), [project]);
+  const [heard, again] = usePoll<AllTasks>(project === null || !open ? null : ask, REPLAY_EVERY_MS);
+  if (heard.answer && project !== null) last.current = { project, answer: heard.answer };
+  return [{ ...heard, answer: heard.answer ?? (last.current?.project === project ? last.current.answer : null) }, again];
+}
 
 /** The board of one project, while the person is in its nest (null: in none), with the steps of the task `opened`. The
  * one before stays while another task is asked for, and goes when it is another project. */

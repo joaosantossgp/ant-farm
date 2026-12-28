@@ -1,0 +1,154 @@
+"""The whole list of tasks of a project, one task's text, and what the AI says of its limit. Everything here is invented."""
+import json
+import os
+import subprocess
+import threading
+import unittest
+from datetime import datetime, timedelta
+from unittest import mock
+
+from ant_farm import __main__ as window
+from ant_farm import board, github, usage
+from test_dev import Shared
+from test_records import Demo
+
+DAY = datetime(2030, 1, 8, 12).astimezone()
+
+
+def listed(number: int, *labels: str, parent: bool = False, blocked=(), title: str | None = None) -> dict:
+    return {"issue": number, "title": title or f"Paint door {number}", "open": True, "labels": list(labels), "blocked": list(blocked),
+            "parent": parent, "at": DAY - timedelta(days=number)}
+
+
+class Tasks(Demo):
+    def groups(self) -> dict[str, list]:
+        found: dict[str, list] = {}
+        for task in self.project.tasks()["tasks"]:
+            found.setdefault(task["group"], []).append((task["issue"], task["why"]) if task["why"] else task["issue"])
+        return found
+
+    def test_every_task_is_in_one_group(self):
+        self.github([(4, ["ready", "size:s"])], closing={6: 60}, waiting=[{"issue": 2, "title": "Old", "since": DAY, "body": "", "comment": None}])
+        self.lock(os.getpid(), 1)
+        self.save(3, stopped="the disk is full", stopped_machine=True)
+        self.project.listed = {"at": DAY, "open": [
+            listed(1, "ready"), listed(2, "mine", "ready"), listed(3, "ready", "size:s"), listed(4, "ready", "size:s", blocked=[9]),
+            listed(5, "ready", "size:s"), listed(6, "ready", "size:s"), listed(7), listed(8, "epic"), listed(9, parent=True), listed(10, "epic", "mine")],
+            "done": [listed(20), listed(21, "epic")]}
+        self.assertEqual(self.groups(), {
+            "runs": [1], "waits": [2, 10], "queue": [5, (3, "?"), (4, "blocked by #9"), (6, "pull request #60 already closes it")], "unplanned": [7], "done": [20]})
+        answer = self.project.tasks()
+        self.assertEqual((answer["goals"], answer["at"], answer["reading"]), (2, DAY, False))
+        row = {task["issue"]: task for task in answer["tasks"]}
+        self.assertEqual((row[2]["at"], row[5]["at"], row[2]["title"]), (DAY, DAY - timedelta(days=5), "Paint door 2"))
+
+    def test_before_the_whole_list_what_the_board_knows_is_there(self):
+        self.assertEqual(self.project.tasks()["tasks"], [])
+        self.github([(4, ["ready", "size:s"])], waiting=[{"issue": 2, "title": "A color", "since": DAY, "body": "", "comment": None}])
+        self.assertEqual((self.groups(), self.project.tasks()["goals"]), ({"waits": [2], "queue": [4]}, None))
+
+    def test_the_list_alone_does_not_say_that_a_task_can_start(self):
+        self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s")], "done": []}
+        self.assertEqual(self.groups(), {"queue": [(4, "?")]})
+
+    def look(self, tasks) -> None:
+        with mock.patch.object(board.github, "tasks", tasks):
+            self.project.look_at_tasks()
+            self.project.look_at_tasks(now=True)  # it is being read: once is enough
+            for _ in range(1000):
+                if not self.project.listing:
+                    return
+                threading.Event().wait(0.01)
+        self.fail("it was never read")
+
+    def test_the_last_list_stays_when_github_does_not_answer(self):
+        asked = []
+        self.look(lambda config: asked.append(1) or {"at": DAY, "open": [listed(7)], "done": []})
+        self.assertEqual((len(asked), self.groups()), (1, {"unplanned": [7]}))
+        self.project.look_at_tasks()  # it is new
+        self.assertFalse(self.project.listing)
+        self.project._list_asked = float("-inf")
+        self.look(mock.Mock(side_effect=RuntimeError("no such host")))
+        answer = self.project.tasks()
+        self.assertEqual((answer["at"], answer["why"], len(answer["tasks"])), (DAY, "no such host", 1))
+        self.assertIsNotNone(answer["failed"])
+
+    def test_the_page_gets_the_list_and_then_only_its_stamp(self):
+        config = self.root / "demo.json"
+        config.write_text(json.dumps({"projects": [self.project.config]}), encoding="utf-8")
+        api = window.Api(config)
+        with mock.patch.object(board.Project, "look_at_tasks") as look:
+            answer = api.tasks({"project": 0, "stamp": None})
+            self.assertEqual(api.tasks({"stamp": answer["stamp"], "now": True}), {"stamp": answer["stamp"]})
+        self.assertEqual([call.kwargs["now"] for call in look.call_args_list], [False, True])
+
+
+def node(number: int, state: str = "OPEN", closed: datetime | None = None, reason: str | None = None, children: int = 0) -> dict:
+    return {"number": number, "title": f"Paint door {number}", "state": state, "createdAt": "2030-01-01T10:00:00Z",
+            "closedAt": closed and closed.isoformat(), "stateReason": reason, "labels": {"nodes": [{"name": "ready"}]},
+            "blockedBy": {"nodes": [{"number": 3, "state": "OPEN"}, {"number": 4, "state": "CLOSED"}]}, "subIssuesSummary": {"total": children}}
+
+
+class GitHub(unittest.TestCase):
+    PROJECT = {"repo": "demo/doors"}
+
+    def test_every_page_is_read_and_only_what_got_ready_lately_counts(self):
+        now = datetime.now().astimezone()
+        answers = {"CLOSED": [[node(5, "CLOSED", now - timedelta(days=2), "COMPLETED"), node(6, "CLOSED", now - timedelta(days=1), "NOT_PLANNED")],
+                              [node(7, "CLOSED", now - timedelta(days=1), "COMPLETED"), node(8, "CLOSED", now - timedelta(days=40), "COMPLETED"),
+                               node(9, "CLOSED", now, "COMPLETED", children=2)]], "OPEN": [[node(2), node(1, children=1)]]}
+
+        def run(command, _):
+            pages = answers["CLOSED" if "states: CLOSED" in " ".join(command) else "OPEN"]
+            return json.dumps([{"data": {"repository": {"list": {"nodes": page}}}} for page in pages])
+
+        with mock.patch.object(github, "run", run):
+            found = github.tasks(self.PROJECT)
+        self.assertEqual([issue["issue"] for issue in found["done"]], [7, 5])
+        self.assertEqual([(issue["issue"], issue["blocked"], issue["parent"]) for issue in found["open"]], [(2, [3], False), (1, [3], True)])
+
+    def test_the_text_of_a_task_comes_with_its_last_comments(self):
+        answer = {"data": {"repository": {"issue": {"body": "Paint it", "comments": {"totalCount": 32, "nodes": [
+            {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "author": {"login": "ana"}}, {"createdAt": "2030-01-02T10:00:00Z", "body": "No", "author": None}]}}}}}
+        with mock.patch.object(github, "run", return_value=json.dumps(answer)):
+            found = github.text(self.PROJECT, 7)
+        self.assertEqual((found["body"], found["more"], [(one["by"], one["text"]) for one in found["comments"]]), ("Paint it", 30, [("ana", "Blue"), (None, "No")]))
+
+
+REPORT = {"type": "assistant", "usage_report": {"session": {}, "rate_limits": {"limits": [
+    {"kind": "session", "percent": 29, "resets_at": "2030-01-08T16:10:00+00:00"}, {"kind": "weekly_all", "percent": 37, "resets_at": None},
+    {"kind": "weekly_scoped", "percent": 90, "resets_at": None}]}}}
+
+
+class Plan(Shared):
+    def asked(self, **run) -> usage.Usage:
+        one = usage.Usage()
+        one.command = "claude"
+        with mock.patch.object(usage, "run", **run):
+            one._ask()
+        return one
+
+    def test_the_reading_is_kept_for_the_next_window(self):
+        one = self.asked(return_value="\n".join(["not json", json.dumps({"type": "system"}), json.dumps(REPORT)]))
+        self.assertEqual((one.failed, one.last["windows"]["five_hour"]["share"], one.last["windows"]["seven_day"]), (None, 0.29, {"share": 0.37, "resets": None}))
+        self.assertEqual(one.last["windows"].keys(), {"five_hour", "seven_day"})
+        self.assertEqual(usage.Usage().last, one.last)
+
+    def test_a_reading_that_fails_leaves_the_one_of_before(self):
+        first = self.asked(return_value=json.dumps(REPORT)).last
+        for run in ({"return_value": json.dumps({"type": "result"})}, {"side_effect": subprocess.SubprocessError("gone")},
+                    {"return_value": json.dumps({"usage_report": {"rate_limits": None}})}):
+            one = self.asked(**run)
+            self.assertEqual((one.last, bool(one.failed), one.reading), (first, True, False))
+
+    def test_a_broken_file_is_said_and_an_absent_ai_is_not_asked(self):
+        self.write("usage.json", '{"at": 3}')
+        self.assertIn("usage.json", usage.Usage().failed)
+        with mock.patch.object(usage.shutil, "which", return_value=None):
+            one = usage.Usage()
+        one.ask()
+        self.assertEqual((one.state()["can"], one.reading), (False, False))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -52,7 +52,7 @@ Their format is described at the top of `ant_farm/records.py`. Looked at every 3
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened | A warning names the issue |
 | Delivered | The ledger, and saved runs that GitHub says are merged. "Ran" is the time by the log or by the ledger, whichever is longer: a start that was killed leaves no line in the ledger | Lines that cannot be read are counted in a warning and left out |
-| Plan limit | The newest share written in a log or in the ledger. Claude only | It is as old as the last run: the time is beside it, and a reading older than its window says it has reset |
+| Plan limit | The newest share written in a log or in the ledger, or said by the AI itself (below). Claude only | It is as old as the last run: the time is beside it, and a reading older than its window says it has reset |
 
 The words the code looks for, besides that format. A project whose driver writes others needs a
 change in the code:
@@ -76,6 +76,24 @@ worst. When a look fails, the one before stays with its time, and the header and
 
 Up to 100 issues of each label are read. Past that, a warning says the list was cut.
 
+### All the tasks of a project
+
+Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
+novo". One page of 100 at a time, at most 60 seconds, in the same single thread as the rest of GitHub. The last list
+stays with its age when a new one fails. Without any, only the tasks that wait or run are there, from the records, and
+the foot says that the others are missing.
+
+| Group | What is in it |
+|---|---|
+| Esperam você, Rodando | The same as in the short form below |
+| Na fila | Issues with the `ready` label, those that can start first, in the order of "Next". A line has a reason only when it cannot start |
+| Sem plano ainda | Every other open issue |
+| Prontas | Issues closed as completed in the last 30 days, the newest first |
+
+An issue with other issues under it, or with the label of a goal, is not a task: it is left out, and the foot says how
+many. The text of a task and its last 30 comments are read when the person asks for them, one task at a time, and are
+kept nowhere.
+
 ## Every project at once
 
 `land` answers this in a short form, for the land and the list. It reads what the board reads, and adds:
@@ -94,3 +112,19 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops | null under 5 merged tasks with a cost, or when the reading is older than its window |
 
 The logs of all the projects are looked at for the plan limit at most every 30 seconds.
+
+## What the AI says of its own limit
+
+"Ler agora", in the panel of the limit, starts Claude's own program with `/usage` and nothing else, without tools or a
+saved session (`ant_farm/usage.py`). It signs in by itself: the app reads no token, cookie or file of it. It answers in
+4 to 10 seconds, calls no model and spends nothing of the plan; its `num_turns` and cost were 0 in each measure. **Only a click asks:** never by
+itself. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
+reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewals and time, nothing else.
+
+| On screen | When it is not known |
+|---|---|
+| Share of the 5 hours and of the week | The newest of this and of the runs is shown, with its age from one hour on |
+| When each renews | Only this reading has it: "renovação não lida" without it |
+| What each project used | The estimate above. The rest of the week is "Fora destes projetos" |
+
+An AI is on the land when its program is on this computer, or when some run wrote its limit.

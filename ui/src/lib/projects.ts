@@ -1,4 +1,4 @@
-import type { Board, Land, Work } from "./bridge";
+import type { Board, Land, Listed, Work } from "./bridge";
 
 /**
  * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
@@ -49,7 +49,7 @@ const SILENT: [RegExp, string][] = [
   [/Could not resolve to a Repository|HTTP 404/, "o projeto não foi achado com este login"],
 ];
 /** The same reason for all of them, or none is said. */
-export function silentOf(lands: Land[]): string {
+export function silentOf(lands: { github: { why: string | null } }[]): string {
   const [why, ...others] = new Set(lands.map(({ github }) => SILENT.find(([form]) => form.test(github.why ?? ""))?.[1]));
   return `GitHub não respondeu${why && !others.length ? `: ${why}` : ""}`;
 }
@@ -127,20 +127,45 @@ export function whyOf(why: string): string {
   return why.replace(form, words);
 }
 
+/** The same in the few words that fit in a line of the list. */
+const SHORT: [RegExp, string][] = [
+  [/^waits for you$/, "espera você"],
+  [/^blocked by #\d+$/, "depende de outra"],
+  [/^blocked by /, "depende de outras"],
+  [/discard it first$/, "precisa ser descartada"],
+  [/^its pull request is merged$|already closes it$/, "já tem entrega"],
+  [/^its pull request is closed$/, "a entrega foi fechada"],
+  [/^needs one /, "falta uma etiqueta"],
+  [/^already started by someone/, "alguém já começou"],
+  [/^\?$/, "falta ler o GitHub"],
+];
+export const shortWhyOf = (why: string) => SHORT.find(([form]) => form.test(why))?.[1] ?? whyOf(why);
+
+/** The groups of all the tasks, in the order of who needs what. */
+export const GROUPS: { id: Listed["group"]; name: string; one: string; many: string }[] = [
+  { id: "waits", name: "Esperam você", one: "espera você", many: "esperam você" },
+  { id: "runs", name: "Rodando", one: "rodando", many: "rodando" },
+  { id: "queue", name: "Na fila", one: "na fila", many: "na fila" },
+  { id: "unplanned", name: "Sem plano ainda", one: "sem plano", many: "sem plano" },
+  { id: "done", name: "Prontas nos últimos 30 dias", one: "pronta", many: "prontas" },
+];
+
 /** What of the records was not read, or how the driver ended: one line each. GitHub has its own line in the header. */
 export function unreadWhy(land: Land, board: Board | null): string {
   const lines = land.problem?.split("; ") ?? board?.notices.filter(({ title }) => !/GitHub|no driver/.test(title)).map(({ title, message }) => `${title}. ${message}`) ?? [];
   return lines.map(whyOf).join("\n");
 }
 
-/** What a task of a nest is now. "gone": in none of the lists any more, and nobody here knows how it ended. */
-export function stateOfTask(land: Land, board: Board | null, issue: number): "waits" | "failed" | "runs" | "queued" | "done" | "gone" {
+/** What a task of a nest is now. "gone": in none of the lists any more, and nobody here knows how it ended. `listed`: what the
+ * list of all the tasks said of it, which may be older. */
+export function stateOfTask(land: Land, board: Board | null, issue: number, listed?: Listed): "waits" | "failed" | "runs" | "queued" | "unplanned" | "done" | "gone" {
   const has = (...list: ({ issue: number } | null | undefined)[]) => list.some((task) => task?.issue === issue);
   if (has(...land.waits)) return "waits";
   if (has(...land.failed)) return "failed";
   if (has(board?.running) || (!board?.replay && has(...land.running))) return "runs";
   if (has(land.next, ...(board?.next ?? []))) return "queued";
-  return has(land.last, ...(board?.delivered ?? [])) ? "done" : "gone";
+  if (has(land.last, ...(board?.delivered ?? []))) return "done";
+  return !listed ? "gone" : listed.group === "queue" ? "queued" : listed.group;
 }
 
 /** How many run, or null when the records were not read. */
@@ -154,6 +179,8 @@ export function weekOf(land: Land): string {
   const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
   return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", faltam dias" : "");
 }
+/** A share of the limit, in short. */
+export const percentOf = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : `${Math.round(share * 100)}%`);
 /** About how much of the limit of the week this project used, short. null: not enough is known. */
 export function shareOf({ spent: { week_share: share } }: Land): string | null {
   if (share === null) return null;

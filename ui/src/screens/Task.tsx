@@ -1,12 +1,12 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Failure } from "@/components/Failure";
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
-import { callBridge, type Board, type Estimate, type Land, type Running } from "@/lib/bridge";
+import { callBridge, type Board, type Estimate, type Land, type Listed, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, stateOfTask, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -26,9 +26,29 @@ const Said = ({ className = "", children }: { className?: string; children: Reac
 /** A whole text of GitHub. */
 const Whole = ({ text }: { text: string }) => <div className="select-text whitespace-pre-line wrap-anywhere text-soft">{linesOf(text).map(({ text, head }, place) => <p key={place} className={head ? "mt-[0.4rem] font-semibold text-line" : "min-h-[0.7em]"}>{text}</p>)}</div>;
 
+/** What the task says and its comments, asked of GitHub when the person wants them. */
+function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (read: boolean) => void }) {
+  const [text, setText] = useState<TaskText | null>(null), [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    callBridge("task_text", { project: land.index, issue }).then((found) => { if (!gone) { setText(found); onRead(true); } }, (error) => { if (!gone) setFailed(error instanceof Error ? error.message : String(error)); });
+    return () => { gone = true; onRead(false); };
+  }, [land.index, issue]); // eslint-disable-line -- `onRead` only tells
+  if (failed) return <p role="alert" className="flex items-center gap-[0.5rem] text-note text-bad" title={failed}><Icon name="alert" />{silentOf([{ github: { why: failed } }])}</p>;
+  if (!text) return <p role="status" className="text-note text-soft">Lendo o texto</p>;
+  return (
+    <>
+      {text.body.trim() ? <Whole text={text.body} /> : <p className="text-soft">A tarefa não tem texto.</p>}
+      {text.more > 0 ? <p className="text-note text-soft">{text.more === 1 ? "Há 1 comentário mais antigo" : `Há ${text.more} comentários mais antigos`} no GitHub</p> : null}
+      {text.comments.map((comment) => <div key={comment.at + comment.by} className="border-t border-rule pt-[0.5rem]"><p className="text-note text-soft">{comment.by ?? "Alguém"}, {formatDateTime(comment.at)}</p><Whole text={comment.text} /></div>)}
+    </>
+  );
+}
+
 const LINES = ["line-clamp-3", "line-clamp-2", "line-clamp-2"];
-/** What waits for the person, at a glance, or `whole`: the answer goes by GitHub. `tight`: how much less room there is, 0 to 2. */
-function Asked({ land, board, issue, whole, tight }: { land: Land; board: Board | null; issue: number; whole: boolean; tight: number }) {
+/** What waits for the person, at a glance, or `whole`: the answer goes by GitHub. `tight`: how much less room there is, 0 to 2.
+ * `read`: the text of the task and its comments are below, whole, so they are not here. */
+function Asked({ land, board, issue, whole, read, tight }: { land: Land; board: Board | null; issue: number; whole: boolean; read: boolean; tight: number }) {
   const wait = land.waits.find((task) => task.issue === issue)!, need = needOf(board, issue), { question } = wait, lines = whole ? "" : LINES[tight];
   if (question) {
     return (
@@ -51,20 +71,13 @@ function Asked({ land, board, issue, whole, tight }: { land: Land; board: Board 
     <>
       <h3 className="text-[1.5rem]/[1.25] font-semibold">{{ question: "Pergunta sem texto", green: "Pronta para entrar", stopped: "Parou e espera você", label: "Marcada para você" }[wait.kind]}</h3>
       {need?.why ? <Said className={lines}>{whyOf(need.why)}</Said> : null}
-      {need?.comment && (whole || said) ? <div><p className="text-note text-soft">Último comentário, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
-      {need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{leadOf(need.body ?? "") || "A tarefa não tem texto."}</Said>}
+      {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">Último comentário, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
+      {read || need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{leadOf(need.body ?? "") || "A tarefa não tem texto."}</Said>}
     </>
   );
 }
 
 const needOf = (board: Board | null, issue: number) => board?.needs.find((task) => task.issue === issue);
-/** Whether `Asked` leaves something out. Two lines take about 80 letters. */
-function isCut(land: Land, board: Board | null, issue: number): boolean {
-  const question = land.waits.find((task) => task.issue === issue)?.question, need = needOf(board, issue);
-  if (question) return Boolean(question.why) || question.text.length > 90 || question.options.some(({ meaning }) => meaning.length > 80);
-  const body = need?.body?.trim() ?? "", comment = need?.comment?.text.trim() ?? "", all = (need?.why ?? "") + body + comment;
-  return all.length > 110 || Boolean(body && comment) || (all !== "" && !need?.why && leadOf(all) !== all);
-}
 
 /** Never one time: a range from the past tasks that took longer than this one so far. */
 function restOf({ tasks, longer, more_low, more_high }: Estimate): string {
@@ -92,13 +105,15 @@ function Progress({ running, stages }: { running: Running; stages: number }) {
 
 const LOOK: Record<string, { icon: IconName; color: string; edge: string }> = {
   waits: { icon: "bell", color: "text-need", edge: "border-need" }, failed: { icon: "alert", color: "text-bad", edge: "border-bad" }, runs: { icon: "ant", color: "text-hot", edge: "border-frame" },
-  queued: { icon: "leaf", color: "text-soft", edge: "border-frame" }, done: { icon: "check", color: "text-soft", edge: "border-frame" }, gone: { icon: "minus", color: "text-soft", edge: "border-frame" },
+  queued: { icon: "leaf", color: "text-soft", edge: "border-frame" }, unplanned: { icon: "minus", color: "text-soft", edge: "border-frame" }, done: { icon: "check", color: "text-soft", edge: "border-frame" }, gone: { icon: "minus", color: "text-soft", edge: "border-frame" },
 };
 
 type Props = {
   land: Land;
   board: Board | null;
   issue: number;
+  /** What the list of all the tasks said of it, when it was read. */
+  listed?: Listed;
   now: Date;
   /** The person asked for this task: its steps are here too, and it can be closed. */
   onClose?: () => void;
@@ -109,17 +124,17 @@ type Props = {
 };
 
 /** The card beside the nest: one task, whole. */
-export function Task({ land, board, issue, now, onClose, onAway, children }: Props) {
+export function Task({ land, board, issue, listed, now, onClose, onAway, children }: Props) {
   const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
-  const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : undefined);
+  const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
   const running = board?.running?.issue === issue ? board.running : null, opened = onClose && board?.opened?.issue === issue ? board.opened : null;
-  const state = stateOfTask(land, board, issue), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
-  const named = [wait, failure, live, running, next, ready, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
+  const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
+  const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current });
-  const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [tight, setTight] = useState(0), cut = Boolean(wait) && (tight > 0 || isCut(land, board, issue)), words = useRef<HTMLDivElement>(null);
+  const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), [tight, setTight] = useState(0), words = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { // at a glance nothing scrolls: in a low window, or with large letters, less of it shows
     if (wait && !whole && tight < 2 && words.current!.scrollHeight > words.current!.clientHeight + 1) setTight(tight + 1);
   });
@@ -131,18 +146,21 @@ export function Task({ land, board, issue, now, onClose, onAway, children }: Pro
         {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
       </header>
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[45%] shrink-0" : "min-h-0"}`} tabIndex={whole ? 0 : undefined}>
-        {wait ? <Asked land={land} board={board} issue={issue} whole={whole && cut} tight={tight} /> : null}
+        {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} /> : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Said>{whyOf(failure.why)}</Said><p className="text-soft">{land.driver === "running" ? "O executor tenta de novo sozinho." : "Volta quando o executor for aberto de novo."}</p></> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
-        {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{whyOf(queued.why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : "Na fila, espera a vez."}</p> : null}
+        {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}
+        {state === "unplanned" ? <p className="text-soft">Ainda sem plano. Ninguém começa esta tarefa antes disso.</p> : null}
+        {state === "queued" ? why ? <><p>Não pode começar ainda.</p><Said>{whyOf(why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : "Na fila, espera a vez."}</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
+        {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
         <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
           <OpenOnGitHub onAway={onAway} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
-          {cut ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
+          {issue ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
           {wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}
         </div>
         {children}
@@ -150,7 +168,7 @@ export function Task({ land, board, issue, now, onClose, onAway, children }: Pro
       {!onClose ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>
         : stages.length ? <Failure key={issue}><Suspense fallback={<p role="status" className="text-note text-soft">Lendo os passos</p>}><Steps stages={stages} /></Suspense></Failure>
-        : state === "gone" ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : state === "queued" ? "Nenhum agente começou esta tarefa ainda." : "Os passos dela não estão guardados."}</p>}
+        : state === "gone" || state === "unplanned" ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : state === "queued" ? "Nenhum agente começou esta tarefa ainda." : "Os passos dela não estão guardados."}</p>}
     </section>
   );
 }

@@ -8,6 +8,13 @@ export function formatDateTime(iso: string): string {
   return at.toDateString() === new Date().toDateString() ? `hoje, ${time}` : `${at.getDate()} ${MONTHS[at.getMonth()]} ${at.getFullYear()}, ${time}`;
 }
 
+const DAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+/** When something of the next days happens: "hoje, 19:17", "amanhã, 08:00" or "sábado, 16:00". */
+export function formatNext(iso: string, now: Date): string {
+  const at = new Date(iso), days = Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  return `${days === 0 ? "hoje" : days === 1 ? "amanhã" : DAYS[at.getDay()]}, ${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 /** "19:17:05". */
 export function formatClock(iso: string): string {
   const at = new Date(iso);

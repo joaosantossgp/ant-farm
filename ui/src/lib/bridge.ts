@@ -124,15 +124,35 @@ export type Land = {
   github: { at: string | null; failed: string | null; why: string | null; reading: boolean };
 };
 /** How many more tasks fit in what is left, if they are dear and if they are cheap. null: not enough is known, or the
- * reading is older than its window (`over`). `tasks`: how many past ones it rests on. */
-export type Fit = { share: number; at: string; over: boolean; fits: [number, number] | null; tasks: number };
-/** `error`: the config cannot be read, and there are no projects. */
-export type Lands = { stamp: string; error: string | null; projects: Land[]; limit: { five_hour: Fit | null; seven_day: Fit | null } };
+ * reading is older than its window (`over`). `tasks`: how many past ones it rests on. `resets`: when the window renews, which
+ * only the AI itself says; null: it did not say it of this window. */
+export type Fit = { share: number; at: string; over: boolean; fits: [number, number] | null; tasks: number; resets: string | null };
+/** `error`: the config cannot be read, and there are no projects. `usage`: asking the AI itself how much is used. `can` false:
+ * its program is not on this computer. `failed`: why the last answer did not come. */
+export type Lands = {
+  stamp: string; error: string | null; projects: Land[]; limit: { five_hour: Fit | null; seven_day: Fit | null };
+  usage: { can: boolean; reading: boolean; failed: string | null };
+};
+
+/** One of all the tasks of a project. `at`: since when it waits, when it got ready, or when it was written; null: not known.
+ * `why`: what keeps one of the queue from starting, as in `Next`. `title` null: only its number is known. */
+export type Listed = { issue: number; title: string | null; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
+/** `at` null: GitHub did not give the whole list yet, and only what the board knows is in `tasks`. `goals`: how many parents of
+ * other tasks were left out. */
+export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; tasks: Listed[] };
+/** `more`: how many comments are older than these. */
+export type TaskText = { body: string; more: number; comments: { by: string | null; at: string; text: string }[] };
 
 export type Bridge = {
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
   land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;
+  /** Reads GitHub again when the list is old, or at once with `now`. */
+  tasks(asked: { project: number; stamp: string | null; now?: boolean }): AllTasks | { stamp: string };
+  /** Asks GitHub now, and fails when it does not answer. */
+  task_text(asked: { project: number; issue: number }): TaskText;
+  /** Asks the AI how much of the plan is used. The answer comes in `land`. */
+  refresh_limit(asked: Record<string, never>): null;
   /** Fails when the file is broken, and then the other fails too: it is never written over. */
   settings(asked: Record<string, never>): Settings;
   /** What is not in `asked` stays, in the two maps too. */

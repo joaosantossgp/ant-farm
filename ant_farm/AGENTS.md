@@ -2,7 +2,7 @@
 
 The Python side: opens the window, reads the records and GitHub, and gives the page one
 object, the board. It writes nothing in a followed project. What it keeps is its own: the settings of the
-person, in `settings.local.json` beside the config, and what dev mode keeps, in `%USERPROFILE%\.ant-farm`. Git
+person, in `settings.local.json` beside the config, and what dev mode and the last reading of the limit keep, in `%USERPROFILE%\.ant-farm`. Git
 sees neither, because both may hold a private name.
 
 ## Where to enter
@@ -16,6 +16,9 @@ sees neither, because both may hold a private name.
 - **One file of the records:** `records.py`. Its first lines describe the format.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
   thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
+- **All the tasks of a project:** `tasks` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
+  only when the person opens them.
+- **What the AI says of its limit:** `usage.py`, asked by a click and never by itself.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
@@ -62,6 +65,6 @@ sees neither, because both may hold a private name.
 
 ## Check
 
-`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_settings.py`, and
+`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_settings.py`, and
 `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

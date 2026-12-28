@@ -32,8 +32,9 @@ LAND = {
     "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
     "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
-FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT}, None)
-ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT}}
+FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT, "resets": MAYBE_TEXT}, None)
+ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT},
+          "usage": {"can": bool, "reading": bool, "failed": MAYBE_TEXT}}
 
 
 def misfits(value, shape, where: str = "answer") -> list[str]:
@@ -286,7 +287,7 @@ class Land(Demo):
         self.assertEqual(land.every([ação, ação], NOW)["limit"]["five_hour"]["tasks"], 3)  # one folder is counted once
         found = land.every([ação, blog], NOW)["limit"]
         self.assertIsNone(found["seven_day"])
-        self.assertEqual(found["five_hour"], {"share": 0.4, "at": NOW - timedelta(hours=1), "over": False, "fits": (6, 6), "tasks": 5})
+        self.assertEqual(found["five_hour"], {"share": 0.4, "at": NOW - timedelta(hours=1), "over": False, "resets": None, "fits": (6, 6), "tasks": 5})
         (self.root / "Blog/runs/1/run.log").write_text(
             "10:00:00 --- 2030-01-08, issue #1\n11:30:00 refused: 90% of the 5-hour Claude quota is used\n", encoding="utf-8")
         self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (6, 6))  # looked at a moment ago
@@ -294,6 +295,19 @@ class Land(Demo):
             self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (1, 1))
         after = land.every([ação, blog], NOW + timedelta(hours=6))["limit"]["five_hour"]
         self.assertEqual((after["over"], after["fits"]), (True, None))  # that window ended: what is left now is not known
+
+    def test_what_the_ai_itself_said_counts_as_a_reading_and_says_when_it_renews(self):
+        self.ledger(self.delivery(1, NOW, usage={"cost_usd": 10}, quota_before={"five_hour": 0.4, "seven_day": 0.4}))
+        said = {"at": NOW - timedelta(minutes=5), "windows": {
+            "five_hour": {"share": 0.5, "resets": NOW + timedelta(hours=1)}, "seven_day": {"share": 0.6, "resets": None}}}
+        found = land.every([self.project], NOW, said)["limit"]
+        self.assertEqual([(one["share"], one["resets"], one["over"]) for one in found.values()], [(0.5, NOW + timedelta(hours=1), False), (0.6, None, False)])
+        after = land.every([self.project], NOW + timedelta(hours=1), said)["limit"]["five_hour"]
+        self.assertTrue(after["over"])  # it renewed before the reading was 5 hours old
+        said["windows"]["five_hour"]["resets"] = NOW - timedelta(hours=2)
+        said["at"] = NOW - timedelta(hours=3)  # the run of an hour ago is of the next window, and nobody knows when that one ends
+        found = land.every([self.project], NOW, said)["limit"]["five_hour"]
+        self.assertEqual((found["share"], found["resets"], found["over"]), (0.4, None, False))
 
     def test_a_project_never_used_more_than_all(self) -> None:
         for share, all_used, says in ((0.6, 0.05, None), (0.21, 0.2, 0.2), (0.1, 0.2, 0.1), (None, 0.2, None)):

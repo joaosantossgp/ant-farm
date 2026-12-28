@@ -12,12 +12,14 @@ import { callBridge, type Land, type Work } from "@/lib/bridge";
 import { insideOf, placesOf, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
 import { agoOf, shareWords, silentOf, staleOf, stateOf, unreadOf, unreadWhy } from "@/lib/projects";
-import { useBoard, useLand } from "@/lib/usePoll";
+import { useBoard, useLand, useTasks } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
 import { SOILS } from "@/scene/soils";
 import { drawFigure } from "@/scene/whoIsWho";
 
+import { AllTasks } from "./AllTasks";
 import { Farm } from "./Farm";
+import { LimitLines, LimitPanel, plansOf } from "./Limits";
 import { NestBar, type PanelName } from "./NestBar";
 import { Task } from "./Task";
 
@@ -66,7 +68,7 @@ export function Home() {
   const [near, setNear] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [asked, setAsked] = useState(0); // which of the questions of the project shows
-  const [open, setOpen] = useState<"list" | "settings" | "search" | PanelName | null>(null);
+  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | PanelName | null>(null);
   const [map, setMap] = useState<"over" | "held" | null>(null);
   const [who, setWho] = useState<Work | null>(null);
   const [close, setClose] = useState(false);
@@ -81,6 +83,7 @@ export function Home() {
   const here = places.find(({ id }) => id === inside) ?? null, ahead = here ?? places.find(({ id }) => id === near) ?? null;
   const [{ answer, at: readAt, failed: unheard }, readBoard] = useBoard(ahead?.land.index ?? null, here ? picked : null);
   const board = answer?.error === null ? answer : null, replay = board?.replay ?? null;
+  const [{ answer: tasks, failed: untold }, readTasks] = useTasks(here?.land.index ?? null, open === "tasks");
   const [late, setLate] = useState<string | null>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => setLate(ahead?.id ?? null), PATIENCE_MS);
@@ -142,6 +145,7 @@ export function Home() {
     return () => window.removeEventListener("wheel", onWheel);
   }, []);
 
+  const readAllNow = () => void callBridge("tasks", { project: here!.land.index, stamp: null, now: true }).then(readTasks, readTasks);
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
   const wait = here?.land.waits[Math.min(asked, (here?.land.waits.length ?? 1) - 1)] ?? null, unread = here ? unreadOf(here.land) : null;
   const beside = here && (picked !== null ? 32 : wait || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
@@ -149,17 +153,19 @@ export function Home() {
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
+  const apart = size - 48 - 32 * look.letter, both = apart >= 34 * look.letter; // the tasks and one of them fit beside each other
   const hint = !used && !open && !here, tight = hint && size < 98 * look.letter, raised = hint && size < 67 * look.letter; // no room beside the legend, nor beside the buttons
   const margins = {
     land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
     nest: { left: 0, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
   };
 
+  const plans = lands && places.length ? plansOf(lands) : [];
   const functions: PageFunction[] = [
     ...(here ? [
-      { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") },
-      { name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe", run: () => setOpen("limit") }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
-    ] : []),
+      { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") },
+      ...(here.land.driver === "none" ? [] : [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe", run: () => setOpen("limit") }]), { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
+    ] : !plans.length ? [] : [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => setOpen("plans") }]),
     { name: "Lista de projetos", icon: "list", run: () => setOpen("list") },
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
     { name: "Do seu jeito", icon: "gear", words: "ajustes cores letra modo claro escuro espaço terra estrela", run: () => setOpen("settings") },
@@ -204,6 +210,7 @@ export function Home() {
           <div className={`pointer-events-none! flex flex-1 justify-center ${said.length ? "min-w-[13rem]" : "min-w-0"} gap-[0.6rem] *:pointer-events-auto`}>
             {said}
           </div>
+          {here || !lands || !plans.length ? null : <LimitLines plans={plans} now={now} open={open === "plans"} onOpen={() => toggle("plans")} />}
           {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
           <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho("carrier")} />
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
@@ -216,7 +223,7 @@ export function Home() {
           <>
             {picked !== null || wait || unread || here.land.driver === "none" ? (
               <aside aria-live="polite" className={`pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
-                {picked !== null ? <Task key={picked} onAway={onAway} land={here.land} board={board} issue={picked} now={now} onClose={() => setPicked(null)} />
+                {picked !== null ? <Task key={picked} onAway={onAway} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
                     <Task key={`w${wait.issue}`} onAway={onAway} land={here.land} board={board} issue={wait.issue} now={now}>
                       {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
@@ -231,7 +238,8 @@ export function Home() {
                 {picked === null && here.land.driver === "none" ? <p className="part flex items-center gap-[0.55rem] rounded-panel border border-frame bg-cave px-panel py-[0.6rem] text-soft"><Icon name="nest" />Ninguém trabalha aqui sozinho ainda</p> : null}
               </aside>
             ) : null}
-            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} open={open === "queue" || open === "delivered" || open === "limit" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onSearch={() => toggle("search")} />
+            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: Math.min(both ? apart : size - 36, 56 * look.letter) }} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
+            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} open={open === "tasks" || open === "queue" || open === "delivered" || open === "limit" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onSearch={() => toggle("search")} />
           </>
         ) : places.length ? (
           <>
@@ -249,6 +257,7 @@ export function Home() {
         ) : null}
 
         {open === "list" ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
+        {open === "plans" && plans.length ? <LimitPanel plans={plans} projects={projects} now={now} onAsk={() => void callBridge("refresh_limit", {}).then(again, () => {})} onClose={() => setOpen(null)} /> : null}
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
             {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}

@@ -68,7 +68,7 @@ export function ProjectCard({ land, now, onEnter }: Props) {
       </div>}
       {land.last ? <Line icon="check" end={agoOf(land.last.at, now)}>{land.last.title}</Line> : last === "nada ainda" ? null : <Line icon="check">{`Entregou: ${last}`}</Line>}
       <div className="flex items-center justify-between gap-[0.5rem] text-soft"><Week week={land.week} /><span className="shrink-0">{weekOf(land)}</span></div>
-      {share === 0 ? null : <div className="flex items-center gap-[0.8rem] text-soft" title={shareBasis(land)}>
+      {share === 0 || (share === null && land.driver === "none") ? null : <div className="flex items-center gap-[0.8rem] text-soft" title={shareBasis(land)}>
         {share !== null ? <span className="h-[2px] flex-1 bg-rule"><i className="block h-full bg-line" style={{ width: `${Math.min(100, share * 100)}%` }} /></span> : null}
         {shareWords(land)}
       </div>}

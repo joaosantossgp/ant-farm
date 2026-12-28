@@ -14,8 +14,9 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import land, settings, shared
+from ant_farm import github, land, settings, shared
 from ant_farm.board import Project
+from ant_farm.usage import Usage
 
 HOME = Path(__file__).resolve().parents[1]
 PAGE = HOME / "ui/dist/index.html"
@@ -38,6 +39,7 @@ class Api:
         self._problem = None
         self._replay = None
         self._replayed = 0  # the project of the replay
+        self._usage = Usage()
         try:
             projects = json.loads(config.read_text(encoding="utf-8"))["projects"]
             for project in projects:
@@ -68,10 +70,26 @@ class Api:
         """Every project in a short form, and what still fits in the plan limit. Only {"stamp"} when it is what `stamp` had."""
         if self._problem or not self._projects:
             return {"stamp": "", "error": self._problem or "The config names no project.", "projects": [],
-                    "limit": {"five_hour": None, "seven_day": None}}
+                    "limit": {"five_hour": None, "seven_day": None}, "usage": self._usage.state()}
         for project in self._projects:
             project.look_at_github()
-        return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone()), asked)
+        return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone(), self._usage.last)
+                        | {"usage": self._usage.state()}, asked)
+
+    def tasks(self, asked: dict) -> dict:
+        """Every task of `project` in its group. Asking reads GitHub again when the list is old, so the page asks only while
+        it is on screen. `now`: read it again at once. Only {"stamp"} when it is what `stamp` had."""
+        project = self._projects[asked.get("project") or 0]
+        project.look_at_tasks(now=bool(asked.get("now")))
+        return _stamped(project.tasks(), asked)
+
+    def task_text(self, asked: dict) -> dict:
+        """What the task `issue` says and its last comments, read from GitHub now. Raises when it does not answer."""
+        return github.text(self._projects[asked.get("project") or 0].config, asked["issue"])
+
+    def refresh_limit(self, _: dict) -> None:
+        """Ask the AI again how much of the plan is used."""
+        self._usage.ask()
 
     def refresh(self, asked: dict) -> None:
         """Read GitHub again now."""
