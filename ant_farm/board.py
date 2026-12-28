@@ -130,7 +130,14 @@ class Project:
                 "tasks": list(rows.values())}
 
     def _ledger(self) -> tuple[list[dict], list[int]]:
-        return ([], []) if self.folder is None else self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
+        if self.folder is None:
+            return [], []
+        try:
+            return self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
+        except FileNotFoundError:
+            if not self.folder.is_dir():
+                raise
+            return [], []  # no run ended yet
 
     def github_look(self) -> dict:
         """When the last look that worked was, when the last one failed and why if it did, and whether one is on its way."""
@@ -153,7 +160,7 @@ class Project:
     def board(self, opened: int | None = None, replay=None) -> dict:
         """`opened`: the issue whose steps are on screen. `replay`: a past run read in place of the live one."""
         if self.folder and not self.folder.is_dir():
-            return {"error": f"The records folder does not exist: {self.folder}"}
+            return {"error": "The records folder does not exist"}
         now, gh, notices = datetime.now().astimezone(), self.github, []
 
         def notice(variant: str, title: str, message: str, details: str | None = None) -> None:
@@ -166,7 +173,7 @@ class Project:
             rows, bad = self._ledger()
         except OSError as exc:
             rows, bad = None, []
-            notice("error", "The ledger could not be read", "Past runs, times and the plan limit are incomplete.", str(exc))
+            notice("error", "The ledger could not be read", "Past runs, times and the plan limit are incomplete.", records.reason(exc))
         if bad:
             notice("warning", "The ledger has lines that cannot be read",
                    f"Line {', '.join(map(str, bad))}: left out of the list, the times and the estimate.")

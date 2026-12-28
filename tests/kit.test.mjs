@@ -235,6 +235,7 @@ test("why GitHub is silent, and what of the records was not read", () => {
   assert.equal(staleOf(silent("something new"), NOW), "GitHub não respondeu");
   assert.equal(silentOf([silent("gh timed out after 20 s"), silent("HTTP 401")]), "GitHub não respondeu");
   assert.equal(unreadWhy({ ...EMPTY, problem: "The ledger has lines that cannot be read: line 3; The saved runs cannot be listed: refused" }, null), "O histórico tem linhas que não dá para ler: 3\nAs tarefas guardadas não foram listadas: refused");
+  assert.equal(unreadWhy({ ...EMPTY, problem: "The records folder does not exist" }, null), "A pasta dos registros não existe");
   const notices = [["GitHub could not be read", "x"], ["A run ended without cleaning up", "Process 12 of issue #7 is gone, and its lock is still there."]].map(([title, message]) => ({ title, message }));
   assert.equal(unreadWhy(EMPTY, { notices }), "O executor parou na tarefa 7 e não está mais aberto");
   assert.equal(whyOf("A run ended without cleaning up. Process 12 of issue #0 is gone, and its lock is still there."), "O executor parou enquanto escolhia uma tarefa e não está mais aberto");

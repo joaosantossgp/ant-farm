@@ -21,7 +21,7 @@ def every(projects: list[Project], now: datetime, said: dict | None = None) -> d
     last, as `Usage.last` has it."""
     rows, logs = [], []
     for number, project in enumerate({project.folder: project for project in projects}.values()):  # two may follow one folder
-        with suppress(Exception):  # the project says so itself, below. One in its first run has a log and no ledger yet
+        with suppress(Exception):  # the project says so itself, below
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
         with suppress(Exception):  # the other readings of the limit count then
             logs += project._logs(LOGS_EVERY_S)
@@ -68,14 +68,14 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     problems, cut = [], gh["cut"] if gh else []
     if project.folder and not project.folder.is_dir():
         # GitHub alone can still say who waits, but not what comes next: that depends on the saved runs.
-        return {"problem": f"The records folder does not exist: {project.folder}", "cut": cut, "waits": _waiting(project, [], gh, None)}
+        return {"problem": "The records folder does not exist", "cut": cut, "waits": _waiting(project, [], gh, None)}
     try:
         rows, bad = project._ledger()
         if bad:
             problems.append(f"The ledger has lines that cannot be read: line {', '.join(map(str, bad))}")
     except OSError as exc:
         rows = None
-        problems.append(f"The ledger could not be read: {exc}")
+        problems.append(f"The ledger could not be read: {records.reason(exc)}")
     lock, kept, unread, unlisted = project._saved_runs()
     if unlisted:
         problems.append(f"The saved runs cannot be listed: {unlisted}")
@@ -149,7 +149,8 @@ def _spent(rows: list[dict], since: datetime, rate: float | None) -> dict:
     recent = [row for row in rows if row["ended"] >= since]
     tasks = {row["issue"] for row in recent if row["cost"] is not None}
     week = records.spent(rows, since) if tasks or not recent else None  # runs that do not say their cost are not free
-    return {"week": week, "week_share": None if week is None or rate is None else week * rate, "tasks": len(tasks)}
+    # Before the first run ends the share is not measured yet, and not 0: that run may be using the limit now.
+    return {"week": week, "week_share": None if week is None or rate is None or not rows else week * rate, "tasks": len(tasks)}
 
 
 def limit(all_rows: list[dict], all_logs: list[list[tuple[datetime, dict]]], now: datetime, said: dict | None = None) -> dict:

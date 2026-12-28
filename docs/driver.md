@@ -35,7 +35,7 @@ window never holds one open against the driver.
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
 | `runs/<issue>/run.log` | Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
-| `ledger.jsonl` | One line for each run that ended | |
+| `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
 
 **A start refused for the plan limit** says so in `run.log`, before stage 3 and with no other `refused:` line:
