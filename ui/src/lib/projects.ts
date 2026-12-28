@@ -132,7 +132,40 @@ export function whyOf(why: string): string {
   return why.replace(form, words);
 }
 
-/** The same in the few words that fit in a line of the list. */
+/** Why a run stopped or was held, in one short sentence, by how the words of the driver begin. The words themselves are of the agent or
+ * the driver, and show with the whole text. "" when none of them is known. */
+const STOPS: [RegExp, string][] = [
+  [/^the author is blocked/, "O agente parou e precisa de algo"],
+  [/^stopped by the owner/, "Parou porque você pediu"],
+  [/^review limit reached/, "A revisão chegou ao limite"],
+  [/^still a (must|should)_fix after/, "A revisão ainda vê problemas depois de duas tentativas"],
+  [/^the review (gave no verdict|job is not)/, "A revisão não respondeu"],
+  [/^(still red after|the local check failed|a check still fails)/, "As verificações falharam"],
+  [/^the wait for CI/, "As verificações demoraram demais"],
+  [/^author session cap reached/, "O agente já tentou o máximo de vezes"],
+  [/^the author session reached its time cap/, "O tempo da tentativa acabou"],
+  [/^(the author changed nothing|the branch has no commit)/, "O agente terminou sem mudar nada"],
+  [/^the author left uncommitted/, "O agente deixou o trabalho pela metade"],
+  [/^(conflict|the author session (did not finish the merge|left conflict))/, "Bateu com outra mudança do projeto"],
+  [/^changes the gates/, "Muda as regras do projeto: só você deixa entrar"],
+  [/^(the session ended with no answer|invalid answer)/, "O agente parou sem dizer por quê"],
+  [/quota is used/, "O limite da IA acabou por agora"],
+  [/^another run is active/, "Outra tarefa estava rodando"],
+  [/^gh is not logged in/, "O GitHub pede que você entre de novo"],
+  [/^no runner with/, "A máquina que verifica está desligada"],
+  [/could not be installed/, "Faltou instalar algo neste computador"],
+  [/^PR #\d+ is merged/, "A entrega dela já entrou"],
+  [/^PR #\d+ is closed/, "A entrega dela foi fechada"],
+  [/^its process is gone/, "O executor parou no meio dela"],
+  [/^it changes a screen/, "Muda uma tela"],
+  [/publishes: the merge/, "Publica uma versão"],
+];
+export function stopOf(why: string): string {
+  const words = why.replace(/^at stage \d+: /, "").trim();
+  return STOPS.find(([form]) => form.test(words))?.[1] ?? "";
+}
+
+/** What keeps a task from starting, in the few words that fit in a line of the list. */
 const SHORT: [RegExp, string][] = [
   [/^waits for you$/, "espera você"],
   [/^blocked by #\d+$/, "depende de outra"],

@@ -6,7 +6,7 @@ import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
 import { callBridge, type Board, type Estimate, type Land, type Listed, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stateOfTask, stopOf, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -70,10 +70,12 @@ function Asked({ land, board, issue, whole, read, tight }: { land: Land; board: 
     );
   }
   const said = leadOf(need?.comment?.text ?? "");
+  const stops = (wait.kind === "green" ? need?.why?.split("; ") ?? [] : [need?.why ?? ""]).map(stopOf).filter(Boolean).join(". "); // one that is held can have more than one reason
   return (
     <>
       <h3 className="text-[1.5rem]/[1.25] font-semibold">{{ question: "Pergunta sem texto", green: "Pronta para entrar", stopped: "Parou e espera você", label: "Marcada para você" }[wait.kind]}</h3>
-      {need?.why ? <Said className={lines}>{whyOf(need.why)}</Said> : null}
+      {stops ? <p>{stops}.</p> : null}
+      {need?.why && whole ? <Said>{whyOf(need.why)}</Said> : null}
       {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">Último comentário, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
       {read || need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{leadOf(need.body ?? "") || "A tarefa não tem texto."}</Said>}
     </>
@@ -150,7 +152,7 @@ export function Task({ land, board, issue, listed, now, onClose, onAway, childre
       </header>
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[45%] shrink-0" : "min-h-0"}`} tabIndex={whole ? 0 : undefined}>
         {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} /> : null}
-        {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Said>{whyOf(failure.why)}</Said><p className="text-soft">{land.driver === "running" ? "O executor tenta de novo sozinho." : "Volta quando o executor for aberto de novo."}</p></> : null}
+        {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3>{stopOf(failure.why) ? <p>{stopOf(failure.why)}.</p> : null}{whole ? <Said>{whyOf(failure.why)}</Said> : null}<p className="text-soft">{land.driver === "running" ? "O executor tenta de novo sozinho." : "Volta quando o executor for aberto de novo."}</p></> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
         {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}

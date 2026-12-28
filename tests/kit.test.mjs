@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -93,6 +93,12 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("needs one size:* label, has 0"), "Precisa de uma etiqueta size:* e tem 0");
   assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
   assert.equal(whyOf("the disk is full"), "the disk is full");
+});
+
+test("why a run stopped is one short sentence, and what is not known is not guessed", () => {
+  assert.deepEqual(["at stage 4: the author is blocked: Which door?\nThe blue one", "at stage 8: review limit reached: the owner decides", "at stage 8: still red after two rounds",
+    "author session cap reached (3)", "91% of the 5-hour Claude quota is used (cap 90%)", "it changes a screen: look at it", "at stage 2: the door fell: conflict"].map(stopOf),
+    ["O agente parou e precisa de algo", "A revisão chegou ao limite", "As verificações falharam", "O agente já tentou o máximo de vezes", "O limite da IA acabou por agora", "Muda uma tela", ""]);
 });
 
 test("in the list the same fits in a few words", () => {

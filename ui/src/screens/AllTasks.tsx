@@ -4,7 +4,7 @@ import { Icon, type IconName } from "@/components/Icon";
 import { Key } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
 import type { AllTasks as Answer, Land, Listed } from "@/lib/bridge";
-import { agoOf, best, GROUPS, minutesOf, shortWhyOf, silentOf, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, best, GROUPS, minutesOf, shortWhyOf, silentOf, stopOf, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 const SIGN: Record<Listed["group"], { icon: IconName; color: string }> = {
   waits: { icon: "bell", color: "text-need" }, runs: { icon: "ant", color: "text-hot" }, queue: { icon: "leaf", color: "text-soft" }, unplanned: { icon: "minus", color: "text-faint" }, done: { icon: "check", color: "text-soft" },
@@ -18,7 +18,7 @@ function Row({ task, land, now }: { task: Listed; land: Land; now: Date }) {
     <>
       <Icon name={live?.work ? WORKS[live.work].icon : icon} className={color} />
       <span className={`truncate ${task.group === "waits" ? "font-semibold" : ""}`} title={titleOf(task)}>{titleOf(task)}</span>
-      <span className={`truncate text-right text-note ${failure ? "text-bad" : "text-soft"}`} title={failure ? whyOf(failure.why) : task.why ? whyOf(task.why) : undefined}>{why}</span>
+      <span className={`truncate text-right text-note ${failure ? "text-bad" : "text-soft"}`} title={failure ? stopOf(failure.why) || undefined : task.why ? whyOf(task.why) : undefined}>{why}</span>
       <span className="whitespace-nowrap text-right text-note text-soft tabular-nums">{live ? minutesOf(live.minutes) : task.at ? agoOf(task.at, now) : ""}</span>
     </>
   );
@@ -67,7 +67,7 @@ export function AllTasks({ land, answer, failed, now, picked, style, onTask, onA
   const whole = Boolean(answer?.at); // before, only what waits, runs and is next is known
   const age = answer?.failed ? `${silentOf([{ github: answer }])}${answer.at ? `, visto ${agoOf(answer.at, now)}` : ""}`
     : failed && answer ? "A última leitura falhou" : answer?.at ? `Lido ${agoOf(answer.at, now)}` : null;
-  const loading = !answer?.failed && !failed && !whole;
+  const loading = !answer?.failed && !failed && (!whole || !answer?.done);
   return (
     <section aria-label={`Tarefas de ${land.name}`} onKeyDown={onKey} tabIndex={-1} style={style} className="part absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex max-h-[calc(100%-22px-var(--spacing-control)-8px-max(34px,2.9rem)-12px)] flex-col overflow-hidden rounded-panel border border-frame bg-cave shadow-panel outline-none! transition-[opacity,translate] duration-200 starting:-translate-x-[22px] starting:opacity-0">
       <div className="flex items-center gap-[0.6rem] pb-[0.6rem] pl-[1rem] pr-[0.9rem] pt-[0.9rem]">
@@ -108,11 +108,11 @@ export function AllTasks({ land, answer, failed, now, picked, style, onTask, onA
             {typed.trim() ? <>Nada com esse nome.<button type="button" onClick={() => { setTyped(""); setOnly(null); back(); }} className="ml-[0.9rem] min-h-[24px] text-hot underline underline-offset-[3px]">Ver todas</button></> : whole ? "Nenhuma tarefa ainda" : "As tarefas não foram lidas"}
           </p>
         )}
-        {loading ? <p role="status" className="flex items-center gap-[0.55rem] px-[1rem] py-[0.9rem] text-soft"><Icon name="history" />{all?.length ? "Lendo as outras tarefas" : "Lendo as tarefas"}</p> : null}
+        {loading ? <p role="status" className="flex items-center gap-[0.55rem] px-[1rem] py-[0.9rem] text-soft"><Icon name="history" />{whole ? "Lendo as prontas" : all?.length ? "Lendo as outras tarefas" : "Lendo as tarefas"}</p> : null}
       </div>
       {age ? (
         <p className="flex min-h-[max(28px,2.5rem)] shrink-0 items-center gap-[0.8rem] border-t border-rule px-[1rem] text-note text-soft">
-          <span role="status" className={`truncate ${answer?.failed || failed ? "text-bad" : ""}`} title={answer?.why ?? failed ?? undefined}>{age}{whole || !all?.length ? "" : ". Faltam as outras tarefas"}</span>
+          <span role="status" className={`truncate ${answer?.failed || failed ? "text-bad" : ""}`} title={answer?.why ?? failed ?? undefined}>{age}{!all?.length || answer?.done ? "" : whole ? ". Faltam as prontas" : ". Faltam as outras tarefas"}</span>
           {answer?.goals ? <span className="truncate" title="Um objetivo junta outras tarefas. As tarefas dele estão na lista.">{answer.goals === 1 ? "1 objetivo fora da lista" : `${answer.goals} objetivos fora da lista`}</span> : null}
           <span className="ml-auto shrink-0">{answer?.reading ? "Lendo" : <button type="button" onClick={onAgain} className="min-h-[24px] text-hot underline underline-offset-[3px]">Ler de novo</button>}</span>
         </p>

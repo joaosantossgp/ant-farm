@@ -26,7 +26,7 @@ class Project:
         self.failed: dict | None = None  # {"at", "why"} of the last look, when it did not
         self.reading = False
         self._asked = float("-inf")
-        self.listed: dict | None = None  # the last whole list of tasks that was read
+        self.listed: dict | None = None  # {"at", "open", "done"}, the last lists of tasks that were read; "done" None: not yet
         self.unlisted: dict | None = None  # as `failed`, of that list
         self.listing = False
         self._list_asked = float("-inf")
@@ -73,7 +73,9 @@ class Project:
 
     def _list(self) -> None:
         try:
-            self.listed, self.unlisted = github.tasks(self.config), None
+            at, found = datetime.now().astimezone(), github.opened(self.config)
+            self.listed = {"at": at, "open": found, "done": self.listed and self.listed["done"]}  # shown while the longer one is read
+            self.listed, self.unlisted = self.listed | {"done": github.finished(self.config)}, None
         except Exception as exc:
             self.unlisted = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
         finally:
@@ -113,11 +115,11 @@ class Project:
         for issue in opened.values():
             if issue["issue"] not in goals:
                 add("unplanned", issue)
-        for issue in listed["done"] if listed else ():
+        for issue in listed and listed["done"] or ():
             if labels["goal"] not in issue["labels"]:
                 add("done", issue)
         return {"at": listed and listed["at"], "failed": self.unlisted and self.unlisted["at"],
-                "why": self.unlisted and self.unlisted["why"], "reading": self.listing, "goals": len(goals) if listed else None,
+                "why": self.unlisted and self.unlisted["why"], "reading": self.listing, "goals": len(goals) if listed else None, "done": bool(listed) and listed["done"] is not None,
                 "tasks": list(rows.values())}
 
     def _ledger(self) -> tuple[list[dict], list[int]]:

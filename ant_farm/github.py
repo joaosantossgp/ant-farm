@@ -1,4 +1,4 @@
-"""Read-only looks at a project's GitHub: `fetch` for the board, `tasks` for the whole list, `text` for one task."""
+"""Read-only looks at a project's GitHub: `fetch` for the board, `opened` and `finished` for the whole list, `text` for one task."""
 from __future__ import annotations
 
 import contextlib
@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime, timedelta
 
 LIMIT = 100  # what one page of the query holds
-LIST_S = 60  # for each of the two lists; one of 300 tasks takes 3 to 4 s
+LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
 DONE_DAYS = 30
 CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
 
@@ -108,21 +108,23 @@ _LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: 
 }"""
 
 
-def tasks(project: dict) -> dict:
-    """Every open issue, the newest first, and the ones that got ready in the last days, the last first. Raises when a call
-    fails."""
-    at = datetime.now().astimezone()
-    since = at - timedelta(days=DONE_DAYS)
+def _pages(project: dict, state: str, *more: str) -> list[dict]:
+    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_LIST % state}", *_names(project), *more], LIST_S)
+    return [node for page in json.loads(said) for node in page["data"]["repository"]["list"]["nodes"]]
 
-    def pages(state: str, *more: str) -> list[dict]:
-        said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_LIST % state}", *_names(project), *more], LIST_S)
-        return [node for page in json.loads(said) for node in page["data"]["repository"]["list"]["nodes"]]
 
+def opened(project: dict) -> list[dict]:
+    """Every open issue, the newest first. Raises when the call fails."""
+    return [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
+            for node in _pages(project, "OPEN")]
+
+
+def finished(project: dict) -> list[dict]:
+    """The issues that got ready in the last days, the last first. Raises when the call fails."""
+    since = datetime.now().astimezone() - timedelta(days=DONE_DAYS)
     closed = [_issue(node) | {"at": datetime.fromisoformat(node["closedAt"]).astimezone()}
-              for node in pages("CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
-    return {"at": at, "open": [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
-                               for node in pages("OPEN")],
-            "done": sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)}
+              for node in _pages(project, "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
+    return sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)
 
 
 _TEXT = """query($owner: String!, $name: String!, $number: Int!) {

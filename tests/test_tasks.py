@@ -51,8 +51,8 @@ class Tasks(Demo):
         self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s")], "done": []}
         self.assertEqual(self.groups(), {"queue": [(4, "?")]})
 
-    def look(self, tasks) -> None:
-        with mock.patch.object(board.github, "tasks", tasks):
+    def look(self, opened, finished=lambda config: []) -> None:
+        with mock.patch.object(board.github, "opened", opened), mock.patch.object(board.github, "finished", finished):
             self.project.look_at_tasks()
             self.project.look_at_tasks(now=True)  # it is being read: once is enough
             for _ in range(1000):
@@ -63,15 +63,24 @@ class Tasks(Demo):
 
     def test_the_last_list_stays_when_github_does_not_answer(self):
         asked = []
-        self.look(lambda config: asked.append(1) or {"at": DAY, "open": [listed(7)], "done": []})
-        self.assertEqual((len(asked), self.groups()), (1, {"unplanned": [7]}))
+        self.look(lambda config: asked.append(1) or [listed(7)])
+        self.assertEqual((len(asked), self.groups(), self.project.tasks()["done"]), (1, {"unplanned": [7]}, True))
+        at = self.project.listed["at"]
         self.project.look_at_tasks()  # it is new
         self.assertFalse(self.project.listing)
         self.project._list_asked = float("-inf")
         self.look(mock.Mock(side_effect=RuntimeError("no such host")))
         answer = self.project.tasks()
-        self.assertEqual((answer["at"], answer["why"], len(answer["tasks"])), (DAY, "no such host", 1))
+        self.assertEqual((answer["at"], answer["why"], len(answer["tasks"])), (at, "no such host", 1))
         self.assertIsNotNone(answer["failed"])
+
+    def test_the_open_ones_show_while_what_got_ready_is_read(self):
+        seen = []
+        self.look(lambda config: [listed(7)], lambda config: seen.append((self.groups(), self.project.tasks()["done"])) or [listed(20)])
+        self.assertEqual((seen, self.groups()), ([({"unplanned": [7]}, False)], {"unplanned": [7], "done": [20]}))
+        self.project._list_asked = float("-inf")
+        self.look(lambda config: [listed(8)], mock.Mock(side_effect=RuntimeError("no such host")))
+        self.assertEqual((self.groups(), self.project.tasks()["why"]), ({"unplanned": [8], "done": [20]}, "no such host"))
 
     def test_the_page_gets_the_list_and_then_only_its_stamp(self):
         config = self.root / "demo.json"
@@ -103,9 +112,9 @@ class GitHub(unittest.TestCase):
             return json.dumps([{"data": {"repository": {"list": {"nodes": page}}}} for page in pages])
 
         with mock.patch.object(github, "run", run):
-            found = github.tasks(self.PROJECT)
-        self.assertEqual([issue["issue"] for issue in found["done"]], [7, 5])
-        self.assertEqual([(issue["issue"], issue["blocked"], issue["parent"]) for issue in found["open"]], [(2, [3], False), (1, [3], True)])
+            done, opened = github.finished(self.PROJECT), github.opened(self.PROJECT)
+        self.assertEqual([issue["issue"] for issue in done], [7, 5])
+        self.assertEqual([(issue["issue"], issue["blocked"], issue["parent"]) for issue in opened], [(2, [3], False), (1, [3], True)])
 
     def test_the_text_of_a_task_comes_with_its_last_comments(self):
         answer = {"data": {"repository": {"issue": {"body": "Paint it", "comments": {"totalCount": 32, "nodes": [

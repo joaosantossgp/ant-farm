@@ -16,7 +16,7 @@ sees neither, because both may hold a private name.
 - **One file of the records:** `records.py`. Its first lines describe the format.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
   thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
-- **All the tasks of a project:** `tasks` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
+- **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
 - **What the AI says of its limit:** `usage.py`, asked by a click and never by itself.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and

@@ -138,8 +138,8 @@ export type Lands = {
  * `why`: what keeps one of the queue from starting, as in `Next`. `title` null: only its number is known. */
 export type Listed = { issue: number; title: string | null; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
 /** `at` null: GitHub did not give the whole list yet, and only what the board knows is in `tasks`. `goals`: how many parents of
- * other tasks were left out. */
-export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; tasks: Listed[] };
+ * other tasks were left out. `done`: whether what got ready was read too; it takes longer. */
+export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; done: boolean; tasks: Listed[] };
 /** `more`: how many comments are older than these. */
 export type TaskText = { body: string; more: number; comments: { by: string | null; at: string; text: string }[] };
 

@@ -59,7 +59,9 @@ change in the code:
 
 - branches named `<type>/<number>-...` and work folders named `<number>-...`, for "already started";
 - `stage <n> started: <name>` and `stage <n> done` in the log. The stage called `Author session` is
-  where the agent works. A saved run at stage 3 never finished its start.
+  where the agent works. A saved run at stage 3 never finished its start;
+- how the reason of a stop begins, for one short sentence about it (`STOPS` in `ui/src/lib/projects.ts`). With another
+  beginning no sentence is there, and the reason itself is under "Ver o texto todo", as all of them.
 
 ## GitHub
 
@@ -79,7 +81,8 @@ Up to 100 issues of each label are read. Past that, a warning says the list was 
 ### All the tasks of a project
 
 Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
-novo". One page of 100 at a time, at most 60 seconds, in the same single thread as the rest of GitHub. The last list
+novo". The open ones are read first and show at once; then the ones that got ready, which take three times as long. One page
+of 100 at a time, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
 stays with its age when a new one fails. Without any, only the tasks that wait or run are there, from the records, and
 the foot says that the others are missing.
 
