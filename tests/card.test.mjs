@@ -369,13 +369,35 @@ test("the Mesa: what is ready first, what lacks words apart, what was left for l
   assert.match(desk({ project: 40, issue: 5 }), /Parou no meio.*Falta explicação\. Ninguém disse o que é isto\. Pedir para explicar melhor/);
 });
 
-test("the panel of the work of a project: six lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {
+test("a delivered task asks whether it was useful, keeps what was said, and no other task asks", { skip }, async () => {
+  const { keep: keepVerdict } = await vite.ssrLoadModule("/src/screens/Useful.tsx"), past = { issue: 5, title: "Paint", original: null, pr: 9, at: now.toISOString(), how: null, minutes: 1, published: { state: "unknown" } };
+  const at = land(50), on = { board: board({ delivered: [past] }) }, see = (kept, more) => { keepVerdict(idOf(at, 5), { text: null, unread: null, failed: null, ...kept }); return card(at, { ...on, ...more }); };
+  const said = (useful, more) => ({ verdict: { repo: at.repo, issue: 5, useful, part: null, ai: null, effort: null, missing: null, idea: null, at: past.at, ...more } }), first = (html) => buttons(html).slice(0, 5).filter((words) => !/^Ver|^Abrir/.test(words));
+  assert.match(see({}), /disabled=""[^>]*>(?:(?!<button).)*Serviu/s); // until what was said before is read
+  assert.deepEqual(first(see({ verdict: null })), ["Serviu", "Não serviu"]);
+  assert.doesNotMatch(see({ verdict: null }), /aria-pressed="true"|<textarea/);
+  const yes = see(said(true)), no = see(said(false));
+  assert.deepEqual([first(yes), first(no)], [["Serviu", "Não serviu", "Desfazer"], ["Serviu", "Não serviu", "Desfazer"]]);
+  assert.match(yes, /aria-pressed="true"(?:(?!<\/button>).)*>Serviu/s);
+  assert.doesNotMatch(yes, /<textarea/);
+  assert.match(no, /aria-pressed="true"(?:(?!<\/button>).)*>Não serviu.*placeholder="O que faltou\?"/s);
+  assert.deepEqual(first(see({ ...said(false), text: "A handle" })).slice(3), ["Guardar", "Virar ideia"]);
+  assert.deepEqual(first(see(said(false, { missing: "A handle" }))).slice(3), ["Virar ideia"]);
+  assert.match(see(said(false, { missing: "<b>x</b>", idea: "0a1b2c3d" })), /&lt;b&gt;x&lt;\/b&gt;<\/textarea>.*Virou uma ideia/s);
+  assert.match(see({ ...said(true), failed: "the disk is full" }), /title="the disk is full".*Não deu para guardar/s);
+  const unread = see({ verdict: undefined, unread: "broken" });
+  assert.match(unread, /title="broken".*O que você disse dela não pôde ser lido/s);
+  assert.ok(!buttons(unread).includes("Serviu"));
+  for (const html of [card(land(50, { waits: [wait()] }), on), card(land(50, { driver: "none" }), on), card(at), card(at, { board: board({ delivered: [past], replay: { issue: 1, speed: 1, done: false } }) })]) assert.ok(!buttons(html).includes("Serviu"));
+});
+
+test("the panel of the work of a project: seven lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {
   const { Figures } = await vite.ssrLoadModule("/src/screens/Management.tsx"), draw = (more) => renderToStaticMarkup(createElement(Figures, { land: land(0), now, onAgain: none, heard: null, reading: false, failed: null, ...more }));
   const some = (median) => ({ tasks: 6, p25: median, median, p75: median }), few = { tasks: 0, enough: false, days: {} };
   const last = { tasks: 6, enough: true, days: { "2030-01-08": 6 }, minutes: some(20), points_five_hour: { ...some(3), per_task: 3 }, beside: 0, input: some(1), cache_read: some(1), cache_write: some(1), output: some(1),
     stages: { tasks: 6, parts: { 4: 0.7, 9: 0.3 }, minutes: 20 }, corrected: { tasks: 1, of: 6 }, started_again: { tasks: 0, of: 6 }, waited: { ...some(30), of: 6 } };
-  const heard = { at: now.toISOString(), last, before: few, stages: { 4: "Author session", 9: "Merge" }, problems: [], others: [] }, html = draw({ heard });
-  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar"]);
+  const heard = { at: now.toISOString(), last, before: few, stages: { 4: "Author session", 9: "Merge" }, problems: [], others: [], useful: { parts: [], makers: [] } }, html = draw({ heard });
+  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar", "Serviram para você"]);
   assert.match(said(html), /Construindo, cerca de 70% Juntando ao projeto, cerca de 30%/);
   assert.doesNotMatch(html, /bg-(hot|need|bad)|text-(need|bad)|Nos 30 dias antes/);
   assert.match(draw({ heard: { ...heard, problems: ["its records could not be read: denied"] } }), /border-dashed.*>\?<.*text-bad.*O histórico não foi lido: denied/s);

@@ -14,6 +14,7 @@ import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
 import { Choices, Explained, KindLine, TIGHTEST } from "./Request";
+import { Useful } from "./Useful";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -205,6 +206,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
+        {state === "done" && delivered && land.driver !== "none" && !board?.replay ? <Useful key={issue} land={land} issue={issue} title={title} /> : null}
         {acting || moved ? <Deeds moved={moved} land={land} lands={lands} issue={issue} state={moved ? "waits" : state} wait={wait} ask={ask} askedAt={asked} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
           : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{ask?.choices.length ? <div className="w-full"><Choices ask={ask} of={{ project: land.index, issue }} picked={null} big={big} tight={tight} held onPick={() => {}} /></div> : null}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
       </div>
