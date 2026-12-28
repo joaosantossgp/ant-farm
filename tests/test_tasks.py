@@ -134,7 +134,7 @@ class Plan(Shared):
         one = usage.Usage()
         one.command = "claude"
         with mock.patch.object(usage, "run", **run):
-            one._ask()
+            one._ask(True)
         return one
 
     def test_the_reading_is_kept_for_the_next_window(self):
@@ -150,9 +150,67 @@ class Plan(Shared):
             one = self.asked(**run)
             self.assertEqual((one.last, bool(one.failed), one.reading), (first, True, False))
 
-    def test_a_broken_file_is_said_and_an_absent_ai_is_not_asked(self):
+    def times(self, one: usage.Usage, calls: int, **run) -> None:
+        """`one` looks, and asked the AI that many times."""
+        one.command, one._due = "claude", float("-inf")
+        with mock.patch.object(usage, "run", **(run or {"return_value": json.dumps(REPORT)})) as asked:
+            one.look()
+            for _ in range(1000):
+                if not one.reading:
+                    break
+                threading.Event().wait(0.01)
+        self.assertEqual(asked.call_count, calls)
+
+    def keep(self, at: float | None, asked: float, busy: bool = False) -> None:
+        """What the file says: an answer of `at` minutes ago, and somebody who asked `asked` minutes ago."""
+        ago = lambda minutes: (datetime.now().astimezone() - timedelta(minutes=minutes)).isoformat()
+        self.write("usage.json", json.dumps({"asked": ago(asked), "busy": busy} | ({} if at is None else {"at": ago(at), "windows": {"five_hour": {"share": 0.1, "resets": None}}})))
+
+    def test_an_open_window_asks_by_itself_and_not_more_than_it_should(self):
+        for at, asked, calls in ((4, 4, 0), (6, 6, 1), (30, 9, 0), (30, 11, 1), (None, 0.5, 0), (None, 9, 0), (None, 11, 1), (30, -60, 1)):  # the last: the clock went back
+            with self.subTest(at=at, asked=asked):
+                self.keep(at, asked)
+                self.times(usage.Usage(), calls)
+        one = usage.Usage()
+        self.keep(1, 1)
+        self.times(one, 0)
+        self.assertGreater(one._due, usage.time.monotonic() + 500)
+        self.keep(6, 6)  # it is not the first look any more: every 10 minutes
+        self.times(one, 0)
+        self.keep(11, 11)
+        self.times(one, 1)
+        with mock.patch.object(usage, "run") as run:
+            one.look()  # it is not time yet
+        self.assertFalse(run.called or one.reading)
+
+    def test_after_a_failure_nobody_asks_again_for_a_while_but_a_click_does(self):
+        self.times(usage.Usage(), 1, side_effect=RuntimeError("gone"))
+        self.times(usage.Usage(), 0)
+        self.keep(30, 2)
+        self.assertEqual(self.asked(return_value=json.dumps(REPORT)).last["windows"]["five_hour"]["share"], 0.29)
+
+    def test_a_click_takes_what_another_window_is_asking(self):
+        self.keep(30, 0.1, busy=True)
+        self.assertEqual(self.asked(side_effect=AssertionError).failed, None)
+        self.keep(30, 2, busy=True)  # it died meanwhile
+        self.assertEqual(self.asked(return_value=json.dumps(REPORT)).last["windows"]["five_hour"]["share"], 0.29)
+
+    def test_only_the_window_that_is_open_asks_and_never_in_a_replay(self):
+        config = self.write("demo.json", json.dumps({"projects": [{"name": "Doors", "repo": "demo/doors", "root": str(self.folder), "labels": {
+            "waits": "mine", "ready": "ready", "goal": "epic", "exactly_one": "size:", "priority": "p"}}]}))
+        api = window.Api(config)
+        with mock.patch.object(board.Project, "look_at_github"), mock.patch.object(usage.Usage, "look") as look, mock.patch.object(window.land, "every", return_value={}):
+            asked = []
+            for asks, replay in ((False, None), (True, mock.Mock()), (True, None)):
+                api._asks, api._replay = asks, replay
+                api.land({})
+                asked.append(look.called)
+        self.assertEqual(asked, [False, False, True])
+
+    def test_a_broken_file_is_mended_and_an_absent_ai_is_not_asked(self):
         self.write("usage.json", '{"at": 3}')
-        self.assertIn("usage.json", usage.Usage().failed)
+        self.assertEqual((usage.Usage().last, usage.Usage().failed), (None, None))  # a copy: the next answer mends it
+        self.assertEqual(self.asked(return_value=json.dumps(REPORT)).last, usage.Usage().last)
         with mock.patch.object(usage.shutil, "which", return_value=None):
             one = usage.Usage()
         one.ask()

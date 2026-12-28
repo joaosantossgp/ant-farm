@@ -118,15 +118,17 @@ The logs of all the projects are looked at for the plan limit at most every 30 s
 
 ## What the AI says of its own limit
 
-"Ler agora", in the panel of the limit, starts Claude's own program with `/usage` and nothing else, without tools or a
-saved session (`ant_farm/usage.py`). It signs in by itself: the app reads no token, cookie or file of it. It answers in
-4 to 10 seconds, calls no model and spends nothing of the plan; its `num_turns` and cost were 0 in each measure. **Only a click asks:** never by
-itself. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
+The app starts Claude's own program with `/usage` and nothing else, without tools or a saved session (`ant_farm/usage.py`). It signs in by itself: the app reads no token, cookie or file of it. It answers in
+4 to 10 seconds, calls no model and spends nothing of the plan; its `num_turns` and cost were 0 in each measure.
+
+**It asks by itself while the window is open and seen**, and at once by "Ler agora": when the window opens, if the last answer is older
+than 5 minutes, and then every 10. A minimized window, a replay and the tests never do. All the windows of this computer share one
+answer and one turn, so two never ask at once, and after a failure nobody asks by itself for 10 minutes. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
 reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewals and time, nothing else.
 
 | On screen | When it is not known |
 |---|---|
-| Share of the 5 hours and of the week | The newest of this and of the runs is shown, with its age from one hour on |
+| Share of the 5 hours and of the week | The newest of this and of the runs is shown, with its age from 15 minutes on. One whose window renewed since is "não lido", never the share of now |
 | When each renews | Only this reading has it: "renovação não lida" without it |
 | What each project used | The estimate above. The rest of the week is "Fora destes projetos" |
 

@@ -227,9 +227,12 @@ a hidden window does not say that it was minimized.
 ## 2026-12-27: every task in the nest, and the limit always in sight
 
 - **The list of tasks is read only when it is opened.** The land stays as light with 300 tasks as with none.
-- **The limit is asked of the AI's own program, by a click.** The other documented way, the status line, would need a
+- **The limit is asked of the AI's own program, by the app itself while the window is seen.** The owner compares it with the Claude app: a reading
+  of a run, 25 minutes old, said 37% where Claude said 39% of the week and 54% of the 5 hours, and the header did not name which one it was. It
+  now names both. Every 10 minutes keeps them close without a program that is always there. The other documented way, the status line, would need a
   change in the person's own settings, and only speaks while a session is open. The pages behind the program are not
-  documented and need its token: not used. The price: some 240 MB reserved for about 10 seconds, outside the window.
+  documented and need its token: not used. The price: 232 to 245 MB reserved for 5 to 6 seconds, outside the
+  window and not in its 400 MB: it starts in a folder without git and is told not to update itself, else it takes 241 to 264.
 - **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
 - **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
 - **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.

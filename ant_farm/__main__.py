@@ -40,6 +40,7 @@ class Api:
         self._replay = None
         self._replayed = 0  # the project of the replay
         self._usage = Usage()
+        self._asks = False  # whether the window asks by itself how much of the plan is used. The tests never do
         try:
             projects = json.loads(config.read_text(encoding="utf-8"))["projects"]
             for project in projects:
@@ -73,6 +74,8 @@ class Api:
                     "limit": {"five_hour": None, "seven_day": None}, "usage": self._usage.state()}
         for project in self._projects:
             project.look_at_github()
+        if self._asks and not self._replay:
+            self._usage.look()  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
         return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone(), self._usage.last)
                         | {"usage": self._usage.state()}, asked)
 
@@ -234,6 +237,7 @@ def main() -> None:
     if args.speed <= 0:
         parser.error("--speed must be above 0")
     api = Api(args.config.resolve())
+    api._asks = True
     if args.replay is not None:
         try:
             api.replay_start({"issue": args.replay, "speed": args.speed})

@@ -43,11 +43,11 @@ fragment facts on Issue {
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt } }"
 
 
-def run(command: list[str], timeout: float = CALL_S) -> str:
-    """What the command says. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
+def run(command: list[str], timeout: float = CALL_S, **place) -> str:
+    """What the command says. `place`: its `cwd` and `env`, if not ours. At the limit it is ended with all it started. `subprocess.run` ends only the command, and
     then waits without a limit for whoever else holds its output."""
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
+                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW, **place)
     try:
         said, wrong = child.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:

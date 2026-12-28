@@ -4,7 +4,7 @@ import { Icon } from "@/components/Icon";
 import { useFocusBack } from "@/components/useFocusBack";
 import type { Fit, Land, Lands } from "@/lib/bridge";
 import { formatNext } from "@/lib/format";
-import { agoOf, percentOf } from "@/lib/projects";
+import { agoOf, nearestOf, percentOf, WINDOWS } from "@/lib/projects";
 
 /** One AI whose plan has a limit: today only one. */
 export type Plan = { ai: string; limit: Lands["limit"]; usage: Lands["usage"] };
@@ -12,22 +12,34 @@ export type Plan = { ai: string; limit: Lands["limit"]; usage: Lands["usage"] };
 export const plansOf = ({ limit, usage }: Lands): Plan[] => (usage.can || limit.five_hour || limit.seven_day ? [{ ai: "Claude", limit, usage }] : []);
 
 /** From here on a reading says its age wherever it shows. */
-const OLD_MS = 3_600_000;
+const OLD_MS = 15 * 60_000;
 
 /** How much is used, as a line that fills. */
 const Gauge = ({ share, className }: { share: number; className: string }) => <span aria-hidden="true" className={`block h-[6px] overflow-hidden rounded-full border border-edge ${className}`}><i className="block h-full bg-hot" style={{ width: `${Math.min(100, share * 100)}%` }} /></span>;
 
-/** The limit of the week of each AI, one line each, always in sight. A click opens the rest. `tight`: there is little room, so only the number shows. */
+/** The limits of each AI, one line each, always in sight. A click opens the rest. The one nearer its end has the bar, and is the only one there
+ * when there is little room (`tight`). */
 export function LimitLines({ plans, now, open, tight, onOpen }: { plans: Plan[]; now: Date; open: boolean; tight: boolean; onOpen: () => void }) {
+  const about = plans.map(({ ai, limit }) => [`Limite do ${ai}`, ...WINDOWS.map(([window, name]) => `${name}: ${limit[window] ? `${renewsOf(limit[window], now)}, lido ${agoOf(limit[window].at, now)}` : "não lido"}`)].join("\n")).join("\n");
   return (
-    <button type="button" aria-expanded={open} title="Limite da semana" onClick={onOpen} className="grid min-h-control shrink-0 content-center gap-y-[0.2rem] rounded-control border border-edge bg-cave px-control-side transition-colors hover:border-line aria-expanded:border-hot">
-      {plans.map(({ ai, limit: { seven_day: week } }) => {
-        const known = week && !week.over ? week : null, old = known && now.getTime() - Date.parse(known.at) >= OLD_MS;
+    <button type="button" aria-expanded={open} title={about} onClick={onOpen} className="grid min-h-control shrink-0 content-center gap-y-[0.2rem] rounded-control border border-edge bg-cave px-control-side transition-colors hover:border-line aria-expanded:border-hot">
+      {plans.map(({ ai, limit }) => {
+        const near = nearestOf(limit), shown = near === null ? [] : WINDOWS.filter(([window]) => !tight || window === near);
+        const at = shown.flatMap(([window]) => limit[window] && !limit[window].over ? limit[window].at : []).sort((a, b) => Date.parse(a) - Date.parse(b))[0], ago = at && now.getTime() - Date.parse(at) >= OLD_MS ? agoOf(at, now) : null;
         return (
           <span key={ai} className="flex items-center gap-[0.55rem] whitespace-nowrap">
             <Icon name="coins" className="text-soft" /><span className={tight && plans.length === 1 ? "sr-only" : ""}>{ai}</span>
-            {known ? <>{tight ? null : <Gauge share={known.share} className="w-[4.2rem]" />}<b className="font-semibold tabular-nums">{percentOf(known.share)}</b></> : <span className="text-soft">não lido</span>}
-            {!old ? null : tight ? <span title={`lido ${agoOf(known.at, now)}`} className="text-soft"><Icon name="history" /><span className="sr-only">{agoOf(known.at, now)}</span></span> : <span className="text-note text-soft">{agoOf(known.at, now)}</span>}
+            {near === null ? <span className="text-soft">não lido</span> : shown.map(([window, name]) => {
+              const fit = limit[window];
+              return (
+                <span key={window} className="flex items-center gap-[0.45rem] not-first:ml-[0.2rem]">
+                  <span className="text-soft">{name}</span>
+                  {window === near && !tight ? <Gauge share={fit!.share} className="w-[4.2rem]" /> : null}
+                  {fit && !fit.over ? <b className="font-semibold tabular-nums">{percentOf(fit.share)}</b> : <span className="text-soft">não lido</span>}
+                </span>
+              );
+            })}
+            {!ago ? null : tight ? <span className="text-soft"><Icon name="history" /><span className="sr-only">{ago}</span></span> : <span className="text-note text-soft">{ago}</span>}
           </span>
         );
       })}

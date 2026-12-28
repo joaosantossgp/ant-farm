@@ -1,4 +1,4 @@
-import type { Board, Land, Listed, Work } from "./bridge";
+import type { Board, Land, Lands, Listed, Work } from "./bridge";
 
 /**
  * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
@@ -216,6 +216,12 @@ export function weekOf(land: Land): string {
   if (unreadLedger(land)) return "dias não lidos";
   const total = land.week.reduce<number>((sum, day) => sum + (day ?? 0), 0);
   return (total ? `${total} na semana` : "nada na semana") + (land.week.includes(null) ? ", faltam dias" : "");
+}
+export const WINDOWS = [["five_hour", "5 h"], ["seven_day", "semana"]] as const;
+/** The window of the limit that is nearer its end, by what is known of now: one that renewed after its reading is not. */
+export function nearestOf(limit: Lands["limit"]): (typeof WINDOWS)[number][0] | null {
+  const known = WINDOWS.map(([window]) => window).filter((window) => limit[window] && !limit[window].over);
+  return known.sort((a, b) => limit[b]!.share - limit[a]!.share)[0] ?? null;
 }
 /** A share of the limit, in short. */
 export const percentOf = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : `${Math.round(share * 100)}%`);

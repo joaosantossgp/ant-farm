@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -110,6 +110,12 @@ test("when a limit renews, and how much is used", () => {
   const now = new Date(2030, 0, 8, 22, 30), next = (...at) => formatNext(new Date(2030, 0, ...at).toISOString(), now);
   assert.deepEqual([next(8, 23, 5), next(9, 1, 10), next(12, 16, 0)], ["hoje, 23:05", "amanhã, 01:10", "sábado, 16:00"]);
   assert.deepEqual([0, 0.004, 0.37].map(percentOf), ["0%", "menos de 1%", "37%"]);
+});
+
+test("the limit nearer its end, and never one that renewed since it was read", () => {
+  const fit = (share, over = false) => ({ share, over });
+  assert.deepEqual([[fit(0.54), fit(0.39)], [fit(0.2), fit(0.39)], [fit(0.9, true), fit(0.39)], [fit(0.9, true), null], [null, null]].map(([five_hour, seven_day]) => nearestOf({ five_hour, seven_day })),
+    ["five_hour", "seven_day", "seven_day", null, null]);
 });
 
 test("the first paragraph of an issue that says something", () => {

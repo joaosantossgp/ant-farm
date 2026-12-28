@@ -18,7 +18,7 @@ sees neither, because both may hold a private name.
   thread reads for all the projects, in turn: never two at once, and a Refresh goes to the front.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
   only when the person opens them.
-- **What the AI says of its limit:** `usage.py`, asked by a click and never by itself.
+- **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
