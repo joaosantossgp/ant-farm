@@ -18,7 +18,7 @@ type Props = {
   state: keyof typeof LOOK;
   /** The sign of a task that runs. null: the kind is not known, and it is a plain ant. */
   work: Work | null;
-  /** Of a task that runs only. null: the driver did not name it, and nothing is said. */
+  /** Of a task that runs only. null: nobody named it, and the card of the task says so. */
   ai: string | null;
   /** How long it runs, in words. */
   time: string | null;

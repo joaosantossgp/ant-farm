@@ -63,7 +63,8 @@ class Reading(unittest.TestCase):
         self.assertEqual(first[2]["text"], "Session 1 ended (first): 10 min, 12 turns, high effort")
 
     def test_what_the_agent_says_and_thinks_are_steps_of_their_own(self):
-        text = LOG + """10:12:01 model: demo-1
+        text = LOG + """10:12:00 model: demo-0
+10:12:01 model: demo-1
 10:12:02 said: Vou pintar a porta em C:/work/demo/.trees/7-blue-door/src: <b>azul</b>
 10:12:03 thought: stage 4 done? 97% of the 5-hour Claude quota is used
 10:12:04 said:

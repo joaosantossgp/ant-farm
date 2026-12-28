@@ -24,6 +24,7 @@ export const WORKS: Record<Work, { ant: string; does: string; icon: "flask" | "w
 
 /** `issue` 0: the driver is still picking one. */
 export const titleOf = (task: { issue: number; title: string | null }) => task.title ?? (task.issue ? `Tarefa ${task.issue}` : "Escolhendo uma tarefa");
+export const aiOf = (ai: string | null) => ai ?? "IA não informada";
 export const minutesOf = (minutes: number | null) => (minutes === null ? "tempo não lido" : minutes < 1 ? "agora" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)} h ${String(Math.round(minutes) % 60).padStart(2, "0")}`);
 
 export function waitOf(wait: Land["waits"][number]): string {

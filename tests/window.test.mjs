@@ -174,8 +174,8 @@ test("the deliveries fill nine chambers at most, and only what the others leave"
 });
 
 test("a replay is what runs, in place of the live one", () => {
-  const nest = insideOf(land(0, { ...quiet, running: [task(1, { minutes: 3 })] }), { ...BOARD, replay: { issue: 9 }, running: { ...task(9), view: { minutes: 65 } } });
-  assert.deepEqual(nest.map(({ id, time }) => [id, time]), [[9, "1 h 05"]]);
+  const nest = insideOf(land(0, { ...quiet, running: [task(1, { minutes: 3 })] }), { ...BOARD, replay: { issue: 9 }, running: { ...task(9), view: { minutes: 65, ai: "demo-1" } } });
+  assert.deepEqual(nest.map(({ id, ai, time }) => [id, ai, time]), [[9, "demo-1", "1 h 05"]]);
 });
 
 // ---- The steps of a run

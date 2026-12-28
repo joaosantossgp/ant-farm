@@ -1,4 +1,4 @@
-import { AuiConfig, AuiProvider, DataRenderers, MessagePrimitive, ReadonlyThreadProvider, ThreadPrimitive, Tools, type ThreadMessage } from "@assistant-ui/react";
+import { MessagePrimitive, ReadonlyThreadProvider, ThreadPrimitive, useThreadViewportStore, type ThreadMessage } from "@assistant-ui/react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Icon } from "@/components/Icon";
@@ -52,17 +52,25 @@ function Sentence({ step, newest }: { step: Step; newest: boolean }) {
 
 const Before = ({ count, onAll }: { count: number; onAll: () => void }) => (count > 0 ? <button type="button" onClick={onAll} className="min-h-[24px] text-note text-hot underline underline-offset-[3px]">Mostrar os {count} de antes</button> : null);
 
+/** The thread stops following the run when something opens, and by itself goes on only after a scroll, which a list that fits never has.
+ * So with the end in sight this makes it go on: for a stage at once, for commands (`held`), which somebody reads, when they close. */
+function useFollowing(open: boolean, held: boolean) {
+  const thread = useThreadViewportStore(), was = useRef(open);
+  useLayoutEffect(() => {
+    const { element: { viewport: list }, scrollToBottom } = thread.getState();
+    if (was.current !== open && !(open && held) && list && list.scrollHeight - list.scrollTop - list.clientHeight <= 1) scrollToBottom();
+    was.current = open;
+  }, [open, held, thread]);
+}
+
 /** The commands between two sentences: one quiet line, until somebody opens it. */
 function Fold({ steps, shown, onAll, onOpen }: { steps: Step[]; shown: number; onAll: () => void; onOpen: () => void }) {
   const [open, setOpen] = useState(false), [commands, refused] = countOf(steps), ref = useRef<HTMLDivElement>(null);
+  useFollowing(open, true);
   useLayoutEffect(() => { if (open) ref.current!.scrollIntoView({ block: "nearest" }); }, [open]); // the last one opens under the edge
   return (
     <div ref={ref}>
-      <button type="button" aria-expanded={open} onClick={({ currentTarget }) => {
-        setOpen(!open);
-        if (!open) onOpen();
-        else currentTarget.dispatchEvent(new WheelEvent("wheel", { bubbles: true })); // the thread stopped following when it opened, and waits for a scroll to go on
-      }} className={`${BESIDE} min-h-[24px] w-full items-center text-left text-note text-soft -outline-offset-2! hover:bg-wash hover:text-line`}>
+      <button type="button" aria-expanded={open} onClick={() => { setOpen(!open); if (!open) onOpen(); }} className={`${BESIDE} min-h-[24px] w-full items-center text-left text-note text-soft -outline-offset-2! hover:bg-wash hover:text-line`}>
         <Icon name="caret" className={`justify-self-end ${open ? "" : "-rotate-90"}`} />
         <span>{commands}{refused ? <>, <span className="font-semibold text-need">{refused}</span></> : null}</span>
       </button>
@@ -75,6 +83,7 @@ type BlockProps = { stage: Stage; rows: Row[]; speaks: boolean; opens: boolean; 
 function StageBlock({ stage, rows, speaks, opens, newest, shown, onAll }: BlockProps) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? opens; // the newest one opens by itself and closes when the next begins, until someone decides
+  useFollowing(open, false);
   const count = rows.length, name = stageOf(stage.name);
   const took = stage.until ? minutesOf((new Date(stage.until).getTime() - new Date(stage.at).getTime()) / 60000).replace("agora", "menos de 1 min") : null;
   return (
@@ -101,9 +110,6 @@ function StageBlock({ stage, rows, speaks, opens, newest, shown, onAll }: BlockP
   );
 }
 
-// The read-only thread looks for these two in what is around it, also when nothing is registered in them.
-const SCOPES = AuiConfig({ tools: Tools({}), dataRenderers: DataRenderers() });
-
 /** The run log of one task, stage by stage, read-only. It stays at the end while the end is in sight. Where the agent speaks, its
  * sentences are what shows, and the commands stay folded between them; one that never does shows each step. */
 export default function Steps({ stages }: { stages: Stage[] }) {
@@ -115,17 +121,15 @@ export default function Steps({ stages }: { stages: Stage[] }) {
   }, [stages]);
   const opens = [stages.findLast(({ steps }) => steps.length)?.id, spoken?.id], newest = spoken?.steps.findLast(isSentence)?.id;
   return (
-    <AuiProvider config={SCOPES}>
-      <ReadonlyThreadProvider messages={messages}>
-        <ThreadPrimitive.Viewport tabIndex={0} aria-label="Passos da tarefa" className="scroll-thin min-h-[8rem] flex-1 select-text overflow-auto pr-[0.4rem] -outline-offset-2!">
-          <ThreadPrimitive.Messages>
-            {({ message }) => {
-              const found = rows.get(message.id);
-              return found ? <StageBlock {...found} speaks={Boolean(spoken)} opens={opens.includes(message.id)} newest={newest} shown={all ? Infinity : SHOWN} onAll={() => setAll(true)} /> : <></>;
-            }}
-          </ThreadPrimitive.Messages>
-        </ThreadPrimitive.Viewport>
-      </ReadonlyThreadProvider>
-    </AuiProvider>
+    <ReadonlyThreadProvider messages={messages}>
+      <ThreadPrimitive.Viewport tabIndex={0} aria-label="Passos da tarefa" className="scroll-thin min-h-[8rem] flex-1 select-text overflow-auto pr-[0.4rem] -outline-offset-2!">
+        <ThreadPrimitive.Messages>
+          {({ message }) => {
+            const found = rows.get(message.id);
+            return found ? <StageBlock {...found} speaks={Boolean(spoken)} opens={opens.includes(message.id)} newest={newest} shown={all ? Infinity : SHOWN} onAll={() => setAll(true)} /> : <></>;
+          }}
+        </ThreadPrimitive.Messages>
+      </ThreadPrimitive.Viewport>
+    </ReadonlyThreadProvider>
   );
 }
