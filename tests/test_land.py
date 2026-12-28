@@ -257,7 +257,7 @@ class Land(Demo):
 
     def written(self, text: str, who: str = "OWNER") -> dict:
         """What waits, when this is the last comment of a task without a run."""
-        node = {"createdAt": "2030-01-05T10:00:00Z", "authorAssociation": who, "author": {"login": "ana"}, "body": text}
+        node = {"createdAt": "2030-01-05T10:00:00Z", "lastEditedAt": None, "authorAssociation": who, "author": {"login": "ana"}, "body": text}
         self.github([], waiting=[{"issue": 8, "title": "Pick a color", "since": NOW, "body": ""} | github._comments({"comments": {"nodes": [node]}})])
         return self.land()["waits"][-1]  # after the saved runs, if there are any
 
