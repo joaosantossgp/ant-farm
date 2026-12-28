@@ -10,7 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { Ended, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
-const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {}, { List, One } = can ? await vite.ssrLoadModule("/src/screens/Reports.tsx") : {};
+const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { PartPanel, Queue } = can ? await vite.ssrLoadModule("/src/screens/Queue.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {}, { List, One } = can ? await vite.ssrLoadModule("/src/screens/Reports.tsx") : {};
 const dayOf = can ? (await vite.ssrLoadModule("/src/lib/day.ts")).dayOf : null, { Folded, List: DayList } = can ? await vite.ssrLoadModule("/src/screens/Day.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
@@ -25,7 +25,7 @@ const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minut
 const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, ...more });
 const act = (more) => ({ id: "a1", project: 0, issue: 5, kind: "start", at: "2030-01-08T14:00:00Z", state: "sent", why: { code: "starting" }, ...more });
 const card = (at, more) => renderToStaticMarkup(createElement(Task, { land: at, lands: [at], board: board(), issue: 5, now, acts: [], unread: null, onAct: () => {}, onAway: () => {}, ...more }));
-const buttons = (html) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map(([, words]) => words.replace(/<[^>]+>/g, ""));
+const buttons = (html) => [...html.matchAll(/<button(?![^>]*data-close)[^>]*>(.*?)<\/button>/gs)].map(([, words]) => words.replace(/<[^>]+>/g, ""));
 
 test("the task 5 of a project has nothing of the task 5 of another", { skip }, () => {
   const [a, b] = [0, 1].map((index) => land(index, { waits: [wait()] }));
@@ -292,7 +292,7 @@ test("the ideas: what became of each, what was written stays when it was not kep
 });
 
 const parts = (lands, inside = null, more) => {
-  const html = renderToStaticMarkup(createElement(DayList, { day: dayOf(lands, inside), inside, now, old: false, most: [3, 4, 2], picked: null, onTask: none, onQueue: none, onAll: none, onLand: none, ...more }));
+  const html = renderToStaticMarkup(createElement(DayList, { day: dayOf(lands, inside), inside, now, old: false, most: [3, 4, 2], picked: null, onTask: none, onQueue: none, onUnread: none, onAll: none, onLand: none, ...more }));
   return Object.fromEntries(html.split("<section").slice(1).map((part) => [/aria-label="([^"]*)"/.exec(part)[1], said(`<section${part}`).replace(/^(Com você|Andando|Entregue hoje) ?/, "")]));
 };
 
@@ -312,7 +312,9 @@ test("the day: nothing, nobody knows and from before have each their words", { s
   const dark = parts([lost]);
   assert.deepEqual([dark["Com você"], dark["Entregue hoje"]], ["Não se sabe tudo o que espera você em P1", "As entregas não foram lidas"]);
   assert.match(dark.Andando, /^P1: .*não.* lid.* A fila não foi lida$/);
-  assert.equal(parts([lost], lost).Andando, "Não se sabe o que roda aqui A fila não foi lida");
+  assert.equal(parts([lost], lost).Andando, "Os registros não foram lidos A fila não foi lida");
+  assert.equal(parts([calm], calm).Andando, "Nada roda agora Nada na fila"); // the way to the queue is there also when it is empty
+  assert.equal(parts([{ ...calm, driver: "none" }], { ...calm, driver: "none" }).Andando, "Ninguém trabalha aqui sozinho ainda Nada na fila");
   assert.match(parts([lost, land(4, { today: [], problem: "x" })]).Andando, /^Com problema: P1 e P4 /); // one line for all of them
   assert.deepEqual(parts([first]), { "Com você": "Ainda lendo P2", Andando: "Nada roda agora", "Entregue hoje": "Nada ainda, do que foi lido" });
   assert.equal(parts([calm, lost])["Com você"], "Não se sabe tudo o que espera você em P1"); // and not that nothing waits
@@ -324,7 +326,7 @@ test("the day in a nest: its own, one line for the others, and what came in befo
   assert.equal(parts([here, far, land(2, { today: [], waits: [wait()] })], here)["Com você"], "Nada espera você agora mais 2 em P1 e P2");
   const fold = (...lands) => labels(renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none })))[0];
   assert.equal(fold(here, far), "O seu dia: 1 espera você, 0 rodando, 0 hoje");
-  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe o que espera você, 1 falhou, não se sabe o que roda, entregas não lidas");
+  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe o que espera você, 1 falhou, Os registros não foram lidos, não se sabe o que roda, entregas não lidas");
   const first = land(5, { today: [], github: { at: null, failed: null, why: null, reading: true } }), html = (...lands) => renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none }));
   assert.deepEqual([said(html(first)), fold(first)], ["? 0 ? D", "O seu dia: não se sabe o que espera você, 0 rodando, 0 hoje, do que foi lido"]); // still being read is not zero
   assert.deepEqual([said(html(here, far, first)), fold(here, far, first)], ["1? 0 0 D", "O seu dia: 1 espera você, e pode haver mais, 0 rodando, 0 hoje"]);
@@ -367,25 +369,25 @@ test("the Mesa: what is ready first, what lacks words apart, what was left for l
 });
 
 test("the panel of the work of a project: six lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {
-  const { Figures } = await vite.ssrLoadModule("/src/screens/Management.tsx"), draw = (more) => renderToStaticMarkup(createElement(Figures, { land: land(0), now, onClose: none, onAgain: none, heard: null, reading: false, failed: null, ...more }));
+  const { Figures } = await vite.ssrLoadModule("/src/screens/Management.tsx"), draw = (more) => renderToStaticMarkup(createElement(Figures, { land: land(0), now, onAgain: none, heard: null, reading: false, failed: null, ...more }));
   const some = (median) => ({ tasks: 6, p25: median, median, p75: median }), few = { tasks: 0, enough: false, days: {} };
   const last = { tasks: 6, enough: true, days: { "2030-01-08": 6 }, minutes: some(20), points_five_hour: { ...some(3), per_task: 3 }, beside: 0, input: some(1), cache_read: some(1), cache_write: some(1), output: some(1),
     stages: { tasks: 6, parts: { 4: 0.7, 9: 0.3 }, minutes: 20 }, corrected: { tasks: 1, of: 6 }, started_again: { tasks: 0, of: 6 }, waited: { ...some(30), of: 6 } };
   const heard = { at: now.toISOString(), last, before: few, stages: { 4: "Author session", 9: "Merge" }, problems: [], others: [] }, html = draw({ heard });
-  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar"]);
+  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar"]);
   assert.match(said(html), /Construindo, cerca de 70% Juntando ao projeto, cerca de 30%/);
   assert.doesNotMatch(html, /bg-(hot|need|bad)|text-(need|bad)|Nos 30 dias antes/);
   assert.match(draw({ heard: { ...heard, problems: ["its records could not be read: denied"] } }), /border-dashed.*>\?<.*text-bad.*O histórico não foi lido: denied/s);
   assert.match(said(draw({ heard, failed: "broken" })), /A última leitura falhou, estas são as medidas de antes broken Prontas/);
-  assert.match(said(draw({ failed: "broken" })), /As medidas não foram lidas broken$/);
+  assert.match(said(draw({ failed: "broken" })), /As medidas não foram lidas broken Ler de novo$/);
 });
 
 const question = { text: "Which door?",options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };
 const research = (more) => ({ name: "2030-01-06-door.md", date: "2030-01-06", title: "Doors", question, steps: [], why: null, ...more }), noted = (variant, by = "owner") => ({ "research/2030-01-06-door.md": { variant, comment: "", picked_at: "2030-01-08T14:00:00Z", by, branch: null } });
-const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false, acts: [], unread: null, onAct: none, onTask: none };
+const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, behind: false, acts: [], unread: null, onAct: none, onTask: none };
 
 test("the researches of a project: which one waits for the person, and why there is none", { skip }, () => {
-  const list = (heard, picks = kept({}), more) => renderToStaticMarkup(createElement(List, { ...here, kept: picks, onOpen: none, heard: heard && { why: null, said: null, list: null, ...heard }, ...more })), says = (...of) => said(list(...of)).replace("Pesquisas Esc ", "");
+  const list = (heard, picks = kept({}), more) => renderToStaticMarkup(createElement(List, { ...here, kept: picks, onOpen: none, heard: heard && { why: null, said: null, list: null, ...heard }, ...more })), says = (...of) => said(list(...of)).replace("Pesquisas P0 Esc ", "");
   const all = { list: [research({ name: "a.md", title: "Paint", date: "2030-01-08", question: null }), research(), research({ name: "b.md", title: null, date: null, question: null, why: "large" })] };
   assert.equal(says(all), "Paint hoje Doors há 2 dias Espera você b.md sem data Grande demais para ler aqui, passa de 256 KB");
   assert.equal(list(all).match(/text-need/g).length, 1);
@@ -402,9 +404,9 @@ test("the researches of a project: which one waits for the person, and why there
 });
 
 test("a research shows first what is needed to decide, as text, and its answer can be changed", { skip }, () => {
-  const one = (more, picks = kept({}), heard) => renderToStaticMarkup(createElement(One, { ...here, kept: picks, onBack: none, onAnswer: none, heard: { why: null, said: null, research: research({ part: "Two doors.", next: "- Paint it: it is seen", rest: "## Sources\n\n[A guide](https://example.com/a) and https://example.com/b <b>x</b>", ...more }), ...heard } }));
+  const one = (more, picks = kept({}), heard) => renderToStaticMarkup(createElement(One, { ...here, kept: picks, onAnswer: none, heard: { why: null, said: null, research: research({ part: "Two doors.", next: "- Paint it: it is seen", rest: "## Sources\n\n[A guide](https://example.com/a) and https://example.com/b <b>x</b>", ...more }), ...heard } }));
   const html = one();
-  assert.match(said(html), /^Pesquisas Esc Doors há 2 dias Two doors\. Which door\? Blue It is cold Red It is warm Recomendada\. It is seen\. Um clique responde, e dá para trocar\. Fica neste computador, para um agente ler\. Não vai ao GitHub e não aprova nada\. Próximos passos • Paint it: it is seen Sources A guide and https:\/\/example\.com\/b &lt;b&gt;x&lt;\/b&gt;$/);
+  assert.match(said(html), /^Pesquisa há 2 dias Esc Doors Two doors\. Which door\? Blue It is cold Red It is warm Recomendada\. It is seen\. Um clique responde, e dá para trocar\. Fica neste computador, para um agente ler\. Não vai ao GitHub e não aprova nada\. Próximos passos • Paint it: it is seen Sources A guide and https:\/\/example\.com\/b &lt;b&gt;x&lt;\/b&gt;$/);
   assert.doesNotMatch(html, /<a |href/);
   assert.doesNotMatch(html, /aria-pressed="true"/); // nothing is chosen for the person
   const answered = one({}, kept(noted("Blue")));
@@ -414,12 +416,12 @@ test("a research shows first what is needed to decide, as text, and its answer c
   assert.match(said(one({ question: { text: "Which?\n\n- A: one", options: [], recommended: null, why: null } })), /Which\? • A: one A pergunta veio sem opções para clicar/);
   assert.match(said(one({ part: "", question: null, next: "" })), /não tem a parte em português, para decidir\. Sources/);
   for (const [why, words] of [["large", "Grande demais para ler aqui, passa de 256 KB"], ["no_such", "Esta pesquisa não está mais no projeto"], ["failed", "A pesquisa não foi lida no git"]])
-    assert.equal(said(one({}, kept({}), { why, said: why === "failed" ? "no git" : null, research: null })), `Pesquisas Esc ${words}`);
+    assert.equal(said(one({}, kept({}), { why, said: why === "failed" ? "no git" : null, research: null })), `Pesquisa Esc ${words}`);
 });
 
 test("each next step of a research can become a task, and says which one it became", { skip }, () => {
   const steps = [{ title: "Paint it", changes: "it is seen", mark: "m1" }, { title: "Look", changes: null, mark: "m2" }], next = "- Paint it: it is seen\n- Look";
-  const see = (acts = [], more) => { const html = renderToStaticMarkup(createElement(One, { ...here, acts, ...more, kept: kept({}), onBack: none, onAnswer: none, heard: { why: null, said: null, research: research({ part: "", question: null, rest: "", steps, next, ...more }) } })); return [said(html).split("Próximos passos ")[1], html]; };
+  const see = (acts = [], more) => { const html = renderToStaticMarkup(createElement(One, { ...here, acts, ...more, kept: kept({}), onAnswer: none, heard: { why: null, said: null, research: research({ part: "", question: null, rest: "", steps, next, ...more }) } })); return [said(html).split("Próximos passos ")[1], html]; };
   const file = (more) => act({ kind: "file", issue: 0, mark: "m1", at: now.toISOString(), ...more });
   assert.equal(see()[0], "Paint it : it is seen Virar tarefa Look Virar tarefa");
   assert.deepEqual(labels(see()[1]).slice(-2), ["Virar tarefa: Paint it", "Virar tarefa: Look"]);
@@ -436,7 +438,7 @@ test("each next step of a research can become a task, and says which one it beca
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
   const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
-  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, left: 0, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
+  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(PartPanel, { driver: of.driver, now, onTask: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(" Esc", "");
   assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregas Paint espera você Door 1 ontem Door 2 ontem");
   // a delivery is a pull request and a row is a task, so no share of one in the other; and the list of a driver has not the newest, only its own
   assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Das entregas, só as que o executor registrou");
@@ -447,4 +449,21 @@ test("the panel of a part: who is there, what was let in, and what was not read"
   for (const done of [[], null]) assert.match(panel({ delivered: null, done }), /O que já foi entregue aqui não foi lido$/);
   assert.equal(panel({ delivered: 3, done: null }), "Screens 3 entregas A lista de entregas não foi lida"); // git was read, and the ledger was not
   assert.match(panel({ behind: true }), /Door 2 ontem O GitHub tem entregas mais novas, que este computador ainda não baixou$/);
+});
+
+test("the queue: its order, what cannot begin and why, and nothing apart from not read", { skip }, () => {
+  const door = (issue, why = null) => ({ issue, title: `Door ${issue}`, original: null, kept: false, why }), queue = (at, of) => said(renderToStaticMarkup(createElement(Queue, { land: at, board: of, now, onTask: none, onFirst: none }))).replace(" Esc", "");
+  assert.match(queue(land(0, { queued: 2 }), board({ next: [door(1), door(2), door(3, "blocked by #9")] })), /^Fila 2 podem começar Door 1 é a próxima Door 2 Não podem começar ainda Door 3 /);
+  assert.match(queue(land(0), board()), /^Fila Nada na fila /);
+  for (const [at, of] of [[land(0, { queued: null }), board()], [land(0), null]]) assert.match(queue(at, of), /^Fila A fila ainda não foi lida/);
+});
+
+test("the limit: what still fits comes first, and the project of the person is the first of who used it, also when not measured", { skip }, async () => {
+  const { LimitPanel, plansOf } = await vite.ssrLoadModule("/src/screens/Limits.tsx"), at = now.toISOString(), used = (index, week_share) => land(index, { spent: { week: 0, week_share, tasks: 3 } });
+  const fit = (more) => ({ share: 0.5, at, resets: "2030-01-08T18:00:00Z", over: false, fits: [2, 4], tasks: 9, ...more }), projects = [used(0, 0.2), used(1, 0.1), used(2, null)];
+  const draw = (inside, limit) => said(renderToStaticMarkup(createElement(LimitPanel, { plans: plansOf({ limit, usage: { can: true, reading: false, failed: null } }), projects, inside, now, onAsk: none }))), both = { five_hour: fit(), seven_day: fit({ fits: [8, 9] }) };
+  assert.match(draw(null, both), /^Limite Claude, lido agora Esc Até .* cabem de 2 a 4 tarefas .*5 horas 50%.*Semana 50%.*Quem usou a semana P0 cerca de 20% P1 cerca de 10% O resto cerca de 20% Livre 50% 1 projeto ainda não medido Ler agora$/);
+  assert.match(draw(projects[1], both), /Quem usou a semana P1 cerca de 10% P0 cerca de 20% O resto/);
+  assert.match(draw(projects[2], both), /Quem usou a semana P2 não medido P0 cerca de 20%/);
+  assert.match(draw(null, { five_hour: null, seven_day: null }), /ainda não lido Esc O limite de 5 horas não foi lido O limite da semana não foi lido 5 horas \? não lido Semana \? não lido Ler agora$/);
 });
