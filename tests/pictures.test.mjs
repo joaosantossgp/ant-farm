@@ -43,6 +43,20 @@ test("the drawing rests half a second after its last job, and not before the fir
   assert.equal(window.resting(), false);
 });
 
+test("an error of a worker is said, also when the page handles it, and ends its job", (t) => {
+  let now = 20_000;
+  t.mock.method(performance, "now", () => now);
+  const said = t.mock.method(console, "error", () => {}), worker = new window.Worker("invented");
+  worker.addEventListener("error", (event) => event.preventDefault());
+  for (const message of ["Uncaught Error: broken", undefined]) {
+    worker.postMessage("one");
+    worker.dispatchEvent(Object.assign(new Event("error", { cancelable: true }), { message }));
+  }
+  assert.deepEqual(said.mock.calls.map((call) => call.arguments[0]), ["Uncaught Error: broken", "a worker did not start"]);
+  now += 501;
+  assert.equal(window.resting(), true);
+});
+
 test("what is an error of the page, and what is not", () => {
   const entry = (level, text, url) => ["Log.entryAdded", { entry: { level, text, url } }], said = (type) => ["Runtime.consoleAPICalled", { type, args: [{ value: "a" }, { description: "Error: b" }] }];
   assert.equal(faultOf("Runtime.exceptionThrown", { exceptionDetails: { text: "Uncaught", exception: { description: "Error: broken" } } }), "Error: broken");

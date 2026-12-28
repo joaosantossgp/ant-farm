@@ -19,6 +19,7 @@ const EDGE = join(process.env["ProgramFiles(x86)"] ?? "", "Microsoft/Edge/Applic
 const SIZES = [[884, 561], [1366, 720]], MODES = ["dark", "light"];
 const PATIENCE_MS = 20_000;
 const EXAMPLE = JSON.parse(readFileSync(join(UI, "src/lib/land.example.json"), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
+const STAND_IN = `(${standIn})(${JSON.stringify(EXAMPLE)}, "${HOUR}")`;
 
 /** The browser, by its own protocol: `send` asks, and `faults` has every error that a page or a worker had. */
 async function openEdge(folder) {
@@ -68,11 +69,12 @@ async function openPage({ send }, [width, height]) {
   return { tell, run, until, close: () => send("Target.closeTarget", { targetId }) };
 }
 
-/** An error made on purpose in a page and in a worker: if they are not seen, no other would be, and every page would look good. */
+/** An error made on purpose in a page, and in a worker whose page handles it, as ui/src/scene/helper.ts does: if they are not seen, no other would be, and every page would look good. */
 async function tryTheNet(edge) {
   const page = await openPage(edge, SIZES[0]), made = ["on purpose, page", "on purpose, worker"];
+  await page.run(STAND_IN);
   await page.run(`setTimeout(() => { throw new Error("${made[0]}"); }); new Worker("data:text/javascript,throw new Error('${made[1]}')").onerror = (e) => e.preventDefault(); 0`);
-  await page.until("the errors made on purpose", () => made.every((one) => edge.faults.some((fault) => fault.includes(one))));
+  for (const one of made) await page.until(`the error made ${one}`, () => edge.faults.some((fault) => fault.includes(one)));
   await page.close();
   edge.faults.length = 0;
 }
@@ -85,7 +87,7 @@ async function photograph(edge, address, mode, size) {
     console.log(name);
   };
   try {
-    await tell("Page.addScriptToEvaluateOnNewDocument", { source: `(${standIn})(${JSON.stringify(EXAMPLE)}, "${HOUR}")` });
+    await tell("Page.addScriptToEvaluateOnNewDocument", { source: STAND_IN });
     await tell("Page.navigate", { url: `${address}#mode=${mode}&motion=little` }); // with little motion everything stands still
     await until("the land", () => run(`document.querySelector(".scene")?.dataset.at === "land" && resting()`));
     await take("1-land");

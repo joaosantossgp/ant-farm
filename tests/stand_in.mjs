@@ -11,7 +11,13 @@ export function standIn(land, hour) {
   let jobs = 0, since = Infinity; // the drawing asked its worker for nothing yet
   window.stir = () => { since = performance.now(); };
   window.Worker = class extends RealWorker {
-    constructor(...given) { super(...given); this.addEventListener("message", () => { jobs--; window.stir(); }); }
+    constructor(...given) {
+      super(...given);
+      const ended = () => { jobs--; window.stir(); };
+      this.addEventListener("message", ended);
+      // ui/src/scene/helper.ts prevents the default of an error, and then the browser tells nobody of it
+      this.addEventListener("error", ({ message }) => { ended(); console.error(message || "a worker did not start"); });
+    }
     postMessage(...given) { jobs++; super.postMessage(...given); }
   };
   window.resting = () => jobs === 0 && performance.now() - since > 500 && document.fonts.status === "loaded";
