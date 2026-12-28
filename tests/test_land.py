@@ -195,7 +195,7 @@ class Land(Demo):
         lost = {key: value for key, value in QUESTION.items() if key != "options"}
         cases = {"twice": f"{whole}\n\n{whole}", "no end": whole[:-3], "cut": f"```question\n{json.dumps(QUESTION)[:-9]}\n```", "lost": f"```question\n{json.dumps(lost)}\n```",
                  "a list": "```question\n[]\n```", "deep": f"```question\n{'[' * 60_000}\n```", "another block": whole.replace("question\n", "json\n", 1),
-                 "quoted": "\n".join(f"> {line}" for line in whole.split("\n")), "no block": "Which color?"}
+                 "quoted": "\n".join(f"> {line}" for line in whole.split("\n")), "indented": "\n".join(f"    {line}" for line in whole.split("\n")), "no block": "Which color?"}
         for name, text in cases.items():
             with self.subTest(name):
                 found = self.written(text)

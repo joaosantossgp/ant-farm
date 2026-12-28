@@ -42,7 +42,8 @@ test("what Python said after the card closed is there when it opens again", { sk
 });
 
 test("what was written for one question is not sent to the next without a word", { skip }, () => {
-  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z` })), at = land(5, { waits: [wait({ ...two, kind: "question", question: { text: "Another?", options: [], recommended: null, why: null } })] });
+  const question = { text: "Another?", options: [], recommended: null, why: null };
+  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z`, question })), at = land(5, { waits: [wait({ ...two, kind: "question" })] });
   const no = act({ project: 5, kind: "answer", state: "refused", why: { code: "changed" } }), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);
   keep(idOf(at, 5), { draft: { picked: null, text: "For the first", of: one }, mine: { act: no, listed: false, moment: `waits ${one.since} false`, since: one.since } });
   const html = card(at);
@@ -50,6 +51,12 @@ test("what was written for one question is not sent to the next without a word",
   assert.ok(!lit(html) && buttons(html).includes("Mandar assim mesmo"));
   keep(idOf(at, 5), { draft: { picked: null, text: "For this one", of: two }, mine: null });
   assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
+  // in a comment: the label stays on, so only the question tells one from the other
+  const asks = (text, meaning = "It is made") => wait({ kind: "question", conversation: null, question: { ...question, text, options: [{ name: "Aceitar", meaning }] } }), on = land(12, { waits: [asks("Keep B?")] });
+  for (const [of, same] of [[asks("Keep A?"), false], [asks("Keep B?", "It is closed"), false], [asks("Keep B?"), true]]) {
+    keep(idOf(on, 5), { draft: { picked: "Aceitar", text: "", of } });
+    assert.deepEqual([lit(card(on)), /A pergunta agora é outra.*Mandar assim mesmo/s.test(card(on))], [same, !same]);
+  }
 });
 
 test("a question of a task without a run has its options, and its answer says what was asked", { skip }, () => {

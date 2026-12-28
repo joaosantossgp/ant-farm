@@ -442,7 +442,7 @@ def _question(asked: object) -> dict | None:
 
 def written_question(comment: str) -> dict | None:
     """The question in a comment, as docs/driver.md writes it, when it is there once and whole."""
-    lines = [line.strip() for line in comment.split("\n")]
+    lines = [line.rstrip() for line in comment.split("\n")]  # what is indented stays so: GitHub draws it as an example
     if lines.count("```question") != 1:
         return None
     block = lines[lines.index("```question") + 1:]
