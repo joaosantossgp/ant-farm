@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import acts, dev, failures, kept, land, records
+from ant_farm import acts, dev, failures, ideas, kept, land, records, replay
 from test_dev import Page, Shared
 
 PRIVATE = "Zebra Bakery"
@@ -121,6 +121,48 @@ class Failures(Shared):
         failures.caught(RuntimeError("git timed out after 60 s"))
         failures.caught(FileNotFoundError(2, "gone"))
         self.assertCountEqual([(kind, count) for _, kind, count in self.kept()], [("RuntimeError", 1), ("FileNotFoundError", 1)])
+
+    def test_github_that_fails_for_a_moment_is_not_kept_and_what_it_refuses_is(self):
+        for said in ("HTTP 502: Bad Gateway (https://api.github.com/graphql)", "{\n}\ngh: Server Error (HTTP 503)"):
+            failures.caught(RuntimeError(f"gh exited with 1: {said}"))
+        self.assertEqual(self.kept(), [])
+        for wrong in ("gh exited with 1: gh: Not Found (HTTP 404)", "git exited with 128: HTTP 502"):
+            failures.caught(RuntimeError(wrong))
+        self.assertEqual([(kind, count) for _, kind, count in self.kept()], [("RuntimeError", 2)])
+
+    def test_a_refused_idea_is_not_kept_and_a_broken_file_of_ideas_is(self):
+        tell = lambda text: self.api.tell_idea({"project": 0, "text": text})
+        with self.assertRaisesRegex(ValueError, "1 to 2000 characters"):
+            tell("x" * 2500)
+        with self.assertRaisesRegex(ValueError, "No idea"):
+            self.api.put_away_idea({"id": "gone"})
+        with mock.patch.object(kept, "SIZE", 300), self.assertRaisesRegex(ValueError, "would pass its limit"):
+            tell("x" * 300)
+        self.assertEqual(self.kept(), [])
+        idea = tell("Sell snow")
+        self.write("ideas.json", json.dumps([idea | {"text": "x" * (ideas.TEXT + 1)}]))  # the same rule, and here it is a broken file
+        with self.assertRaisesRegex(ValueError, "left as it is"):
+            tell("Sell sand")
+        self.assertEqual(self.kept(), [("ant_farm/ideas.py", "ValueError", 1)])
+
+    def test_a_project_that_git_cannot_read_yet_is_not_kept_and_another_error_there_is(self):
+        parts = self.api._projects[0].parts
+        parts._look(None, dict)
+        self.assertEqual(parts.why, "The folder of the project does not exist")
+        parts.root = str(self.folder)
+        for said, why in (("fatal: ambiguous argument: unknown revision", "does not know origin/HEAD"), ("fatal: not a git repository", "is not a git repository")):
+            with mock.patch.object(parts, "_git", side_effect=RuntimeError(f"git exited with 128: {said}")):
+                parts._look(None, dict)
+            self.assertIn(why, parts.why)
+        self.assertEqual(self.kept(), [])
+        for wrong in (RuntimeError("git exited with 128: fatal: bad object"), KeyError(PRIVATE)):
+            with mock.patch.object(parts, "_git", side_effect=wrong):
+                parts._look(None, dict)
+        self.assertCountEqual(self.kept(), [("ant_farm/parts.py", "RuntimeError", 1), ("ant_farm/parts.py", "KeyError", 1)])
+
+    def test_a_log_with_nothing_to_replay_is_refused_as_foreseen(self):
+        with self.assertRaisesRegex(failures.Foreseen, "no lines to replay"):
+            replay.Replay(self.write("run.log", ""), 1, 20)
 
     def test_each_broken_file_of_ours_is_an_entry_of_its_own(self):
         self.write("acts.json", "{")

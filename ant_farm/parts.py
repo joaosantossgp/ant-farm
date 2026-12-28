@@ -172,14 +172,14 @@ class Parts:
         """Makes `history` new: {"head", "short", "merges", "tree", "find", "list", "prs": {number: (part, when)}}. It goes on from the one before,
         when that commit is still in the main branch."""
         if not Path(self.root).is_dir():
-            raise RuntimeError("The folder of the project does not exist")
+            raise failures.Foreseen("The folder of the project does not exist")
         try:
             short, head = self._git("rev-parse", "--is-shallow-repository", f"{main}^{{commit}}").split()
         except RuntimeError as exc:
             for said, plain in (("not a git repository", "The folder of the project is not a git repository"),
                                 ("unknown revision", f"The git of the project does not know {main}. Either it has no remote called origin, or that was never fetched")):
                 if said in str(exc):
-                    raise RuntimeError(plain) from exc
+                    raise failures.Foreseen(plain) from exc
             raise
         before = self.history if self.history and self.history["short"] == (short == "true") else None
         if before and before["head"] == head:

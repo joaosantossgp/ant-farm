@@ -90,8 +90,9 @@ for a program, and changes nothing. The fields: the top of `ant_farm/failures.py
   looked at and let go. Of a text that was expected or came, only how long it was.
 - Noted while a window is open: what reaches the page as an error of Python, what ends a thread or is hidden by an `except` for any error, what is
   printed as a failure, and in the page an error that nobody caught, a refused promise, a part that broke and the worker of the drawing. A test and a command keep nothing.
-- **Not noted, because no defect of ours is behind it:** no network, a slow one, the hourly limit of GitHub, a file that another program has
-  open. The list, with each reason, is `EXPECTED` in the same file.
+- **Not noted, because no defect of ours is behind it:** no network, a slow one, the hourly limit of GitHub, GitHub itself failing (`HTTP 5xx`), a file
+  that another program has open. The list, with each reason, is `EXPECTED` in the same file. Nor is a refusal that the code raises on purpose, with
+  a sentence for the person, as an idea that is too long or a project that was never fetched: its type is `Foreseen`, whatever its words.
 - At most 200. Over that, the closed ones go first, and then the rest, always the oldest before. Nothing closes one yet.
 - "Falhas do app", in the settings, stops the keeping, and "Apagar" deletes what was kept, a broken file too. Nothing else shows them on screen yet.
 - When the file is broken it stays as it was, and when the settings are broken nothing is kept: they may hold a no. Either way, and when a
