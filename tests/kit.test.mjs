@@ -89,13 +89,13 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("blocked by #42"), "Espera a tarefa 42");
   assert.equal(whyOf("blocked by #42, #43"), "Espera as tarefas #42, #43");
   assert.equal(whyOf("at stage 4: Two repairs were not enough.\nSee #7."), "Na etapa 4: Two repairs were not enough.\nSee #7.");
-  assert.equal(whyOf("needs one ships:* label, has 0"), "Precisa de uma etiqueta ships:* e tem 0");
+  assert.equal(whyOf("needs one size:* label, has 0"), "Precisa de uma etiqueta size:* e tem 0");
   assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
   assert.equal(whyOf("the disk is full"), "the disk is full");
 });
 
 test("the first paragraph of an issue that says something", () => {
-  const issue = "<!-- a form -->\n## Parent\r\n\r\n#1088\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
+  const issue = "<!-- a form -->\n## Parent\r\n\r\n#12\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
   assert.equal(leadOf(issue), "The price of each carrier shows before the payment.");
   assert.equal(leadOf("**Problem**\nPart of example-org/oficina#12, #13\nNone\nLinks:\nhttps://example.com/a\n- Only this"), "Only this");
   assert.equal(leadOf("Is `C#` enough for #12 to go on?"), "Is C# enough for #12 to go on?");
@@ -104,7 +104,7 @@ test("the first paragraph of an issue that says something", () => {
 });
 
 test("a text with no such paragraph still says its first line", () => {
-  const said = { "### Qual cor usar no site?": "Qual cor usar no site?", "**Escolher entre A e B?**": "Escolher entre A e B?", "Fazer igual ao #12": "Fazer igual ao #12", "https://example.com/a": "https://example.com/a", "\n## Outcome\n\n#1088": "Outcome" };
+  const said = { "### Qual cor usar no site?": "Qual cor usar no site?", "**Escolher entre A e B?**": "Escolher entre A e B?", "Fazer igual ao #12": "Fazer igual ao #12", "https://example.com/a": "https://example.com/a", "\n## Outcome\n\n#12": "Outcome" };
   for (const [text, line] of Object.entries(said)) assert.equal(leadOf(text), line);
 });
 

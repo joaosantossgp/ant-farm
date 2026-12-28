@@ -39,7 +39,7 @@ opened from a file read every other file. So:
 
 ## 2026-12-27: ready parts instead of our own
 
-Buttons, fields, banners and the side panel came from another app of the same owner, cut to
+Buttons, fields, banners and the side panel were adapted from earlier work of ours, cut to
 what this one uses. The step list is assistant-ui 0.16.0, at an exact version and in one
 file (`ui/src/screens/Steps.tsx`): it follows the end of a run while the end is in sight,
 and is where a real conversation will go. It is loaded with the first task that is opened.

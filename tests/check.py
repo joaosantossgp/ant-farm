@@ -60,7 +60,7 @@ def main() -> None:
     size = loaded_at_start(ROOT / "ui/dist")
     print(f"The page loads {size:,} bytes at start; the limit is {START_LIMIT:,}.")
     if size > START_LIMIT:
-        sys.exit("Too heavy at start. Load on demand what the first look does not need (`lazy` in ui/src/screens/Desk.tsx)\n"
+        sys.exit("Too heavy at start. Load on demand what the first look does not need (`lazy` in ui/src/screens/Home.tsx)\n"
                  "and name it in ON_DEMAND, or take the new dependency out. If it is worth its weight, the owner agrees to\n"
                  "a higher START_LIMIT in tests/check.py, with the reason in docs/decisions.md.")
     print("All checks passed.")
