@@ -24,15 +24,15 @@ LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
     "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
     "problem": MAYBE_TEXT, "cut": [TEXT],
-    "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
+    "running": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
-    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
+    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
                "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
                                                 "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}],
                "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
-    "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "why": TEXT}],
-    "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
-    "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
+    "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "why": TEXT}],
+    "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
+    "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
     "usual": {"minutes": USUAL, "week_share": USUAL},
     "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
@@ -73,9 +73,9 @@ class WithoutDriver(Demo):
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, None)])
 
     def test_github_is_read_without_a_folder(self):
-        with mock.patch("ant_farm.github.fetch", return_value={}) as fetch:
+        with mock.patch("ant_farm.github.fetch", return_value={"names": {}}) as fetch:
             self.project._fetch()
-        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set(), set()), None))
+        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set(), set(), {}), None))
 
     def problem(self, **project) -> str | None:
         config = self.root / "demo.json"
@@ -126,13 +126,43 @@ class Land(Demo):
         at = datetime(2030, 1, 1, 10, 15, 30).astimezone()
         answer = self.land(at)
         self.assertEqual((answer["driver"], answer["problem"], answer["running"]), ("running", None, [
-            {"issue": 7, "title": "Paint door 7", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo AI",
+            {"issue": 7, "title": "Paint door 7", "original": None, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo AI",
              "minutes": 15}]))
         self.assertEqual(self.land(at + timedelta(seconds=20)), answer)  # the answer changes with the minute, not with the clock
         self.project.config["works"] = {"5": "gardener"}
         self.assertIsNone(self.land(at)["running"][0]["work"])
         (self.records / "runs/7/run.log").write_text(LOG + "10:12:01 model: demo-2\n", encoding="utf-8")
         self.assertEqual(self.land(at)["running"][0]["ai"], "demo-2")  # what this run says goes before an earlier one
+
+    def test_a_task_shows_its_name_in_portuguese_wherever_it_is(self):
+        self.ledger(self.delivery(1, NOW - timedelta(days=2)), self.delivery(2, NOW - timedelta(days=1)))
+        self.save(5, stopped="the disk is full", stopped_machine=True)
+        self.lock(os.getpid(), 7)
+        body = "### Em português\n\nCor da porta\nVocê escolhe a cor.\n"
+        self.github([(4, ["size:s"])], {5: ["size:s"], 7: []}, waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": body, "comment": None, "outsider": None}])
+        said, asked = self.project.github | {"names": {1: None, 2: "Porta 2", 4: "Porta 4", 5: "Porta 5", 7: "Porta 7", 8: "Cor da porta"}}, []
+        with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or said):
+            self.project._fetch()
+            self.project._fetch()
+        self.assertEqual(asked, [{101: 1, 102: 2, 105: 5}, {}])  # what was read once is not asked for again
+        shows = lambda task: (task["issue"], task["title"], task["original"])
+        found, answer = self.project.board(opened=7), self.land()
+        self.assertEqual([shows(task) for task in found["delivered"]], [(2, "Porta 2", "Paint door 2"), (1, "Paint door 1", None)])
+        self.assertEqual([(*shows(task), task["says"]) for task in found["needs"]], [(8, "Cor da porta", "Pick a color", "Você escolhe a cor.")])
+        self.assertEqual([shows(task) for task in found["next"]], [(5, "Porta 5", "Paint door 5"), (4, "Porta 4", "Paint door 4")])
+        for seven in (*found["running"], found["opened"], *answer["running"]):
+            self.assertEqual(shows(seven), (7, "Porta 7", "Paint door 7"))
+        for task, shown in ((found["last_run"], 2), (answer["last"], 2), (answer["next"], 5), (answer["failed"][0], 5)):
+            self.assertEqual(shows(task), (shown, f"Porta {shown}", f"Paint door {shown}"))
+        self.assertEqual(shows(answer["waits"][0]), (8, "Cor da porta", "Pick a color"))
+
+    def test_the_names_of_many_deliveries_are_asked_for_a_few_at_a_time(self):
+        self.ledger(*(self.delivery(issue, NOW) for issue in range(1, github.LIMIT + 6)))
+        asked = []
+        with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or {"names": dict.fromkeys(args[-1].values())}):
+            for _ in range(3):
+                self.project._fetch()
+        self.assertEqual([sorted(found.values()) for found in asked], [list(range(6, github.LIMIT + 6)), [1, 2, 3, 4, 5], []])
 
     def test_driver_running_that_picks_an_issue_has_no_task_yet(self):
         self.lock(os.getpid(), 0)
@@ -200,9 +230,9 @@ class Land(Demo):
         answer = self.land(project=project)
         self.assertEqual([item["issue"] for item in project.board()["delivered"]], [6, 7, 5])
         self.assertEqual((answer["driver"], answer["problem"], answer["about"], answer["week"], answer["last"]),
-                         ("none", None, "Sells doors", [0] * 5 + [2, 0], {"issue": 6, "title": "Door 6", "at": NOW - timedelta(days=1)}))
+                         ("none", None, "Sells doors", [0] * 5 + [2, 0], {"issue": 6, "title": "Door 6", "original": None, "at": NOW - timedelta(days=1)}))
         self.assertEqual(answer["spent"], {"week": None, "week_share": None, "tasks": 0})
-        self.assertEqual((answer["queued"], answer["next"]), (1, {"issue": 1, "title": "Paint door 1"}))
+        self.assertEqual((answer["queued"], answer["next"]), (1, {"issue": 1, "title": "Paint door 1", "original": None}))
         self.assertEqual([(item["issue"], item["kind"]) for item in answer["waits"]], [(8, "label")])
 
     def test_question_kind_wins_over_stopped(self):
@@ -258,7 +288,7 @@ class Land(Demo):
                     self.delivery(7, day(8, 0, 0)))
         answer = self.land()
         self.assertEqual(answer["week"], [1, 0, 0, 1, 2, 0, 1])
-        self.assertEqual(answer["last"], {"issue": 7, "title": "Paint door 7", "at": day(8, 0, 0)})
+        self.assertEqual(answer["last"], {"issue": 7, "title": "Paint door 7", "original": None, "at": day(8, 0, 0)})
         self.assertEqual(self.land(day(9, 0, 0))["week"], [0, 0, 1, 2, 0, 1, 0])
 
     def test_what_the_week_spent_is_unknown_when_no_run_says_it(self):
@@ -277,12 +307,12 @@ class Land(Demo):
         answer = self.land()
         self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "why": None, "reading": False}))
         self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]})
-        self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1"}))
+        self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1", "original": None}))
 
     def test_machine_stop_is_failed_and_not_waits(self):
         self.save(1, stopped="the disk is full", stopped_machine=True)
         answer = self.land()
-        self.assertEqual((answer["waits"], answer["failed"]), ([], [{"issue": 1, "title": "Paint door 1", "why": "the disk is full"}]))
+        self.assertEqual((answer["waits"], answer["failed"]), ([], [{"issue": 1, "title": "Paint door 1", "original": None, "why": "the disk is full"}]))
 
     def test_a_run_whose_task_is_closed_did_not_fail(self):
         for issue in (1, 2):
@@ -567,7 +597,7 @@ class Land(Demo):
                 most.append(len(at_once))
             time.sleep(0.02)
             at_once.pop()
-            return {}
+            return {"names": {}}
 
         projects = [Project(self.project.config) for _ in range(4)]
         with mock.patch.object(board.github, "fetch", fetch):
@@ -584,7 +614,7 @@ class Land(Demo):
         def fetch(config, *_):
             order.append(config["name"])
             go.wait(10)
-            return {}
+            return {"names": {}}
 
         first, second, third, last = (Project(self.project.config | {"name": name}) for name in ("first", "second", "third", "last"))
         with mock.patch.object(board.github, "fetch", fetch):

@@ -87,6 +87,25 @@ class Look(Answers):
         self.assertLessEqual(self.silent(github.look, self.answer("SUCCESS"), 7, 101), {"issue.body", label, f"{label}.name"})  # it does not use the body
 
 
+class Called(unittest.TestCase):
+    def test_the_name_and_the_sentence_of_an_issue(self):
+        whole, part = ("Porta azul", "Você vê a porta de longe."), "### Em português\n\nPorta azul\nVocê vê a porta de longe.\n"
+        for name, text, found in (
+                ("both", f"### Outcome\n\nIt is blue.\n\n{part}\n### Files\n\nx", whole), ("a line between", part.replace("azul\n", "azul\r\n\r\n"), whole),
+                ("another level, and closed", part.replace("### Em português", "## em Português ##"), whole), ("more lines", f"{part}And more.", whole),
+                ("only the name", "### Em português\n\nPorta azul\n\n### Files\n\nx", ("Porta azul", None)),
+                ("no section", "### Outcome\n\nIt is blue.", (None, None)), ("no text", "", (None, None)),
+                ("empty", "### Em português\n\n### Files\n\nx", (None, None)), ("a form left empty", "### Em português\n\n_No response_\n", (None, None)),
+                ("a hint that GitHub hides", part.replace("\n\n", "\n\n<!-- the name -->\n\n"), whole), ("hidden whole", f"<!--\n{part}-->", (None, None)),
+                ("in a block", f"```\n{part}```\n", (None, None)), ("in a longer block", f"~~~~\n~~~\n{part}~~~~\n", (None, None)),
+                ("indented", "\n".join(f"    {line}" for line in part.splitlines()), (None, None)),
+                ("a block, and then the true one", f"```md\n### Em português\n\nExemplo\n```\n\n{part}", whole),
+                ("another heading that begins so", "### Em português, para decidir\n\nx", (None, None)),
+                ("data", "### Em português\n\n<b>Porta</b>", ("<b>Porta</b>", None))):
+            with self.subTest(name):
+                self.assertEqual(github.called(text), found)
+
+
 class Fetch(Answers):
     def fetch(self, answer: dict, issues=(), **more) -> dict:
         return self.ask(github.fetch, answer, set(issues), set(), **more)
@@ -121,6 +140,13 @@ class Fetch(Answers):
         found = self.fetch(page(waiting=waiting, ready=listed(free, held), i5=free, i6=held), [5, 6])
         for tasks in (found["waiting"], found["ready"], found["issues"].values()):
             self.assertEqual({task["issue"]: task["blocked"] for task in tasks}, {5: [], 6: [4]})
+
+    def test_the_name_of_a_delivery_comes_from_the_issue_that_its_pull_request_closes(self):
+        body = "### Em português\n\nPorta azul"
+        closes = lambda *numbers: {"number": 101, "closingIssuesReferences": {"nodes": [{"number": number, "body": body} for number in numbers]}}
+        found = self.ask(github.fetch, page(p101=closes(3, 5), p102=closes(9), p103={}, ready=listed(issue(7) | {"body": body})), set(), {101, 102, 103}, set(), {101: 5, 102: 6})
+        self.assertEqual(found["names"], {5: "Porta azul", 6: None, 7: "Porta azul"})  # 9 is not the one that the driver noted
+        self.assertEqual(" ".join(self.asked[0]).count(github._CLOSES), 2)  # and only of the two that were asked for
 
     def unnoticed(self) -> set[str]:
         """What `fetch` does not miss, in an answer with one of each thing it asks for."""

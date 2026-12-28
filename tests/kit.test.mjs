@@ -7,7 +7,7 @@ import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick, unsaidOf } from
 import { formatNext } from "../ui/src/lib/format.ts";
 import { decideRest, EMPTY as UNSAID, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write } from "../ui/src/lib/interview.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, underOf, unreadOf, unreadWhy, weekOf, whyOf, wordsOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -68,6 +68,14 @@ test("the search forgets accents and puts what begins with the words first", () 
   assert.deepEqual(best(["Mapa novo", "O mapa", "Conta"], (one) => one, "MAPA", 5), ["Mapa novo", "O mapa"]);
   assert.equal(best(["a", "ab", "abc"], (one) => one, "a", 2).length, 2);
   for (const land of EXAMPLE) assert.equal(new Set(tasksOf(land).map((task) => task.issue)).size, tasksOf(land).length);
+});
+
+test("a task is found by its name in Portuguese and by the title of its issue, which stays under the pointer", () => {
+  const [land] = arrange(EXAMPLE, { typed: "permission to use" }), [task] = tasksOf(land);
+  assert.deepEqual([land, arrange(EXAMPLE, { typed: "permissao" })[0]].map(nowOf), ["Permissão para usar as fotos", "Permissão para usar as fotos"]);
+  for (const typed of ["permissao", "photos"]) assert.deepEqual(best(EXAMPLE.flatMap(tasksOf), wordsOf, typed, 5).map(({ title }) => title), ["Permissão para usar as fotos"]);
+  assert.equal(underOf(task.title, task.original), "Permissão para usar as fotos\nPermission to use the photos");
+  assert.deepEqual([underOf("Paint", null), wordsOf({ title: "Paint", original: null })], ["Paint", "Paint"]);
 });
 
 /** A window over `file`, as Python keeps it. `file.broken`: it cannot be read. `held`: its answers wait for `free`. */
