@@ -6,7 +6,7 @@ What the screens share and does not draw.
   `window.pywebview`. Nothing checks these types against `ant_farm/`: change both.
 - `poll.ts` and `usePoll.ts`: asking Python again and again. A slow answer never lands on a newer one, the last good
   one stays with its age, and nothing is asked while the window cannot be seen.
-- `farm.ts`: from what Python reads to what the scene draws. What nobody noted is null there too.
+- `farm.ts`: from what Python reads to what the scene draws: which part, which state, who is called. What nobody noted is null there too.
 - `land.example.json`: an invented answer of `land`, with every state. Only the tests load it. `tests/test_land.py` holds its shape and Python's together: a change goes in the three.
 - `parts.example.json`: four invented `parts` of a board: read, old, not read yet, and without git. `tests/test_parts.py` holds its shape and Python's together.
 - `acts.example.json`: an invented answer of `acts`. `tests/test_acts.py` holds its shape, and that every code Python says is in `bridge.ts`.

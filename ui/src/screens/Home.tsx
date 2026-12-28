@@ -10,7 +10,7 @@ import { SmallMap } from "@/components/SmallMap";
 import { useFocusKept } from "@/components/useFocusBack";
 import { WhoIsWho } from "@/components/WhoIsWho";
 import { actOf, askedOf, oneClick, type Asked } from "@/lib/acts";
-import { callBridge, type Act, type Deed, type Land, type Work } from "@/lib/bridge";
+import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
 import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, unreadOf, unreadWhy } from "@/lib/projects";
@@ -74,7 +74,7 @@ export function Home() {
   const [part, setPart] = useState<string | null>(null); // whose panel is open, with `open` at "part"
   const [last, setLast] = useState<Click | null>(null);
   const [map, setMap] = useState<"over" | "held" | null>(null);
-  const [who, setWho] = useState<Work | null>(null);
+  const [who, setWho] = useState(false);
   const [close, setClose] = useState(false);
   const [used, setUsed] = useState(false); // the hint is for who has not done anything yet
   const [broken, setBroken] = useState<string | null>(null);
@@ -95,7 +95,7 @@ export function Home() {
     return () => window.clearTimeout(timer);
   }, [ahead?.id]);
   const [{ answer: told, failed: unasked }, readActs] = useActs(), requests = told?.acts ?? NO_ACTS;
-  const known = Boolean(answer && (answer.error !== null || answer.parts.list || !answer.parts.reading)) || late === ahead?.id;
+  const known = Boolean(answer && (answer.error !== null || !answer.parts.reading)) || late === ahead?.id;
   const nest = useMemo(() => (ahead && known ? { place: ahead, inside: nestOf(ahead.land, answer, calledOf(requests, ahead.land.index, last)) } : null), [ahead, known, answer, requests, last]);
   useEffect(() => { if (last?.act && requests.some(({ id }) => id === last.act!.id)) setLast(null); }, [last, requests]); // from here on the list tells it
 
@@ -193,7 +193,7 @@ export function Home() {
     { name: "Lista de projetos", icon: "list", run: () => setOpen("list") },
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
     { name: "Do seu jeito", icon: "gear", words: "ajustes cores letra modo claro escuro espaço terra estrela", run: () => setOpen("settings") },
-    { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho("carrier") },
+    { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho(true) },
     { name: "Ler o GitHub de novo", icon: "history", words: "atualizar agora", run: () => refresh(projects.map(({ index }) => index)) },
   ];
   const waits = projects.filter((land) => land.waits.length).length, silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
@@ -205,7 +205,7 @@ export function Home() {
     deaf ? <Said key="deaf" bad raw={deaf.why}>{`A última leitura falhou, a tela é de ${agoOf(deaf.at!.toISOString(), now).replace("agora", "há menos de 1 min")}`}</Said> : null,
     broken ? <Said key="broken" bad raw={broken}>Uma parte do desenho falhou</Said> : null,
     problem ? <Said key="problem" bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null,
-    here && board?.parts.why ? <Said key="parts" bad raw={board.parts.why}>{board.parts.list?.some(({ delivered }) => delivered !== null) ? "As partes são de antes, a última leitura falhou" : "As partes não foram lidas"}</Said> : null,
+    here && board?.parts.why ? <Said key="parts" bad raw={board.parts.why}>{!board.parts.list ? "As partes não foram lidas" : board.parts.lost ? "As partes são de antes, a última leitura falhou" : "As entregas de cada parte não foram lidas"}</Said> : null,
     unsorted ? <Said key="unsorted" bad raw={unsorted}>A ordem não mudou</Said> : null,
     reading ? <Said key="reading" icon="history">Lendo o GitHub</Said>
       : here ? (stale ? <Said key="stale" icon="history" raw={here.land.github.why}>{stale}</Said> : null)
@@ -239,7 +239,7 @@ export function Home() {
           </div>
           {!plans.length ? null : <LimitLines plans={plans} now={now} tight={size < (here ? 92 : 66) * look.letter} open={open === "plans"} onOpen={() => toggle("plans")} />}
           {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
-          <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho("carrier")} />
+          <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho(true)} />
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
           {places.length ? <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} waits={waits}>
             <canvas ref={drawMap} />
@@ -300,7 +300,7 @@ export function Home() {
           </Settings>
         ) : null}
         {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}
-        {who ? <WhoIsWho first={who} draw={drawFigure(look.mode)} still={look.motion === "little"} onClose={() => setWho(null)} /> : null}
+        {who ? <WhoIsWho draw={drawFigure(look.mode)} still={look.motion === "little"} onClose={() => setWho(false)} /> : null}
 
         {lands?.error ? <Middle title="Não consegui ler os seus projetos" raw={lands.error}><p>Corrija o arquivo e abra o app de novo.</p></Middle>
           : !lands && failed ? <Middle title="A leitura falhou" raw={failed}><OutlineButton onClick={again}>Tentar de novo</OutlineButton></Middle>

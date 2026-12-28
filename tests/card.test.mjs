@@ -1,4 +1,4 @@
-/** The card of a task, as React writes it. A click needs a browser; what it leaves is put where the card keeps it. */
+/** The card of a task and the words of a nest, as React writes them. A click needs a browser; what it leaves is put where the card keeps it. */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -10,6 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
+const { LeafName, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
 const { default: Steps } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
@@ -100,4 +101,34 @@ test("the stage where the agent last spoke stays open when a later one begins, w
   assert.doesNotMatch(html, /Before|a\.py/); // an older stage is closed, and the commands are folded
   assert.equal(html.match(/text-lead/g).length, 1);
   assert.match(see(stage(4, ["tool", "a.py"])), /<b[^>]*>Read <\/b>a\.py/); // nobody speaks: each step
+});
+
+// ---- The words of a nest
+const none = () => {}, leaf = (more) => ({ id: 5, title: "Paint", part: "Screens", state: "queued", work: null, ai: null, cut: 0, ...more }), said = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, words]) => words);
+
+test("a part says how much was delivered, and never a zero for what nobody counted", { skip }, () => {
+  const name = (more) => renderToStaticMarkup(createElement(PartName, { name: "Screens", delivered: 31, tasks: 0, open: false, onOpen: none, ...more })), of = (more) => [said(name(more)), labels(name(more))[0]];
+  assert.deepEqual(of({ tasks: 2 }), ["Screens 31", "Screens, 31 entregues, 2 tarefas"]);
+  assert.deepEqual(of({ delivered: 0, tasks: 1 }), ["Screens 0", "Screens, 0 entregues, 1 tarefa"]);
+  assert.deepEqual(of({ delivered: null }), ["Screens ?", "Screens, entregas não lidas"]);
+  assert.deepEqual(of({ name: "Sem lugar certo", delivered: 0, lost: true }), ["Sem lugar certo", "Sem lugar certo"]);
+});
+
+test("each task of a nest is a button with its name and its state, a leaf outside too", { skip }, () => {
+  const of = (part, more) => renderToStaticMarkup(createElement(part, { leaf: leaf(more), picked: false, onOpen: none, onPoint: none }));
+  assert.deepEqual(labels(of(LeafName)), ["Paint: na fila"]);
+  assert.deepEqual(labels(of(LeafName, { state: "called" })), ["Paint: a vigia foi ver"]);
+  assert.deepEqual(["waits", "failed", "runs"].map((state) => labels(of(Tag, { state }))[0]), ["Paint: espera você", "Paint: parou", "Paint: rodando"]);
+  assert.match(said(of(Tag, { state: "runs", work: "scout", ai: "claude-opus-5-6" })), /pesquisando · Opus 5\.6/);
+});
+
+test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
+  const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
+  const panel = (more) => said(renderToStaticMarkup(createElement(NestBar, { land: land(0), board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
+  assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregues Paint espera você Door 1 ontem Door 2 ontem");
+  assert.match(panel({ delivered: 40 }), /^Screens as últimas 2 de 40 Door 1/);
+  assert.equal(panel({ delivered: 40, done: [] }), "Screens 40 entregues Só há entregas antigas aqui");
+  assert.equal(panel({ delivered: 0, done: [] }), "Screens 0 entregues Nada aqui ainda");
+  for (const more of [{ delivered: null, done: [] }, { delivered: 3, done: null }]) assert.match(panel(more), /O que já foi entregue aqui não foi lido$/);
 });

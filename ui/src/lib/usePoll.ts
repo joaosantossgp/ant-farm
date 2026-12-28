@@ -5,7 +5,7 @@ import { callBridge, type Act, type AllTasks, type Board, type Lands, type NoBoa
 import { keep, poll, type Heard, type Known } from "./poll";
 
 const EVERY_MS = 3000;
-const REPLAY_EVERY_MS = 1000; // and a list that the person waits for
+const REPLAY_EVERY_MS = 1000; // and what the person waits for: a list, or the parts of a project at the first look
 const NOTHING = { answer: null, at: null, failed: null };
 
 function usePoll<T extends { stamp: string }>(ask: ((stamp: string | null) => Promise<T | { stamp: string }>) | null, every: number): [Heard<T>, () => void] {
@@ -53,11 +53,11 @@ export function useTasks(project: number | null, open: boolean, beside: boolean)
 export function useBoard(project: number | null, opened: number | null): [Heard<Board | NoBoard>, () => void] {
   const last = useRef<Known<Board | NoBoard> | null>(null);
   const ask = useCallback((stamp: string | null) => callBridge("read", { project: project!, opened, stamp }), [project, opened]);
-  const [replays, setReplays] = useState(false);
-  const [heard, again] = usePoll<Board | NoBoard>(project === null ? null : ask, replays ? REPLAY_EVERY_MS : EVERY_MS);
+  const [soon, setSoon] = useState(false);
+  const [heard, again] = usePoll<Board | NoBoard>(project === null ? null : ask, soon ? REPLAY_EVERY_MS : EVERY_MS);
   const said = keep(last.current, project, heard), { answer } = said;
   if (answer) last.current = { project, heard: said };
-  const now = Boolean(answer && answer.error === null && answer.replay);
-  useEffect(() => setReplays(now), [now]);
+  const now = Boolean(answer && answer.error === null && (answer.replay || answer.parts.reading));
+  useEffect(() => setSoon(now), [now]);
   return [said, again];
 }

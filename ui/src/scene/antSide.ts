@@ -12,7 +12,7 @@ export const SIZES: Record<Caste, number> = { scout: 0.96, carrier: 1, soldier: 
  * fewer for the same ground. `dir`: the side it faces, or `yaw`, a turn of its body. `load`: how large what it carries is. */
 export type SideAnt = {
   caste: Caste; coat: Coat; x: number; y: number; size: number; phase: number; t: number; seed: number;
-  angle?: number; dir?: number; yaw?: number; still?: number; bow?: number; load?: number; line?: number; alpha?: number;
+  angle?: number; dir?: number; yaw?: number; still?: number; bow?: number; load?: number; line?: number;
   /** Color of its leaf, as "r,g,b": another one where the ground is pale. */
   leaf?: string;
 };
@@ -88,7 +88,7 @@ export function drawAntSide(c: Pen, a: SideAnt, cave: string): void {
 
   c.save();
   c.translate(a.x, a.y); c.rotate(a.angle ?? 0); c.scale((turned ? 1 : a.dir ?? 1) * s, s);
-  c.globalAlpha *= a.alpha ?? 1; c.lineCap = c.lineJoin = "round";
+  c.lineCap = c.lineJoin = "round";
   const alpha = c.globalAlpha;
   // The shine is the outline moved down and clipped to the part: only the back catches light.
   const shape = (q: Path2D, more?: () => void) => {

@@ -100,7 +100,7 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
     const a = t.line[Math.max(0, i - 2)], b = t.line[Math.min(t.line.length - 1, i + 2)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     return { x: p[0], y: p[1], r: lerp(t.from, t.to, i / (t.line.length - 1)), dx: (b[0] - a[0]) / L, dy: (b[1] - a[1]) / L, first: i < 3 };
   }));
-  const free = soilAround(samples, width, height), max = kept.length ? kept.at(-1)!.half : largest(size), up = above > 0;
+  const free = soilAround(samples, width, height), max = kept.length ? kept.at(-1)!.half : largest(size, width * height), up = above > 0;
   const least = Math.max(9, kept.length ? max * 0.55 : 0); // a chamber dug later is not much smaller than the others
   let won: Spot[] | null = null;
   for (let q = up ? above * 1.06 : max; q > least && q < max * 1.03; q *= up ? 1.06 : 0.94) {
@@ -171,11 +171,11 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
   }
   return won;
 }
-/** Half the width of a chamber when there is room for all: it holds a garden and several ants. */
-const largest = (size: number) => (size <= 5 ? 118 : size <= 9 ? 88 : 70);
+/** Half the width of a chamber when there is room for all: it holds a garden and several ants. Larger in a large window. */
+const largest = (size: number, area: number) => (size <= 5 ? 118 : size <= 9 ? 88 : 70) * clamp(Math.sqrt(area / 1e6), 1, 1.3);
 
 function dig(size: number, width: number, height: number, below: number): Omit<NestPlan, "rooms"> {
-  const base = clamp(height * 0.17, 74, 132), enough = largest(size) * 0.97;
+  const base = clamp(height * 0.17, 74, 132), enough = largest(size, width * height) * 0.97;
   const crowded = (width * height) / size < 11000; // looking for places would only take seconds and find none
   // first with room for a name over each chamber, then without
   for (const named of crowded ? [] : [true, false]) {

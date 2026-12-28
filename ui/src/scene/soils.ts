@@ -51,7 +51,7 @@ export const LEAF = "#8fb04e";
 
 /** What lives in a chamber keeps the dark of the inside of the ground in both modes. */
 export const INSIDE = { line: "232,212,184", cut: "#1a100a", hot: "255,184,92", need: "255,138,101", failed: "236,84,62" };
-/** The nest by parts. `greens`: one for each task, on the ground, on the way and in its chamber; `deep` is for a pale ground.
+/** Leaves and gardens of a nest. `greens`: one for each task, on the ground, on the way and in its chamber; `deep` is for a pale ground.
  * It is a help, and never says a state. `flesh`: of a garden, from its top to its foot. */
 export const GARDEN = {
   greens: ["166,196,104", "118,186,140", "206,204,104", "132,176,178", "190,214,150", "142,168,84", "110,196,112"],

@@ -3,9 +3,9 @@
 The one screen: the land with every project, and the nest of the one the person goes into.
 
 - `Home.tsx`: where the person is, what is open, the keys, and what covers the drawing.
-- `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of the tasks in the boxes it gives.
+- `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of parts, tasks and leaves in the boxes it gives.
 - `AllTasks.tsx`: every task of a project, over the nest. `Limits.tsx`: the limit of each AI, always in the header.
-- `NestBar.tsx`: the queue, the deliveries and the limit of a project. `Task.tsx`: one task, whole, beside the
+- `NestBar.tsx`: the queue, the deliveries and the limit of a project, and what is in one of its parts. `Task.tsx`: one task, whole, beside the
   nest. `Deeds.tsx`: what a click does to it, and what became of the last one. **What is written and what came
   back are kept by project and task, not by card:** a card closes, and two projects have a task 5. `Steps.tsx`: its run, stage by stage.
 
@@ -13,7 +13,8 @@ The one screen: the land with every project, and the nest of the one the person 
 
 - **Esc is one step back**, one at a time. A panel that closes itself with Esc stops the key; the rest is in `onKey`
   of `Home.tsx`, in the order of what lies on top.
-- **`show` comes before `enter`:** the effects of `Farm.tsx` run in the order they are written.
+- **`show` comes before `enter`:** the effects of `Farm.tsx` run in the order they are written. `fit` comes last: it measures the words that are in the boxes.
+- **From the click on "Começar" on somebody is there:** `last` in `Home.tsx` is the click until the list of acts tells it. Without it the ants wait for the next look.
 - **Weight:** `Steps.tsx` and the dev bar are loaded on demand. A normal `import` of either
   puts it back in every start.
 - **`Steps.tsx` is the only file that uses assistant-ui.** Its read-only thread only keeps

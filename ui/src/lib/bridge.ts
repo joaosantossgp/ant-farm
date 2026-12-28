@@ -232,7 +232,7 @@ type Refusal =
    * it did, so nobody knows; the same one again is a new one. `limit_far`: only the plan limit kept it from starting, and that renews more
    * than a day after the click. */
   | { code: "limit_far" | "driver_refused" |"driver_died" | "over" | "merged" | "other_session" | "no_session" | "not_sent" | "taken_back" };
-/** A `start` that is `sent` or `unknown` is what the scene calls "called": the person clicked, and the driver gave no sign yet. Nothing else says it.
+/** A `start` that is `sent` with `starting` is what the scene calls "called": the person clicked, and the driver gave no sign yet. Nothing else says it.
  * `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
  * whether it happened. The window goes on looking, and the same act again never sends it twice. */
 export type Act = { id: string; project: number; issue: number; kind: Deed["kind"]; at: string } & (

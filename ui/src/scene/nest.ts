@@ -209,14 +209,15 @@ export class Nest implements NestView {
   fit(): void {
     const dug = this.#dug;
     if (!dug || !this.#open) return;
-    const { plan, dir } = dug, waits = (hall: Hall) => +this.#lightsOf(hall).waits, halls = [...dug.halls].sort((a, b) => waits(b) - waits(a)), size = (el: HTMLElement): Size => ({ width: el.offsetWidth, height: el.offsetHeight });
+    const { plan, dir } = dug, waits = (hall: Hall) => +this.#lightsOf(hall).waits, halls = [...dug.halls].sort((a, b) => waits(b) - waits(a)), size = (el: HTMLElement): Size => { const { width, height } = el.getBoundingClientRect(); return { width: Math.ceil(width) + 1, height: Math.ceil(height) }; };
     // as wide as it is written, and the tasks in both ways, all of them at once: each change of the page before a size is read costs a layout
     for (const { name, tasks } of halls) { name.style.maxWidth = ""; tasks.classList.remove("alone"); }
     const whole = halls.map(({ name, tasks }) => ({ name: size(name), tasks: size(tasks) }));
     for (const { tasks } of halls) tasks.classList.add("alone");
     const signs = halls.map(({ tasks }) => size(tasks)), [right, bottom] = this.#free;
     const end = plan.mouth + dir * (this.#colony.last + 40), ground: Rect = [Math.min(plan.mouth - dir * 24, end), plan.base - 54, Math.max(plan.mouth - dir * 24, end), plan.base + 10];
-    const spots = placeWords(halls.map(({ home: { room } }, i) => ({ room, name: whole[i].name, tasks: whole[i].tasks.height ? { whole: whole[i].tasks, signs: signs[i] } : null })), [this.#margin.left + 6, this.#margin.top, right - 6, bottom], [ground]);
+    const marks = [...this.#colony.jobs.values()].filter((job) => this.#marked(job)).map((job): Rect => { const { x, y } = this.#heap(job); return [x - 12, y - 57, x + 12, y - 33]; });
+    const spots = placeWords(halls.map(({ home: { room } }, i) => ({ room, name: whole[i].name, tasks: whole[i].tasks.height ? { whole: whole[i].tasks, signs: signs[i] } : null })), [this.#margin.left + 6, this.#margin.top, right - 6, bottom], [ground, ...marks]);
     halls.forEach(({ name, tasks }, i) => {
       const spot = spots[i];
       const { x, y } = halls[i].home.room, [left, top, end] = spot.name ?? [x - whole[i].name.width / 2, y, x + whole[i].name.width / 2];
