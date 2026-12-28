@@ -66,6 +66,13 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
             "merged": [{"issue": n, "title": TITLES[n % 6], "pr": n, "at": NOW - timedelta(hours=9 * n)} for n in range(1, 30)], "closing": {}, "branches": {}, "cut": []}
 
 
+def tasks(_: dict) -> dict:
+    """A long list: 300 tasks, most of them not planned yet."""
+    return {"at": datetime.now().astimezone(), "done": [], "open": [
+        {"issue": n, "title": f"{TITLES[n % 6]} {n}", "open": True, "labels": ["ready", "size:s"] if n < 340 else [], "blocked": [], "parent": False,
+         "at": NOW - timedelta(hours=n)} for n in range(300, 600)]}
+
+
 def measure(window) -> None:
     js = window.evaluate_js
 
@@ -110,6 +117,10 @@ def measure(window) -> None:
             print("to the nest, ms:", round(js("took")))
             js("document.querySelector('.scene-tag button.absolute')?.click()")
             say("nest and task")
+            js("[...document.querySelectorAll('button')].find((e) => e.textContent === 'Tarefas').click()")
+            say("nest, task and every task", 3)
+            print("tasks in the list:", js("document.querySelectorAll('[role=option]').length"))
+            press("Escape")
             press("Escape")
         press("m")
         say("map")
@@ -145,7 +156,7 @@ def main() -> None:
             threading.Thread(target=measure, args=(window,), daemon=True).start()
             return window
 
-        webview.create_window, github.fetch, app.shared = hidden, fetch, lambda: Path(folder) / "shared"
+        webview.create_window, github.fetch, github.tasks, app.shared = hidden, fetch, tasks, lambda: Path(folder) / "shared"
         threading.Thread(target=watch_memory, daemon=True).start()
         sys.argv = ["ant_farm", "--config", str(config)]
         app.main()

@@ -232,3 +232,7 @@ a hidden window does not say that it was minimized.
   documented and need its token: not used. The price: some 240 MB reserved for about 10 seconds, outside the window.
 - **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
 - **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
+- **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.
+- **Memory with the list open:** `tests/measure_window.py`, 300 tasks beside a task and its nest, one window for each case. The
+  list takes 3 to 17 MB more than the same nest without it. Peak: 346 MB with 3 projects, and **411** with 40, against 342 and
+  409 in the table above: with 40 projects the limit of 400 is still passed for a moment.

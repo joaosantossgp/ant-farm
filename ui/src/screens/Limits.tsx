@@ -17,17 +17,17 @@ const OLD_MS = 3_600_000;
 /** How much is used, as a line that fills. */
 const Gauge = ({ share, className }: { share: number; className: string }) => <span aria-hidden="true" className={`block h-[6px] overflow-hidden rounded-full border border-edge ${className}`}><i className="block h-full bg-hot" style={{ width: `${Math.min(100, share * 100)}%` }} /></span>;
 
-/** The limit of the week of each AI, one line each, always in sight. A click opens the rest. */
-export function LimitLines({ plans, now, open, onOpen }: { plans: Plan[]; now: Date; open: boolean; onOpen: () => void }) {
+/** The limit of the week of each AI, one line each, always in sight. A click opens the rest. `tight`: there is little room, so only the number shows. */
+export function LimitLines({ plans, now, open, tight, onOpen }: { plans: Plan[]; now: Date; open: boolean; tight: boolean; onOpen: () => void }) {
   return (
     <button type="button" aria-expanded={open} title="Limite da semana" onClick={onOpen} className="grid min-h-control shrink-0 content-center gap-y-[0.2rem] rounded-control border border-edge bg-cave px-control-side transition-colors hover:border-line aria-expanded:border-hot">
       {plans.map(({ ai, limit: { seven_day: week } }) => {
         const known = week && !week.over ? week : null, old = known && now.getTime() - Date.parse(known.at) >= OLD_MS;
         return (
           <span key={ai} className="flex items-center gap-[0.55rem] whitespace-nowrap">
-            <Icon name="coins" className="text-soft" />{ai}
-            {known ? <><Gauge share={known.share} className="w-[4.2rem]" /><b className="font-semibold tabular-nums">{percentOf(known.share)}</b></> : <span className="text-soft">não lido</span>}
-            {old ? <span className="text-note text-soft">{agoOf(known.at, now)}</span> : null}
+            <Icon name="coins" className="text-soft" /><span className={tight && plans.length === 1 ? "sr-only" : ""}>{ai}</span>
+            {known ? <>{tight ? null : <Gauge share={known.share} className="w-[4.2rem]" />}<b className="font-semibold tabular-nums">{percentOf(known.share)}</b></> : <span className="text-soft">não lido</span>}
+            {!old ? null : tight ? <span title={`lido ${agoOf(known.at, now)}`} className="text-soft"><Icon name="history" /><span className="sr-only">{agoOf(known.at, now)}</span></span> : <span className="text-note text-soft">{agoOf(known.at, now)}</span>}
           </span>
         );
       })}

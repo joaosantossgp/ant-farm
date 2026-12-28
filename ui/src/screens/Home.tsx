@@ -211,7 +211,7 @@ export function Home() {
           <div className={`pointer-events-none! flex flex-1 justify-center ${said.length ? "min-w-[13rem]" : "min-w-0"} gap-[0.6rem] *:pointer-events-auto`}>
             {said}
           </div>
-          {!plans.length ? null : <LimitLines plans={plans} now={now} open={open === "plans"} onOpen={() => toggle("plans")} />}
+          {!plans.length ? null : <LimitLines plans={plans} now={now} tight={here !== null && size < 80 * look.letter} open={open === "plans"} onOpen={() => toggle("plans")} />}
           {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
           <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho("carrier")} />
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
