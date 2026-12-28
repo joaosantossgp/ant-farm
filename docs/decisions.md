@@ -233,6 +233,8 @@ a hidden window does not say that it was minimized.
   documented and need its token: not used. The price: 257 to 263 MB reserved (some 180 in use) for
   about 5 seconds every 10 minutes, outside the window and not in its 400 MB. The drawing keeps its pace meanwhile: 95% of the frames under
   10 to 20 ms, with that program started again and again. It starts in a folder without git, or it would start `git` too.
+  Asked on 2026-12-28 whether the app may pass 400 MB for it, the owner answered that tasks may run side by side because
+  there is plenty of memory. It was taken as a yes, told to them as such, and written in hard rule 5.
 - **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
 - **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
 - **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.
