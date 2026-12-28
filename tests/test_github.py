@@ -1,6 +1,8 @@
 """What the window takes from an answer of GitHub: published, checks, branches, and what was not read. Every answer is written here and
 invented; nothing goes on the network. Comments and forks: `test_acts.py`. The whole lists and the text: `test_tasks.py`."""
 import json
+import re
+import subprocess
 import unittest
 from collections.abc import Iterator
 from datetime import datetime
@@ -152,7 +154,22 @@ class Fetch(Answers):
         closes = lambda number, *numbers: pr(number, closingIssuesReferences={"nodes": [{"number": one, "body": body} for one in numbers]})
         found = self.ask(github.fetch, page(p101=closes(101, 3, 5), p102=closes(102, 9), p103=pr(103), ready=listed(issue(7) | {"body": body})), set(), {101, 102, 103}, set(), {101: 5, 102: 6})
         self.assertEqual(found["names"], {5: "Porta azul", 6: None, 7: "Porta azul"})  # 9 is not the one that the driver noted
-        self.assertEqual(" ".join(self.asked[0]).count(github._CLOSES), 2)  # and only of the two that were asked for
+        self.assertEqual(" ".join(self.asked[0]).count("{ ...pull ...closes }"), 2)  # and only of the two that were asked for
+
+    def test_a_long_ledger_is_asked_in_parts_that_windows_takes(self):
+        prs, last = set(range(100001, 101001)), dict.fromkeys(range(100901, 101001), 5)
+        whole = page(i5=issue(5), **{f"p{number}": pr(number, title="", body="", isCrossRepository=False, closingIssuesReferences={"nodes": []}) for number in prs})
+        for held, unnamed in ((set(), last), (prs, dict.fromkeys(prs, 5)), (set(), {})):  # as `Project` asks, the longest there can be, and with no name
+            with self.subTest(held=len(held), unnamed=len(unnamed)):
+                self.assertEqual(self.ask(github.fetch, whole, {5}, prs, held, unnamed)["prs"].keys(), prs)
+                self.assertLess(max(len(subprocess.list2cmdline(command)) for command in self.asked), 32_767)
+                commands = [command for command in self.asked if "graphql" in command]
+                questions = [next(part for part in command if part.startswith("query=")) for command in commands]
+                self.assertEqual(sorted(re.findall(r"\bp(\d+): pullRequest", " ".join(questions))), sorted(map(str, prs)))  # each one once
+                for question, command in zip(questions, commands):
+                    self.assertEqual(set(re.findall(r"\.\.\.(\w+)", question)), set(re.findall(r"fragment (\w+)", question)))  # GitHub refuses one not used
+                    for name in ("waits", "ready"):
+                        self.assertEqual(f"${name}:" in question, any(part.startswith(f"{name}[]=") for part in command))
 
     def unnoticed(self) -> set[str]:
         """What `fetch` does not miss, in an answer with one of each thing it asks for."""

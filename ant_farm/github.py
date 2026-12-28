@@ -17,7 +17,8 @@ LIMIT = 100  # what one page of the query holds
 LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
 DONE_DAYS = 30
 OURS = "<!-- ant-farm:"  # how each comment that this window writes begins
-CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
+CALL_S = 20  # for each call. The three of a board together take 2 to 3 s; the rest is for a slow network and many pages
+ASKED = 300  # issues and pull requests in one question: each takes up to some 85 characters, and Windows refuses a command over 32,767
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
   repository(owner: $owner, name: $name) {
@@ -46,6 +47,9 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
 _FACTS = """fragment facts on Issue {
   number title state body labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
+_PULL = "fragment pull on PullRequest { number state mergedAt baseRefName headRefOid mergeCommit { oid } }"
+_CLOSES = "fragment closes on PullRequest { closingIssuesReferences(first: 10) { nodes { number body } } }"
+_MORE = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { %s } }"  # what did not fit in `_QUERY`
 _COMMENTED = "comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }"
 _LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
 _TASK = """query($owner: String!, $name: String!) {
@@ -66,7 +70,6 @@ _NAME = re.compile(r"`([^`\n]+)`|((?<![\w.@-])[\w.@-]*[\\/][\w.@\\/*-]*)")  # wi
 NAMES = 100  # shortcut: the files read of one issue; more when a task really names so many
 WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment on a public repository, and nothing more
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt headRefOid } }"
-_CLOSES = " closingIssuesReferences(first: 10) { nodes { number body } }"
 
 
 def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **place) -> str:
@@ -106,12 +109,15 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     person say. `unnamed`: of some of the pull requests, the issue whose name is asked for too. Raises when a call fails."""
     at = datetime.now().astimezone()
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
-        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }}{' title body isCrossRepository' if number in held else ''}{_CLOSES if number in unnamed else ''} }}"
+        f"p{number}: pullRequest(number: {number}) {{ ...pull{' ...closes' if number in unnamed else ''}{' title body isCrossRepository' if number in held else ''} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
-    labels = project["labels"]
-    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", *_names(project),
-                          "-f", f"waits[]={labels['waits']}", "-f",
-                          f"ready[]={labels['ready']}"]))["data"]["repository"]
+    labels, raw = project["labels"], {}
+    for start in range(0, len(asked) or 1, ASKED):
+        query = (_MORE if start else _QUERY) % " ".join(asked[start:start + ASKED])
+        # GitHub refuses a question with a fragment or a variable that it does not use.
+        query += "".join(text for name, text in (("...facts", _FACTS), ("...pull", _PULL), ("...closes", _CLOSES)) if name in query)
+        chosen = [] if start else ["-f", f"waits[]={labels['waits']}", "-f", f"ready[]={labels['ready']}"]
+        raw |= json.loads(run(["gh", "api", "graphql", "-f", f"query={query}", *_names(project), *chosen]))["data"]["repository"]
     base = raw["defaultBranchRef"]["name"]
     release = next((found for found in raw["releases"]["nodes"] if not found["isDraft"] and found["tagCommit"]), None)
     unreleased = None if release is None else set(run([

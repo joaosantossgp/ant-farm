@@ -29,7 +29,7 @@ type OnTask = (issue: number) => void;
 /** What is next in a project, in its order, what cannot begin yet and why, and how the last queue ended. */
 export function Queue({ land, board, now, onTask, onFirst }: { land: Land; board: Board | null; now: Date; onTask: OnTask; /** null: nothing can be put in order now. */ onFirst: OnTask | null }) {
   const ends = board ? endsOf(land, board, now) : [];
-  const foot = ends.length ? <div className="mt-[0.6rem] border-t border-rule pt-[0.6rem] text-note text-soft">{ends.map((end) => <p key={end} title={end} className="mt-[0.3rem] line-clamp-3 wrap-anywhere first:mt-0">{end}</p>)}</div> : null;
+  const foot = ends.length ? <div className="mt-[0.6rem] border-t border-rule pt-[0.6rem] text-note text-soft">{ends.map((end, place) => <p key={end} title={underOf(end, place ? board?.last_run?.original : null)} className="mt-[0.3rem] line-clamp-3 wrap-anywhere first:mt-0">{end}</p>)}</div> : null;
   if (!board || land.queued === null) return <Sheet title="Fila" icon="leaf"><Empty>A fila ainda não foi lida</Empty>{foot}</Sheet>;
   const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null), alone = land.driver === "none";
   return (

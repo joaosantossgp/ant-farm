@@ -150,56 +150,56 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
 // ---------------------------------------------------------------- who lives in a nest
 (globalThis as { Path2D: unknown }).Path2D = class {}; // the bodies are made of them, and nothing is drawn here
 const { placeNest, shift } = await import("../ui/src/scene/nestPlaces.ts");
-const { rim, surface } = await import("../ui/src/scene/nestGround.ts");
-const { Colony, FIRST, PITCH } = await import("../ui/src/scene/colony.ts");
+const { Colony, FIRST, PITCH, sizeIn } = await import("../ui/src/scene/colony.ts");
 const { waysOf } = await import("../ui/src/scene/road.ts");
+const { long, RIB, seen, sub } = await import("../ui/src/scene/cave.ts");
+const { BALL, Parts } = await import("../ui/src/scene/body.ts");
+const { grownBy, moundOf, pile } = await import("../ui/src/scene/garden.ts");
+const { apart } = await import("../ui/src/scene/walk.ts");
 const dug = (count: number, width = 1366, height = 718) => {
-  const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), width, height, 140), dir = plan.mouth < width / 2 ? 1 : -1;
-  return { plan, ways: plan.rooms.map((room) => waysOf(plan, room, 64, { dir, far: FIRST + 800 })) };
+  const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), width, height, 140), dir = plan.mouth < width / 2 ? 1 : -1, beds = plan.rooms.map((room) => ({ mound: moundOf(room, grownBy(3)) }));
+  return { plan, beds, ways: plan.rooms.map((room, i) => waysOf(plan, room, { dir, far: FIRST + 800 }, beds[i])) };
 };
 
-for (const [width, height] of [[1366, 718], [900, 546], [473, 546]]) for (const count of [1, 4, 8, 15])
-  test(`nest: with ${count} parts at ${width} by ${height} no body goes through the soil`, () => {
-    const { plan, ways } = dug(count, width, height);
+for (const [width, height] of [[1920, 940], [1366, 718], [900, 546], [473, 546]]) for (const count of [1, 4, 8, 15])
+  test(`nest: with ${count} parts at ${width} by ${height} every way is whole, from the ground to its chamber`, () => {
+    const { plan, ways } = dug(count, width, height), middle = ({ a, b }: { a: number[]; b: number[] }) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     plan.rooms.forEach((room, i) => {
-      const edge = rim(room);
-      const inRoom = (x: number, y: number) => edge.reduce((odd, [a, b], k) => { const [c, d] = edge.at(k - 1)!; return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !odd : odd; }, false);
-      const soil = (x: number, y: number) => (inRoom(x, y) ? 0 : Math.max(0, Math.min(y - surface(plan, x), ...edge.map(([a, b]) => Math.hypot(a - x, b - y)),
-        ...[...plan.tunnels, room.branch].flatMap((t) => t.line.map(([a, b], k) => Math.hypot(a - x, b - y) - (t.from + ((t.to - t.from) * k) / (t.line.length - 1)))))));
-      for (const road of [ways[i].ground, ways[i].under]) {
-        for (let d = road === ways[i].ground ? road.onGround(90) : 0; d < road.floor[1]; d += 5) {
-          const s = road.size(d, room.half * 0.0062), { x, y, angle, roll } = road.at(d, 1, 30 * s), cos = Math.cos(angle) * s, sin = Math.sin(angle) * s, flat = Math.max(0.3, Math.abs(roll));
-          // the tail, the head, the back and the feet
-          for (const [u, v] of [[-48, -26], [44, -26], [0, -44], [-30, 0], [30, 0]]) assert.ok(soil(x + cos * u - sin * v * flat, y + sin * u + cos * v * flat) < 8.5, `room ${room.id} at ${d} of ${road.length}`);
-        }
-        assert.ok(road.door[0] <= road.door[1] && road.door[1] < road.floor[0], "the places come one after the other");
+      const { ground, deep, under } = ways[i], [x, y] = room.branch.line[0], from = middle(ground.ribs[Math.round(ground.fork / RIB)]);
+      // a side tunnel begins inside of the one it comes from, and is dug from there
+      assert.ok(plan.tunnels.some(({ line, from: thick }) => line.some(([a, b]) => Math.hypot(a - x, b - y) < thick)), `the tunnel of ${room.id} joins no other`);
+      assert.ok(Math.hypot(from[0] - x, from[1] - y) < 8, `the tunnel of ${room.id} is dug ${Math.hypot(from[0] - x, from[1] - y)} from where it begins`);
+      for (const road of [ground, deep, under]) {
+        for (const v of [0.05, 0.5, 0.95]) for (let d = RIB; d <= road.length; d += RIB) assert.ok(long(sub(road.point(d, v), road.point(d - RIB, v))) < 16, `the way to ${room.id} breaks at ${d}`);
       }
+      for (const road of [ground, under]) assert.ok(road.door < road.floor[0] && road.floor[1] < road.length, "the places come one after the other");
     });
   });
 
 type Told = import("../ui/src/scene/types.ts").Leaf;
 /** An invented project of `count` parts, and a minute of its life in a second. */
 const colony = (count: number) => {
-  const { plan, ways } = dug(count);
-  const homes = plan.rooms.map((room, i) => ({ part: `p${room.id}`, room, seed: room.seat, ways: ways[i], garden: { half: 24, height: 20 } })) as ConstructorParameters<typeof import("../ui/src/scene/colony.ts").Job>[1][];
-  const c = new Colony(), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
+  const { plan, ways, beds } = dug(count);
+  const homes = plan.rooms.map((room, i) => ({ part: `p${room.id}`, room, seed: room.seat, ways: ways[i], bed: beds[i] }));
+  const c = Object.assign(new Colony(), { whole: sizeIn(plan) }), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
   const tell = (leaves: Partial<Told>[], seen = true, moves = true) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves);
   /** Steps on, and holds that nobody comes, goes or jumps in sight, and that no piece of a leaf is made or lost. */
   const live = (seconds: number, each?: () => void) => {
     for (let t = 0; t < seconds; t += 1 / 30) {
-      const before = new Map(c.ants.map((a) => [a, a.stand]));
+      const before = new Map(c.ants.map((a) => [a, seen(a.at)]));
       c.step(1 / 30);
       each?.();
-      for (const a of c.ants) { const is = a.stand, was = before.get(a); if (!was) { assert.ok(is.y > 718, `${a.duty} appears in sight`); continue; } assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 12, `${a.duty} jumps from ${was.x},${was.y} to ${is.x},${is.y}`); before.delete(a); }
-      for (const [a, { y }] of before) assert.ok(y > 718, `${a.duty} disappears in sight`);
+      for (const a of c.ants) { const is = seen(a.at), was = before.get(a); if (!was) { assert.ok(is[1] > 718, `${a.duty} appears in sight`); continue; } assert.ok(Math.hypot(is[0] - was[0], is[1] - was[1]) < 12, `${a.duty} jumps from ${was} to ${is}`); before.delete(a); }
+      for (const [a, [, y]] of before) assert.ok(y > 718, `${a.duty} disappears in sight`);
     }
   };
-  const hidden = () => c.ants.filter((a) => a.duty !== "lookout").every((a) => a.stand.y > 718);
-  return { c, tell, live, told, hidden };
+  /** All but the small ones, which live on each garden. */
+  const others = () => c.ants.filter((a) => a.duty !== "tender"), duties = () => others().map((a) => a.duty).sort(), hidden = () => others().every((a) => a.duty === "lookout" || seen(a.at)[1] > 718);
+  return { c, tell, live, told, hidden, others, duties };
 };
 
 test("parts: a leaf called, cut, worked and laid, and nobody appears or disappears in sight", () => {
-  const { c, tell, live, told, hidden } = colony(3), job = () => [...c.jobs.values()][0];
+  const { c, tell, live, told, hidden, duties } = colony(3), job = () => [...c.jobs.values()][0];
   tell([{ state: "queued" }], false);
   tell([{ state: "called" }]);
   assert.ok(hidden());
@@ -225,24 +225,24 @@ test("parts: a leaf called, cut, worked and laid, and nobody appears or disappea
   assert.ok(glowed && c.shown("p0") === 4);
   tell([]);
   live(30);
-  assert.deepEqual([c.jobs.size, c.ants.map((a) => a.duty)], [0, ["lookout"]]);
+  assert.deepEqual([c.jobs.size, duties()], [0, ["lookout"]]);
 });
 
 test("parts: refused, the leaf stays; stopped, its pieces go back out", () => {
-  const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0];
+  const { c, tell, live, others, duties } = colony(3), job = () => [...c.jobs.values()][0];
   tell([{ state: "queued" }], false);
   tell([{ state: "called" }]);
   live(4);
   tell([{ state: "queued" }]);
   live(40);
-  assert.ok(job().left === 1 && job().pile === 0 && c.ants.length === 1);
+  assert.ok(job().left === 1 && job().pile === 0 && others().length === 1);
   tell([{ work: "carrier", cut: 0.7 }]);
   live(60);
   assert.ok(job().pile > 0.4);
   tell([{ state: "queued" }]);
   assert.ok(job().pile > 0.4);
   live(90);
-  assert.ok(job().left > 0.99 && job().pile === 0 && c.ants.length === 1, `${job().left} ${job().pile} ${c.ants.map((a) => a.duty)}`);
+  assert.ok(job().left > 0.99 && job().pile === 0 && others().length === 1, `${job().left} ${job().pile} ${duties()}`);
 });
 
 test("parts: opened in the middle, everybody is in place at once; two tasks of a part have a pile each", () => {
@@ -250,13 +250,13 @@ test("parts: opened in the middle, everybody is in place at once; two tasks of a
   tell([{ work: "carrier", cut: 0.5 }, { state: "waits", cut: 0.4 }, { part: "p1", work: "gardener", cut: 1 }, { part: "p2", work: "soldier", cut: 1 }, { part: "p3", work: "scout" }], false);
   const [a, b] = c.jobs.values(), of = (duty: string) => c.ants.find((ant) => ant.duty === duty)!;
   assert.notEqual(a.spot, b.spot);
-  assert.ok(of("caller").inFront && of("gardener").inFront && of("scout").onGround);
-  assert.ok(of("soldier").d >= of("soldier").road.door[0] - 1);
+  assert.ok(of("caller").inRoom && of("gardener").inRoom && of("scout").onGround);
+  assert.ok(of("soldier").arrived);
   live(20);
   const still = colony(3);
   still.tell([{ work: "carrier", cut: 0.5 }], false, false);
   still.tell([{ work: "gardener", cut: 1 }], true, false);
-  assert.deepEqual(still.c.ants.map((ant) => ant.duty).sort(), ["gardener", "lookout"], "with little movement nobody walks there");
+  assert.deepEqual(still.duties(), ["gardener", "lookout"], "with little movement nobody walks there");
 });
 
 test("parts: one calls for each side of a chamber, however many wait there, and the next one when that is answered", () => {
@@ -299,15 +299,15 @@ test("parts: a grain is laid once, however long it is told; one let in while nob
 });
 
 test("parts: a task that nobody tells any more goes away without a grain, and waits a while to be told again", () => {
-  const { c, tell, live, hidden } = colony(3), job = () => [...c.jobs.values()][0];
+  const { c, tell, live, hidden, duties } = colony(3), job = () => [...c.jobs.values()][0];
   tell([{ work: "soldier", cut: 1 }], false);
   tell([]);
-  live(20);
+  live(40);
   assert.ok(hidden() && job().pile > 0.97, "its ants went home, and what they brought stays");
   assert.equal(c.shown("p0"), 3);
   tell([{ state: "waits", cut: 1 }]);
   live(20);
-  assert.deepEqual(c.ants.map((a) => a.duty).sort(), ["caller", "lookout"]);
+  assert.deepEqual(duties(), ["caller", "lookout"]);
   tell([]);
   live(120);
   assert.deepEqual([c.jobs.size, c.glows.length, c.shown("p0")], [0, 0, 3]);
@@ -321,7 +321,7 @@ test("parts: when the part of a task is known, what was brought in is taken ther
   assert.ok(job() === before && job().pile > 0.5, "nothing goes from one chamber to another by itself");
   live(120);
   assert.equal(job().home.part, "p2");
-  assert.ok(job().pile > 0.4 && c.ants.every((a) => a.duty === "lookout" || a.job === job()), `${job().pile}`);
+  assert.ok(job().pile > 0.4 && c.ants.every((a) => a.duty === "lookout" || a.duty === "tender" || a.job === job()), `${job().pile}`);
   const outside = colony(3);
   outside.tell([{ part: "p1", work: "scout" }], false);
   outside.tell([{ part: "p2", work: "scout" }]);
@@ -330,11 +330,11 @@ test("parts: when the part of a task is known, what was brought in is taken ther
 });
 
 test("parts: with the building over nobody carries a leaf that is not there", () => {
-  const { c, tell, live } = colony(3);
+  const { c, tell, live, duties } = colony(3);
   tell([{ work: null, cut: 0.9 }], false);
   tell([{ work: null, cut: 1 }]);
   live(60);
-  assert.deepEqual([c.ants.map((a) => a.duty).sort(), [...c.jobs.values()][0].left], [["gardener", "lookout"], 0]);
+  assert.deepEqual([duties(), [...c.jobs.values()][0].left], [["gardener", "lookout"], 0]);
 });
 
 test("parts: who is at work keeps its place on the ground, and many leaves lie closer", () => {
@@ -377,11 +377,11 @@ test("parts: a leaf is never cut ahead of what is told, however long the buildin
 });
 
 test("parts: corrected after the review, with nothing left outside: nobody carries a leaf that is not there", () => {
-  const { c, tell, live } = colony(3), job = () => [...c.jobs.values()][0];
+  const { c, tell, live, duties, others } = colony(3), job = () => [...c.jobs.values()][0];
   tell([{ work: "soldier", cut: 1 }], false);
   tell([{ work: "carrier", cut: 0.95 }]);
-  live(120, () => assert.ok(!c.ants.some((a) => a.load)));
-  assert.deepEqual([c.ants.map((a) => a.duty).sort(), job().left, job().pile], [["gardener", "lookout"], 0, 1]);
+  live(120, () => assert.ok(!others().some((a) => a.load)));
+  assert.deepEqual([duties(), job().left, job().pile], [["gardener", "lookout"], 0, 1]);
 });
 
 test("parts: told again after a gap, a task goes on, and what is let in becomes a grain", () => {
@@ -410,8 +410,76 @@ test("parts: whatever it waits for, a task that goes back to the queue has its p
   out();
 });
 
+// ---------------------------------------------------------------- how an ant walks, and minds the others
+/** Eight ants of three tasks at work, for `seconds`: `each` is told every step. */
+const crowd = (seconds: number, each: (ants: InstanceType<typeof Colony>["ants"], t: number) => void) => {
+  const { c, tell, live } = colony(5);
+  let t = 0;
+  tell([{ work: "carrier", cut: 0.2 }, { part: "p1", work: "carrier", cut: 0.3 }, { part: "p2", work: "carrier", cut: 0.1 }], false);
+  for (let cut = 0.3; t < seconds; cut = Math.min(0.9, cut + 0.02)) { tell([{ work: "carrier", cut }, { part: "p1", work: "carrier", cut }, { part: "p2", work: "carrier", cut }]); live(5, () => { t += 1 / 30; each(c.ants.filter((a) => !a.waits), t); }); }
+};
+
+test("ants: a foot on the ground stays where it is, three of them are always down, and more under a load", () => {
+  const feet = new Map<object, { p: number[]; up: boolean }[]>(), down = { leaf: [0, 0], none: [0, 0] };
+  crowd(60, (ants) => {
+    for (const ant of ants) {
+      const now = ant.feet.map((f) => ({ p: [...f.p], up: f.up })), was = feet.get(ant), count = now.filter((f) => !f.up).length;
+      feet.set(ant, now);
+      if (!was) continue;
+      now.forEach((foot, i) => { if (!foot.up && !was[i].up) assert.deepEqual(foot.p, was[i].p, `a foot of the ${ant.duty} slides`); });
+      assert.ok(count >= 3, `the ${ant.duty} stands on ${count} feet`);
+      if (ant.speed > 20 * ant.size) { const of = down[ant.load === "leaf" ? "leaf" : "none"]; of[0] += count; of[1]++; }
+    }
+  });
+  assert.ok(down.leaf[1] > 500 && down.none[1] > 500, "with a leaf and with none they walk");
+  assert.ok(down.leaf[0] / down.leaf[1] > down.none[0] / down.none[1] + 0.3, "who carries keeps more feet down");
+});
+
+test("ants: they go out, cut, carry the piece down to the pile, meet and clean themselves, and who carries is slower", () => {
+  const speeds = { leaf: [0, 0], none: [0, 0] }, went = new Set<number>(), out = new Map<object, boolean>(), waste = new Set<object>();
+  let met = 0, cleaned = 0, pairs = 0, through = 0;
+  crowd(240, (ants) => {
+    for (const ant of ants) {
+      if (ant.load === "leaf" && ant.onGround) out.set(ant, true);
+      if (ant.load === "leaf" && ant.inRoom && out.get(ant)) { went.add(ant.job!.leaf.id); out.delete(ant); }
+      if (ant.greets > 0) met++;
+      if (ant.clean > 0.6) cleaned++;
+      if (ant.load === "waste") waste.add(ant);
+      if (ant.duty === "carrier" && ant.speed > 20 * ant.size) { const of = speeds[ant.load === "leaf" ? "leaf" : "none"]; of[0] += ant.speed / ant.size; of[1]++; }
+    }
+    ants.forEach((a, i) => ants.slice(0, i).forEach((b) => { pairs++; if (long(sub(a.at, b.at)) < 9 * (a.size + b.size)) through++; }));
+  });
+  assert.deepEqual([...went].sort(), [1, 2, 3], "of each task somebody brought a piece from its leaf into its chamber");
+  assert.ok(met > 30 && cleaned > 30 && waste.size, `met ${met}, cleaned ${cleaned}, took waste out ${waste.size}`);
+  assert.ok(speeds.leaf[0] / speeds.leaf[1] < 0.9 * (speeds.none[0] / speeds.none[1]), "who carries is slower");
+  assert.ok(through / pairs < 0.002, `${through} of ${pairs} pairs lie one in the other`);
+});
+
+test("ants: who waits for the scout stands in no way of who carries", () => {
+  const { c, tell, live } = colony(5), had = new Map<object, string | null>(), pieces = new Map<object, number>();
+  tell([{ work: "scout" }, { work: "carrier", cut: 0.5 }, { part: "p1", work: "carrier", cut: 0.3 }], false);
+  const wait = () => c.ants.filter((a) => a.duty === "carrier" && a.job!.leaf.id === 1);
+  live(240, () => {
+    assert.ok(wait().length && wait().every((a) => a.inRoom), "they wait in their chamber");
+    for (const a of c.ants) if (a.duty === "carrier" && a.job!.leaf.id !== 1) { if (had.get(a) === "leaf" && !a.load) pieces.set(a, (pieces.get(a) ?? 0) + 1); had.set(a, a.load); }
+  });
+  assert.ok(pieces.size === 6 && [...pieces.values()].every((n) => n >= 3), `pieces brought in four minutes: ${[...pieces.values()]}`);
+});
+
+test("ants: two that are pushed into one another come apart", () => {
+  const { c, tell } = colony(3);
+  tell([{ work: "carrier", cut: 0.5 }], false);
+  const [a, b] = c.ants.filter((ant) => ant.duty === "carrier");
+  Object.assign(b, { way: a.way, d: a.d + 2, v: a.v }); b.settle();
+  const near = long(sub(a.at, b.at));
+  for (let i = 0; i < 60; i++) { apart([a, b], 1 / 30); a.settle(); b.settle(); }
+  assert.ok(long(sub(a.at, b.at)) > near + 8 * a.size);
+});
+
 // ---------------------------------------------------------------- a nest without a page: what it tells, and never what it draws
-const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? { width: 0, height: 0 } : () => pen), set: () => true });
+const laid: unknown[][] = [];
+let screen: object;
+const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? screen : key === "drawImage" ? (_: unknown, ...at: unknown[]) => laid.push(at) : () => pen), set: () => true });
 class Box {
   className = ""; style = {}; width = 0; height = 0; classList = { add() {}, remove() {}, toggle() {} };
   hears = new Map<string, (e: object) => void>();
@@ -423,14 +491,18 @@ class Box {
   remove() {}
 }
 const nested = async (motion: "normal" | "little") => {
-  Object.assign(globalThis, { Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} ellipse() {} }, OffscreenCanvas: Box, document: { createElement: () => new Box(), activeElement: null }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
-  const { Nest } = await import("../ui/src/scene/nest.ts"), canvas = new Box(), over: (number | null)[] = [], tags: number[][] = [];
-  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => done({ plan: shift(placeNest(rooms, planWidth, planHeight, 140), planLeft), picture: { width: 1366, height: 768, close() {} } }) };
-  const nest = new Nest(canvas as never, new Box() as never, { onOver: (id) => over.push(id), onTags: ({ leaves }) => tags.push([...leaves.keys()]) }, dig as never);
+  Object.assign(globalThis, { Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} ellipse() {} rect() {} }, OffscreenCanvas: Box, document: { createElement: () => new Box(), activeElement: null }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const { Nest } = await import("../ui/src/scene/nest.ts"), canvas = new Box(), over: (number | null)[] = [], tags: number[][] = [], said: (string | null | undefined)[] = [];
+  const picture = () => ({ width: 1366, height: 768, close() {} }), asked: { scale: number; k: number }[] = [];
+  screen = canvas;
+  // while it is busy only the newest order waits, as in helper.ts
+  const helper = { busy: false, waits: () => {}, free() { const { waits } = helper; helper.busy = false; helper.waits = () => {}; waits(); } };
+  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); helper.waits = () => done({ plan: plan ?? shift(placeNest(rooms, planWidth, planHeight, 140), planLeft), front: picture(), back: picture(), shines: [] }); if (!helper.busy) helper.free(); } };
+  const nest = new Nest(canvas as never, new Box() as never, { onOver: (id) => over.push(id), onTags: ({ leaves }) => tags.push([...leaves.keys()]), onPart: (part) => said.push(part), onLeave: () => said.push("out") }, dig as never);
   nest.size(1366, 768, 1);
   const parts = ["a", "b"].map((id) => ({ id, name: id, size: 5, delivered: 3, recent: 0 }));
   const show = (leaves: Partial<Told>[]) => nest.show({ id: "invented", soil: "red" } as never, { parts, lost: { delivered: 1, recent: 0 }, leaves: leaves.map((leaf, i) => ({ id: i + 1, title: "Inventada", part: "a", state: "queued", work: null, ai: null, cut: 0, ...leaf })) }, { mode: "dark", motion, letter: 16, spacing: "normal" } as never);
-  return { nest, show, over, tags, hear: (name: string, x = 0, y = 0) => canvas.hears.get(name)!({ clientX: x, clientY: y }) };
+  return { nest, show, over, tags, asked, said, helper, hear: (name: string, x = 0, y = 0) => canvas.hears.get(name)!({ clientX: x, clientY: y }) };
 };
 
 test("nest: the way out takes the name under the pointer with it", async () => {
@@ -454,6 +526,76 @@ test("nest: no leaf lies under the list at its left nor under the card at its ri
   nest.close();
 });
 
+test("nest: the pieces of a leaf get smaller and stay pieces, never a ball", () => {
+  const sizes = [0, 0.14, 0.2, 0.6, 1].map((chewed) => {
+    const parts = new Parts();
+    pile(parts, [0, 0, 0], 1, 1, chewed, "98,130,52");
+    const axis = (o: number, k: number) => Math.hypot(...parts.balls.slice(o + k, o + k + 3));
+    for (let i = 0; i < parts.nb; i++) assert.ok(axis(i * BALL, 9) < 0.3 * axis(i * BALL, 6), `${chewed}: thin`);
+    return [parts.nb, axis(0, 6)];
+  });
+  assert.deepEqual(sizes.map(([many]) => many / sizes[0][0]), [1, 2, 2, 2, 2]);
+  assert.ok(sizes[4][1] < 0.75 * sizes[0][1] && sizes[1][1] > 0.98 * sizes[0][1], "cut little by little");
+});
+
+test("nest: a chamber from near lies between the list and the sheet, and nothing is dug again for it", async () => {
+  const { nest, show, asked, said, hear } = await nested("little");
+  nest.margin = { left: 300, top: 64, right: 0, bottom: 60 };
+  show([{}]);
+  nest.open();
+  for (const right of [440, 520]) {
+    const before = asked.length;
+    nest.near("a", right);
+    hear("click", (300 + 1366 - right) / 2, 64 + (708 - 64) * 0.46);
+    assert.deepEqual([said.pop(), asked.length - before, asked.at(-1)!.k > 1.4], ["a", 1, true]); // only its picture was asked
+  }
+  nest.close();
+});
+
+test("nest: a turn of the wheel does one thing, however many notches it has", async () => {
+  const { nest, show, said, hear } = await nested("little");
+  show([{}]);
+  nest.open();
+  let x = 0, y = 100;
+  while (said.at(-1) !== "a") { x += 6; if (x > 1366) { x = 0; y += 6; } hear("click", x, y); }
+  const turn = async (deltaY: number) => { said.length = 0; for (let i = 0; i < 3; i++) nest.turn({ deltaY, clientX: x, clientY: y } as WheelEvent); await new Promise((then) => setTimeout(then, 240)); return [...said]; };
+  assert.deepEqual(await turn(-100), ["a"], "forward goes near");
+  nest.near("a");
+  assert.deepEqual(await turn(100), ["a"], "back goes out of the chamber");
+  nest.near();
+  assert.deepEqual(await turn(100), ["out"], "and then out of the nest");
+  nest.close();
+});
+
+test("nest: a window that is dragged to another size shows the nest at each step", async () => {
+  const { nest, show, helper } = await nested("little"), whole = (width: number) => { laid.length = 0; nest.paint(0); return laid.some((at) => at.length === 8 && at[2] === width && at[3] === 760); };
+  show([{}]);
+  nest.open();
+  helper.busy = true;
+  for (const width of [1300, 1290, 1280]) { nest.size(width, 760, 1); assert.ok(whole(width), `${width}, before the pictures`); }
+  helper.free();
+  nest.size(1270, 760, 1);
+  assert.ok(whole(1270), "and with them");
+  nest.close();
+});
+
+test("nest: who goes near while another nest waits to be dug still gets it", async () => {
+  const { nest, show, said, helper, hear } = await nested("little");
+  nest.margin = { left: 300, top: 64, right: 0, bottom: 60 };
+  show([{}]);
+  helper.busy = true;
+  nest.margin = { left: 300, top: 64, right: 480, bottom: 60 };
+  show([{}]);
+  nest.open();
+  nest.near("a", 480);
+  nest.near();
+  helper.free();
+  let far = 0;
+  for (let x = 300; x < 1366; x += 6) for (let y = 100; y < 700; y += 6) { hear("click", x, y); if (said.length) far = x; said.length = 0; }
+  assert.ok(far > 600 && far <= 1366 - 480, `the chambers reach ${far}`);
+  nest.close();
+});
+
 test("nest: a leaf in the queue keeps its button when its part is known", async () => {
   const { nest, show, tags } = await nested("normal");
   show([{ part: null }, {}]);
@@ -470,4 +612,56 @@ test("parts: what was delivered and is not known is not zero", () => {
   told.set("p1", 0);
   tell([{ state: "queued" }], false);
   assert.deepEqual([c.shown("p0"), c.shown("p1")], [null, 0]);
+});
+
+test("nest: a carrier that opens with the nest has its leaf drawn, though the first frame has no time in it", async () => {
+  const { Ant } = await import("../ui/src/scene/colony.ts"), pose = Ant.prototype.pose, poses: ReturnType<typeof pose>[] = [];
+  Ant.prototype.pose = function (...how) { const one = pose.apply(this, how); poses.push(one); return one; };
+  const { nest, show } = await nested("normal");
+  show([{ state: "runs", work: "carrier", cut: 0.5 }]);
+  nest.open();
+  for (let i = 0; i < 4; i++) nest.paint(1 / 30);
+  Ant.prototype.pose = pose;
+  nest.close();
+  assert.ok(poses.some(({ load }) => load === "leaf") && poses.every(({ sway, at }) => Number.isFinite(sway + at[0])), "a number that is none draws nothing");
+});
+
+test("nest: a first picture with few points, then the whole one, and none before one is asked", async () => {
+  const { nest, show, asked } = await nested("normal");
+  nest.margin = { left: 0, top: 64, right: 400, bottom: 60 };
+  assert.deepEqual(asked, []);
+  show([{}]);
+  assert.deepEqual(asked, [{ scale: 0.5, k: 1 }, { scale: 1, k: 1 }]);
+  nest.open();
+  show([{ state: "called" }]);
+  assert.equal(asked.length, 2, "what changes in it digs nothing again");
+  nest.size(3840, 2160, 2);
+  assert.ok(asked.at(-1)!.scale < 0.6, "in a very large window the pictures have fewer points than it");
+  nest.close();
+});
+
+test("nest: near a chamber and back; the wheel goes there, back to all of it, and only then out", async () => {
+  const { nest, show, asked, said } = await nested("normal"), wheel = (deltaY: number) => { nest.turn({ deltaY, clientX: 0, clientY: 0 } as WheelEvent); };
+  nest.margin = { left: 300, top: 64, right: 0, bottom: 60 };
+  show([{}]);
+  nest.open();
+  nest.loop.start();
+  const all = nest.ground!.at(700);
+  nest.near("a");
+  assert.equal(nest.ground!.at(700), all, "it goes there, and does not jump");
+  for (let i = 0; i < 40; i++) nest.paint(1 / 30);
+  assert.ok(asked.at(-1)!.k > 1.4 && nest.ground!.at(700) !== all);
+  wheel(100);
+  assert.deepEqual(said, ["a"], "the page closes what it had open of it");
+  nest.near();
+  for (let i = 0; i < 40 && nest.ground!.at(700) !== all; i++) { laid.length = 0; nest.paint(1 / 30); }
+  assert.equal(nest.ground!.at(700), all);
+  assert.ok(laid.some((at) => at.length === 8), "the first frame at rest is drawn whole, or parts of the last one on the way stay");
+  await new Promise((done) => setTimeout(done, 240));
+  wheel(100);
+  assert.deepEqual(said, ["a", "out"]);
+  nest.near("a");
+  nest.whole();
+  assert.equal(nest.ground!.at(700), all, "at once, before the ground closes");
+  nest.close();
 });

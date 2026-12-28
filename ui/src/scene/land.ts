@@ -286,7 +286,7 @@ export class Land implements LandView {
     c.setTransform(k * eye.z, 0, 0, k * eye.z, (width / 2 - eye.x * eye.z) * k, (height / 2 - eye.y * eye.z) * k);
     c.fillStyle = `rgba(${color},${alpha})`;
     for (const ring of h.rings) c.fill(ring);
-    c.setTransform(k, 0, 0, k, 0, 0); // and no `save`: see antSide.ts
+    c.setTransform(k, 0, 0, k, 0, 0); // and no `save`: see antAbove.ts
   }
   /** The way in: dark, with the light of who works inside. */
   #mouth(h: Hill & Seen): void {

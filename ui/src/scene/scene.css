@@ -6,6 +6,7 @@
 .scene[data-at="nest"] > .scene-land { visibility: hidden; }
 
 .scene-words { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transition: opacity .15s; }
+.scene-words.moving { opacity: 0; } /* on the way to a chamber, or back */
 .scene:not([data-at="land"]) > .scene-land-words,
 .scene:not([data-at="nest"], [data-at="opening"]) > .scene-nest-words { opacity: 0; visibility: hidden; }
 

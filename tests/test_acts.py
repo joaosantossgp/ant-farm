@@ -1713,8 +1713,7 @@ class FromOutside(unittest.TestCase):
                 json.dumps({"data": {"repository": page | {"p5": pr(5), "p6": pr(6, title="Doors", body="Blue", isCrossRepository=False)}}}) if command[0] == "gh" else "")):
             found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}, "file_sections": ["Files"]}, set(), {5, 6}, {6})
         self.assertEqual(found["waiting"][0]["names"], ["doors/blue.py"])
-        self.assertRegex(asked[-2], r"p5: pullRequest\(number: 5\) \{ [^}]+ \} \}")
-        self.assertRegex(asked[-2], r"p6: pullRequest\(number: 6\) \{ [^}]+ \} title body isCrossRepository \}")
+        self.assertIn("p5: pullRequest(number: 5) { ...pull } p6: pullRequest(number: 6) { ...pull title body isCrossRepository }", asked[-2])
         self.assertIn("comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }", asked[0])
 
 
