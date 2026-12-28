@@ -62,7 +62,8 @@ def end(name: str, issue: int | None) -> None:
 def _book() -> Iterator[list[dict]]:
     """Every idea but the ones that ended long ago, for one writer at a time. What is changed inside is kept, unless it fails.
 
-    shortcut: `kept.SIZE` holds some 500 ideas of a few sentences, and then says that it is full; one file for each project if that happens.
+    shortcut: `kept.SIZE` holds some 500 ideas of a few sentences, or 21 of 2,000 accented letters, and then none can be told. To put one
+    away frees nothing for 90 days, whatever the error of `kept.write` says; one file for each project if that happens.
     """
     path = shared() / "ideas.json"
     with kept.alone():

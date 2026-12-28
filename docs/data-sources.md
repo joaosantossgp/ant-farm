@@ -73,6 +73,8 @@ idea becomes a task only when an agent files it. No screen shows them yet.
 - Agents read the ones that wait with `ideas` of `ant_farm/dev_control.py`, and say with `ideas --became ID ISSUE` which issue one became.
   They can add none and put none away: that is of the person.
 - One that became an issue or was put away leaves the file 90 days after that, the next time the file is read. One that waits never does.
+- The file holds 256 KB, some 500 ideas of a few sentences. When it is full the error says so and no other is told. To put one away frees
+  nothing until its 90 days pass.
 - When the file is broken nothing is told, listed or changed, the error says so, and it stays as it was.
 
 ## Records on disk
