@@ -186,7 +186,7 @@ export function Home() {
   const plans = lands && places.length ? plansOf(lands) : [];
   const functions: PageFunction[] = [
     ...(here ? [
-      { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") },
+      { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") }, { name: "Ideias", icon: "thought" as const, words: "ideia nova", run: () => setOpen("ideas") },
       { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
     ] : []),
     ...(plans.length ? [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => setOpen("plans") }] : []),
@@ -275,7 +275,7 @@ export function Home() {
               </aside>
             ) : null}
             {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: Math.min(both ? apart : size - 36, 56 * look.letter) }} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
-            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "delivered" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
+            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "delivered" || open === "ideas" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
           </>
         ) : places.length ? (
           <>

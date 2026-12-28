@@ -8,15 +8,16 @@ import type { Board, Land, Lands } from "@/lib/bridge";
 import { saysOf, type partOf } from "@/lib/farm";
 import { agoOf, endsOf, percentOf, whyOf, WORKS } from "@/lib/projects";
 
+import { Ideas } from "./Ideas";
 import { renewsOf, Room } from "./Limits";
 
-export type PanelName = "tasks" | "queue" | "delivered" | "limit" | "part";
+export type PanelName = "tasks" | "queue" | "delivered" | "ideas" | "limit" | "part";
 
 const BUTTONS: { name: Exclude<PanelName, "part">; words: string; icon: IconName }[] = [
-  { name: "tasks", words: "Tarefas", icon: "rows" }, { name: "queue", words: "Fila", icon: "leaf" }, { name: "delivered", words: "Entregas", icon: "history" }, { name: "limit", words: "Limite", icon: "coins" },
+  { name: "tasks", words: "Tarefas", icon: "rows" }, { name: "queue", words: "Fila", icon: "leaf" }, { name: "delivered", words: "Entregas", icon: "history" }, { name: "ideas", words: "Ideias", icon: "thought" }, { name: "limit", words: "Limite", icon: "coins" },
 ];
 
-function Panel({ title, beside = "", children }: { title: string; beside?: string; children: ReactNode }) {
+export function Panel({ title, beside = "", children }: { title: string; beside?: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="part scroll-thin max-h-[min(34rem,60vh)] w-[26rem] overflow-y-auto rounded-panel border border-frame bg-cave p-panel shadow-panel transition-[opacity,translate] starting:translate-y-[8px] starting:opacity-0">
       <h2 className="mb-[0.45rem] flex items-baseline justify-between gap-[0.8rem] text-name font-semibold">{title}<small className="text-note font-normal text-soft">{beside}</small></h2>
@@ -24,10 +25,10 @@ function Panel({ title, beside = "", children }: { title: string; beside?: strin
     </section>
   );
 }
-const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
+export const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
 
 /** `onFirst`: its sign is a button of its own, which puts the task first. */
-function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
+export function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
   if (onFirst) return (
     <div className="grid grid-cols-[1.8rem_minmax(0,1fr)] items-center">
       <button type="button" aria-label={`Pôr em primeiro: ${title}`} title="Pôr em primeiro" onClick={oneClick(onFirst)} className="grid h-[max(24px,1.8rem)] w-[max(24px,1.8rem)] -translate-x-[0.25rem] place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"><Icon name={icon} /></button>
@@ -148,7 +149,7 @@ export function NestBar({ land, board, limit, now, part, right, open, onOpen, on
     <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div key={open} ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} driver={land.driver} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} driver={land.driver} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : open === "ideas" ? <Ideas land={land} now={now} onTask={onTask} onClose={() => onOpen(null)} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">
