@@ -43,6 +43,8 @@ _STAGE = re.compile(r"stage (\d+) started: (.*)")
 _SESSION = re.compile(r"author session (\d+) \((\w+)\)(?:.*?effort (\w+))?(?:.*?, (\d+) s,)?(?:.*?turns (\d+))?")
 _TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Grep|Glob|WebFetch|WebSearch|Task|Agent|Skill"
                    r"|TodoWrite|StructuredOutput|mcp__\S+)(?: (.*))?$", re.DOTALL)
+_SENTENCE = re.compile(r"(said|thought): (.*\S.*)", re.DOTALL)  # of the agent, in the language of the person
+_MODEL = re.compile(r"model: (\S+)")
 _USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
 _REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
 _NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}
@@ -298,6 +300,8 @@ def log_quota(text: str) -> list[tuple[datetime, dict]]:
     """The newest reading of each window that a run log has: {window: share}, each with its instant."""
     found = []
     for line in parse_log(text):
+        if _SENTENCE.match(line["text"]):
+            continue  # an agent that talks about the limit did not read it
         if used := _USED.search(line["text"]):
             found.append((line["at"], {_NAMES[used[2]]: int(used[1]) / 100}))
         elif "quota used {" in line["text"]:
@@ -339,10 +343,11 @@ def queue_end(text: str) -> dict | None:
 
 
 def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees: str = "") -> dict:
-    """A run log as stages with their steps. `now` is None for a run that is over."""
+    """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named."""
     stages: list[dict] = []
     starts: list[dict] = []  # each start of the driver on this issue
     sessions: list[dict] = []
+    ai = None
     for index, line in enumerate(lines):
         text = shorten(line["text"], root, worktrees)
         if START.match(text):
@@ -362,8 +367,13 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
         if re.fullmatch(r"stage \d+ done", text):
             stages[-1]["until"] = line["at"]
             continue
+        if model := _MODEL.fullmatch(text):
+            ai = model[1]
+            continue
         step = {"id": f"{index}", "at": line["at"], "kind": "note", "tool": None, "text": text}
-        if ended := _SESSION.match(text):
+        if sentence := _SENTENCE.fullmatch(text):
+            step |= {"kind": sentence[1], "text": sentence[2].strip()}
+        elif ended := _SESSION.match(text):
             if not sessions or sessions[-1]["kind"]:  # one that ran inside another stage
                 sessions.append({"kind": None, "first": False})
             sessions[-1]["kind"] = ended[2]
@@ -384,7 +394,7 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
     numbered = [stage for stage in stages if stage["number"]]
     stage = numbered[-1] if numbered else None
     return {"stages": stages, "stage": stage, "last": stage["steps"][-1] if stage and stage["steps"] else None,
-            "started": starts[-1]["at"] if starts else None, "starts": len(starts),
+            "started": starts[-1]["at"] if starts else None, "starts": len(starts), "ai": ai,
             "minutes": sum((start["end"] - start["at"]).total_seconds() for start in starts if start["counts"]) / 60,
             "sessions": len(sessions),
             "repairs": sum(session["kind"] not in ("first", "continue") if session["kind"] else not session["first"]

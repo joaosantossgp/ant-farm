@@ -9,7 +9,8 @@ import type { Look } from "./look";
  * SOILS in `ui/src/scene/soils.ts`. */
 export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string> }>;
 
-export type Step = { id: string; at: string; kind: "note" | "tool" | "refused"; tool: string | null; text: string };
+/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through. */
+export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string };
 /** `number` is null for the lines before the first stage of a start. `until` is null while it runs, or when it stopped. */
 export type Stage = { id: string; number: number | null; name: string; at: string; until: string | null; steps: Step[] };
 export type RunFacts = {
@@ -17,6 +18,8 @@ export type RunFacts = {
   last: Step | null;
   started: string | null;
   starts: number;
+  /** The last model that the driver named in the log. */
+  ai: string | null;
   minutes: number;
   sessions: number;
   repairs: number;
@@ -131,7 +134,7 @@ export type Land = {
   problem: string | null;
   /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
   cut: string[];
-  /** `ai`: the last one an earlier run of this task named. */
+  /** `ai`: the last one that the log of this run named, or an earlier run of the task. */
   running: { issue: number; title: string | null; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null }[];
   waits: {
     issue: number;

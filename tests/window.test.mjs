@@ -5,6 +5,8 @@ import { test } from "node:test";
 
 import { insideOf, placesOf, plotsOf } from "../ui/src/lib/farm.ts";
 import { keep, poll } from "../ui/src/lib/poll.ts";
+import { stageOf } from "../ui/src/lib/projects.ts";
+import { countOf, rowsOf } from "../ui/src/lib/steps.ts";
 import { SOILS } from "../ui/src/scene/soils.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
@@ -172,6 +174,33 @@ test("the deliveries fill nine chambers at most, and only what the others leave"
 });
 
 test("a replay is what runs, in place of the live one", () => {
-  const nest = insideOf(land(0, { ...quiet, running: [task(1, { minutes: 3 })] }), { ...BOARD, replay: { issue: 9 }, running: { ...task(9), view: { minutes: 65 } } });
-  assert.deepEqual(nest.map(({ id, time }) => [id, time]), [[9, "1 h 05"]]);
+  const nest = insideOf(land(0, { ...quiet, running: [task(1, { minutes: 3 })] }), { ...BOARD, replay: { issue: 9 }, running: { ...task(9), view: { minutes: 65, ai: "demo-1" } } });
+  assert.deepEqual(nest.map(({ id, ai, time }) => [id, ai, time]), [[9, "demo-1", "1 h 05"]]);
+});
+
+// ---- The steps of a run
+const steps = (...kinds) => kinds.map((kind, at) => ({ id: `${at}`, at: "", kind, tool: null, text: kind }));
+
+test("the commands between two sentences are one line, and what the driver says stays in sight", () => {
+  const rows = rowsOf(steps("tool", "said", "tool", "refused", "tool", "thought", "said", "tool", "note", "tool"), true);
+  assert.deepEqual(rows.map(({ id, step, folded }) => [id, step?.kind ?? countOf(folded).join()]), [
+    ["0", "1 comando,"], ["1", "said"], ["2", "2 comandos,1 negado"], ["5", "thought"], ["6", "said"], ["7", "1 comando,"], ["8", "note"], ["9", "1 comando,"]]);
+  assert.deepEqual(rowsOf([], true), []);
+});
+
+test("a fold keeps its name while more commands come", () => {
+  const many = steps("said", ...Array(300).fill("tool"));
+  assert.deepEqual([many.slice(0, 2), many].map((list) => rowsOf(list, true)[1].id), ["1", "1"]);
+  assert.equal(rowsOf(many, true).length, 2);
+  assert.deepEqual(countOf(rowsOf(many, true)[1].folded), ["300 comandos", ""]);
+  assert.deepEqual(countOf(steps("refused", "refused")), ["2 comandos", "2 negados"]); // a driver that writes only the refusal
+});
+
+test("a driver whose agent never speaks shows each step", () => {
+  const list = steps("tool", "refused", "note", "tool");
+  assert.deepEqual(rowsOf(list, false).map(({ step }) => step), list);
+});
+
+test("the stages have names in Portuguese, and one nobody knows stays as it came", () => {
+  assert.deepEqual(["Author session", "Start 2", "Paint the door", "constructor"].map(stageOf), ["Construindo", "Início 2", "Paint the door", "constructor"]);
 });

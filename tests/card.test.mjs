@@ -10,7 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
-const { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
+const { default: Steps } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
 const land = (index, more) => ({
@@ -84,4 +84,20 @@ test("one in the line can leave it when it cannot start any more, and a project 
   const mute = card(land(4, { queued: 1, can_start: false }), next(null));
   assert.match(mute, /falta dizer ao app como abrir o executor/);
   assert.ok(!buttons(mute).includes("Começar") && !/quando você mandar/.test(mute));
+});
+
+test("the AI of a task that runs is on its card, also when nobody named it", { skip }, () => {
+  const says = (ai) => card(land(8, { driver: "running", running: [{ ...run, ai }] }));
+  assert.match(says("demo-1"), />Trabalho não informado · demo-1 · 1 min</);
+  assert.match(says(null), />Trabalho não informado · IA não informada · 1 min</);
+});
+
+test("the stage where the agent last spoke stays open when a later one begins, with its last sentence as the newest", { skip }, () => {
+  const at = now.toISOString(), stage = (number, ...steps) => ({ id: `s${number}`, number, name: `Stage ${number}`, at, until: null, steps: steps.map(([kind, text], place) => ({ id: `${number}.${place}`, at, kind, tool: kind === "tool" ? "Read" : null, text })) });
+  const spoke = [stage(3, ["said", "Before"]), stage(4, ["said", "Earlier"], ["tool", "a.py"], ["thought", "The last one"])], see = (...stages) => renderToStaticMarkup(createElement(Steps, { stages }));
+  const html = see(...spoke, stage(5, ["note", "212 tests"]));
+  assert.match(html, /Earlier.*1 comando.*text-lead[^>]*>(<svg.*?<\/svg>)<span class="sr-only">Pensamento: <\/span>The last one.*212 tests/s);
+  assert.doesNotMatch(html, /Before|a\.py/); // an older stage is closed, and the commands are folded
+  assert.equal(html.match(/text-lead/g).length, 1);
+  assert.match(see(stage(4, ["tool", "a.py"])), /<b[^>]*>Read <\/b>a\.py/); // nobody speaks: each step
 });
