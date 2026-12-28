@@ -85,26 +85,28 @@ wraps the script in an `eval` of its own.
 Only the window writes the picks. `dev_pick` of the page always says `owner`, and a pick that
 came by command always says `agent`, so neither side states who it is.
 
-## 2026-12-27: the checks run on this computer, not on a server
+## 2026-12-27: the checks run on GitHub, and the look for private names here
+
+Replaces the decision of the same day to run everything on this computer: several agents work at the same time
+on a laptop of 8 GB, and each push waited for its turn there. One workflow runs `tests/check.py` on GitHub's
+Windows machine, for each pull request and for `main`, never on a computer of ours: a pull request from anyone
+would run its code there. It only reads, has no secret, and each action is fixed to a commit.
+
+The server does not have the list of private names, so that test is skipped there. The hooks of the commit and of
+the push stay its only guard.
 
 While the repository is private, GitHub Free includes
 [12 USD of compute a month](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
-for the whole account, about 2,000 minutes of Linux or 1,200 of Windows, and rulesets are
-[not available](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets).
-So the hooks run the checks and `docs/workflow.md` is kept by hand. Dependabot's own runs are free in both cases.
+for the whole account, about 1,200 minutes of Windows, and rulesets are
+[not available](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets):
+that a pull request waits for the check is kept by hand. **When it becomes public** both are free. Do then, together:
 
-**When it becomes public**, standard runners and rulesets are free. Turn on, together:
-
-- Before anything else, look for private names in the whole history, the issues and the pull requests. The
-  checks read the files of today and what a push adds.
+- Before anything else, look for private names in the whole history, the issues and the pull requests, and at the
+  names and addresses of who wrote each commit, which no check reads.
+- Approval before the workflows of anyone from outside run, and never a runner of ours in this repository: a fork
+  could ask for it by name.
 - Choose a licence.
-- One workflow, on `pull_request` and on `main`, that runs `tests/check.py` on GitHub's Windows runner, never
-  on a computer of ours: a pull request from anyone would run its code there.
-- `permissions: contents: read`, no secret, and never `pull_request_target`, which gives code from outside
-  more than that. Actions pinned to a commit, and `github-actions` added to `.github/dependabot.yml`.
-- A ruleset on `main`: only by pull request, with that check passed; no forced push, no deletion.
-
-The server will not have the list of private names, so that test is skipped there. The hook stays its only guard.
+- A ruleset on `main`: only by pull request, with `checks` passed; no forced push, no deletion.
 
 ## 2026-12-27: a limit on what the page loads at start
 
