@@ -26,6 +26,9 @@ const Said = ({ className = "", children }: { className?: string; children: Reac
 /** A whole text of GitHub. */
 const Whole = ({ text }: { text: string }) => <div className="select-text whitespace-pre-line wrap-anywhere text-soft">{linesOf(text).map(({ text, head }, place) => <p key={place} className={head ? "mt-[0.4rem] font-semibold text-line" : "min-h-[0.7em]"}>{text}</p>)}</div>;
 
+/** A comment that begins with a note no one sees was left by a program, under the login of the person it runs for. */
+const byOf = ({ by, text }: TaskText["comments"][number]) => (/^\s*<!--/.test(text) ? "Escrito por um programa" : by ?? "Alguém");
+
 /** What the task says and its comments, asked of GitHub when the person wants them. */
 function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (read: boolean) => void }) {
   const [text, setText] = useState<TaskText | null>(null), [failed, setFailed] = useState<string | null>(null);
@@ -40,7 +43,7 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
     <>
       {text.body.trim() ? <Whole text={text.body} /> : <p className="text-soft">A tarefa não tem texto.</p>}
       {text.more > 0 ? <p className="text-note text-soft">{text.more === 1 ? "Há 1 comentário mais antigo" : `Há ${text.more} comentários mais antigos`} no GitHub</p> : null}
-      {text.comments.map((comment) => <div key={comment.at + comment.by} className="border-t border-rule pt-[0.5rem]"><p className="text-note text-soft">{comment.by ?? "Alguém"}, {formatDateTime(comment.at)}</p><Whole text={comment.text} /></div>)}
+      {text.comments.map((comment) => <div key={comment.at + comment.by} className="border-t border-rule pt-[0.5rem]"><p className="text-note text-soft">{byOf(comment)}, {formatDateTime(comment.at)}</p><Whole text={comment.text} /></div>)}
     </>
   );
 }
@@ -98,7 +101,7 @@ function Progress({ running, stages }: { running: Running; stages: number }) {
       <div aria-hidden="true" className="flex gap-[3px]">
         {Array.from({ length: stages }, (_, place) => <i key={place} className={`h-[3px] flex-1 rounded-full ${place + 1 < at ? "bg-soft" : place + 1 === at ? "bg-hot" : "bg-rule"}`} />)}
       </div>
-      <p className="text-note text-soft">{estimate ? restOf(estimate) : "Sem conta do que falta"}</p>
+      <p className="text-note text-soft">{estimate ? restOf(estimate) : "Ainda não dá para dizer quanto falta"}</p>
     </div>
   );
 }

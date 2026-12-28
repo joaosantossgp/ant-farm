@@ -19,7 +19,7 @@ value lives in `ui/src/tokens.css`, but the colors of the drawing, which are in 
 - **The order is who needs what:** waits for the person, failed, runs, the rest. What cannot be read counts
   as failed: it must not seem calm.
 - **A number that is about says so** ("cerca de 8% do limite"), and what was not read has words
-  ("não lido", "sem conta"), never a zero.
+  ("não lido", "não medido"), never a zero.
 - **What does not fit is cut** with three dots, and is whole under the pointer.
 - **Little motion** stops the ants and every transition. Only the choice in the settings asks for it; what
   Windows says about animations is not looked at.

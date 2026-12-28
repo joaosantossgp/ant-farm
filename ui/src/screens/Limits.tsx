@@ -17,7 +17,7 @@ const OLD_MS = 3_600_000;
 /** How much is used, as a line that fills. */
 const Gauge = ({ share, className }: { share: number; className: string }) => <span aria-hidden="true" className={`block h-[6px] overflow-hidden rounded-full border border-edge ${className}`}><i className="block h-full bg-hot" style={{ width: `${Math.min(100, share * 100)}%` }} /></span>;
 
-/** The limit of the week of each AI, one line each, always in sight on the land. A click opens the rest. */
+/** The limit of the week of each AI, one line each, always in sight. A click opens the rest. */
 export function LimitLines({ plans, now, open, onOpen }: { plans: Plan[]; now: Date; open: boolean; onOpen: () => void }) {
   return (
     <button type="button" aria-expanded={open} title="Limite da semana" onClick={onOpen} className="grid min-h-control shrink-0 content-center gap-y-[0.2rem] rounded-control border border-edge bg-cave px-control-side transition-colors hover:border-line aria-expanded:border-hot">
@@ -71,7 +71,7 @@ function Users({ projects, week }: { projects: Land[]; week: Fit }) {
       {used.slice(0, SHOWN).map((land) => <Line key={land.index} name={land.name}>{aboutOf(land.spent.week_share!)}</Line>)}
       {others ? <Line name={`Outros ${used.length - SHOWN} projetos`}>{aboutOf(others)}</Line> : null}
       {used.length && rest >= 0.005 ? <Line name="Fora destes projetos">{aboutOf(rest)}</Line> : null}
-      {unknown ? <p className="text-note text-soft">{unknown === 1 ? "1 projeto ainda sem conta" : `${unknown} projetos ainda sem conta`}</p> : null}
+      {unknown ? <p className="text-note text-soft">{unknown === 1 ? "1 projeto ainda não medido" : `${unknown} projetos ainda não medidos`}</p> : null}
     </div>
   );
 }

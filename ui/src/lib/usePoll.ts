@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { callBridge, type AllTasks, type Board, type Lands, type NoBoard } from "./bridge";
-import { poll, type Heard } from "./poll";
+import { keep, poll, type Heard, type Known } from "./poll";
 
 const EVERY_MS = 3000;
 const REPLAY_EVERY_MS = 1000; // and a list that the person waits for
@@ -37,13 +37,13 @@ export function useTasks(project: number | null, open: boolean): [Heard<AllTasks
 /** The board of one project, while the person is in its nest (null: in none), with the steps of the task `opened`. The
  * one before stays while another task is asked for, and goes when it is another project. */
 export function useBoard(project: number | null, opened: number | null): [Heard<Board | NoBoard>, () => void] {
-  const last = useRef<{ project: number; answer: Board | NoBoard } | null>(null);
+  const last = useRef<Known<Board | NoBoard> | null>(null);
   const ask = useCallback((stamp: string | null) => callBridge("read", { project: project!, opened, stamp }), [project, opened]);
   const [replays, setReplays] = useState(false);
   const [heard, again] = usePoll<Board | NoBoard>(project === null ? null : ask, replays ? REPLAY_EVERY_MS : EVERY_MS);
-  if (heard.answer && project !== null) last.current = { project, answer: heard.answer };
-  const answer = heard.answer ?? (last.current?.project === project ? last.current.answer : null);
+  const said = keep(last.current, project, heard), { answer } = said;
+  if (answer) last.current = { project, heard: said };
   const now = Boolean(answer && answer.error === null && answer.replay);
   useEffect(() => setReplays(now), [now]);
-  return [{ ...heard, answer }, again];
+  return [said, again];
 }

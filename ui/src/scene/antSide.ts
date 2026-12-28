@@ -75,11 +75,12 @@ export function drawAntSide(c: Pen, a: SideAnt, cave: string): void {
   const t = a.t + a.seed * 7.3, p = a.phase / scale, still = a.still ?? 0, bow = a.bow ?? 0;
   // turned towards us or away: the far side comes closer to the near one, and wide parts get narrow
   const turned = a.yaw !== undefined, cos = turned ? Math.cos(a.yaw!) : 1, sin = turned ? Math.sin(a.yaw!) : 0, across = (x: number, z: number) => x * cos + z * sin;
+  // `save` keeps more than a kilobyte each time, and ants are drawn all the time: only a clip, and the ant itself, use it.
   const part = (x: number, thin: number, draw: () => void) => {
-    c.save();
+    const place = c.getTransform();
     if (turned) { c.translate(x * cos, 0); c.scale((cos < 0 ? -1 : 1) * lerp(thin, 1, Math.abs(cos)), 1); c.translate(-x, 0); }
     draw();
-    c.restore();
+    c.setTransform(place);
   };
   const by = -HIGH + bow * HIGH * 0.2 + Math.sin(p * TAU * 2) * 0.7 + Math.sin(t * 1.7) * 0.35 * still;
   const tilt = S.tilt + bow * 0.36 + Math.sin(t * 0.9) * 0.05 + Math.sin(p * TAU) * 0.03 + still * Math.sin(t * 2.3) * 0.07, neck = [S.neck[0], by + S.neck[1]];
@@ -88,6 +89,7 @@ export function drawAntSide(c: Pen, a: SideAnt, cave: string): void {
   c.save();
   c.translate(a.x, a.y); c.rotate(a.angle ?? 0); c.scale((turned ? 1 : a.dir ?? 1) * s, s);
   c.globalAlpha *= a.alpha ?? 1; c.lineCap = c.lineJoin = "round";
+  const alpha = c.globalAlpha;
   // The shine is the outline moved down and clipped to the part: only the back catches light.
   const shape = (q: Path2D, more?: () => void) => {
     c.fillStyle = color; c.fill(q); c.strokeStyle = INSIDE.cut; c.lineWidth = px * 0.9; c.stroke(q);
@@ -111,43 +113,43 @@ export function drawAntSide(c: Pen, a: SideAnt, cave: string): void {
       c.beginPath(); c.moveTo(lerp(hip[0], knee[0], from), lerp(hip[1], knee[1], from) - (from && !turned ? 0.9 : 0));
       if (turned) c.lineTo(knee[0], knee[1]); else c.quadraticCurveTo((X + nx) / 2 + bend * 1.2, (Y + ny) / 2 - 1.6, nx, ny);
     };
-    c.save();
-    if (far) c.globalAlpha *= 0.45;
+    if (far) c.globalAlpha = alpha * 0.45;
     else { c.strokeStyle = INSIDE.cut; c.lineWidth = halo; upper(0.25); c.lineTo(ankle[0], ankle[1]); c.stroke(); }
     c.strokeStyle = color; c.lineWidth = thick * 1.35; upper(0); c.stroke();
     c.lineWidth = thick; c.beginPath(); c.moveTo(knee[0], knee[1]); c.lineTo(ankle[0], ankle[1]);
     if (turned) c.lineTo(toe[0], toe[1]);
     c.stroke();
     if (!turned) { c.lineWidth = thick * 0.7; c.beginPath(); c.moveTo(ankle[0], ankle[1]); c.quadraticCurveTo(ankle[0] + (toe[0] - ankle[0]) * 0.35, toe[1] - 1, toe[0], toe[1]); c.stroke(); }
-    c.restore();
+    c.globalAlpha = alpha;
   };
   const feeler = (far: boolean) => {
     const [ax, ay, l1, l2, r1, r2] = S.feeler, [x, y] = onHead(ax, ay), q = t * (2.6 + still * 2.2) + (far ? Math.PI : 0), down = S.searches > 1 ? bow : 0, g = far ? -1 : 1;
     const one = r1 + down * 1.25 + (Math.sin(q) * 0.16 + Math.sin(q * 0.43) * 0.12) * S.searches + (far ? 0.14 : 0), two = r2 + down * 1.5 + Math.sin(q * 1.3 + 0.8) * 0.3 + still * 0.18;
     const ex = x + Math.cos(one) * l1, ey = y + Math.sin(one) * l1, fx = ex + Math.cos(two) * l2, fy = Math.min(ey + Math.sin(two) * l2, -1);
-    c.save();
-    if (far) c.globalAlpha *= 0.45;
+    if (far) c.globalAlpha = alpha * 0.45;
     c.strokeStyle = color; c.lineWidth = Math.max(px, 1.3);
     c.beginPath(); c.moveTo(across(x, 4 * g), y); c.lineTo(across(ex, 12 * g), ey); c.quadraticCurveTo(across(lerp(ex, fx, 0.5), 16 * g), lerp(ey, fy, 0.5) - 2.4, across(fx, 19 * g), fy); c.stroke();
-    c.restore();
+    c.globalAlpha = alpha;
   };
   const trunk = () => {
-    c.save(); c.translate(0, by);
+    const place = c.getTransform();
+    c.translate(0, by);
     part(-35, 0.74, () => {
       c.translate(-17, 1); c.rotate(Math.sin(p * TAU * 2 - 0.7) * 0.02); c.scale(0.88, 0.88); c.translate(17, -1);
       shape(BACK, () => {
-        c.save(); c.strokeStyle = INSIDE.cut; c.globalAlpha *= 0.6; c.lineWidth = px * 0.8; c.beginPath();
+        c.strokeStyle = INSIDE.cut; c.globalAlpha = alpha * 0.6; c.lineWidth = px * 0.8; c.beginPath();
         for (const x of BANDS) { c.moveTo(x + 5, -20); c.quadraticCurveTo(x - 5, 0, x + 5, 16); }
-        c.stroke(); c.restore();
+        c.stroke(); c.globalAlpha = alpha;
       });
     });
     part(-13, 0.8, () => WAIST.forEach((q) => shape(q)));
     part(6, 0.62, () => shape(CHEST));
-    c.restore();
+    c.setTransform(place);
   };
   const skull = () => part(neck[0] + 9, 0.8, () => {
     c.translate(neck[0], neck[1]); c.rotate(tilt); c.scale(S.scale, S.scale);
-    c.save(); c.translate(S.jaw.x, S.jaw.y); c.rotate(S.jaw.turn + Math.sin(t * 1.9) * 0.05 * (a.load ? 0.2 : 1)); shape(S.jaw.path); c.restore();
+    const place = c.getTransform();
+    c.translate(S.jaw.x, S.jaw.y); c.rotate(S.jaw.turn + Math.sin(t * 1.9) * 0.05 * (a.load ? 0.2 : 1)); shape(S.jaw.path); c.setTransform(place);
     shape(S.head, S.mark && (() => { c.strokeStyle = INSIDE.cut; c.lineWidth = px * 0.8; c.stroke(S.mark!); }));
     c.fillStyle = INSIDE.cut; c.beginPath(); c.ellipse(...S.eye, 0.15, 0, TAU); c.fill();
   });

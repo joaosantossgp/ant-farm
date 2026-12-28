@@ -16,7 +16,7 @@ const EMPTY = {
 const say = (land) => [nowOf(land), nextOf(land), lastOf(land, NOW), weekOf(land), shareWords(land), shareBasis(land), staleOf(land, NOW) ?? "", unreadOf(land) ?? ""].join("|");
 
 test("what is not known has words, and never a zero", () => {
-  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|não lido|dias não lidos|Limite usado: sem conta|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
+  assert.equal(say(EMPTY), "Sem agentes aqui|não lida|não lido|dias não lidos|Uso do limite ainda não medido|Ainda não dá para saber quanto do limite da semana foi usado|GitHub ainda não lido|");
   assert.equal(shareOf(EMPTY), null);
   assert.equal(runningOf({ ...EMPTY, driver: "unreadable" }), null);
   const lost = { ...EMPTY, driver: "idle", problem: "the ledger" };
@@ -90,7 +90,7 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("blocked by #42"), "Espera a tarefa 42");
   assert.equal(whyOf("blocked by #42, #43"), "Espera as tarefas #42, #43");
   assert.equal(whyOf("at stage 4: Two repairs were not enough.\nSee #7."), "Na etapa 4: Two repairs were not enough.\nSee #7.");
-  assert.equal(whyOf("needs one ships:* label, has 0"), "Precisa de uma etiqueta ships:* e tem 0");
+  assert.equal(whyOf("needs one size:* label, has 0"), "Precisa de uma etiqueta size:* e tem 0");
   assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
   assert.equal(whyOf("the disk is full"), "the disk is full");
 });
@@ -107,12 +107,26 @@ test("when a limit renews, and how much is used", () => {
 });
 
 test("the first paragraph of an issue that says something", () => {
-  const issue = "<!-- a form -->\n## Parent\r\n\r\n#1088\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
+  const issue = "<!-- a form -->\n## Parent\r\n\r\n#12\n\n## Outcome\n\nThe **price** of each [carrier](https://example.com) shows\nbefore the payment.\n\n- [ ] A second thing\n";
   assert.equal(leadOf(issue), "The price of each carrier shows before the payment.");
   assert.equal(leadOf("**Problem**\nPart of example-org/oficina#12, #13\nNone\nLinks:\nhttps://example.com/a\n- Only this"), "Only this");
   assert.equal(leadOf("Is `C#` enough for #12 to go on?"), "Is C# enough for #12 to go on?");
-  for (const nothing of ["", "## Outcome", "#1088", "\n\n---\n"]) assert.equal(leadOf(nothing), "");
+  for (const nothing of ["", "\n\n---\n", "<!-- a form -->\n"]) assert.equal(leadOf(nothing), "");
   assert.deepEqual(linesOf("## Outcome\n- [x] Done").map(({ text, head }) => [text, head]), [["Outcome", true], ["• Done", false]]);
+});
+
+test("a text with no such paragraph still says its first line", () => {
+  const said = { "### Qual cor usar no site?": "Qual cor usar no site?", "**Escolher entre A e B?**": "Escolher entre A e B?", "Fazer igual ao #12": "Fazer igual ao #12", "https://example.com/a": "https://example.com/a", "\n## Outcome\n\n#12": "Outcome" };
+  for (const [text, line] of Object.entries(said)) assert.equal(leadOf(text), line);
+});
+
+test("a long line of an issue does not stop the page", () => {
+  for (const part of ["a#12", "#1.", "#1, ", "[", "[](", "<!--", "**a", "- "]) {
+    const text = part.repeat(2000) + "é", at = performance.now();
+    leadOf(text);
+    assert.ok(performance.now() - at < 50, part);
+  }
+  assert.equal(leadOf("a <!-- b --> c [d](https://example.com) <!-- e"), "a  c d <!-- e");
 });
 
 test("a task that is in no list is not said to be ready", () => {
@@ -133,6 +147,7 @@ test("why GitHub is silent, and what of the records was not read", () => {
   assert.equal(unreadWhy({ ...EMPTY, problem: "The ledger has lines that cannot be read: line 3; The saved runs cannot be listed: refused" }, null), "O histórico tem linhas que não dá para ler: 3\nAs tarefas guardadas não foram listadas: refused");
   const notices = [["GitHub could not be read", "x"], ["A run ended without cleaning up", "Process 12 of issue #7 is gone, and its lock is still there."]].map(([title, message]) => ({ title, message }));
   assert.equal(unreadWhy(EMPTY, { notices }), "O executor parou na tarefa 7 e não está mais aberto");
+  assert.equal(whyOf("A run ended without cleaning up. Process 12 of issue #0 is gone, and its lock is still there."), "O executor parou enquanto escolhia uma tarefa e não está mais aberto");
 });
 
 test("what was never chosen is not sent", async () => {

@@ -78,19 +78,23 @@ export function nowOf(land: Land): string {
 
 /** What an issue or a comment says, line by line, without the marks of GitHub. `head`: a heading, which alone says nothing. */
 export function linesOf(markdown: string): { text: string; head: boolean }[] {
-  return markdown.replace(/<!--.*?-->/gs, "").replace(/\r/g, "").split("\n").filter((line) => !/^\s*(```|~~~|([-*_]\s*){3,}$)/.test(line)).map((line) => ({
+  // Here and in `leadOf` a text can be anything: no form may try the same letters in many ways, or a long line stops the page.
+  const end = markdown.lastIndexOf("-->") + 3; // after it no comment closes
+  return (markdown.slice(0, end).replace(/<!--.*?-->/gs, "") + markdown.slice(end)).replace(/\r/g, "").split("\n").filter((line) => !/^\s*(```|~~~|([-*_]\s*){3,}$)/.test(line)).map((line) => ({
     head: /^\s*(#{1,6}\s|(\*\*|__)[^*_]+(\*\*|__):?\s*$)/.test(line),
-    text: line.replace(/^\s*(#{1,6}|>)\s+/, "").replace(/^(\s*)[-*+]\s+(\[[ xX]\]\s+)?/, "$1• ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "").trimEnd(),
+    text: line.replace(/^\s*(#{1,6}|>)\s+/, "").replace(/^(\s*)[-*+]\s+(\[[ xX]\]\s+)?/, "$1• ").replace(/!?\[([^[\]]*)\]\([^)[]*\)/g, "$1").replace(/\*\*|__|`/g, "").trimEnd(),
   }));
 }
-/** Its first paragraph that says something: not a heading, nor only the number of another task. "" when there is none. */
+/** Its first paragraph that says something: not a heading, nor only the number of another task. With none, its first line that is not empty. "" when it says nothing at all. */
 export function leadOf(markdown: string): string {
   const found: string[] = [];
+  let first = "";
   for (const { text, head } of linesOf(markdown)) {
-    const words = text.replace(/^\s*• /, "").trim(), empty = head || !/\p{L}/u.test(words) || /^([\p{L} ]{0,20}:?\s*)?([\w./-]*#\d+[\s,.;]*)+$/u.test(words) || /^(none|nenhum|nenhuma|n\/a)\.?$/i.test(words) || /^(https?:\S+|[\p{L} ]{1,30}:)$/u.test(words);
+    const words = text.replace(/^\s*• /, "").trim(), empty = head || !/\p{L}/u.test(words) || /^([\p{L} ]{0,20}:?\s*)?((?:[\w/-][\w./-]*)?#\d+(?!\d)[\s,.;]*)+$/u.test(words) || /^(none|nenhum|nenhuma|n\/a)\.?$/i.test(words) || /^(https?:\S+|[\p{L} ]{1,30}:)$/u.test(words);
+    first ||= words;
     if (!empty) found.push(words); else if (found.length) break;
   }
-  return found.join(" ");
+  return found.join(" ") || first;
 }
 
 /** What Python writes in English about a task that cannot start or that stopped, and about what it could not read, in
@@ -117,6 +121,7 @@ const REASONS: [RegExp, string][] = [
   [/^The ledger could not be read: (.+)$/s, "O histórico não foi lido: $1"],
   [/^The saved runs cannot be listed: (.+)$/s, "As tarefas guardadas não foram listadas: $1"],
   [/^A saved run cannot be read, and may wait for you: (.+)$/, "Uma tarefa guardada não foi lida, e pode esperar você: $1"],
+  [/^A run ended without cleaning up\. Process \d+ of issue #0 is gone, .+$/, "O executor parou enquanto escolhia uma tarefa e não está mais aberto"],
   [/^A run ended without cleaning up\. Process \d+ of issue #(\d+) is gone, .+$/, "O executor parou na tarefa $1 e não está mais aberto"],
   [/^The lock of the driver cannot be read\. .+$/, "Não dá para saber se o executor está trabalhando"],
   [/^\?$/, "O GitHub não foi lido, e só ele diz"],
@@ -189,7 +194,7 @@ export function shareOf({ spent: { week_share: share } }: Land): string | null {
 /** The same in words, and what it rests on. */
 export function shareWords(land: Land): string {
   const share = shareOf(land);
-  return share === null ? "Limite usado: sem conta" : share === "<1%" ? "menos de 1% do limite" : share === "0%" ? "0% do limite" : `cerca de ${share} do limite`;
+  return share === null ? "Uso do limite ainda não medido" : share === "<1%" ? "menos de 1% do limite" : share === "0%" ? "0% do limite" : `cerca de ${share} do limite`;
 }
 export function shareBasis(land: Land): string {
   const { tasks, week_share } = land.spent;

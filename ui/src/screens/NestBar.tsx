@@ -68,7 +68,7 @@ function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: D
   if (week.over) return <Panel title="Limite da semana" beside={beside}><Empty>A semana virou depois da última leitura: não dá para saber quanto foi usado</Empty></Panel>;
   const mine = own === null ? null : Math.min(own, week.share), rest = week.share - (mine ?? 0);
   const row = (mark: string, name: string, share: number | null) => (
-    <p className="flex min-h-[2.2rem] items-center gap-[0.7rem]"><i className={`h-[0.8rem] w-[0.8rem] rounded-full border border-edge ${mark}`} /><span className="min-w-0 flex-1 truncate">{name}</span><span className="text-soft tabular-nums">{share === null ? "sem conta" : percentOf(share)}</span></p>
+    <p className="flex min-h-[2.2rem] items-center gap-[0.7rem]"><i className={`h-[0.8rem] w-[0.8rem] rounded-full border border-edge ${mark}`} /><span className="min-w-0 flex-1 truncate">{name}</span><span className="text-soft tabular-nums">{share === null ? "não medido" : percentOf(share)}</span></p>
   );
   return (
     <Panel title="Limite da semana" beside={beside}>

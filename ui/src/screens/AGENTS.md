@@ -4,7 +4,7 @@ The one screen: the land with every project, and the nest of the one the person 
 
 - `Home.tsx`: where the person is, what is open, the keys, and what covers the drawing.
 - `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of the tasks in the boxes it gives.
-- `AllTasks.tsx`: every task of a project, over the nest. `Limits.tsx`: the limit of each AI, on the land.
+- `AllTasks.tsx`: every task of a project, over the nest. `Limits.tsx`: the limit of each AI, always in the header.
 - `NestBar.tsx`: the queue, the deliveries and the limit of a project. `Task.tsx`: one task, whole, beside the
   nest. `Steps.tsx`: its run, stage by stage.
 

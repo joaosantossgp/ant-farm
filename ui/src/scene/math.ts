@@ -30,6 +30,12 @@ export function seedOf(id: string): number {
   return h >>> 0;
 }
 
+/** The picture on a sheet that nobody needs any more. Its memory goes now, and not when the browser gets to it. */
+export function pictureOf(canvas: OffscreenCanvas): ImageBitmap {
+  const picture = canvas.transferToImageBitmap();
+  canvas.width = canvas.height = 0;
+  return picture;
+}
 /** A sheet to draw on out of sight. `read`: its points are read back. */
 export function sheet(width: number, height: number, read = false): [OffscreenCanvas, OffscreenCanvasRenderingContext2D] {
   const canvas = new OffscreenCanvas(Math.max(1, Math.round(width)), Math.max(1, Math.round(height)));

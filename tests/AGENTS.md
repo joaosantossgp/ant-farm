@@ -17,12 +17,12 @@ by `test_kit.py` and `test_scene.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects and the chambers go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `scene.test.ts`: from where the land is looked at, and the helper when one of its jobs breaks. No page.
-- `measure_window.py`: the same for the whole app, with 40 invented projects and an invented GitHub. By hand too.
+- `measure_window.py`: the same for the whole app, with 40 invented projects, or as many as it is told, and an invented GitHub. By hand too.
 - `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
-  what is loaded on demand. The hooks in `.githooks` run it. Its test: `test_check.py`.
+  what is loaded on demand. GitHub runs all of it; the hooks in `.githooks`, a part. Its test: `test_check.py`.
 - `private_names.py`: finds the names of the list in a file, and in the commits a push would publish.
   Its test, `test_private_names.py`, makes its own repositories.
 

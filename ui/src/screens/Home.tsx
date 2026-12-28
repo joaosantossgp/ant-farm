@@ -164,8 +164,9 @@ export function Home() {
   const functions: PageFunction[] = [
     ...(here ? [
       { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") },
-      ...(here.land.driver === "none" ? [] : [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe", run: () => setOpen("limit") }]), { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
-    ] : !plans.length ? [] : [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => setOpen("plans") }]),
+      { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
+    ] : []),
+    ...(plans.length ? [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => setOpen("plans") }] : []),
     { name: "Lista de projetos", icon: "list", run: () => setOpen("list") },
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
     { name: "Do seu jeito", icon: "gear", words: "ajustes cores letra modo claro escuro espaço terra estrela", run: () => setOpen("settings") },
@@ -210,7 +211,7 @@ export function Home() {
           <div className={`pointer-events-none! flex flex-1 justify-center ${said.length ? "min-w-[13rem]" : "min-w-0"} gap-[0.6rem] *:pointer-events-auto`}>
             {said}
           </div>
-          {here || !lands || !plans.length ? null : <LimitLines plans={plans} now={now} open={open === "plans"} onOpen={() => toggle("plans")} />}
+          {!plans.length ? null : <LimitLines plans={plans} now={now} open={open === "plans"} onOpen={() => toggle("plans")} />}
           {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
           <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho("carrier")} />
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />

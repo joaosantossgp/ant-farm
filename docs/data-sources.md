@@ -127,4 +127,4 @@ reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewa
 | When each renews | Only this reading has it: "renovação não lida" without it |
 | What each project used | The estimate above. The rest of the week is "Fora destes projetos" |
 
-An AI is on the land when its program is on this computer, or when some run wrote its limit.
+An AI shows when its program is on this computer, or when some run wrote its limit.

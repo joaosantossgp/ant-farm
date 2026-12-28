@@ -1,4 +1,4 @@
-"""The one command: the weight of the page at start, and a push that only deletes. The built page here is invented."""
+"""The one command: the weight of the page at start, and what a push looks at. The built page and the names are invented."""
 import io
 import tempfile
 import unittest
@@ -22,6 +22,18 @@ class Command(unittest.TestCase):
                 mock.patch("sys.stdin", io.StringIO(f"(delete) {'0' * 40} refs/heads/x {'a' * 40}\n")):
             check.main()
         tests.assert_not_called()
+
+    def test_a_push_runs_the_fast_part_and_refuses_a_private_name(self):
+        given = f"refs/heads/x {'b' * 40} refs/heads/x {'a' * 40}\n"
+        with mock.patch("sys.argv", ["check.py", "--push"]), mock.patch.object(check, "run_tests") as tests, \
+                mock.patch.object(check, "read_terms", return_value=["invented"]), \
+                mock.patch.object(check, "find_in_push", side_effect=[[], ["a.md: term of line 1"]]):
+            with mock.patch("sys.stdin", io.StringIO(given)):
+                check.main()
+            tests.assert_called_once_with("test_repository.py")
+            with mock.patch("sys.stdin", io.StringIO(given)), self.assertRaisesRegex(SystemExit, "term of line 1"):
+                check.main()
+            tests.assert_called_once()
 
 
 if __name__ == "__main__":

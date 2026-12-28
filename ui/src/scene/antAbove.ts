@@ -28,8 +28,9 @@ export function drawAntAbove(c: Pen, a: AboveAnt): void {
   c.save();
   c.translate(a.x, a.y); c.rotate(a.angle + Math.sin(p * TAU) * 0.03); c.scale(s, s);
   c.globalAlpha *= a.alpha; c.lineCap = c.lineJoin = "round"; c.strokeStyle = a.thread;
+  const alpha = c.globalAlpha; // no `save` inside: see antSide.ts
   if (a.sharp > 0) {
-    c.save(); c.globalAlpha *= a.sharp;
+    c.globalAlpha = alpha * a.sharp;
     c.lineWidth = Math.max(1.8, px * 0.72); c.beginPath();
     for (const g of [-1, 1]) LEGS.forEach(([hx, hy, kx, ky, fx, fy, moment], i) => {
       const u = (((p + moment + (g > 0 ? 0.5 : 0)) % 1) + 1) % 1, k = (u - HOLD) / (1 - HOLD), d = (u < HOLD ? lerp(STEP, -STEP, u / HOLD) : lerp(-STEP, STEP, k * k * (3 - 2 * k))) * (1 - still);
@@ -43,15 +44,15 @@ export function drawAntAbove(c: Pen, a: AboveAnt): void {
       c.moveTo(x0, y0 * g); c.lineTo(x1, y1 * g); c.lineTo(x1 + Math.cos(f) * 19, (y1 + Math.sin(f) * 19) * g);
     }
     c.stroke();
-    c.restore();
+    c.globalAlpha = alpha;
   }
-  const onHead = (draw: () => void) => { c.save(); c.translate(12, 0); c.scale(h, h); c.translate(-12, 0); draw(); c.restore(); };
-  const both = (draw: () => void) => { draw(); c.save(); c.scale(1, -1); draw(); c.restore(); };
+  const onHead = (draw: () => void) => { const place = c.getTransform(); c.translate(12, 0); c.scale(h, h); c.translate(-12, 0); draw(); c.setTransform(place); };
+  const both = (draw: () => void) => { draw(); c.scale(1, -1); draw(); c.scale(1, -1); };
   c.lineWidth = px * 1.3; for (const q of BODY) c.stroke(q);
   onHead(() => { c.stroke(HEAD); both(() => c.stroke(JAW)); });
   c.fillStyle = a.color; for (const q of BODY) c.fill(q);
   onHead(() => { both(() => c.fill(JAW)); c.fill(HEAD); });
-  c.save(); c.lineWidth = px * 0.5; c.strokeStyle = a.cut; c.globalAlpha *= 0.55; c.beginPath(); c.moveTo(-10.5, -3); c.lineTo(-10.5, 3); c.moveTo(12, -4); c.lineTo(12, 4); c.stroke(); c.restore();
+  c.lineWidth = px * 0.5; c.strokeStyle = a.cut; c.globalAlpha = alpha * 0.55; c.beginPath(); c.moveTo(-10.5, -3); c.lineTo(-10.5, 3); c.moveTo(12, -4); c.lineTo(12, 4); c.stroke(); c.globalAlpha = alpha;
   if (a.leaf) {
     c.translate(36, 0); c.rotate(-0.42 + Math.sin(p * TAU - 0.6) * 0.06); c.scale(1.05, 0.92);
     c.lineWidth = px * 1.5; c.strokeStyle = a.thread; c.stroke(LEAF); c.fillStyle = a.leaf; c.fill(LEAF);
