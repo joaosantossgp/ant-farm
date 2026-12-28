@@ -5,15 +5,20 @@
 Hoje roda uma tarefa por vez no computador. Esta pesquisa procurou quantas cabem juntas e o que segura esse número. Nada foi medido
 agora: os números vêm dos fabricantes, de relatos de quem mediu, de um estudo e do que este projeto já tinha anotado.
 
-**A resposta curta.** Em um computador com 8 GB, uma tarefa sempre, e uma segunda só quando houver folga. A folga tem quatro partes, e
-a menor delas manda:
+**A resposta curta.** Em um computador com 8 GB, a primeira tarefa começa como hoje: só o limite do plano a segura. Uma segunda, só quando
+houver folga. A folga tem quatro partes, e a menor delas manda:
 
 - **Memória.** É o que aperta primeiro. Este computador, quando foi medido, tinha de 0,7 a 1,5 GB livres. Pela nossa conta, a segunda
-  tarefa pede perto de 1,5 GB livres com a primeira já rodando. Então, em muitos momentos, só cabe uma.
+  tarefa pede perto de 1,8 GB livres com a primeira já rodando. Com a memória daquele dia, só caberia uma. A segunda começaria quando você
+  fechasse outros programas, ou se a medição mostrar que uma tarefa gasta menos do que supomos.
 - **Limite do plano.** Todas as tarefas gastam do mesmo limite. Duas juntas gastam quase duas vezes mais rápido, e não dão mais limite.
 - **Arquivos.** Duas tarefas que mexem nos mesmos arquivos se atrapalham. Só rodam juntas as que não se tocam.
 - **Fila de entrada.** Quando uma tarefa pronta entra, as outras prontas precisam se atualizar e repetir a conferência. Com cinco prontas
   ao mesmo tempo, isso pode dar 15 conferências em vez de 5. Uma fila, em que só a primeira se atualiza e confere, evita a repetição.
+  Com três prontas na fila, a segunda tarefa não começa. A primeira pode começar mesmo assim.
+
+**E uma condição: só uma testa ou instala por vez.** É nessa hora que uma tarefa mais pesa. A outra espera a vez dela. A conta da memória
+só vale com isso, e hoje isso não existe. Até existir, roda uma só.
 
 **O que muda para você.** Quando houver folga, duas tarefas andam ao mesmo tempo, e o app diz por que são duas ou por que é só uma:
 "falta memória", "o limite está perto" ou "as outras mexem nos mesmos arquivos".
@@ -22,7 +27,7 @@ a menor delas manda:
 entrega mais quando sobra limite no fim da semana.
 
 **Quanto custa.** Nenhum dinheiro a mais, se o uso extra pago continuar desligado. Custa trabalho: o programa que faz as tarefas hoje
-recusa uma segunda, e precisa ganhar um lugar para cada uma e a fila de entrada.
+recusa uma segunda, e precisa ganhar um lugar para cada uma, a vez para testar e a fila de entrada.
 
 **O que arrisca.** Se a memória acabar, o computador trava ou fecha programas, com trabalho seu aberto. Há relatos de o programa do Claude
 crescer muito em sessões longas no Windows. Por isso a segunda só começa com folga, e a conta é feita de novo a cada começo.
@@ -36,7 +41,7 @@ levou 20 minutos e a mais lenta 80". Com menos de cinco, só mostra os tempos qu
 
 Quantas tarefas podem rodar ao mesmo tempo no seu computador?
 
-- **Uma, e a segunda quando houver folga**: o app confere memória, limite, arquivos e fila antes de cada começo; em muitos momentos continua sendo só uma
+- **Uma, e a segunda quando houver folga**: o app confere memória, limite, arquivos e fila antes de cada começo, e só uma testa por vez; com a memória que foi medida, continuaria sendo só uma
 - **Sempre uma**: como hoje, sem risco novo e sem obra; se sobra limite no fim da semana, ele continua sobrando
 - **Sempre duas**: mais simples de entender, mas o computador pode travar quando a memória estiver curta
 - **Quantas a conta deixar, sem máximo**: aproveita um computador maior no futuro; hoje daria quase sempre o mesmo que a primeira opção, com mais risco se a conta errar
@@ -48,6 +53,7 @@ Recomendada: Uma, e a segunda quando houver folga. Usa o limite que sobra sem ap
 - Guardar a memória que cada tarefa usou: a conta passa a usar números deste computador, e não de relatos
 - Criar a fila única de entrada: cada tarefa pronta se atualiza e confere uma vez, na sua vez
 - Escolher só tarefas que não mexem nos mesmos arquivos: duas juntas não se atrapalham
+- Testar e instalar uma tarefa por vez: duas nunca pesam juntas na memória, e a segunda só é permitida depois disso
 - Dar um lugar para cada tarefa no programa que faz o trabalho: a segunda pode começar sem esperar a primeira
 - Acertar a conta do limite quando duas rodam juntas: o gasto de uma não é contado também na outra
 - Mostrar o número recomendado e o que o segura: você vê se falta memória, limite ou tarefa livre
@@ -63,41 +69,51 @@ On a laptop with 8 GB of memory and Windows 11, how many tasks should agents wor
 |---|---|---|
 | Always one | What runs today: a driver refuses a start while any other run lives on the computer (`docs/driver.md`) | What is left of the week is lost when one at a time does not use it up |
 | One, and a second with room | Uses that rest when memory, limit, files and the line allow it | A change of the driver, of the standard and of the window; the figures for memory are not measured here yet |
-| Always two | Simple | At the 0.7 to 1.5 GB free that were measured (`docs/decisions.md`), our sum says that two often do not fit |
+| Always two | Simple | At the 0.7 to 1.5 GB free that were measured (`docs/decisions.md`), our sum says that two do not fit |
 | As many as the rule allows | Grows with a larger computer | On 8 GB almost the same as the second option; a wrong figure has no ceiling to stop it |
 
 ## The rule
 
-**In words.** One task may always start, as today. Another one starts only when all four are true at that moment: the memory free now holds it with a reserve; the limit still has
-room for it and for all that already run, each counted as a dear task; it shares no file with one that runs or waits to get in; and fewer than three finished tasks wait
-in the line. Never more than two until real tasks were measured here.
+**In words.** The first task starts as today: only the stop of the driver at the plan limit holds it back, never the memory, the files or the line. Another one starts only when all four are true at that
+moment: the memory free now holds it with a reserve; the limit still has room for it and for all that already run, each counted as a dear task; it shares no file with one that runs or waits to get in; and
+fewer than three finished tasks wait in the line. Never more than two until real tasks were measured here.
+
+**The condition for all of it: only one task on the computer tests or installs at a time**, and the other waits for its turn. Nothing does that today, because there is never a second task (`docs/driver.md`). Until it exists, `N` is 1.
 
 **In one formula**, for the number of tasks at once, `N`:
 
 ```text
-N = max(1, min(2, M, L, D))      and no new start while 3 finished tasks wait in the line
+N = max(1, min(2, M, L, D, W))   only with one task at a time testing or installing; without that, N = 1
 
 M = floor((free - R - B) / S)    memory, with nothing running yet
 L = floor((cap - used) / dear)   the limit: worked out for the 5 hours and for the week, the smaller counts
 D = the most ready tasks that share no file with each other or with a finished one that waits
+W = 1 while 3 finished tasks wait in the line, else 2
 ```
 
-With tasks already running, the same two sums become a question before each start: is `free >= S + B + R`, and is `used + (running + 1) * dear <= cap`? The second is on the careful side, because
-part of what a running task spends is already in `used`. The `max(1, ...)` is for the memory and the files alone: when the limit has no room, the driver refuses also the first one, as today (`docs/driver.md`).
+With tasks already running, the same two sums become a question before each start: is `free - grow >= S + B + R`, and is `used + (running + 1) * dear <= cap`? `grow` is what the running ones may still take: for each, `S` less what
+it holds now, never under zero. Without it, a second task that starts right after the first would count the same free memory twice. The sum of the limit is on the careful side, because part of what a running task spends is
+already in `used`. The `max(1, ...)` keeps the first task free of the memory, the files, the line and the guess of what it will spend. It does not lift the stop of the driver: when `used` is above `cap`, the driver refuses the first one too, as today (`docs/driver.md`).
 
-**For a laptop with 8 GB:** `N` is 1 with 0.7 to 1.5 GB free, and 2 from 2 GB free on before the first task, which is 1.5 GB free with the first one running.
+**For a laptop with 8 GB:** `N` is 1 with the 0.7 to 1.5 GB free that were measured. It is 2 from 2.6 GB free on before the first task, which is 1.8 GB free with the first one running at its full size. So with these figures the second place would
+not have opened on the day of that measure.
 
 | Part | Figure for 8 GB | What it rests on |
 |---|---|---|
 | `free` | 0.7 to 1.5 GB | Measured on the laptop of this project on 2026-12-27; what else was open is not written there (`docs/decisions.md`) |
-| `S`, one task that reads and writes | 0.5 GB | One user measured 270 to 445 MB committed for each of seven sessions on Windows 11 [1]. We took the highest and rounded up for the driver, whose own size nobody measured |
-| `B`, the burst of tests | 0.5 GB, **our guess** | No measure on Windows was found. On Linux the bursts come from tests and installs, and the peak went from 197 MB to 4 GB by task [2]. One place for heavy work, taken in turns, is why it counts once |
+| `S`, one task that reads and writes | 0.8 GB, until it is measured here | The top of 600 to 800 MB of private memory for each idle session, in one report on Windows 11 [6]. Another user measured less, 270 to 445 MB for each of seven sessions, on a newer version [1]. We took the higher one because the driver comes on top, and nobody measured its size |
+| `B`, the burst of tests | 0.5 GB, **our guess** | No measure on Windows was found. On Linux the bursts come from tests and installs, and the peak went from 197 MB to 4 GB by task [2]. It counts once only because of the condition above. Without turns each task needs its own, `M = floor((free - R) / (S + B))`, and two fit only from 3.1 GB free on |
 | `R`, the reserve | 0.5 GB, **our choice** | The reading of the limit takes 257 to 263 MB for 5 seconds, and each `git` 36 MB (`docs/data-sources.md`). The rest is for the person |
 | `cap` | What the driver stops at, 80% in the example of `docs/driver.md` | A choice of the person, not a fact |
-| `dear` | The 75th percentile of the past tasks | `usual_cost` in `ant_farm/records.py`. Under 5 tasks it is not known: then `N` is 1 |
+| `dear`, a share of the limit as `cap` and `used` are | The cost of a dear past task times the share that each unit of cost takes, for each window | The 75th percentile of `usual_cost` times `share_per_cost` of that window, as `fits` does, all in `ant_farm/records.py`. It is not known under 5 merged tasks with a cost, or when `share_per_cost` has no answer because the limit rose too little: then `N` is 1 |
 | 2 at the most, 3 in the line | **Our choices** | They limit the damage while the figures above are not of this computer |
 
-Example with invented figures: 50% used, a stop at 80% and a dear task of 8 points leave room for `floor(30 / 8) = 3`. If 1.2 GB are free, `M` is 0, so one runs, and the window says that memory holds it back.
+Example with invented figures: a dear task costs 16, and each unit of cost takes half a point of the week, so `dear` is 8 points. With 50% used and a stop at 80% there is room for `floor(30 / 8) = 3`. If 1.2 GB are free, `M` is 0, so one runs, and
+the window says that memory holds it back.
+
+**How the turn can work.** One lock for the whole computer, taken by the command that tests or installs and let go when it ends. It is an old idea: on Linux, `sem` makes a command wait until a place is free, with one place by default [23]. Here the
+command of the check in each project would take it (`docs/driver.md`, "One check"), so a program keeps the turn and no AI has to remember it. What an agent starts in another way escapes, unless the driver lets it test and install
+only through that command. This is our proposal, and nothing of it was tried.
 
 **When a second one delivers more.** This is our own arithmetic. Of the tasks that the limit pays until the week renews, `F`, each taking `t` hours, and the `H` hours that the computer will be on until then, `ceil(F * t / H)` at
 once is enough to use it all. With 20 tasks of 1.5 hours and 40 hours, one is enough, and a second only brings the end forward. With 40 tasks it takes two. The window should say it beside `N`.
@@ -207,7 +223,7 @@ A driver already may leave these in the ledger (`docs/driver.md`):
 
 **Still missing:**
 
-- `S` apart from `B`. Writing and testing happen in the same session, so the peak of that stage has both. Until they are apart, use the 75th percentile of `peak_private_mb` as `S + B` for each task, with no shared burst: `M = floor((free - R) / peak)`.
+- `S` apart from `B`. Writing and testing happen in the same session, so the peak of that stage has both. Until they are apart, use the 75th percentile of `peak_private_mb` as `S + B` for each task, with no shared burst: `M = floor((free - R) / peak)`. That is the sum without turns, so it is on the careful side with them.
 - The processor: no field has it.
 - The size of the driver itself, how long a finished task stood in the line, and how often two tasks met in the same file.
 
@@ -215,12 +231,13 @@ With five or more merged tasks that have `peak_private_mb`, the guesses in the t
 
 ## Recommendation
 
-One, and a second when there is room, with the rule above. Memory is what holds it back on this laptop: 0.7 to 1.5 GB free (`docs/decisions.md`) against some 1.5 GB that our sum asks for with one already running.
+One, and a second when there is room, with the rule above. Memory is what holds it back on this laptop: 0.7 to 1.5 GB free (`docs/decisions.md`) against some 1.8 GB that our sum asks for with one already running. So approving the rule changes nothing
+on the first day: the second place opens when more memory is free, or when a measure shows that a task takes less than we assume.
 
-The order matters: measure the memory first, since it needs no change of behaviour. Then the line and the choice by files, which help also with one at a time when finished work waits. Only then the second place. That last one changes the
-standard: `run.lock` names one run, and an older window would misread two, so it takes a new version (`docs/driver.md`).
+The order matters: measure the memory first, since it needs no change of behaviour, and it says whether the rest is worth building. Then the line and the choice by files, which help also with one at a time when finished work waits. Then the turn for
+tests and installs, and only after it the second place. That last one changes the standard: `run.lock` names one run, and an older window would misread two, so it takes a new version (`docs/driver.md`).
 
-**What would change the answer:** a measured peak above 1 GB for a usual task means one at a time on 8 GB; more memory in the laptop moves `M` alone; and a week that one at a time already uses up makes the second place not worth building.
+**What would change the answer:** a second task fits in the 1.5 GB measured only if the peak of a usual one, tests included, is 1 GB or less, and with a higher peak it is one at a time there; more memory in the laptop moves `M` alone; and a week that one at a time already uses up makes the second place not worth building.
 
 **Going back:** set the number to 1. A task that runs ends by itself, and the line and the measures stay useful.
 
@@ -234,7 +251,10 @@ standard: `run.lock` names one run, and an older window would misread two, so it
 
 ## Not proven
 
-- What one task takes on this laptop, in any stage. `S` comes from one user, and `B` is a guess.
+- What one task takes on this laptop, in any stage. `S` is the top of one report [6], on a computer with 32 GB and an older version, of sessions that stood idle. One comment there names up to 860 MB without saying which kind of memory. `B` is a guess.
+- That private memory is the right thing to set against the free one. Part of it can lie in the page file: the report behind `S` saw only 0.1 to 0.3 GB of each session in memory [6]. So `S` may be too careful.
+- That the reserve holds. It is a margin and no wall: nothing stops a task that grows past `S`, or a test that passes `B`, once it started.
+- That every test and install can be made to wait for its turn, also those that an agent starts by itself.
 - That the bursts of tests on Windows are like the ones on Linux. A project with a browser or a heavy build in its tests can pass 0.5 GB by far.
 - What the processor does with two tasks here. The study had 24 cores [2], and a laptop has far fewer.
 - That newer versions of Claude Code no longer grow without end on Windows. The reports are of older ones [6][7], and no page we read says that it was solved.
@@ -266,3 +286,4 @@ standard: `run.lock` names one run, and an older window would misread two, so it
 20. [A summary of the paper of Uber, Keeping master green at scale](https://blog.acolyer.org/2019/04/18/keeping-master-green-at-scale/), 2019-04-18, read 2026-12-28
 21. [Hubbard's Rule of Five](https://rww.quarto.pub/dadm-faq/posts/rule-of-five/index.html), 2023-02-05, read 2026-12-28
 22. [Wikipedia: prediction interval](https://en.wikipedia.org/wiki/Prediction_interval), 2026-12-11, read 2026-12-28
+23. [GNU sem: manual, copy of Debian](https://manpages.debian.org/testing/parallel/sem.1.en.html), 2026-07-01, read 2026-12-28
