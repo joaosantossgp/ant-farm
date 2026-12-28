@@ -5,6 +5,7 @@ beside the built page (`--again` reads them again); the second project, of 5,000
 What is chosen goes to `structure-answer.local.json`, in the root. No network is used."""
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import random
@@ -137,12 +138,16 @@ class Api:
 
 def main(**more) -> None:
     """`more`: of the window, for who looks at it with a script."""
+    # Read before anything opens: a wrong option, or --help, must not put a window on the screen.
+    parser = argparse.ArgumentParser(description="Open the three ways to see how a project is built, to choose one.")
+    parser.add_argument("--answer", type=Path, default=HOME / "structure-answer.local.json", help="where the choice is written")
+    parser.add_argument("--again", action="store_true", help="read the project from git again")
+    answer = parser.parse_args().answer
     import webview
 
     app.PAGE = build("structure.html", BUILT)
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = app.BROWSER
     app.ADDRESS = f"https://{app.HOST}/structure.html"
-    answer = Path(sys.argv[sys.argv.index("--answer") + 1]) if "--answer" in sys.argv else HOME / "structure-answer.local.json"
     then = more.pop("then", None)
     window = webview.create_window("Ant Farm: como o projeto é feito", **{"url": app.ADDRESS, "js_api": Api(answer), "width": 1380, "height": 805, "maximized": not then, "background_color": "#1f1711"} | more)
     window.events.before_show += app.guard
