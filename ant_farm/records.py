@@ -328,8 +328,9 @@ def shorten(text: str, root: str, worktrees: str) -> str:
     """Drops the folder of the project and of its worktrees, the same in every line."""
     if not root:
         return text
-    base, trees = (re.escape(part.replace("\\", "/")).replace("/", r"[\\/]") for part in (root, worktrees))
-    return re.sub(rf"{base}(?:[\\/]{trees}[\\/][^\\/\s\"']+)?[\\/]?", "", text, flags=re.IGNORECASE)
+    base, trees = (re.escape(part.replace("\\", "/").rstrip("/")).replace("/", r"[\\/]") for part in (root, worktrees))
+    # Not a longer name, as demo-two or demo.old for demo; a full stop that ends a sentence is no part of a name.
+    return re.sub(rf"{base}(?!\.?[\w-])(?:[\\/]{trees}[\\/][^\\/\s\"']+)?[\\/]?", "", text, flags=re.IGNORECASE)
 
 
 def _question(asked: object) -> dict | None:
