@@ -83,10 +83,10 @@ class Api:
         self._put_in_order()
         for project in self._projects:
             project.look_at_github()
+        found = land.every(self._projects, datetime.now().astimezone(), self._usage.last)
         if self._asks and not self._replay:
-            self._usage.look()  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
-        return _stamped({"error": None} | land.every(self._projects, datetime.now().astimezone(), self._usage.last)
-                        | {"usage": self._usage.state()}, asked)
+            self._usage.look(found["limit"])  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
+        return _stamped({"error": None} | found | {"usage": self._usage.state()}, asked)
 
     def tasks(self, asked: dict) -> dict:
         """Every task of `project` in its group. Asking reads GitHub again when the list is old, so the page asks only while

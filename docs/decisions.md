@@ -238,6 +238,8 @@ a hidden window does not say that it was minimized.
   10 to 20 ms, with that program started again and again. It starts in a folder without git, or it would start `git` too.
   Asked on 2026-12-28 whether the app may pass 400 MB for it, the owner answered that tasks may run side by side because
   there is plenty of memory. It was taken as a yes, told to them as such, and written in hard rule 5.
+- **While a driver writes how much is used, that program is not opened** (2026-12-28, #147): the memory is needed then, to start tasks.
+  The price: a run does not say when the limit renews, so after a renewal that hour can be missing for a while. "Ler agora" brings it.
 - **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
 - **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
 - **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.
