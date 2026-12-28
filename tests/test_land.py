@@ -299,6 +299,15 @@ class Land(Demo):
                 self.project.github["issues"][issue]["open"] = False
             self.assertEqual(failed(), [2])
 
+    def test_the_dead_lock_of_a_closed_task_is_said_beside_a_run_that_is_alive(self):
+        self.save(7)
+        self.lock(1, 7)
+        self.lock(os.getpid(), 9, "run-2.lock")
+        self.github(labels={7: ["size:s"]})
+        self.assertEqual(self.several(), ("running", [9], None))  # its saved run tells it
+        self.project.github["issues"][7]["open"] = False
+        self.assertEqual(self.several(), ("running", [9], "A run ended without cleaning up. Process 1 of issue #7 is gone, and its lock is still there."))
+
     def test_what_cannot_be_read_is_said(self):
         self.ledger(self.delivery(1, NOW), "{broken")
         (self.records / "runs/9").mkdir()

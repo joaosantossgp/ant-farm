@@ -121,8 +121,9 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     active, state = _active(locks), _state(locks)
     if _one_unread(locks):
         problems.append(". ".join(ONE_UNREAD))
-    if len(locks) > 1:  # `driver` says it of one alone, and a task with a saved run is told by that run
-        problems += [". ".join(_died(lock)) for lock in locks if lock["state"] == "dead" and lock["issue"] not in {run["issue"] for run in kept}]
+    if len(locks) > 1:  # `driver` says it of one alone, and a task with a saved run is told by that run, unless it is closed
+        told = {run["issue"] for run in kept if not _closed(run, gh)}
+        problems += [". ".join(_died(lock)) for lock in locks if lock["state"] == "dead" and lock["issue"] not in told]
     found = {
         "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in active],
         "waits": _waiting(project, kept, gh, active),
