@@ -1,5 +1,5 @@
 """How much of the plan is used, as the AI itself says it: one local command of Claude Code, while the window
-is open and seen, or when the person asks.
+is open and seen and no driver just wrote it, or when the person asks.
 
 `/usage` is answered by the command and not by a model: it takes no turn and spends nothing. It uses the login Claude Code
 already has, which nothing here reads. See `SDKUsageReport` at code.claude.com/docs/en/agent-sdk/typescript.
@@ -15,13 +15,14 @@ import threading
 import time
 from datetime import datetime
 
-from ant_farm import failures, kept, shared
+from ant_farm import failures, kept, records, shared
 from ant_farm.github import run
 
 ASKED = ("-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode", "--tools", "", "--no-session-persistence")
 KINDS = {"session": "five_hour", "weekly_all": "seven_day"}
 ANSWERS_S = 60  # it takes 4 to 10 s
 EVERY_S = 10 * 60
+AGAIN_S = 60  # while a driver says it: how often the answer that another window got is looked for
 OLD_S = 5 * 60  # a window that opens asks when the last answer is older than this
 # Never CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: with it the program does not fetch the figures, and only repeats those of a minute ago.
 QUIET = {"DISABLE_AUTOUPDATER": "1"}
@@ -36,10 +37,33 @@ class Usage:
         self._due = float("-inf")
         self._opened = True  # nothing was looked at since the window opened
 
-    def look(self) -> None:
-        """Ask again when it is time. Called while the person sees the window."""
-        if time.monotonic() >= self._due:
+    def look(self, limit: dict) -> None:
+        """Ask again when it is time, unless a driver just said it. Called while the person sees the window. `limit`: as `land.every` has it."""
+        if time.monotonic() < self._due:
+            return
+        if self._told(limit):
+            self._due = time.monotonic() + AGAIN_S
+            self._take(_reading(_kept()))
+        else:
             self.ask(clicked=False)
+
+    def _told(self, limit: dict) -> bool:
+        """Whether a driver wrote how much of every window is used, after the last answer and in the last EVERY_S."""
+        now, last = datetime.now().astimezone(), self.last
+        if not last:
+            return False  # nobody said yet when a window renews
+        for window, read in limit.items():
+            if not read or read["over"] or read["at"] <= last["at"] or not 0 <= (now - read["at"]).total_seconds() < EVERY_S:
+                return False
+            since = last["windows"].get(window, {}).get("resets") or last["at"]
+            if now >= since + records.WINDOWS[window]:
+                return False  # it may have renewed again since, during that run, and only an answer says when
+        return True
+
+    def _take(self, last: dict | None) -> None:
+        """Keep what `usage.json` holds when it is newer: another window may have asked."""
+        if last and (not self.last or last["at"] > self.last["at"]):
+            self.last, self.failed = last, None
 
     def ask(self, clicked: bool = True) -> None:
         """Ask again, in the background."""
@@ -53,8 +77,7 @@ class Usage:
         with kept.alone():
             found = _kept()
             asked, last = found.get("asked"), _reading(found)
-            if last and (not self.last or last["at"] > self.last["at"]):
-                self.last, self.failed = last, None
+            self._take(last)
             opened, self._opened = self._opened, False
             answered = bool(last) and (asked is None or last["at"] >= asked)
             since = last["at"] if answered else asked

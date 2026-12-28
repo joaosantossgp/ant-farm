@@ -356,16 +356,20 @@ The app starts Claude's own program with `/usage` and nothing else, without tool
 4 to 10 seconds, calls no model and spends nothing of the plan; its `num_turns` and cost were 0 in each measure.
 
 **It asks by itself while the window is open and seen**, and at once by "Ler agora": when the window opens, if the last answer is older
-than 5 minutes, and then every 10. A minimized window, a replay and the tests never do. All the windows of this computer share one
+than 5 minutes, and then every 10. **It does not ask while a driver says it:** a reading of both limits in the ledger or the log of a run, newer than
+the last answer and less than 10 minutes old, counts as one. The renewal on screen is still that of the last answer, and is "renovação não
+lida" once that passed; one more whole window after it, or after the last answer when that gave no renewal, the program is asked all the same,
+and so it is before its first answer. Meanwhile an answer that another window got is taken within about a minute. A minimized window, a replay and the tests never do. All the windows of this computer share one
 answer and one turn, so two never ask at once, and after a failure nobody asks by itself for 10 minutes. That program
-takes 257 to 263 MB reserved (some 180 in use) for about 5 seconds each time, outside the window. **Never give it
+takes 257 to 263 MB reserved (some 180 in use) for about 5 seconds each time, outside the window. Peak of the window and all it starts, reserved,
+measured on 2026-12-28 with real projects on a laptop with 1 GB free: 550 MB with that program, 312 MB without it. **Never give it
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`:** it saves 25 MB, but then the program does not fetch the figures, and answers without them or
 with those of a minute ago. The format is documented as experimental, so an answer that is not understood is said as a failure, and the last
 reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewals and time, nothing else.
 
 | On screen | When it is not known |
 |---|---|
-| Share of the 5 hours and of the week | The newest of this and of the runs is shown, with its age from 15 minutes on. One whose window renewed since is "não lido", never the share of now |
+| Share of the 5 hours and of the week | The newest of this and of the runs is shown, by the hour of each, with its age from 15 minutes on, and always in the panel. What a run that began before the last known renewal says does not count. One whose window renewed since is "não lido", never the share of now |
 | When each renews | Only this reading has it: "renovação não lida" without it |
 | What each project used | The estimate above. The rest of the week is "Fora destes projetos", or only "O resto" while the share of a project is not known |
 

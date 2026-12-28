@@ -192,8 +192,10 @@ def limit(all_rows: list[dict], all_logs: list[list[tuple[datetime, dict]]], now
     `all_rows`: an issue is one key in all of them."""
     tasks = len(records.task_costs(all_rows))
     own = said["windows"] if said else {}
-    logs = [*all_logs, [(said["at"], {window: one["share"] for window, one in own.items()})]] if said else all_logs
-    found = records.quota(all_rows, logs, now)
+    logs = [*all_logs, [(said["at"], {window: one["share"] for window, one in own.items()}, now)]] if said else all_logs  # `now`: it is of no run
+    renewed = {window: resets if resets <= now else resets - length for window, length in records.WINDOWS.items()
+               if (resets := own.get(window, {}).get("resets"))}
+    found = records.quota(all_rows, logs, now, renewed)
     for window, reading in found.items():
         if reading:
             resets = own.get(window, {}).get("resets")
