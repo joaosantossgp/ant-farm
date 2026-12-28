@@ -295,6 +295,11 @@ class Land(Demo):
         after = land.every([ação, blog], NOW + timedelta(hours=6))["limit"]["five_hour"]
         self.assertEqual((after["over"], after["fits"]), (True, None))  # that window ended: what is left now is not known
 
+    def test_a_project_never_used_more_than_all(self) -> None:
+        for share, all_used, says in ((0.6, 0.05, None), (0.21, 0.2, 0.2), (0.1, 0.2, 0.1), (None, 0.2, None)):
+            self.assertEqual(land._within(share, {"share": all_used}), says)
+        self.assertIsNone(land._within(0.1, None))
+
     def test_no_share_of_a_week_that_turned_after_the_reading(self):
         self.ledger(self.delivery(1, NOW, usage={"cost_usd": 10}, quota_before={"seven_day": 0.4}, quota_after={"seven_day": 0.5}))
         share = lambda now: land.every([self.project], now)["projects"][0]["spent"]["week_share"]  # noqa: E731

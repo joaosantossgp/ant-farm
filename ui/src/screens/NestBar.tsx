@@ -35,10 +35,11 @@ function Item({ icon, title, beside, note, onOpen }: { icon: IconName; title: st
 type OnTask = (issue: number) => void;
 function Queue({ land, board, onTask }: { land: Land; board: Board | null; onTask: OnTask }) {
   if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty></Panel>;
-  const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null);
+  const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null), alone = land.driver === "none";
   return (
-    <Panel title="Fila" beside={can.length ? `${can.length} ${can.length === 1 ? "pode" : "podem"} começar` : ""}>
-      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place ? "" : "é a próxima"} onOpen={() => onTask(task.issue)} />)}
+    <Panel title="Fila" beside={can.length ? `${can.length} ${alone ? (can.length === 1 ? "anotada" : "anotadas") : `${can.length === 1 ? "pode" : "podem"} começar`}` : ""}>
+      {alone && can.length ? <p className="mb-[0.4rem] text-note text-soft">Aqui ninguém começa tarefas sozinho ainda</p> : null}
+      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place || alone ? "" : "é a próxima"} onOpen={() => onTask(task.issue)} />)}
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
       {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
@@ -62,7 +63,7 @@ const percent = (share: number) => (share > 0 && share < 0.01 ? "menos de 1%" : 
 function Room({ fit }: { fit: Fit }) {
   if (!fit.fits) return <p className="text-soft">Ainda não dá para dizer quantas tarefas cabem</p>;
   const [few, many] = fit.fits;
-  return <p>{many === 0 ? "Não cabe mais nenhuma tarefa" : few === many ? `Cabem cerca de ${few} tarefas` : `Cabem de ${few} a ${many} tarefas`}<span className="block text-note text-soft">pela conta de {fit.tasks} passadas, de todos os projetos</span></p>;
+  return <p>{many === 0 ? "Não cabe mais nenhuma tarefa" : few === many ? (few === 1 ? "Cabe cerca de 1 tarefa" : `Cabem cerca de ${few} tarefas`) : `Cabem de ${few} a ${many} tarefas`}<span className="block text-note text-soft">pela conta de {fit.tasks} {fit.tasks === 1 ? "passada" : "passadas"}, de todos os projetos</span></p>;
 }
 function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: Date }) {
   const { five_hour: short, seven_day: week } = limit, own = land.spent.week_share;

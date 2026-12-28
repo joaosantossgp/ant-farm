@@ -140,7 +140,7 @@ export function Home() {
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
-  const hint = !used && !open && !here, raised = hint && size < 98 * look.letter; // no room beside the legend
+  const hint = !used && !open && !here, tight = hint && size < 98 * look.letter, raised = hint && size < 67 * look.letter; // no room beside the legend, nor beside the buttons
   const margins = {
     land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
     nest: { left: 0, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
@@ -219,7 +219,7 @@ export function Home() {
           </>
         ) : places.length ? (
           <>
-            {open === "list" ? null : (
+            {open === "list" || tight ? null : (
               <p aria-hidden="true" className="pointer-events-none absolute bottom-[12px] left-screen z-10 flex h-[max(32px,2.7rem)] items-center gap-[1.3rem] rounded-control bg-cave px-[0.9rem] text-soft *:flex *:items-center *:gap-[0.5rem]">
                 {close ? <><span><Icon name="ant" />rodando</span><span><Icon name="leaf" />na fila</span><span><i className="h-[8px] w-[8px] rounded-full bg-soft" />entregas de cada dia</span></>
                   : <><span><i className="h-[6px] w-[7px] rounded-[50%] bg-hot" /><i className="h-[9px] w-[12px] rounded-[50%] bg-hot" /><i className="h-[14px] w-[18px] rounded-[50%] bg-hot" />mais tarefas rodando, maior</span><span><i className="h-[10px] w-[13px] rounded-[50%] bg-need" />espera você</span></>}

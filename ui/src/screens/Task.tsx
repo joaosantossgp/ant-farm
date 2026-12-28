@@ -10,12 +10,19 @@ import { agoOf, aiOf, minutesOf, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
+const MINUTE_MS = 60_000;
+/** The page of GitHub that the person went to, and of which project: what was done there shows when the window is back. */
+let visit: { project: number; at: number } | null = null;
+window.addEventListener("focus", () => {
+  if (visit && Date.now() - visit.at < 30 * MINUTE_MS) void callBridge("refresh", { project: visit.project }).catch(() => {}); // what GitHub does not answer, the header says
+});
+
 /** Opens a page of GitHub in the person's browser, by Python: the window never leaves its own page. */
-function OpenOnGitHub({ path }: { path: string }) {
+function OpenOnGitHub({ project, path }: { project: number; path: string }) {
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <>
-      <OutlineButton icon="arrow-right" className="border-hot! text-hot" onClick={() => void callBridge("open_link", { url: `https://github.com/${path}` }).then(() => setFailed(null), (error) => setFailed(String(error)))}>Abrir no GitHub</OutlineButton>
+      <OutlineButton icon="arrow-right" className="border-hot! text-hot" onClick={() => void callBridge("open_link", { url: `https://github.com/${path}` }).then(() => { visit = { project, at: Date.now() }; setFailed(null); }, (error) => setFailed(String(error)))}>Abrir no GitHub</OutlineButton>
       {failed ? <p role="alert" className="wrap-anywhere text-note text-bad">O navegador não abriu: {failed}</p> : null}
     </>
   );
@@ -114,14 +121,14 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
       </header>
       <div className={`scroll-thin grid content-start gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[60%] shrink-0" : "min-h-0"}`}>
         {wait ? <Asked land={land} board={board} issue={issue} /> : null}
-        {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Said>{failure.why}</Said><p className="text-soft">O executor tenta de novo sozinho.</p></> : null}
+        {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Said>{whyOf(failure.why)}</Said><p className="text-soft">{land.driver === "running" ? "O executor tenta de novo sozinho." : "Volta quando o executor for aberto de novo."}</p></> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
-        {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{whyOf(queued.why)}</Said></> : <p className="text-soft">Na fila, espera a vez.</p> : null}
+        {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{whyOf(queued.why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : "Na fila, espera a vez."}</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
         <div className="grid justify-items-start gap-[0.5rem]">
-          <OpenOnGitHub path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
+          <OpenOnGitHub project={land.index} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
           {wait ? <p className="text-note text-soft">A resposta é dada lá.</p> : null}
         </div>
         {children}

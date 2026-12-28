@@ -77,6 +77,7 @@ const REASONS: [RegExp, string][] = [
   [/^already started by someone: work folder (.+)$/s, "Alguém já começou, na pasta $1"],
   [/^at stage (\d+): no reason was saved$/, "Na etapa $1, sem motivo guardado"],
   [/^at stage (\d+): (.+)$/s, "Na etapa $1: $2"],
+  [/^its process is gone$/, "O executor parou no meio dela"],
   [/^\?$/, "O GitHub não foi lido, e só ele diz"],
 ];
 /** What cannot be taken apart stays as it came. */

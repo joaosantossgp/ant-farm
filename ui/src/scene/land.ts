@@ -115,8 +115,9 @@ export class Land implements LandView {
     if (this.#lit !== null && had.has(this.#lit)) this.pick(null);
     if (walks) this.#walk = 0;
     const at = [...places.values()], xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
-    // the largest card of the page (ProjectCard.tsx), with a question in it; only the frame of few projects depends on it
-    Object.assign(this.camera, { mouths: at.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, LAND.width, LAND.height], count: at.length, card: { width: Math.min(268, look.letter * 18.6), height: look.letter * 16.5 } });
+    // the card of the page (ProjectCard.tsx) at its tallest; in two rows as it mostly is, and one that is taller stays closed.
+    // Only the frame of few projects depends on it
+    Object.assign(this.camera, { mouths: at.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : [0, 0, LAND.width, LAND.height], count: at.length, card: { width: Math.min(268, look.letter * 18.6), height: look.letter * (at.length > 3 ? 16.5 : 19.5) } });
     if (first) this.camera.jump(this.camera.whole());
     else if (whole || this.camera.isTooFar) this.camera.fly(this.camera.whole(), 600);
     if (again) this.again();

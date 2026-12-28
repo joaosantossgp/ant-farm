@@ -27,7 +27,18 @@ def every(projects: list[Project], now: datetime) -> dict:
     left = limit(rows, logs, now)
     # The window turned after the last reading: nobody knows how much of the new one is used, by all or by one project.
     rates = {window: None if left[window] and left[window]["over"] else records.share_per_cost(rows, window) for window in records.WINDOWS}
-    return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)], "limit": left}
+    found = [land(project, index, now, rates) for index, project in enumerate(projects)]
+    for one in found:
+        one["spent"]["week_share"] = _within(one["spent"]["week_share"], left["seven_day"])
+    return {"projects": found, "limit": left}
+
+
+def _within(share: float | None, read: dict | None) -> float | None:
+    """The share of one project, never above what all used. Far above it, the limit was renewed inside the 7 days that
+    were added up, and nobody knows how much came after."""
+    if share is None or read is None or share > read["share"] * 1.25:
+        return None
+    return min(share, read["share"])
 
 
 def land(project: Project, index: int, now: datetime, rates: dict[str, float | None]) -> dict:

@@ -152,9 +152,10 @@ The land and the nest are drawn on two canvases by plain TypeScript, with no lib
 
 - **Seats grow from the middle.** The trial had 40 places set by hand. Here they come from a sum with a fixed
   start, so any number fits and one more project moves none of the others.
-- **Few projects fill the window.** Up to six sit in two rows of their own and are seen from so near that every card is
-  open, from 1366 by 720 on. The price: going from six to seven moves everybody once, but the first three stars. When
-  the cards do not fit (a smaller window, larger letters), all of the names are shown instead, from farther away.
+- **Few projects fill the window.** Up to six are seen from so near that every card is open: up to three in one row,
+  whatever stars they have, and more in two rows, which need a window about 770 points high. When the cards do not fit
+  (a smaller window, larger letters), all of the names are shown instead, from farther away. The price: going from six to
+  seven moves everybody once, but the first three stars, and going from three to four moves who has no star.
 - **An unknown AI has a color of its own, neutral.** The trial gave it the color of Claude, which said something false.
 - **Tests in TypeScript run in Node itself**, which reads the types away (22.18 or newer). No new tool.
 

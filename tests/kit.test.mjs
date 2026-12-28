@@ -90,6 +90,7 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("blocked by #42, #43"), "Espera as tarefas #42, #43");
   assert.equal(whyOf("at stage 4: Two repairs were not enough.\nSee #7."), "Na etapa 4: Two repairs were not enough.\nSee #7.");
   assert.equal(whyOf("needs one ships:* label, has 0"), "Precisa de uma etiqueta ships:* e tem 0");
+  assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
   assert.equal(whyOf("the disk is full"), "the disk is full");
 });
 
