@@ -241,7 +241,7 @@ test("the ideas of a project: what became of each, and what was written stays wh
 
 test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
   const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none })));
-  const asks = wait({ kind: "question", question: { text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null } }), lost = land(2, { problem: "x" });
+  const asks = wait({ kind: "question", questions: [{ text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null }] }), lost = land(2, { problem: "x" });
   assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você cerca de 4 min Blue or red? há 5 h P1 Parou: Paint sem data P0 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
   assert.equal(panel(land(0)), "O que espera você Nada espera você agora");
   assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");

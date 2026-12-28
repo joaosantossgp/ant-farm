@@ -6,14 +6,14 @@ type Wait = Land["waits"][number];
 export type Waiting = { land: Land; wait: Wait; minutes: number };
 
 /** What can be settled with a click first, then what is ready and waits for a yes, what stopped, and the rest. */
-const rankOf = ({ kind, question }: Wait) => (question?.options.length ? 0 : kind === "green" ? 1 : kind === "stopped" ? 2 : 3);
+const rankOf = ({ kind, questions }: Wait) => (questions.length && questions.every(({ options }) => options.length) ? 0 : kind === "green" ? 1 : kind === "stopped" ? 2 : 3);
 
 const WORDS_A_MINUTE = 180, LEAST = 0.5;
 /** Of what has no question to count the words of. shortcut: chosen by hand, until how long an answer takes is measured. */
 const FIXED: Record<Wait["kind"], number> = { question: 2, green: 2, stopped: 3, label: 2 };
-function minutesFor({ kind, question }: Wait): number {
-  if (!question) return FIXED[kind];
-  const text = [question.text, ...question.options.flatMap(({ name, meaning }) => [name, meaning])].join(" ");
+function minutesFor({ kind, questions }: Wait): number {
+  if (!questions.length) return FIXED[kind];
+  const text = questions.flatMap(({ text, options }) => [text, ...options.flatMap(({ name, meaning }) => [name, meaning])]).join(" ");
   return Math.max(LEAST, (text.match(/\S+/g)?.length ?? 0) / WORDS_A_MINUTE);
 }
 

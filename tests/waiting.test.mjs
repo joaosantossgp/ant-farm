@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { aboutOf, unknownOf, waitingOf } from "../ui/src/lib/waiting.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
-const wait = (issue, kind, since = null, question = null) => ({ issue, title: null, kind, since, question });
+const wait = (issue, kind, since = null, ...questions) => ({ issue, title: null, kind, since, questions });
 const ask = (words, options = [{ name: "Sim", meaning: "" }, { name: "Outra", meaning: "" }]) => ({ text: Array(words).fill("palavra").join(" "), options, recommended: null, why: null });
 const land = (index, waits, more) => ({ index, waits, problem: null, driver: "idle", cut: [], github: { at: "2030-01-08T10:00:00Z", failed: null }, ...more });
 const order = (...lands) => waitingOf(lands).map((one) => one.wait.issue);
@@ -15,7 +15,7 @@ const minutes = (...waits) => waitingOf([land(0, waits)]).map((one) => one.minut
 test("a question with options, then what is ready, what stopped, and the rest, of all the projects", () => {
   const [a, b] = [land(0, [wait(1, "label"), wait(2, "stopped"), wait(3, "question", null, ask(5))]), land(1, [wait(4, "question", null, ask(5, [])), wait(5, "green"), wait(6, "question")])];
   assert.deepEqual(order(a, b), [3, 5, 2, 1, 4, 6]);
-  assert.deepEqual(waitingOf(EXAMPLE).map((one) => `${one.land.name} ${one.wait.issue}`), ["Loja 38", "Receitas 98", "Agenda 21", "Mapa 9", "Agenda 24", "Jogo 2"]);
+  assert.deepEqual(waitingOf(EXAMPLE).map((one) => `${one.land.name} ${one.wait.issue}`), ["Agenda 24", "Loja 38", "Receitas 98", "Agenda 21", "Mapa 9", "Jogo 2"]);
 });
 
 test("in each kind the one that waits longest is first, by the instant and not by its letters, and an unknown one last", () => {
@@ -28,6 +28,11 @@ test("a question takes the time to read it and its options, never under half a m
   assert.deepEqual(minutes(wait(1, "question", null, ask(170, [{ name: "Azul claro", meaning: "Igual ao resto  da loja,\nsem mudar nada" }]))), [1]);
   assert.deepEqual(minutes(wait(1, "question", null, ask(3)), wait(2, "question", null, { ...ask(0, []), text: "" })), [0.5, 0.5]);
   assert.deepEqual(minutes(wait(1, "green"), wait(2, "stopped"), wait(3, "label"), wait(4, "question")), [2, 3, 2, 2]);
+});
+
+test("several questions of a task are read together, and a click settles them only when each has options", () => {
+  assert.deepEqual(minutes(wait(1, "question", null, ask(178), ask(178), ask(178)), wait(2, "question", null, ask(3), ask(3))), [3, 0.5]);
+  assert.deepEqual(order(land(0, [wait(1, "question", null, ask(5), ask(5, [])), wait(2, "green"), wait(3, "question", null, ask(5), ask(5))])), [3, 2, 1]);
 });
 
 test("the sum is about, rounded up only once, and nothing is said of nothing", () => {
