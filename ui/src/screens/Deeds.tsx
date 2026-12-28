@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttri
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusKept } from "@/components/useFocusBack";
-import { actOf, follow, isOpen, lastOfTask, limitedOf, oneClick, type Mine } from "@/lib/acts";
+import { actOf, follow, isOpen, lastOfTask, limitedOf, oneClick, type Mine, type Told } from "@/lib/acts";
 import type { Act, Deed, Land } from "@/lib/bridge";
 import { agoOf, type stateOfTask } from "@/lib/projects";
 
@@ -70,6 +70,25 @@ type Props = {
   children: ReactNode;
 };
 
+/** What became of an act, in one line. */
+function Came({ act, told, now }: { act: Act; told: Told; now: Date }) {
+  return (
+    <div className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
+      <Icon name={told.tone === "bad" ? "alert" : isOpen(act) ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
+      <div className="min-w-0 wrap-anywhere">
+        <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
+        {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** How a task ended, when the last click on it was refused for that: the same refusal takes the task, and its `Deeds`, off the screen. */
+export function Ended({ land, lands, issue, acts, now }: Pick<Props, "land" | "lands" | "issue" | "acts" | "now">) {
+  const { mine, over } = useKept(idOf(land, issue)), last = mine && follow({ ...mine, moment: null }, acts, ""), act = lastOfTask(acts, land.index, issue, last?.act ?? null, over);
+  return act?.state === "refused" && ["merged", "not_open", "pr_closed"].includes(act.why.code) ? <Came act={act} told={actOf(act, lands, land.index)} now={now} /> : null;
+}
+
 /** What the person can do with a task, and what became of the last thing they did. Only a click does any of it. */
 export function Deeds({ land, lands, issue, state, wait, ready, shown, first, acts, unread, writing: { draft, write }, now, onAct, children }: Props) {
   const [asks, setAsks] = useState(false), id = idOf(land, issue), { busy, failed, over, ...before } = useKept(id), holder = useRef<HTMLDivElement>(null);
@@ -107,15 +126,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
   const off = busy !== null, starts = !open && land.can_start && (state === "failed" || state === "queued" && ready || wait?.kind === "stopped" && !text), limited = starts ? limitedOf(land, now) : null;
   return (
     <div ref={holder} tabIndex={-1} className="flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] outline-none!">
-      {told && act ? (
-        <div className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
-          <Icon name={told.tone === "bad" ? "alert" : open ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
-          <div className="min-w-0 wrap-anywhere">
-            <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
-            {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
-          </div>
-        </div>
-      ) : null}
+      {told && act ? <Came act={act} told={told} now={now} /> : null}
       {failed?.moment === moment ? <p role="alert" title={failed.why} className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Não deu para pedir</p> : null}
       {unread ? <p title={unread} className="flex items-start gap-[0.5rem] text-note text-bad"><Icon name="alert" className="shrink-0" />O que você já pediu não pôde ser lido</p> : null}
       {writes && older ? <p role="status" className="flex items-start gap-[0.5rem] text-bad"><Icon name="alert" className="mt-[0.05em] shrink-0" />{wait.question ? "A pergunta agora é outra. Confira o que você escreveu" : "Mudou desde que você começou a escrever. Confira"}</p> : null}

@@ -102,10 +102,11 @@ class GitHub:
         issue = self.issues.get(int(re.search(r"issue\(number: (\d+)\)", query)[1]))
         if not issue:
             raise RuntimeError("gh exited with 1: gh: Could not resolve to an Issue with the number of 9.")
-        found = {"issue": issue | {
+        found = {"nameWithOwner": "Demo/demo", "issue": issue | {  # the config writes it in small letters, and GitHub takes both
             "labels": {"nodes": [{"name": name} for name in issue["labels"]]},
             "blockedBy": {"nodes": [{"number": other, "state": "OPEN"} for other in issue["blocked"]]},
-            "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]}}}
+            "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]},
+            "closers": {"nodes": [{"state": state, "repository": {"nameWithOwner": repo}} for state, repo in issue.get("closers", ())]}}}
         if pr := re.search(r"pullRequest\(number: (\d+)\)", query):
             pr = self.prs[int(pr[1])]
             found["pr"] = pr | {"commits": {"nodes": [{"commit": {
@@ -331,7 +332,7 @@ class Start(Acts):
         """Start a task in another process, which ends right after, and what the driver says once that one is gone."""
         script = ("import re, sys; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
                   f"{before}\n"
-                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None}\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None, 'pr': None}\n"
                   "with mock.patch.object(github, 'look', return_value=facts):\n"
                   f"    print(window.Api(Path(sys.argv[1])).act({{'project': 0, 'issue': 1, 'kind': 'start'}})['state'])\n{after}\n")
         ended = subprocess.run([sys.executable, "-W", "ignore", "-c", script, str(self.config)], cwd=ROOT, timeout=30, capture_output=True, text=True,
@@ -635,13 +636,38 @@ class LetIn(Acts):
         self.save(2, stopped="a doubt")
         self.assertEqual((self.act("let_in", 2, pr=102, commit=HEAD), self.act("let_in", 3, pr=102, commit=HEAD)), (("refused", "not_held"),) * 2)
         self.assertEqual(self.let_in(pr=102), ("refused", "changed"))
-        for pr, why in (({"headRefOid": OTHER}, "changed"), ({"state": "MERGED"}, "pr_closed"), ({"checks": "PENDING"}, "not_green"),
+        for pr, why in (({"headRefOid": OTHER}, "changed"), ({"state": "MERGED"}, "merged"), ({"state": "CLOSED"}, "pr_closed"), ({"checks": "PENDING"}, "not_green"),
                         ({"checks": "FAILURE"}, "not_green"), ({"checks": None}, "not_green")):
             self.gh.pr(101, **pr)
             with self.subTest(pr):
                 self.assertEqual(self.let_in(), ("refused", why))
         self.assertEqual(self.last["why"]["checks"], "none")
         self.assertEqual((self.asked, self.opened()), ([], []))
+
+    def test_a_closed_task_says_how_it_ended_and_github_is_read_again(self):
+        look = Project.look_at_github  # the stand-in of `setUp`
+        for pr, closer, why in (("MERGED", ("MERGED", "Demo/demo"), "merged"), ("CLOSED", ("CLOSED", "Demo/demo"), "not_open"),
+                                ("CLOSED", ("MERGED", "Demo/demo"), "merged"), ("CLOSED", ("MERGED", "other/other"), "not_open")):
+            self.gh.issue(1, "mine", "size:s", state="CLOSED", closers=[closer])
+            self.gh.pr(101, state=pr)
+            look.reset_mock()
+            with self.subTest(pr=pr, closer=closer):
+                self.assertEqual(self.let_in(), ("refused", why))
+                look.assert_called_once_with(now=True)
+        look.reset_mock()
+        self.gh.broken.add("graphql")
+        self.assertEqual(self.let_in(), ("refused", "github"))
+        look.assert_not_called()
+        self.assertEqual((self.asked, self.opened()), ([], []))
+
+    def test_what_went_in_elsewhere_while_it_waited_in_the_line_is_said(self):
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.let_in(), ("sent", "in_line"))
+        self.gh.pr(101, state="MERGED")
+        (self.records / "run.lock").unlink()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), self.opened()), ([("let_in", 1, "refused", "merged")], []))
+        Project.look_at_github.assert_called_once_with(now=True)
 
     def test_without_checks_on_github_only_when_the_config_says_so(self):
         self.api._projects[0].config["ci"] = False
@@ -906,7 +932,7 @@ class Answer(Acts):
 
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
         script = ("import sys, threading, time; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
-                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None}\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
                   "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {}, lambda *_, **__: time.sleep(0.5) or ''\n"
                   "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
                   "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); time.sleep(0.3)")

@@ -330,7 +330,7 @@ class Project:
         label = self.config["labels"]["waits"]
         found = []
         for run in kept:
-            if not _waits(run) or _released(run, gh, label):
+            if not _waits(run) or _released(run, gh, label) or _closed(run, gh):
                 continue
             why = run["stopped"] or "no reason was saved"
             pr = gh["prs"].get(run["pr"], {}) if gh and run["held"] else {}
@@ -338,7 +338,7 @@ class Project:
                           "kind": "green" if run["held"] else "stopped",
                           "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None, "outsider": None,
                           "change": {key: pr[key] for key in ("title", "body")} if pr.get("isCrossRepository") is False else None})
-        seen = {item["issue"] for item in found} | {active}
+        seen = {item["issue"] for item in found} | {active} | {run["issue"] for run in kept if _closed(run, gh)}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
                          "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"], "outsider": issue["outsider"],
                          "change": None}
@@ -383,7 +383,7 @@ class Project:
             return "waits for you" if _waits(run) else "?"
         if (state := gh["prs"].get(run["pr"], {}).get("state", "OPEN")) != "OPEN":
             return f"its pull request is {state.lower()}"
-        if _waits(run) and not _released(run, gh, self.config["labels"]["waits"]):
+        if _waits(run) and not _released(run, gh, self.config["labels"]["waits"]) and not _closed(run, gh):
             return "waits for you"
         return self._refusal(issue, gh, None)
 
@@ -473,6 +473,12 @@ def _released(run: dict, gh: dict | None, label: str) -> bool:
     """The label was set and is gone: the owner said go."""
     issue = gh and gh["issues"].get(run["issue"])
     return bool(issue and run["owner_asked"] and label not in issue["labels"])
+
+
+def _closed(run: dict, gh: dict | None) -> bool:
+    """GitHub says that its task is closed, or the pull request that waits for the yes: the driver only did not end the run yet."""
+    issue = gh and gh["issues"].get(run["issue"])
+    return bool(issue and not issue["open"] or gh and run["held"] and gh["prs"].get(run["pr"], {}).get("state", "OPEN") != "OPEN")
 
 
 def _published(pr: dict | None, gh: dict | None) -> dict:

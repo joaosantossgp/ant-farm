@@ -239,13 +239,14 @@ type Refusal =
   | { code: "cannot_start"; reason: string }
   /** `changed`: the conversation, the question, the pull request or its commit is not the one that was on screen; or, while it waited in
    * the line, the run stopped again, or the labels say something else of what is published. `asking`: the dialog is open.
-   * `from_fork`: the pull request comes from another repository, so it is not the one of the driver. */
+   * `from_fork`: the pull request comes from another repository, so it is not the one of the driver. `pr_closed`: it was
+   * not merged, and the task is still open. `not_open`, above: the task is closed, and no pull request of it was merged. */
   | { code: "from_fork" | "changed" | "no_text" | "not_waiting" | "not_held" | "pr_closed" | "said_no" | "asking" }
   | { code: "too_long"; limit: number }
   | { code: "not_green"; checks: "pending" | "failed" | "none" }
   /** Another act on the same task has not ended. */
   | { code: "other_act"; kind: Kind }
-  /** Seen later. `driver_refused`: it ended without taking the task, or refused the command. `over`, `merged`: the task was.
+  /** Seen later. `driver_refused`: it ended without taking the task, or refused the command. `over`, `merged`: the task was; `merged` also at once.
    * `other_session`, `no_session`: another conversation or none works now. `not_sent`: the comment never got to GitHub.
    * `taken_back`: by a `stop` while it was in the line. `driver_died`: the driver took a stop or an answer and ended without saying what
    * it did, so nobody knows; the same one again is a new one. `limit_far`: only the plan limit kept it from starting, and that renews more

@@ -9,7 +9,7 @@ import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, 
 import { formatDateTime } from "@/lib/format";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
-import { Deeds, idOf, useDraft, type Writing } from "./Deeds";
+import { Deeds, Ended, idOf, useDraft, type Writing } from "./Deeds";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -202,7 +202,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
         {acting ? <Deeds land={land} lands={lands} issue={issue} state={state} wait={wait} ready={can} shown={Boolean(needOf(board, issue)?.change)} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
-          : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
+          : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} issue={issue} acts={acts} now={now} /></div>}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
         {children}
       </div>
       {!onClose ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
