@@ -150,9 +150,9 @@ def _waiting(project: Project, kept: list[dict], gh: dict | None, active: int | 
     found = []
     for need in project._needs(kept, gh, active):
         run = runs.get(need["issue"]) if need["kind"] != "label" else None
-        question = run["question"] if need["kind"] == "stopped" else records.written_question(need["comment"]["text"]) if need["comment"] else None
+        questions = [run["question"]] if need["kind"] == "stopped" and run["question"] else records.written_questions(need["comment"]["text"]) if need["comment"] else []
         found.append({key: need[key] for key in ("issue", "title", "since", "pr")}
-                     | {"kind": "question" if question else need["kind"], "question": question,
+                     | {"kind": "question" if questions else need["kind"], "questions": questions,
                         "conversation": (run["conversation"] or "") if run else None,
                         "commit": gh["prs"].get(need["pr"], {}).get("headRefOid") if gh and need["kind"] == "green" else None})
     return found

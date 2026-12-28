@@ -37,7 +37,7 @@ export function minutesOf(minutes: number | null): string {
 }
 
 export function waitOf(wait: Land["waits"][number]): string {
-  if (wait.question) return wait.question.text;
+  if (wait.questions.length) return wait.questions[0].text;
   return { question: "Pergunta sem texto: ", green: "Pronta: ", stopped: "Parou: ", label: "" }[wait.kind] + titleOf(wait);
 }
 

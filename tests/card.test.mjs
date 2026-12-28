@@ -9,7 +9,7 @@ globalThis.window ??= new EventTarget(); // where Python will be
 const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire(ui + "package.json"), can = existsSync(ui + "node_modules");
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
-const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { answerOf, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
+const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
 const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
@@ -18,7 +18,8 @@ const land = (index, more) => ({
   index, name: `P${index}`, repo: `example-org/p${index}`, about: null, driver: "idle", can_start: true, problem: null, cut: [], running: [], waits: [], failed: [], queued: 0, next: null, last: null, week: [], spent: { week: 0, week_share: 0, tasks: 0 }, usual: { minutes: null, week_share: null },
   github: { at: now.toISOString(), failed: null, why: null, reading: false }, ...more,
 });
-const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, question: null, conversation: "c1", commit: null, ...more });
+const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], conversation: "c1", commit: null, ...more });
+const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
 const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
 const board = (more) => ({ notices: [], stages: 9, needs: [], running: null, next: [], delivered: [], opened: null, replay: null, ...more });
 const act = (more) => ({ id: "a1", project: 0, issue: 5, kind: "start", at: "2030-01-08T14:00:00Z", state: "sent", why: { code: "starting" }, ...more });
@@ -27,7 +28,7 @@ const buttons = (html) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].m
 
 test("the task 5 of a project has nothing of the task 5 of another", { skip }, () => {
   const [a, b] = [0, 1].map((index) => land(index, { waits: [wait()] }));
-  keep(idOf(a, 5), { draft: { picked: null, text: "Only for A", of: null }, mine: { act: act({ state: "refused", why: { code: "driver_refused" } }), listed: false, moment: null } });
+  keep(idOf(a, 5), { draft: draft(null, "Only for A"), mine: { act: act({ state: "refused", why: { code: "driver_refused" } }), listed: false, moment: null } });
   assert.match(card(a), /O executor não aceitou.*Only for A/s);
   assert.doesNotMatch(card(b), /Only for A|O executor não aceitou/);
 });
@@ -56,30 +57,48 @@ test("how a task ended stays said after it left the screen, until it waits again
 
 test("what was written for one question is not sent to the next without a word", { skip }, () => {
   const question = { text: "Another?", options: [], recommended: null, why: null };
-  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z`, question })), at = land(5, { waits: [wait({ ...two, kind: "question" })] });
+  const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z`, questions: [question] })), at = land(5, { waits: [wait({ ...two, kind: "question" })] });
   const no = act({ project: 5, kind: "answer", state: "refused", why: { code: "changed" } }), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);
-  keep(idOf(at, 5), { draft: { picked: null, text: "For the first", of: one }, mine: { act: no, listed: false, moment: `waits ${one.since} false`, since: one.since } });
+  keep(idOf(at, 5), { draft: draft(one, "For the first"), mine: { act: no, listed: false, moment: `waits ${one.since} false`, since: one.since } });
   const html = card(at);
   assert.match(html, /A pergunta agora é outra/);
   assert.ok(!lit(html) && buttons(html).includes("Mandar assim mesmo"));
-  keep(idOf(at, 5), { draft: { picked: null, text: "For this one", of: two }, mine: null });
+  keep(idOf(at, 5), { draft: draft(two, "For this one"), mine: null });
   assert.ok(lit(card(at)) && !/Mandar assim mesmo|agora é outra/.test(card(at)));
   // in a comment: the label stays on, so only the question tells one from the other
-  const asks = (text, meaning = "It is made") => wait({ kind: "question", conversation: null, question: { ...question, text, options: [{ name: "Aceitar", meaning }] } }), on = land(12, { waits: [asks("Keep B?")] });
+  const asks = (text, meaning = "It is made") => wait({ kind: "question", conversation: null, questions: [{ ...question, text, options: [{ name: "Aceitar", meaning }] }] }), on = land(12, { waits: [asks("Keep B?")] });
   for (const [of, same] of [[asks("Keep A?"), false], [asks("Keep B?", "It is closed"), false], [asks("Keep B?"), true]]) {
-    keep(idOf(on, 5), { draft: { picked: "Aceitar", text: "", of } });
+    keep(idOf(on, 5), { draft: draft(of, "", "Aceitar") });
     assert.deepEqual([lit(card(on)), /A pergunta agora é outra.*Mandar assim mesmo/s.test(card(on))], [same, !same]);
   }
 });
 
-test("a question of a task without a run has its options, and its answer says what was asked", { skip }, () => {
+test("a question of a task without a run has its options", { skip }, () => {
   const question = { text: "Keep the idea?\n\nIt is a blue door.", options: [{ name: "Aceitar", meaning: "It is made" }, { name: "Recusar", meaning: "It is closed" }], recommended: "Aceitar", why: null };
-  const asks = wait({ kind: "question", question, conversation: null }), html = card(land(11, { can_start: false, driver: "none", waits: [asks] }));
+  const asks = wait({ kind: "question", questions: [question], conversation: null }), html = card(land(11, { can_start: false, driver: "none", waits: [asks] }));
   assert.match(html, /Keep the idea\?.*Aceitar.*recomendada.*Recusar.*Responder/s);
-  assert.doesNotMatch(html, /Marcada para você/);
-  assert.equal(answerOf(asks, "Aceitar\n\nIn blue"), "> Keep the idea?\n> \n> It is a blue door.\n\nAceitar\n\nIn blue");
-  assert.equal(answerOf({ ...asks, conversation: "c1" }, "Aceitar"), "Aceitar"); // the agent that asked knows the question
-  assert.equal(answerOf({ ...asks, question: null }, "Blue"), "Blue");
+  assert.doesNotMatch(html, /Marcada para você|Pergunta 1 de|Próxima|Decidir o resto/);
+});
+
+test("of several questions the card has one, and only the last one sends", { skip }, () => {
+  const question = (text) => ({ text, options: ["Azul", "Verde"].map((name) => ({ name, meaning: `It is ${name}` })), recommended: "Azul", why: null });
+  const asks = wait({ kind: "question", conversation: null, questions: ["Door?", "Wall?", "Roof?"].map(question) }), at = land(14, { can_start: false, driver: "none", waits: [asks] }), acts = (html) => buttons(html).filter((words) => ["Anterior", "Próxima", "Decidir o resto", "Responder", "Mandar assim mesmo"].includes(words));
+  const show = (draft, on = at) => { keep(idOf(at, 5), { draft }); return card(on); };
+  const first = show(EMPTY), one = pick(EMPTY, asks, "Verde"), second = show(one), third = show(pick(one, asks, "Azul")), full = pick(pick(one, asks, "Azul"), asks, "Verde");
+  assert.match(first, /Pergunta 1 de 3.*Door\?/s);
+  assert.doesNotMatch(first, /Wall\?|Roof\?/);
+  assert.deepEqual(acts(first), ["Próxima", "Decidir o resto"]);
+  assert.match(first, /disabled=""[^>]*>(<svg.*?<\/svg>)?Próxima/s); // nothing was said yet
+  assert.match(second, /Pergunta 2 de 3.*Wall\?/s);
+  assert.deepEqual(acts(second), ["Anterior", "Próxima", "Decidir o resto"]);
+  assert.deepEqual(acts(third), ["Anterior", "Responder", "Decidir o resto"]);
+  assert.match(third, /disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s);
+  assert.deepEqual(acts(show(full)), ["Anterior", "Responder"]);
+  assert.doesNotMatch(card(at), /disabled=""/);
+  // others in their place: from the first again, and nothing goes without a word
+  const others = show(full, land(14, { can_start: false, driver: "none", waits: [{ ...asks, questions: ["Lamp?", "Bell?"].map(question) }] }));
+  assert.match(others, /Pergunta 1 de 2.*Lamp\?.*As perguntas agora são outras/s);
+  assert.deepEqual(acts(others), ["Próxima"]);
 });
 
 test("an answer that waits for the driver can be tried again without its text, and what keeps it there is said", { skip }, () => {

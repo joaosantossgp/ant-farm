@@ -27,8 +27,8 @@ LAND = {
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
-               "pr": MAYBE_COUNT, "question": ({"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
-                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}, None),
+               "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}],
                "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
@@ -175,9 +175,10 @@ class Land(Demo):
         self.save(1, stopped="a decision is missing", question=QUESTION, pr=None)
         self.save(2, stopped="a decision is missing", question={"text": "Which"})
         self.save(3, stopped="look at the color", held=True)
+        self.save(4, stopped="a decision is missing", question=[QUESTION])  # a run asks one, and never a list
         waits = {item["issue"]: item for item in self.land()["waits"]}
-        self.assertEqual({issue: item["kind"] for issue, item in waits.items()}, {1: "question", 2: "stopped", 3: "green"})
-        self.assertEqual((waits[1]["question"], waits[1]["pr"], waits[2]["question"], waits[3]["pr"]), (QUESTION, None, None, 103))
+        self.assertEqual({issue: item["kind"] for issue, item in waits.items()}, {1: "question", 2: "stopped", 3: "green", 4: "stopped"})
+        self.assertEqual((waits[1]["questions"], waits[1]["pr"], waits[2]["questions"], waits[3]["pr"]), ([QUESTION], None, [], 103))
 
     def written(self, text: str, who: str = "OWNER") -> dict:
         """What waits, when this is the last comment of a task without a run."""
@@ -188,18 +189,24 @@ class Land(Demo):
     def test_a_question_written_in_a_comment_is_asked(self):
         for block in (json.dumps(QUESTION), json.dumps(QUESTION, indent=2).replace("\n", "\r\n")):
             found = self.written(f"Before.\r\n\r\n```question\r\n{block}\r\n```\r\nAfter.")
-            self.assertEqual((found["kind"], found["question"], found["conversation"], found["since"]), ("question", QUESTION, None, NOW))
+            self.assertEqual((found["kind"], found["questions"], found["conversation"], found["since"]), ("question", [QUESTION], None, NOW))
+
+    def test_a_comment_asks_up_to_eight_questions_in_their_order(self):
+        for count in (1, 2, 8):
+            asked = [QUESTION | {"text": f"Which color for door {number}?"} for number in range(count)]
+            found = self.written(f"```question\n{json.dumps(asked)}\n```")
+            self.assertEqual((found["kind"], found["questions"]), ("question", asked), count)
 
     def test_a_written_question_that_is_not_whole_or_not_of_the_project_is_none(self):
         whole = f"```question\n{json.dumps(QUESTION)}\n```"
         lost = {key: value for key, value in QUESTION.items() if key != "options"}
         cases = {"twice": f"{whole}\n\n{whole}", "no end": whole[:-3], "cut": f"```question\n{json.dumps(QUESTION)[:-9]}\n```", "lost": f"```question\n{json.dumps(lost)}\n```",
-                 "a list": "```question\n[]\n```", "deep": f"```question\n{'[' * 60_000}\n```", "another block": whole.replace("question\n", "json\n", 1),
+                 "none": "```question\n[]\n```", "nine": f"```question\n{json.dumps([QUESTION] * 9)}\n```", "one of three is lost": f"```question\n{json.dumps([QUESTION, lost, QUESTION])}\n```", "deep": f"```question\n{'[' * 60_000}\n```", "another block": whole.replace("question\n", "json\n", 1),
                  "quoted": "\n".join(f"> {line}" for line in whole.split("\n")), "indented": "\n".join(f"    {line}" for line in whole.split("\n")), "no block": "Which color?"}
         for name, text in cases.items():
             with self.subTest(name):
                 found = self.written(text)
-                self.assertEqual((found["kind"], found["question"], found["conversation"]), ("label", None, None))
+                self.assertEqual((found["kind"], found["questions"], found["conversation"]), ("label", [], None))
         for who, kind in (("NONE", "label"), ("CONTRIBUTOR", "label"), ("COLLABORATOR", "question")):
             self.assertEqual(self.written(whole, who)["kind"], kind, who)
 
@@ -503,7 +510,8 @@ class Example(unittest.TestCase):
         running, waits = ([item for project in projects for item in project[key]] for key in ("running", "waits"))
         self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})
         self.assertEqual({item["kind"] for item in waits}, {"question", "green", "stopped", "label"})
-        self.assertTrue(all((item["kind"] == "question") == bool(item["question"]) for item in waits))
+        self.assertTrue(all((item["kind"] == "question") == bool(item["questions"]) for item in waits))
+        self.assertEqual({(len(item["questions"]) > 1, item["conversation"] is None) for item in waits if item["questions"]}, {(True, True), (False, False)})
         for key in ("limited", "problem", "cut", "failed", "about", "queued", "next", "last"):
             self.assertEqual({bool(project[key]) for project in projects}, {True, False}, key)
         self.assertTrue({None, 0} <= {project["queued"] for project in projects})

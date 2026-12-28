@@ -5,6 +5,7 @@ import { test } from "node:test";
 
 import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
+import { decideRest, EMPTY as UNSAID, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write } from "../ui/src/lib/interview.ts";
 import { keep } from "../ui/src/lib/keep.ts";
 import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
@@ -256,6 +257,59 @@ test("the second click of a double click does nothing", () => {
   let times = 0;
   for (const detail of [1, 2, 3, 0]) oneClick(() => times++)({ detail }); // 0: the keyboard
   assert.equal(times, 2);
+});
+
+// ---- The questions of a task, one at a time
+const question = (text, recommended = "Blue") => ({ text, options: ["Blue", "Red"].map((name) => ({ name, meaning: name })), recommended, why: null });
+const asks = (questions, more) => ({ issue: 5, title: "Paint", kind: "question", since: "10", pr: null, questions, conversation: null, commit: null, ...more });
+
+test("one question: a click picks and picks no more, and what is sent says what was asked", () => {
+  const one = asks([question("Which door?\n\nThe old one.")]), red = pick(UNSAID, one, "Red"), full = write(red, one, " In oil \n");
+  assert.deepEqual([placeOf(red, one), textOf(UNSAID, one), decideRest(UNSAID, one)], [0, null, null]);
+  assert.equal(textOf(full, one), "> Which door?\n> \n> The old one.\n\nRed\n\nIn oil");
+  assert.equal(textOf(full, { ...one, conversation: "c1" }), "Red\n\nIn oil"); // the agent that asked knows the question
+  const none = asks([], { kind: "label" });
+  assert.equal(textOf(write(UNSAID, none, "Blue"), none), "Blue");
+  const back = pick(red, one, "Red");
+  assert.deepEqual([textOf(back, one), back.of], [null, null]); // and it is as if nothing had been said
+});
+
+test("several questions: a click goes to the next, there is a way back, and nothing is whole before the last one", () => {
+  const three = asks(["A?", "B?", "C?"].map((text) => question(text)));
+  let draft = pick(UNSAID, three, "Red");
+  assert.deepEqual([placeOf(draft, three), isAnswered(draft, three), textOf(draft, three)], [1, false, null]);
+  draft = write(draft, three, "Green");
+  assert.deepEqual([placeOf(draft, three), isAnswered(draft, three)], [1, true]); // words alone wait for the button
+  draft = pick(move(draft, three, 1), three, "Blue");
+  assert.equal(placeOf(draft, three), 2);
+  assert.equal(textOf(draft, three), "> Question 1 of 3\n> \n> A?\n\nRed\n\n> Question 2 of 3\n> \n> B?\n\nGreen\n\n> Question 3 of 3\n> \n> C?\n\nBlue");
+  const first = move(move(draft, three, -1), three, -1);
+  assert.deepEqual([placeOf(first, three), placeOf(move(first, three, -1), three), saidOf(first, three)[0].picked], [0, 0, "Red"]);
+  const open = pick(first, three, "Red"); // taken back: it stays there
+  assert.deepEqual([placeOf(open, three), isAnswered(open, three), textOf(open, three)], [0, false, null]);
+});
+
+test("the rest is decided only where each open question has a recommendation, and what was sent says which", () => {
+  const three = asks(["A?", "B?", "C?"].map((text) => question(text))), one = pick(UNSAID, three, "Red"), rest = decideRest(one, three);
+  assert.deepEqual([placeOf(rest, three), rest.of], [2, three]);
+  assert.deepEqual(saidOf(rest, three).map(({ picked, taken }) => [picked, taken]), [["Red", false], ["Blue", true], ["Blue", true]]);
+  assert.match(textOf(rest, three), /C\?\n\nBlue\n\n---\n\nTaken from the recommendation, and not chosen by the person: the option of question 2, 3\.$/);
+  assert.equal(decideRest(rest, three), null); // nothing is open
+  assert.match(textOf(pick(rest, three, "Blue"), three), /the option of question 2\.$/); // a click on one that was taken makes it theirs
+  const lacks = asks([question("A?", null), question("B?")]);
+  assert.equal(decideRest(UNSAID, lacks), null);
+  assert.ok(decideRest(pick(UNSAID, lacks, "Red"), lacks)); // the one without it has its answer
+});
+
+test("what was said to other questions is never taken for an answer to these without a word", () => {
+  const before = asks(["A?", "B?"].map((text) => question(text))), draft = pick(pick(UNSAID, before, "Red"), before, "Blue");
+  assert.ok(!isOlder(draft, before) && !isOlder(draft, { ...before, title: "Paint it" }));
+  for (const now of [{ ...before, since: "11" }, asks(["A?", "C?"].map((text) => question(text)))]) {
+    assert.deepEqual([isOlder(draft, now), placeOf(draft, now)], [true, 0]);
+    assert.ok(isOlder(pick(draft, now, "Blue"), now)); // one new answer does not make the other new
+  }
+  const other = asks([{ ...question("D?"), options: [{ name: "Yes", meaning: "Yes" }], recommended: null }]);
+  assert.ok(!isOlder(draft, other) && !isOlder(pick(draft, other, "Yes"), other)); // nothing of before is left
 });
 
 test("what a pull request changes, in one sentence, and its pictures", () => {
