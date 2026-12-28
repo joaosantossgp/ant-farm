@@ -26,7 +26,7 @@ KEYS = {"name", "repo", "root", "labels"}
 DRIVER_KEYS = {"records", "worktrees", "stages"}  # all of them, or none in a project without a driver
 LOOK_S = 0.5  # how often the window looks for a command of an agent
 # Less memory: no drawing by the graphics card, and one page process.
-BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1"
+BROWSER = "--disable-gpu --in-process-gpu --renderer-process-limit=1 --js-flags=--max-semi-space-size=1"
 
 
 class Api:
@@ -167,6 +167,7 @@ def own_page(address: str) -> bool:
 def guard(window) -> None:
     """Give the window its page, and keep it there: any page it shows could call the methods of `Api`."""
     from Microsoft.Web.WebView2.Core import CoreWebView2HostResourceAccessKind  # pywebview has loaded it by now
+    from System import Action
 
     def serve(view, _) -> None:
         view.CoreWebView2.SetVirtualHostNameToFolderMapping(HOST, str(PAGE.parent), CoreWebView2HostResourceAccessKind.Deny)
@@ -175,9 +176,16 @@ def guard(window) -> None:
         if not own_page(str(navigation.Uri)):
             navigation.Cancel = True
 
+    def look(seen: bool) -> None:
+        """A page in a minimized window is not told, and would go on drawing and asking."""
+        window.native.BeginInvoke(Action(lambda: setattr(view, "Visible", seen)))
+
     view = window.native.browser.webview
     view.CoreWebView2InitializationCompleted += serve
     view.NavigationStarting += check
+    window.events.minimized += lambda: look(False)
+    window.events.restored += lambda: look(True)
+    window.events.maximized += lambda: look(True)
 
 
 def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:

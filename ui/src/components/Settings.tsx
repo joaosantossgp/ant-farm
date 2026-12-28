@@ -7,7 +7,7 @@ import { Segments } from "./Segments";
 import { useFocusBack } from "./useFocusBack";
 
 export function Setting({ name, children }: { name: string; children: ReactNode }) {
-  return <div className="flex min-h-setting items-center justify-between gap-[0.8rem]"><span aria-hidden="true" className="min-w-0 truncate" title={name}>{name}</span>{children}</div>;
+  return <div className="flex min-h-setting flex-wrap items-center justify-between gap-x-[0.8rem] gap-y-[0.3rem]"><span aria-hidden="true" className="max-w-full truncate" title={name}>{name}</span>{children}</div>;
 }
 
 type Props = {

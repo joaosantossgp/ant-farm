@@ -6,6 +6,9 @@ import type { Stage, Step } from "@/lib/bridge";
 import { formatClock } from "@/lib/format";
 import { minutesOf } from "@/lib/projects";
 
+/** How many steps of a stage show at first, the newest: a run has hundreds, and each costs memory. */
+const SHOWN = 60;
+
 /** A stage of the driver as a message: what an agent did is a tool call, what the driver said is text. */
 function asMessage(stage: Stage): ThreadMessage {
   return {
@@ -33,7 +36,7 @@ function StepLine({ step }: { step: Step }) {
   );
 }
 
-function StageBlock({ stage, steps, newest }: { stage: Stage; steps: Map<string, Step>; newest: boolean }) {
+function StageBlock({ stage, steps, newest, before, onAll }: { stage: Stage; steps: Map<string, Step>; newest: boolean; before: number; onAll: () => void }) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? newest; // the newest one opens by itself and closes when the next begins, until someone decides
   const count = stage.steps.length;
@@ -53,6 +56,7 @@ function StageBlock({ stage, steps, newest }: { stage: Stage; steps: Map<string,
       </button>
       {open && count ? (
         <div className="pb-[0.6rem] pl-[1.8rem]">
+          {before ? <button type="button" onClick={onAll} className="min-h-[24px] text-note text-hot underline underline-offset-[3px]">Mostrar os {before} de antes</button> : null}
           <MessagePrimitive.Parts>
             {({ part }) => {
               const step = steps.get((part.type === "tool-call" ? part.toolCallId : part.type === "text" ? part.id : undefined) ?? "");
@@ -69,7 +73,9 @@ function StageBlock({ stage, steps, newest }: { stage: Stage; steps: Map<string,
 const SCOPES = AuiConfig({ tools: Tools({}), dataRenderers: DataRenderers() });
 
 /** The run log of one task, stage by stage, read-only. It stays at the end while the end is in sight. */
-export default function Steps({ stages }: { stages: Stage[] }) {
+export default function Steps({ stages: whole }: { stages: Stage[] }) {
+  const [all, setAll] = useState(false);
+  const stages = useMemo(() => (all ? whole : whole.map((stage) => ({ ...stage, steps: stage.steps.slice(-SHOWN) }))), [whole, all]);
   const messages = useMemo(() => stages.map(asMessage), [stages]);
   const byId = useMemo(() => new Map(stages.map((stage) => [stage.id, stage])), [stages]);
   const steps = useMemo(() => new Map(stages.flatMap((stage) => stage.steps.map((step) => [step.id, step]))), [stages]);
@@ -81,7 +87,7 @@ export default function Steps({ stages }: { stages: Stage[] }) {
           <ThreadPrimitive.Messages>
             {({ message }) => {
               const stage = byId.get(message.id);
-              return stage ? <StageBlock stage={stage} steps={steps} newest={stage.id === newest} /> : <></>;
+              return stage ? <StageBlock stage={stage} steps={steps} newest={stage.id === newest} before={whole.find(({ id }) => id === stage.id)!.steps.length - stage.steps.length} onAll={() => setAll(true)} /> : <></>;
             }}
           </ThreadPrimitive.Messages>
         </ThreadPrimitive.Viewport>
