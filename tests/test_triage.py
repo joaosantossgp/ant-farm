@@ -4,6 +4,7 @@ import io
 import json
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -94,6 +95,7 @@ class Triage(unittest.TestCase):
                 (WHOLE.replace("A door.", "<!-- What is true\n\nwhen it is done -->"), ["an outcome"]),
                 (WHOLE.replace("A door.", "<!-- never closed"), 3), (WHOLE.replace("A door.", "It no longer stops at `<!--`."), []),
                 (WHOLE.replace("A door.", "It no longer stops at `<!--`.").replace("- [ ] It opens", "<!-- How? -->"), ["how we know it is done"]),
+                (WHOLE.replace("A door.", "It stops at `<!--`.\n<!-- never closed"), ["how we know it is done", "the files it touches"]),
                 (WHOLE.replace("A door.", "#### In short\n\nA door."), []), (WHOLE.replace("### Outcome", "## OUTCOME: ##"), []),
                 ("### What happened, and what should have\nx\n### How to see it again\nx\n### Files it touches, if known\nx", [])):
             with self.subTest(body):
@@ -131,6 +133,14 @@ class Triage(unittest.TestCase):
         body = WHOLE.replace("`shop/door{}.py`", "<!-- for example `shop/door.py` -->")
         for one in self.look([issue(1, body=body), issue(2, body=body)])["issues"]:
             self.assertEqual((one["files"], one["reasons"], one["notes"]), ([], ["its text lacks the files it touches"], []))
+
+    def test_a_text_full_of_comments_that_nothing_closes_is_read_at_once(self):
+        for opening in ("<!--", "<!--\nx"):
+            with self.subTest(opening):
+                body = ("x" + opening * 65536)[:65536]  # the longest text that GitHub accepts
+                began = time.perf_counter()
+                self.assertEqual(self.one(issue(1, body=body))[0], "lacks")
+                self.assertLess(time.perf_counter() - began, 1)
 
     def test_every_page_is_read_and_what_was_cut_is_said(self):
         long = issue(3, "ready")
