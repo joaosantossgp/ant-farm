@@ -15,7 +15,7 @@
         {"issue": 41, "title": "Mostrar o frete antes de pagar", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 18}
       ],
       "waits": [
-        {"issue": 38, "title": "Escolher a cor do botão de comprar", "kind": "question", "since": "2030-01-08T13:20:00-03:00", "pr": null, "question": {"text": "Qual cor fica no botão de comprar?", "options": [{"name": "Azul", "meaning": "Igual ao resto da loja"}, {"name": "Verde", "meaning": "Chama mais atenção"}, {"name": "Laranja", "meaning": "Igual ao cartaz da promoção"}], "recommended": "Azul", "why": "É a cor que a loja já usa"}, "conversation": "b1946ac9-0000-4000-8000-000000000038", "commit": null}
+        {"issue": 38, "title": "Escolher a cor do botão de comprar", "kind": "question", "since": "2030-01-08T13:20:00-03:00", "pr": null, "questions": [{"text": "Qual cor fica no botão de comprar?", "options": [{"name": "Azul", "meaning": "Igual ao resto da loja"}, {"name": "Verde", "meaning": "Chama mais atenção"}, {"name": "Laranja", "meaning": "Igual ao cartaz da promoção"}], "recommended": "Azul", "why": "É a cor que a loja já usa"}, {"text": "Onde fica o botão?", "options": [{"name": "Embaixo da foto", "meaning": "Aparece antes do texto"}, {"name": "No fim da página", "meaning": "Quem chega nele já leu tudo"}], "recommended": "Embaixo da foto", "why": null}, {"text": "O que o botão diz?", "options": [{"name": "Comprar", "meaning": "Uma palavra só"}, {"name": "Levar esta porta", "meaning": "Mais no jeito da loja"}], "recommended": "Comprar", "why": "É o que todo mundo procura"}], "conversation": null, "commit": null}
       ],
       "failed": [],
       "queued": 6,
@@ -84,7 +84,7 @@
         {"issue": 104, "title": "Imprimir em uma folha só", "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 9}
       ],
       "waits": [
-        {"issue": 98, "title": "Capa nova do caderno", "kind": "green", "since": "2030-01-08T09:10:00-03:00", "pr": 99, "question": null, "conversation": "b1946ac9-0000-4000-8000-000000000098", "commit": "6262626262626262626262626262626262626262"}
+        {"issue": 98, "title": "Capa nova do caderno", "kind": "green", "since": "2030-01-08T09:10:00-03:00", "pr": 99, "questions": [], "conversation": "b1946ac9-0000-4000-8000-000000000098", "commit": "6262626262626262626262626262626262626262"}
       ],
       "failed": [],
       "queued": 3,
@@ -106,8 +106,8 @@
       "cut": [],
       "running": [],
       "waits": [
-        {"issue": 21, "title": "Juntar as duas agendas", "kind": "stopped", "since": "2030-01-07T19:47:00-03:00", "pr": 22, "question": null, "conversation": "b1946ac9-0000-4000-8000-000000000021", "commit": null},
-        {"issue": 24, "title": "Decidir o nome do aviso", "kind": "label", "since": "2030-01-05T10:00:00-03:00", "pr": null, "question": null, "conversation": null, "commit": null}
+        {"issue": 21, "title": "Juntar as duas agendas", "kind": "stopped", "since": "2030-01-07T19:47:00-03:00", "pr": 22, "questions": [], "conversation": "b1946ac9-0000-4000-8000-000000000021", "commit": null},
+        {"issue": 24, "title": "Decidir o nome do aviso", "kind": "question", "since": "2030-01-05T10:00:00-03:00", "pr": null, "questions": [{"text": "Como o aviso se chama?", "options": [{"name": "Lembrete", "meaning": "O nome que a agenda já usa"}, {"name": "Alarme", "meaning": "Parece mais urgente"}], "recommended": "Lembrete", "why": null}], "conversation": "b1946ac9-0000-4000-8000-000000000024", "commit": null}
       ],
       "failed": [],
       "queued": 1,
@@ -193,7 +193,7 @@
       "cut": [],
       "running": [],
       "waits": [
-        {"issue": 9, "title": "Permissão para usar as fotos", "kind": "label", "since": "2030-01-02T08:30:00-03:00", "pr": null, "question": null, "conversation": null, "commit": null}
+        {"issue": 9, "title": "Permissão para usar as fotos", "kind": "label", "since": "2030-01-02T08:30:00-03:00", "pr": null, "questions": [], "conversation": null, "commit": null}
       ],
       "failed": [],
       "queued": null,
@@ -235,7 +235,7 @@
       "cut": [],
       "running": [],
       "waits": [
-        {"issue": 2, "title": "Escolher as palavras proibidas", "kind": "label", "since": null, "pr": null, "question": null, "conversation": null, "commit": null}
+        {"issue": 2, "title": "Escolher as palavras proibidas", "kind": "label", "since": null, "pr": null, "questions": [], "conversation": null, "commit": null}
       ],
       "failed": [],
       "queued": 4,
