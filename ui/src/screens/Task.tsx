@@ -196,7 +196,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {state === "queued" ? why ? <><p>Não pode começar ainda.</p><Said>{whyOf(why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : `${first ? "É a próxima." : "Na fila."}${going ? "" : land.can_start ? " Só começa quando você mandar." : " Não começa por aqui: falta dizer ao app como abrir o executor deste projeto."}`}</p> : null}
         {can && land.can_start ? <p className="text-note text-soft">{usualOf(land)}</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
-        {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
+        {state === "gone" ? <p className="text-soft">Não está entre as tarefas lidas aqui: pode ser nova e ainda sem plano, ou já respondida, fechada ou antiga. O GitHub diz como está.</p> : null}
         {listed && listedAt && stateOfTask(land, board, issue) === "gone" ? <p className="text-note text-soft">Pela lista lida {agoOf(listedAt, now)}</p> : null}
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>

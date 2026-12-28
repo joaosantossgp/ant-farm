@@ -134,6 +134,11 @@ test("the AI of a task that runs is on its card, also when nobody named it", { s
   assert.match(says(null), />Trabalho não informado · IA não informada · 1 min</);
 });
 
+test("a task in no list may be new, and is never said to be closed", { skip }, () => {
+  // the list of all the tasks may not have been read, or be older than the task
+  for (const listedAt of [null, now.toISOString()]) assert.match(card(land(13), { listedAt }), /Não está entre as tarefas lidas aqui: pode ser nova e ainda sem plano, ou já/);
+});
+
 test("the stage where the agent last spoke stays open when a later one begins, with its last sentence as the newest", { skip }, () => {
   const at = now.toISOString(), stage = (number, ...steps) => ({ id: `s${number}`, number, name: `Stage ${number}`, at, until: null, steps: steps.map(([kind, text], place) => ({ id: `${number}.${place}`, at, kind, tool: kind === "tool" ? "Read" : null, text })) });
   const spoke = [stage(3, ["said", "Before"]), stage(4, ["said", "Earlier"], ["tool", "a.py"], ["thought", "The last one"])], see = (...stages) => renderToStaticMarkup(createElement(Steps, { stages }));

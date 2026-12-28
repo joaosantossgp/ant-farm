@@ -34,7 +34,8 @@ export function Told({ land, now, onTask, onClose, heard: { answer, failed: unre
     keep(land.repo, { busy: true, failed: null });
     callBridge("tell_idea", { project: land.index, text }).then(() => { keep(land.repo, BLANK); onAgain(); }, fail("Não deu para guardar"));
   };
-  const putAway = (id: string) => void callBridge("put_away_idea", { id }).then(() => keep(land.repo, { failed: null }), fail("Não deu para descartar")).then(onAgain);
+  const stays = "Não deu para descartar"; // the only warning that putting one away takes off: the written idea may still not be kept
+  const putAway = (id: string) => void callBridge("put_away_idea", { id }).then(() => { if (draftOf().failed?.says === stays) keep(land.repo, { failed: null }); }, fail(stays)).then(onAgain);
   return (
     <Panel title="Ideias">
       <div ref={holder} tabIndex={-1} className="outline-none!">
