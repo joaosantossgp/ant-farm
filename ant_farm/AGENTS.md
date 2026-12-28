@@ -35,7 +35,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
   kept already, and no screen uses them yet.
 - **What failed in the app itself:** `failures.py` keeps it, only while a window is open, and as a command lists it. An `except` that hides what
-  nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason. **Never give it a text that was read.**
+  nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason, and a refusal with a sentence for the person
+  is raised as `failures.Foreseen`. **Never give it a text that was read.**
 - **What the person used, and where the window let them down:** `habits.py` counts it, and as a command prints it. Only a name of `NOTES` can be
   noted: a new panel, method of the page or code of a refusal goes in its list. Nothing calls it yet.
 - **A file of ours:** `kept.py` reads and writes it: whole or not at all, one writer at a time. Use it for a new one.

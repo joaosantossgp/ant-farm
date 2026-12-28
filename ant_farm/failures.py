@@ -33,6 +33,7 @@ EXPECTED = (
     ("RuntimeError", r"error connecting|internet connection|no such host|(dial|read|write) tcp|connection reset", "there is no network, or it was cut"),
     ("RuntimeError", r"\b(gh|claude)(\.\w+)? timed out|TLS handshake timeout|i/o timeout", "the network is slow, or there is none"),
     ("RuntimeError", r"rate limit", "GitHub answers only so often in an hour"),
+    ("RuntimeError", r"\bgh(\.\w+)? exited with [\s\S]*\bHTTP 5\d\d\b", "GitHub itself fails for a moment"),
     (None, r"^ResizeObserver loop", "the browser leaves a new size for the next frame, and nothing is lost"),
 )
 OUTSIDE = "outside the app"  # no line of ours led there, or it was not said
@@ -45,6 +46,10 @@ _config: Path | None = None  # whose settings say whether to keep them. None: no
 _waiting: dict[tuple[str, str], dict] = {}
 _writing = False
 _lock = threading.Lock()
+
+
+class Foreseen(ValueError):
+    """A refusal raised on purpose, whose message is the sentence that the person reads. It is never noted."""
 
 
 def start(config: Path) -> None:
@@ -84,10 +89,10 @@ def expected(kind: str, message: str) -> str | None:
 
 
 def caught(exc: Exception) -> None:
-    """Note an exception, unless it is an expected one. Never raises."""
+    """Note an exception, unless it is `Foreseen` or an expected one. Never raises."""
     try:
         kind = type(exc).__name__
-        if _config is None or expected(kind, str(exc)):
+        if _config is None or isinstance(exc, Foreseen) or expected(kind, str(exc)):
             return
         codes = [(frame.f_code, line) for frame, line in traceback.walk_tb(exc.__traceback__)]
         lines = [f"{Path(code.co_filename).relative_to(HOME).as_posix()}:{line} {code.co_name.strip('<>')}"
