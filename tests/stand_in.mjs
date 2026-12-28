@@ -6,6 +6,9 @@ const whole = (land) => ({ ...land, projects: land.projects.map((one) => (one.na
 /** The same, of what cannot be undone, with this question. */
 const final = (text) => (land) => { const all = whole(land); return { ...all, projects: all.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, version: text, questions: [{ ...wait.questions[0], text, kind: "final" }] })) })) }; };
 
+/** The land where nothing waits, failed or runs, and with `more` in each project. */
+const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
+
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
  * its words. `then`: what comes after, one by one: a `click` on the button that begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
@@ -16,6 +19,8 @@ export const STATES = [
     name: "github-silent-and-old", words: ["GitHub não respondeu: sem internet, visto há 3 h"], // with only some of them silent, it says how many
     change: (land) => { const { github } = land.projects.find((one) => one.github.failed); return { ...land, projects: land.projects.map((one) => ({ ...one, github })) }; },
   },
+  { name: "day-with-nothing", change: still(), words: ["Nada espera você agora", "Nada roda agora", "Nada ainda"] },
+  { name: "day-that-nobody-read", change: still({ driver: "unreadable", problem: "The records folder does not exist", queued: null, today: null }), words: ["Não se sabe tudo o que espera você em 12 projetos", "As entregas não foram lidas"] },
   { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
   { name: "another-answer-and-the-next", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [
     { click: "Azul", words: ["Pergunta 2 de 3"] }, { click: "Anterior", words: ["Pergunta 1 de 3"] }, { click: "Outra resposta", words: ["Próxima"], gone: "Laranja" },
@@ -82,6 +87,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     for (const [color, ...box] of [["#efe6d8", 0, 0, 1280, 800], ["#6b4a34", 0, 0, 1280, 90], [name.includes("antes") ? "#a9b4bd" : "#3d6f9e", 320, 150, 330, 560], ["#8d8d8d", 768, 560, 384, 96]]) { c.fillStyle = color; c.fillRect(...box); }
     return { picture: canvas.toDataURL() };
   };
+  const ideas = ({ project }) => (project ? [] : [{ id: "1", repo: land.projects[0].repo, text: "Mostrar a porta aberta e fechada", at: hour, became: null, ended: null }]);
   const acts = [];
   const act = (deed) => { // an answer, and its undoing
     if (deed.kind === "answer") acts.unshift({ id: `${acts.length}`, project: deed.project, issue: deed.issue, kind: "answer", at: new Date().toISOString(), state: "sent", why: { code: "held" }, unsaid: false, mark: null });
@@ -89,7 +95,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     return acts[0];
   };
   window.turn = (other) => { land = other; };
-  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], note_failure: () => null };
+  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, note_failure: () => null };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);

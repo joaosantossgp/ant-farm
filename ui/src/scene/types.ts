@@ -96,7 +96,7 @@ export interface LandView {
   stop(): void;
 }
 export interface NestView {
-  /** At the right and at the bottom the soil goes on, but nothing is dug there. */
+  /** At the left, at the right and at the bottom the soil goes on, but nothing is dug there. */
   margin: Margin;
   /** Digs it ahead when nobody is inside yet. */
   show(plot: Plot, inside: Inside, look: Look): void;

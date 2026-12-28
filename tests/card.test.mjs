@@ -11,6 +11,7 @@ const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { Ended, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
 const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {}, { List, One } = can ? await vite.ssrLoadModule("/src/screens/Reports.tsx") : {};
+const dayOf = can ? (await vite.ssrLoadModule("/src/lib/day.ts")).dayOf : null, { Folded, List: DayList } = can ? await vite.ssrLoadModule("/src/screens/Day.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
@@ -266,28 +267,57 @@ test("where there is room for one name only, the others are counted, and a click
   assert.deepEqual([said(html), labels(html)[0]], ["mais 2", "mais 2: Paint, espera você; Door, rodando"]);
 });
 
-test("the ideas of a project: what became of each, and what was written stays when it was not kept", { skip }, () => {
-  const idea = (id, more) => ({ id, repo: "example-org/p0", text: `Sell ${id}`, at: "2030-01-07T15:00:00Z", became: null, ended: null, ...more }), ended = now.toISOString();
-  const panel = (heard, at = land(0)) => renderToStaticMarkup(createElement(Told, { land: at, now, onTask: none, onClose: none, onAgain: none, heard: { answer: null, at: null, failed: null, ...heard } }));
-  const list = panel({ answer: { ideas: [idea("snow"), idea("sand", { became: 12, ended }), idea("ice", { ended })] } });
-  assert.equal(said(list), "Ideias Sell snow ontem Ninguém estudou ainda Sell sand ontem Virou a tarefa 12"); // the one put away is gone
-  assert.deepEqual(labels(list), ["Ideias", "Nova ideia", "Descartar: Sell snow"]);
-  assert.equal(said(panel({ answer: { ideas: [] } })), "Ideias Conte em uma frase algo que você quer neste projeto");
-  assert.equal(said(panel({})), "Ideias Lendo as ideias");
-  assert.equal(said(panel({ failed: "broken" })), "Ideias As ideias não puderam ser lidas"); // and never that there are none
+test("the ideas: what became of each, what was written stays when it was not kept, and on the land a click says of which project it is", { skip }, () => {
+  const idea = (id, more) => ({ id, repo: "example-org/p0", text: `Sell ${id}`, at: "2030-01-07T15:00:00Z", became: null, ended: null, ...more }), ended = now.toISOString(), all = [land(0), land(1)];
+  const foot = (heard, at = all[0], more) => renderToStaticMarkup(createElement(Told, { land: at, lands: all, now, onTask: none, onAgain: none, open: true, onOpen: none, heard: { answer: null, at: null, failed: null, ...heard }, ...more }));
+  const answer = { ideas: [idea("snow"), idea("sand", { became: 12, ended }), idea("ice", { ended })] }, list = foot({ answer });
+  assert.equal(said(list), "Sell snow ontem Ninguém estudou ainda Sell sand ontem Virou a tarefa 12 2 guardadas"); // the one put away is gone
+  assert.deepEqual(labels(list), ["Ideias", "Descartar: Sell snow", "Guardar uma ideia", "Ideias guardadas: 2"]);
+  assert.equal(said(foot({ answer }, all[0], { open: false })), "2 guardadas");
+  assert.deepEqual([{ answer: { ideas: [] } }, {}, { failed: "broken" }].map((heard) => said(foot(heard))), ["", "lendo", "As ideias não puderam ser lidas"]); // and never that there are none
   keepIdea("example-org/p0", { text: "Sell rain", failed: "the disk is full" });
-  assert.match(panel({}), /<textarea[^>]*>Sell rain<\/textarea>.*title="the disk is full".*Não deu para guardar/s);
-  assert.doesNotMatch(panel({}, land(1)), /Sell rain|Não deu/);
-  for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));
+  assert.match(foot({}), /title="the disk is full".*Não deu para guardar.*<textarea[^>]*>Sell rain<\/textarea>/s);
+  assert.doesNotMatch(foot({}, all[1]), /Sell rain|Não deu/);
+  assert.equal(said(foot({}, null)), "");
+  keepIdea("", { text: "Sell fog" });
+  assert.deepEqual([said(foot({}, null)), said(foot({}, null, { lands: [all[0]] })), said(foot({}, all[1]))], ["Sell fog Guardar em P0 P1", "Sell fog", "lendo"]);
+  keepIdea("", { text: "", kept: "P1" });
+  assert.equal(said(foot({}, null)), "em P1");
 });
 
-test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
-  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), panel = (...projects) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects, now, onTask: none, onClose: none, desk: false, onDesk: none, onPlace: none, first: null, later: new Set(), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
-  const asks = wait({ kind: "question", questions: [{ text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null }] }), lost = land(2, { problem: "x" });
-  assert.equal(panel(land(0, { waits: [wait({ since: null })] }), land(1, { waits: [asks] }), lost), "O que espera você No lugar Mesa 2 para decidir, cerca de 4 min Blue or red? há 5 h P1 Uma tarefa parou no meio. E agora? sem data P0, tarefa 5 Nem tudo foi lido em P2: não se sabe o que mais espera lá");
-  assert.equal(panel(land(0)), "O que espera você No lugar Mesa Nada espera você agora");
-  assert.equal(panel(land(0), lost, land(3, { driver: "unreadable" })), "O que espera você No lugar Mesa Nada espera você agora Nem tudo foi lido em P2 e P3: não se sabe o que mais espera lá");
-  assert.equal(panel(lost), "O que espera você No lugar Mesa Nem tudo foi lido em P2: não se sabe o que mais espera lá");
+const parts = (lands, inside = null, more) => {
+  const html = renderToStaticMarkup(createElement(DayList, { day: dayOf(lands, inside), inside, now, old: false, most: [3, 4, 2], picked: null, onTask: none, onQueue: none, onAll: none, onLand: none, ...more }));
+  return Object.fromEntries(html.split("<section").slice(1).map((part) => [/aria-label="([^"]*)"/.exec(part)[1], said(`<section${part}`).replace(/^(Com você|Andando|Entregue hoje) ?/, "")]));
+};
+
+test("the day: what waits, what failed and runs and is next, and what came in, of all the projects", { skip }, () => {
+  const asks = wait({ kind: "question", questions: [{ text: "Blue or red?", options: [{ name: "Blue", meaning: "" }, { name: "Red", meaning: "" }], recommended: null, why: null }] }), came = (issue) => ({ issue, title: `Door ${issue}`, original: null, at: "2030-01-08T13:00:00Z" });
+  const day = parts([land(0, { waits: [wait({ since: null })], running: [run], queued: 2, today: [came(7), came(8), came(9), came(10)] }), land(1, { waits: [asks], failed: [{ issue: 9, title: "Roof", original: null, why: "x" }], queued: 1, today: [] })]);
+  assert.equal(day["Com você"], "cerca de 4 min 2 Blue or red? P1 · há 5 h Uma tarefa parou no meio. E agora? P0 · sem data");
+  assert.equal(day.Andando, "1 Roof falhou Paint 1 min 3 na fila");
+  assert.equal(day["Entregue hoje"], "4 Door 7 há 2 h Door 8 há 2 h mais 2");
+});
+
+test("the day: nothing, nobody knows and from before have each their words", { skip }, () => {
+  const calm = land(0, { today: [] }), lost = land(1, { driver: "unreadable", queued: null, today: null, problem: "x" }), first = land(2, { today: [], github: { at: null, failed: null, why: null, reading: true } });
+  assert.deepEqual(parts([calm]), { "Com você": "Nada espera você agora", Andando: "Nada roda agora", "Entregue hoje": "Nada ainda" });
+  assert.deepEqual(parts([calm], null, { old: true }), { "Com você": "Nada esperava você na última leitura", Andando: "Nada rodava na última leitura", "Entregue hoje": "Nada até a última leitura" });
+  const dark = parts([lost]);
+  assert.deepEqual([dark["Com você"], dark["Entregue hoje"]], ["Não se sabe tudo o que espera você em P1", "As entregas não foram lidas"]);
+  assert.match(dark.Andando, /^P1: .*não.* lid.* A fila não foi lida$/);
+  assert.equal(parts([lost], lost).Andando, "Não se sabe o que roda aqui A fila não foi lida");
+  assert.match(parts([lost, land(4, { today: [], problem: "x" })]).Andando, /^Com problema: P1 e P4 /); // one line for all of them
+  assert.deepEqual(parts([first]), { "Com você": "Ainda lendo P2", Andando: "Nada roda agora", "Entregue hoje": "Nada ainda, do que foi lido" });
+  assert.equal(parts([calm, lost])["Com você"], "Não se sabe tudo o que espera você em P1"); // and not that nothing waits
+});
+
+test("the day in a nest: its own, one line for the others, and what came in before", { skip }, () => {
+  const here = land(0, { today: [], queued: 3, next: { issue: 8, title: "Paint the gate", original: null } }), far = land(1, { today: [], waits: [wait()] });
+  assert.deepEqual(parts([here, far], here), { "Com você": "Nada espera você agora mais 1 em P1", Andando: "Nada roda agora Paint the gate 3 na fila", "Entregue hoje": "Nada ainda As de antes" });
+  assert.equal(parts([here, far, land(2, { today: [], waits: [wait()] })], here)["Com você"], "Nada espera você agora mais 2 em P1 e P2");
+  const fold = (...lands) => labels(renderToStaticMarkup(createElement(Folded, { day: dayOf(lands, lands[0]), onOpen: none })))[0];
+  assert.equal(fold(here, far), "O seu dia: 1 espera você, 0 rodando, 0 hoje");
+  assert.equal(fold(land(3, { driver: "unreadable", problem: "x", today: null, failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] })), "O seu dia: não se sabe tudo o que espera você, 1 falhou, não se sabe o que roda, entregas não lidas");
 });
 
 test("a request that went back to its agent says so, and asks nothing for it", { skip }, () => {
@@ -315,10 +345,10 @@ test("an answer can be called back while it did not go, and a request asked for 
 });
 
 test("the Mesa: what is ready first, what lacks words apart, what was left for later last, and the one it was asked for open", { skip }, async () => {
-  const { WaitingPanel } = await vite.ssrLoadModule("/src/screens/Waiting.tsx"), { keyOf } = await vite.ssrLoadModule("/src/lib/waiting.ts"), parts = { what: "A porta.", changes: "Fica azul.", otherwise: "Fica como está.", seen: false, pictures: [], kind: null };
+  const { Desk } = await vite.ssrLoadModule("/src/screens/Desk.tsx"), { keyOf } = await vite.ssrLoadModule("/src/lib/waiting.ts"), parts = { what: "A porta.", changes: "Fica azul.", otherwise: "Fica como está.", seen: false, pictures: [], kind: null };
   const asks = wait({ issue: 6, kind: "question", title: "Cor da porta", original: "Door color", questions: [{ ...parts, text: "Qual cor?", options: [{ name: "Azul", meaning: "Como a casa", picture: null }, { name: "Verde", meaning: "Chama atenção", picture: null }], recommended: "Azul", why: "Já é a cor da casa." }] });
   const at = land(40, { waits: [wait({ issue: 5, lacks: ["what"] }), asks, wait({ issue: 7, kind: "label", title: "Nome", original: "Name" })] });
-  const desk = (first) => said(renderToStaticMarkup(createElement(WaitingPanel, { projects: [at], now, onTask: none, onClose: none, desk: true, onDesk: none, onPlace: none, first, later: new Set([keyOf({ land: at, wait: at.waits[2] })]), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
+  const desk = (first) => said(renderToStaticMarkup(createElement(Desk, { lands: [at], now, onClose: none, onPlace: none, first, later: new Set([keyOf({ land: at, wait: at.waits[2] })]), onLater: none, acts: [], unread: null, onAct: none, onAway: none })));
   const html = desk(null);
   assert.match(html, /Prontos para decidir: 1 cerca de 1 min Cor da porta P40, há 5 h Falta explicação: 1 .*Ficaram para depois: 1 Nome/);
   assert.match(html, /Um agente pergunta P40 · há 5 h · menos de 1 min Qual cor\? O que é A porta\. O que muda para você Fica azul\. Se você não fizer nada Fica como está\. Azul 1 Como a casa Recomendada\. Já é a cor da casa\. Verde 2 Chama atenção Deixar para depois Detalhes$/);
@@ -396,7 +426,7 @@ test("each next step of a research can become a task, and says which one it beca
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
   const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
-  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
+  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, left: 0, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
   assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregas Paint espera você Door 1 ontem Door 2 ontem");
   // a delivery is a pull request and a row is a task, so no share of one in the other; and the list of a driver has not the newest, only its own
   assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Das entregas, só as que o executor registrou");

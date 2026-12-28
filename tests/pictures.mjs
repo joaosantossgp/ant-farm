@@ -135,7 +135,7 @@ async function photograph(edge, address, mode, size, state) {
     await run(`dispatchEvent(new KeyboardEvent("keydown", { key: "l" }))`);
     await until("the list", () => run(`document.querySelector('[role="option"]') !== null`));
     await run(`document.querySelector('[role="option"][id$="-0"]').click(); stir()`); // the project 0, which has a question
-    await until("the nest and its card", () => run(`document.querySelector(".scene").dataset.at === "nest" && document.querySelector("aside h2") !== null && resting()`));
+    await until("the nest and its card", () => run(`document.querySelector(".scene").dataset.at === "nest" && document.querySelector("aside[aria-live] h2") !== null && resting()`));
     await take("3-nest");
   } catch (error) {
     const fault = `${mode}, ${size.join("x")}${state ? `, ${state.name}` : ""}: ${error.message}`;
