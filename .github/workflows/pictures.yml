@@ -3,7 +3,7 @@
 name: pictures
 on:
   pull_request:
-    paths: ["ui/**", tests/pictures.mjs, tests/stand_in.mjs, .github/workflows/pictures.yml]
+    paths: ["ui/**", tests/pictures.mjs, tests/stand_in.mjs, tests/eye.mjs, .github/workflows/pictures.yml]
 permissions:
   contents: read
 concurrency:
