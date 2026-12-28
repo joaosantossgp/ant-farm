@@ -478,7 +478,8 @@ test("ants: two that are pushed into one another come apart", () => {
 
 // ---------------------------------------------------------------- a nest without a page: what it tells, and never what it draws
 const laid: unknown[][] = [];
-const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? { width: 0, height: 0 } : key === "drawImage" ? (_: unknown, ...at: unknown[]) => laid.push(at) : () => pen), set: () => true });
+let screen: object;
+const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? screen : key === "drawImage" ? (_: unknown, ...at: unknown[]) => laid.push(at) : () => pen), set: () => true });
 class Box {
   className = ""; style = {}; width = 0; height = 0; classList = { add() {}, remove() {}, toggle() {} };
   hears = new Map<string, (e: object) => void>();
@@ -493,12 +494,15 @@ const nested = async (motion: "normal" | "little") => {
   Object.assign(globalThis, { Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} bezierCurveTo() {} closePath() {} arc() {} ellipse() {} rect() {} }, OffscreenCanvas: Box, document: { createElement: () => new Box(), activeElement: null }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const { Nest } = await import("../ui/src/scene/nest.ts"), canvas = new Box(), over: (number | null)[] = [], tags: number[][] = [], said: (string | null | undefined)[] = [];
   const picture = () => ({ width: 1366, height: 768, close() {} }), asked: { scale: number; k: number }[] = [];
-  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); done({ plan: plan ?? shift(placeNest(rooms, planWidth, planHeight, 140), planLeft), front: picture(), back: picture(), shines: [] }); } };
+  screen = canvas;
+  // while it is busy only the newest order waits, as in helper.ts
+  const helper = { busy: false, waits: () => {}, free() { const { waits } = helper; helper.busy = false; helper.waits = () => {}; waits(); } };
+  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); helper.waits = () => done({ plan: plan ?? shift(placeNest(rooms, planWidth, planHeight, 140), planLeft), front: picture(), back: picture(), shines: [] }); if (!helper.busy) helper.free(); } };
   const nest = new Nest(canvas as never, new Box() as never, { onOver: (id) => over.push(id), onTags: ({ leaves }) => tags.push([...leaves.keys()]), onPart: (part) => said.push(part), onLeave: () => said.push("out") }, dig as never);
   nest.size(1366, 768, 1);
   const parts = ["a", "b"].map((id) => ({ id, name: id, size: 5, delivered: 3, recent: 0 }));
   const show = (leaves: Partial<Told>[]) => nest.show({ id: "invented", soil: "red" } as never, { parts, lost: { delivered: 1, recent: 0 }, leaves: leaves.map((leaf, i) => ({ id: i + 1, title: "Inventada", part: "a", state: "queued", work: null, ai: null, cut: 0, ...leaf })) }, { mode: "dark", motion, letter: 16, spacing: "normal" } as never);
-  return { nest, show, over, tags, asked, said, hear: (name: string, x = 0, y = 0) => canvas.hears.get(name)!({ clientX: x, clientY: y }) };
+  return { nest, show, over, tags, asked, said, helper, hear: (name: string, x = 0, y = 0) => canvas.hears.get(name)!({ clientX: x, clientY: y }) };
 };
 
 test("nest: the way out takes the name under the pointer with it", async () => {
@@ -545,6 +549,50 @@ test("nest: a chamber from near lies between the list and the sheet, and nothing
     hear("click", (300 + 1366 - right) / 2, 64 + (708 - 64) * 0.46);
     assert.deepEqual([said.pop(), asked.length - before, asked.at(-1)!.k > 1.4], ["a", 1, true]); // only its picture was asked
   }
+  nest.close();
+});
+
+test("nest: a turn of the wheel does one thing, however many notches it has", async () => {
+  const { nest, show, said, hear } = await nested("little");
+  show([{}]);
+  nest.open();
+  let x = 0, y = 100;
+  while (said.at(-1) !== "a") { x += 6; if (x > 1366) { x = 0; y += 6; } hear("click", x, y); }
+  const turn = async (deltaY: number) => { said.length = 0; for (let i = 0; i < 3; i++) nest.turn({ deltaY, clientX: x, clientY: y } as WheelEvent); await new Promise((then) => setTimeout(then, 240)); return [...said]; };
+  assert.deepEqual(await turn(-100), ["a"], "forward goes near");
+  nest.near("a");
+  assert.deepEqual(await turn(100), ["a"], "back goes out of the chamber");
+  nest.near();
+  assert.deepEqual(await turn(100), ["out"], "and then out of the nest");
+  nest.close();
+});
+
+test("nest: a window that is dragged to another size shows the nest at each step", async () => {
+  const { nest, show, helper } = await nested("little"), whole = (width: number) => { laid.length = 0; nest.paint(0); return laid.some((at) => at.length === 8 && at[2] === width && at[3] === 760); };
+  show([{}]);
+  nest.open();
+  helper.busy = true;
+  for (const width of [1300, 1290, 1280]) { nest.size(width, 760, 1); assert.ok(whole(width), `${width}, before the pictures`); }
+  helper.free();
+  nest.size(1270, 760, 1);
+  assert.ok(whole(1270), "and with them");
+  nest.close();
+});
+
+test("nest: who goes near while another nest waits to be dug still gets it", async () => {
+  const { nest, show, said, helper, hear } = await nested("little");
+  nest.margin = { left: 300, top: 64, right: 0, bottom: 60 };
+  show([{}]);
+  helper.busy = true;
+  nest.margin = { left: 300, top: 64, right: 480, bottom: 60 };
+  show([{}]);
+  nest.open();
+  nest.near("a", 480);
+  nest.near();
+  helper.free();
+  let far = 0;
+  for (let x = 300; x < 1366; x += 6) for (let y = 100; y < 700; y += 6) { hear("click", x, y); if (said.length) far = x; said.length = 0; }
+  assert.ok(far > 600 && far <= 1366 - 480, `the chambers reach ${far}`);
   nest.close();
 });
 

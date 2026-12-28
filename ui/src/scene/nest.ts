@@ -26,7 +26,7 @@ type Order = { plot: Plot; inside: Inside; look: Look };
 type Made = Omit<Jobs["nest"][1], "plan"> & { view: View; scale: number };
 /** What is on the screen. It stays until the pictures of what was asked last are ready. `made`: of all of it, null while it is
  * dug again. `close`: of the chamber that is near. */
-type Dug = Order & { plan: NestPlan; made: Made | null; close: Made | null; halls: Hall[]; dir: 1 | -1 };
+type Dug = Order & { key: string; plan: NestPlan; made: Made | null; close: Made | null; halls: Hall[]; dir: 1 | -1 };
 /** One thing that is drawn over the pictures: again only where it changes. `key`: how it looks; null changes at every frame. `box`: the middle and
  * half the size of it, in points of the plan. */
 type Actor = { id: string; key: string | null; box: [x: number, y: number, rx: number, ry: number]; deep: number; draw: (c: Pen) => void };
@@ -81,7 +81,7 @@ export class Nest implements NestView {
   #told = "";
   #turned = { at: 0, sum: 0 };
   /** What was asked last of the helper, but the view. */
-  #last: { key: string; ask: Omit<Jobs["nest"][0], "view" | "scale"> } | null = null;
+  #last: Omit<Jobs["nest"][0], "view" | "scale"> | null = null;
   #listening = new AbortController();
 
   constructor(canvas: HTMLCanvasElement, words: HTMLElement, events: NestEvents, helper: Helper) {
@@ -115,7 +115,11 @@ export class Nest implements NestView {
   stop(): void { this.#listening.abort(); this.close(); }
 
   // ---------------------------------------------------------------- in and out
-  #fit(): void { this.#base = null; this.canvas.width = Math.round(this.#width * this.#scale); this.canvas.height = Math.round(this.#height * this.#scale); }
+  #fit(): void {
+    if (this.#dug?.made) this.#base = null; // while it is dug again, what was put together before is all there is
+    this.#anew = true;
+    this.canvas.width = Math.round(this.#width * this.#scale); this.canvas.height = Math.round(this.#height * this.#scale);
+  }
   open(): void { if (this.#open) return; this.#open = true; this.#fit(); this.#live(false); this.paint(0); this.#ask(); }
   #let(made: Made | null | undefined): void { for (const picture of made ? [made.front, made.back, ...made.shines.map((s) => s.picture)] : []) picture.close(); }
   /** Nobody is inside: its canvas and its pictures are let go. */
@@ -141,10 +145,10 @@ export class Nest implements NestView {
     const now = performance.now(), turned = this.#turned;
     if (now - turned.at > 220) turned.sum = 0;
     turned.at = now;
+    if (Math.abs(turned.sum) >= 60) return; // once for each turn
     turned.sum += e.deltaY;
     if (Math.abs(turned.sum) < 60) return;
     const back = turned.sum > 0, hall = back ? undefined : this.#hallAt(e);
-    turned.sum = back ? -1e4 : 1e4; // once for each turn
     if (back && this.#part === undefined) this.#events.onLeave?.();
     else if (back) this.#events.onPart?.(this.#part!);
     else if (hall && hall.home.part !== this.#part) this.#events.onPart?.(hall.home.part);
@@ -181,11 +185,11 @@ export class Nest implements NestView {
   }
   /** Points of the pictures in a pixel. */
   get #fine(): number { return Math.min(this.#scale, Math.sqrt(POINTS / (this.#width * this.#height))); }
-  /** The pictures of where the person looks, as fine as the window, when they are not there yet. */
+  /** The pictures of where the person looks, as fine as the window, when they are not there yet. Never while another nest is to be dug: it would lose its place. */
   #sharpen(): void {
     const dug = this.#dug, view = this.#to, key = this.#key, scale = this.#fine, want = this.#last;
-    if (!dug || !want || key !== want.key || !dug.made || (same(view, WHOLE) ? dug.made.scale === scale : dug.close)) return;
-    this.#helper.ask("nest", "nest", { ...want.ask, plan: dug.plan, view, scale }, ({ plan: _, ...pictures }) => {
+    if (!dug || !want || dug.key !== key || !dug.made || (same(view, WHOLE) ? dug.made.scale === scale : dug.close)) return;
+    this.#helper.ask("nest", "nest", { ...want, plan: dug.plan, view, scale }, ({ plan: _, ...pictures }) => {
       const made: Made = { ...pictures, view, scale }, now = this.#dug, all = same(view, WHOLE);
       if (!now || key !== this.#key || (!all && !same(view, this.#to))) return this.#let(made);
       this.#let(all ? now.made : now.close);
@@ -214,7 +218,7 @@ export class Nest implements NestView {
     const width = this.#width, height = this.#height, scale = this.#fine;
     // first as half of its points, for that is there in a quarter of the time; nobody waits for the others
     const ask = { rooms, planLeft, planWidth, planHeight, width, height, soil: plot.soil, light }, there = this.#dug?.plot.id === plot.id ? this.#dug.plan : undefined, first = there ? scale : scale / 2;
-    this.#last = { key, ask };
+    this.#last = ask;
     if (there) this.#clear();
     this.#helper.ask("nest", "nest", { ...ask, before: there, view: WHOLE, scale: first }, ({ plan, ...pictures }) => {
       const made: Made = { ...pictures, view: WHOLE, scale: first };
@@ -231,7 +235,7 @@ export class Nest implements NestView {
       this.#let(old?.made); this.#let(old?.close);
       this.#behind = this.#glass = "";
       this.#hues = colorsOf(light);
-      this.#dug = { ...this.#want, plan, made, close: null, halls, dir };
+      this.#dug = { ...this.#want, key, plan, made, close: null, halls, dir };
       this.#aim(false);
       this.#sharpen();
       this.#live(kept !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)));
