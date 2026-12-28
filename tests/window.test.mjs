@@ -156,7 +156,7 @@ test("what a project shows on the land", () => {
 // ---- The nest
 const task = (issue, more = {}) => ({ issue, title: `T${issue}`, ...more });
 const { read: READ, no_git: NO_GIT, first_look: FIRST_LOOK } = JSON.parse(readFileSync(new URL("../ui/src/lib/parts.example.json", import.meta.url), "utf8"));
-const BOARD = { error: null, replay: null, running: [], next: [], delivered: [], parts: { ...READ, tasks: {}, done: [] } };
+const BOARD = { error: null, replay: null, running: [], next: [], delivered: [], parts: { ...READ, tasks: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, { part: null, cut: null }])), done: [] } };
 const told = ({ leaves }) => leaves.map(({ id, state, part, cut }) => [id, state, part, cut].join(" "));
 
 test("every task is a leaf in its state and in its part, once, and as what asks more of the person", () => {
@@ -165,7 +165,7 @@ test("every task is a leaf in its state and in its part, once, and as what asks 
     waits: [task(2, { kind: "label", questions: [] })], failed: [task(3, { why: "the disk" })], next: task(4),
   });
   const next = [task(3, { why: null }), task(4, { why: null }), task(6, { why: null }), task(7, { why: "blocked" })];
-  const parts = { ...READ, tasks: { 1: { part: "Telas", cut: 0.4 }, 2: { part: "Dados", cut: 1 }, 4: { part: "Avisos", cut: 0 }, 9: { part: "Dados", cut: 1 } }, done: [9, 2] };
+  const parts = { ...READ, tasks: { 1: { part: "Telas", cut: 0.4 }, 2: { part: "Dados", cut: 1 }, 3: { part: null, cut: null }, 4: { part: "Avisos", cut: 0 }, 6: { part: null, cut: 0 }, 9: { part: "Dados", cut: 1 } }, done: [9, 2] };
   const found = nestOf(nest, { ...BOARD, next, delivered: [task(9), task(8)], parts }, []);
   assert.deepEqual(told(found), ["1 runs Telas 0.4", "2 waits Dados 1", "3 failed  0", "4 queued Avisos 0", "6 queued  0", "9 done Dados 1"]);
   assert.deepEqual(found.leaves[0], { id: 1, title: "Tarefa 1", part: "Telas", state: "runs", work: "carrier", ai: "demo-1", cut: 0.4 });
@@ -184,15 +184,24 @@ test("the parts, and what is said when nobody could read them", () => {
   assert.deepEqual(of(NO_GIT), [2, null, "Sem lugar certo"]);
   assert.equal(nestOf(land(0, quiet), { ...BOARD, parts: NO_GIT }, []).parts[0].delivered, null); // not 0
   assert.deepEqual(of(FIRST_LOOK), [0, null, "Lendo as partes"]);
-  assert.deepEqual(of({ ...READ, reading: true }), [4, 4, "Lendo as partes"]); // the numbers are there, and where each task goes is not
+  assert.deepEqual(of({ ...READ, reading: true }), [4, 4, "Sem lugar certo"]); // the header says that it is being read, and nobody is there who was not read
   assert.deepEqual(of({ ...FIRST_LOOK, reading: false, why: "no git" }), [0, null, "As partes não foram lidas"]);
   assert.deepEqual(of(null), [0, null, "Lendo as partes"]);
   assert.equal(nestOf(land(0, quiet), { error: "no folder" }, []).nowhere, "As partes não foram lidas");
 });
 
-test("before its board is read, a nest has what the land knows", () => {
-  const nest = land(0, { ...quiet, waits: [task(2, { kind: "label", questions: [] })], next: task(4) });
-  assert.deepEqual(told(nestOf(nest, null, [])), ["2 waits  0", "4 queued  0"]);
+test("while the parts are read, a nest has its chambers and only the tasks whose place is known", () => {
+  const nest = land(0, { ...quiet, waits: [task(2, { kind: "label", questions: [] })], failed: [task(3, { why: "the disk" })], next: task(4) }), next = [task(4, { why: null }), task(5, { why: null })];
+  const of = (parts, more = {}) => { const found = nestOf(nest, parts && { ...BOARD, next, parts: { ...READ, done: [], ...parts }, ...more }, []); return [found.reading, found.nowhere, ...told(found)]; };
+  assert.deepEqual(of(null), [true, "Lendo as partes"]); // its board was not read
+  const tasks = { 2: { cut: 1 }, 3: { part: null, cut: 0 }, 4: { part: "Telas", cut: 0 }, 5: { cut: 0 } };
+  assert.deepEqual(of({ tasks, reading: true }), [true, "Sem lugar certo", "3 failed  0", "4 queued Telas 0"]);
+  assert.deepEqual(of({ tasks: { ...tasks, 2: { part: "Dados", cut: 1 }, 5: { part: null, cut: 0 } } }), [false, "Sem lugar certo", "2 waits Dados 1", "3 failed  0", "4 queued Telas 0", "5 queued  0"]);
+  assert.deepEqual(of({ tasks }), [false, "As partes não foram lidas", "2 waits  1", "3 failed  0", "4 queued Telas 0", "5 queued  0"]); // it failed: nobody is left out
+  assert.deepEqual(of({ tasks: { 3: tasks[3], 4: tasks[4], 5: { part: null, cut: 0 } } }), [false, "Sem lugar certo", "3 failed  0", "4 queued Telas 0", "5 queued  0"]); // the board does not know 2 yet
+  assert.deepEqual(told(nestOf(nest, { error: "no folder" }, [])), ["2 waits  0", "3 failed  0", "4 queued  0"]);
+  const waits = { ...BOARD, delivered: [task(8)], parts: { ...READ, tasks: { 8: { cut: 1 } }, reading: true, done: [] } }, half = nestOf(land(0, quiet), waits, []);
+  assert.deepEqual([partOf(half, waits, null).done, partOf(half, waits, null).reading], [[], true]);
 });
 
 test("a project without a driver: nobody runs, and what GitHub knows is there", () => {
@@ -227,7 +236,7 @@ test("called: from the click until the driver answers, and never one that waits 
 });
 
 test("what a part has: who is there, by who needs the person first, and what was delivered", () => {
-  const parts = { ...READ, tasks: { 1: { part: "Telas", cut: 0 }, 2: { part: "Telas", cut: 1 }, 3: { part: "Telas", cut: 0 }, 5: { part: "Telas", cut: 1 }, 6: { part: "Dados", cut: 1 } } };
+  const parts = { ...READ, tasks: { 1: { part: "Telas", cut: 0 }, 2: { part: "Telas", cut: 1 }, 3: { part: "Telas", cut: 0 }, 5: { part: "Telas", cut: 1 }, 6: { part: "Dados", cut: 1 } }, done: [] };
   const board = { ...BOARD, next: [task(3, { why: null })], delivered: [task(5), task(6), task(7)], parts };
   const nest = nestOf(land(0, { ...quiet, driver: "running", running: [{ ...task(1), work: null, ai: null }], waits: [task(2, { questions: [] })] }), board, []);
   const of = (id) => { const { name, delivered, here, done } = partOf(nest, board, id); return [name, delivered, here.map((one) => one.id), done?.map((one) => one.issue)]; };

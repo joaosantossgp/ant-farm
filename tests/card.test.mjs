@@ -245,6 +245,7 @@ test("a part says how much was delivered, and never a zero for what nobody count
   assert.deepEqual(of({ delivered: 0, tasks: 1 }), ["Screens 0", "Screens, 0 entregas, 1 tarefa"]);
   assert.deepEqual(of({ delivered: null }), ["Screens ?", "Screens, entregas não lidas"]);
   assert.deepEqual(of({ name: "Sem lugar certo", delivered: 0, lost: true }), ["Sem lugar certo", "Sem lugar certo"]);
+  assert.deepEqual(of({ name: "Telas", delivered: null, reading: true }), ["Telas", "Telas"]); // no "?" while it is read
 });
 
 test("each task of a nest is a button with its name and its state, a leaf outside too", { skip }, () => {

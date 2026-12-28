@@ -21,7 +21,7 @@ MAYBE_COUNT = (int, None)
 # `Parts` of ui/src/lib/bridge.ts, without `tasks`, whose keys are numbers. As in test_land.py: a tuple is one of these shapes.
 PARTS = {"list": ([{"id": str, "name": str, "size": MAYBE_COUNT, "delivered": MAYBE_COUNT, "recent": MAYBE_COUNT}], None),
          "lost": ({"delivered": int, "recent": int}, None), "behind": (bool, None), "reading": bool, "why": (str, None), "done": [int]}
-TASK = {"part": (str, None), "cut": (float, None)}
+TASK = ({"part": (str, None), "cut": (float, None)}, {"cut": (float, None)})  # without its part it was not read yet
 
 
 def wrong(answer: dict) -> list[str]:
@@ -29,7 +29,7 @@ def wrong(answer: dict) -> list[str]:
     ids = {part["id"] for part in answer["list"] or ()}
     return (misfits({key: value for key, value in answer.items() if key != "tasks"}, PARTS)
             + [found for number, task in answer["tasks"].items() for found in misfits(task, TASK, f"task {int(number)}")]
-            + [f"task {number}: no such part" for number, task in answer["tasks"].items() if task["part"] not in {*ids, None}])
+            + [f"task {number}: no such part" for number, task in answer["tasks"].items() if task.get("part") not in {*ids, None}])
 
 
 class Example(unittest.TestCase):
@@ -573,6 +573,133 @@ class Cut(Repository):
         self.assertEqual(self.cuts(), {2: None})
 
 
+class Turns(Repository):
+    """The parts of every project are read while the person is on the land, and those of the opened one first."""
+
+    def test_the_opened_one_goes_first_and_one_is_read_at_a_time(self):
+        go, order = threading.Event(), []
+
+        def fetch(config, *_):
+            order.append(f"github {config['name']}")
+            return self.project.github
+
+        def read(asked: parts.Parts, _):
+            order.append(asked.repo)
+            go.wait(10)
+
+        self.github()
+        first, second, third, last = (Project(self.project.config | {"name": name, "repo": name}) for name in ("first", "second", "third", "last"))
+        with mock.patch.object(github, "fetch", fetch), mock.patch.object(parts.Parts, "_read", read), mock.patch.object(parts.Parts, "_place"):
+            for project in (first, second, third, last):
+                project.look_at_github()  # and nobody opened any
+            until = time.monotonic() + 10
+            while not (last.github and "first" in order) and time.monotonic() < until:
+                time.sleep(0.005)
+            last.look_at_parts(first=True)
+            last.look_at_parts(first=True)  # as the page does each few seconds
+            go.set()
+            while any(project.parts.reading for project in (first, second, third, last)) and time.monotonic() < until:
+                time.sleep(0.005)
+        self.assertEqual([one for one in order if "github" not in one], ["first", "last", "second", "third"])
+
+    def test_what_github_answers_while_git_is_read_is_read_too(self):
+        self.shop()
+        entered, go, real = threading.Event(), threading.Event(), parts.Parts._read
+
+        def read(asked: parts.Parts, main: str) -> None:
+            entered.set()
+            go.wait(10)
+            real(asked, main)
+
+        with mock.patch.object(parts.Parts, "_read", read):
+            self.project.look_at_parts(first=True)
+            self.assertTrue(entered.wait(10))
+            self.github([(1, ["ready"])])
+            self.project.github["ready"][0]["names"] = ["shop/a.py"]
+            self.project.look_at_parts()  # once, when it answered: on the land nobody asks again
+            go.set()
+            until = time.monotonic() + 10
+            while not self.project.parts._places and time.monotonic() < until:
+                time.sleep(0.005)
+        self.assertEqual(self.project.parts._places, {1: "Shop"})
+
+
+class Kept(Repository):
+    """What the last window found, for the next one to begin with."""
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.root / "shared/parts.json"
+        self.file.parent.mkdir()
+
+    def next_window(self, **more) -> dict:
+        """A window that opens now, before it read anything: what its page gets of the tasks 1 to 3."""
+        self.project = Project(self.project.config | more)
+        parts.begin([self.project.parts])
+        return self.now()
+
+    def now(self) -> dict:
+        answer = json.loads(json.dumps(self.project.parts.answer(NOW, [], dict.fromkeys((1, 2, 3), 0.0), waits=True)))
+        self.assertEqual(wrong(answer), [])
+        return answer | {"tasks": {number: task.get("part", "not read") for number, task in answer["tasks"].items()}}
+
+    def tell(self, **names: list[str]) -> None:
+        self.github([(int(number[1:]), ["ready"]) for number in names])
+        for issue in self.project.github["ready"]:
+            issue["names"] = names[f"n{issue['issue']}"]
+        self.look()
+
+    def test_the_next_window_begins_with_it_and_corrects_it(self):
+        before = self.next_window()
+        self.assertEqual((before["list"], before["reading"], before["tasks"]), (None, True, dict.fromkeys("123", "not read")))
+        self.tell(n1=["shop/basket/a.py"], n2=["package.json"])
+        self.assertEqual(self.now()["tasks"], {"1": "shop/basket", "2": None, "3": "not read"})
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8")),
+                         {"demo/demo": {"parts": ["shop", "shop/basket", "tools"], "tasks": {"1": "shop/basket", "2": None}}})  # numbers and parts, and nothing else
+        after = self.next_window()
+        self.assertEqual(after["tasks"], {"1": "shop/basket", "2": None, "3": "not read"})
+        self.assertEqual((after["list"][1], after["reading"]), ({"id": "shop/basket", "name": "Basket", "size": None, "delivered": None, "recent": None}, True))
+        self.tell(n1=["tools/a.py"], n3=["shop/a.py"])
+        self.assertEqual(self.now()["tasks"], {"1": "tools", "2": None, "3": "shop"})
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["demo/demo"]["tasks"], {"1": "tools", "3": "shop"})
+
+    def test_a_part_that_is_gone_from_the_config_is_not_read(self):
+        self.next_window(parts=SHOP)
+        self.tell(n1=["shop/basket/a.py"], n2=["tools/a.py"])
+        after = self.next_window(parts=[SHOP[2], {"name": "New", "paths": ["shop/"]}])
+        self.assertEqual(([part["name"] for part in after["list"]], after["tasks"]), (["Tools", "New"], {"1": "not read", "2": "Tools", "3": "not read"}))
+
+    def test_a_broken_or_an_old_file_is_as_none_and_is_mended(self):
+        good = {"parts": ["shop"], "tasks": {"1": "shop"}}
+        for text in ("{", "[]", '{"demo/demo": []}', *(json.dumps({"demo/demo": good | more}) for more in ({"tasks": {"x": "shop"}}, {"tasks": {"1": 2}}, {"tasks": []}, {"parts": [1]}, {"more": 1}))):
+            with self.subTest(text), mock.patch("sys.stderr"):
+                self.file.write_text(text, encoding="utf-8")
+                self.assertEqual(self.next_window()["tasks"], dict.fromkeys("123", "not read"))
+                self.tell(n1=["tools/a.py"])
+                self.assertEqual(self.next_window()["tasks"]["1"], "tools")
+
+    def test_the_other_projects_of_the_file_stay_and_it_is_written_only_when_it_changes(self):
+        other = {"parts": ["a"], "tasks": {"9": "a"}}
+        self.file.write_text(json.dumps({"demo/other": other}), encoding="utf-8")
+        self.next_window()
+        self.tell(n1=["tools/a.py"])
+        self.assertEqual(json.loads(self.file.read_text(encoding="utf-8"))["demo/other"], other)
+        with mock.patch.object(parts.kept, "write") as write:
+            self.commit("Later", "tools/b.py")
+            self.look()
+        write.assert_not_called()
+
+    def test_a_file_that_cannot_be_written_takes_nothing_from_the_window(self):
+        self.next_window()
+        with mock.patch.object(parts.kept, "write", side_effect=OSError("the disk is full")):
+            self.tell(n1=["tools/a.py"])
+        self.assertEqual((self.now()["tasks"]["1"], self.now()["why"]), ("tools", None))
+
+    def test_a_window_that_was_not_told_to_keeps_nothing(self):
+        self.tell(n1=["tools/a.py"])
+        self.assertFalse(self.file.exists())
+
+
 class Page(Repository):
     def test_the_page_gets_all_of_it_and_only_for_the_project_that_is_open(self):
         self.save(2, stopped="which color?", stage=4)
@@ -595,7 +722,7 @@ class Page(Repository):
             self.look()
             answer = api.read({"project": 0})["parts"]
         self.assertEqual(wrong(answer), [])
-        self.assertEqual(answer["tasks"], {"1": {"part": "Shop", "cut": 0}, "2": {"part": None, "cut": 0.42}, "3": {"part": "Tools", "cut": 1}})
+        self.assertEqual(answer["tasks"], {"1": {"part": "Shop", "cut": 0}, "2": {"cut": 0.42}, "3": {"part": "Tools", "cut": 1}})  # of 2 GitHub did not tell
         self.assertEqual(answer["list"][2], {"id": "Tools", "name": "Tools", "size": 2, "delivered": 1, "recent": 0})
 
     def test_a_path_that_fits_no_file_is_said(self):

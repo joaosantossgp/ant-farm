@@ -148,22 +148,24 @@ class Failures(Shared):
 
     def test_a_project_that_git_cannot_read_yet_is_not_kept_and_another_error_there_is(self):
         parts = self.api._projects[0].parts
-        parts._look(None, dict)
+        parts._asked = None, dict
+        parts._look()
         self.assertEqual(parts.why, "The folder of the project does not exist")
         parts.root = str(self.folder)
         for said, why in (("fatal: ambiguous argument: unknown revision", "does not know origin/HEAD"), ("fatal: not a git repository", "is not a git repository")):
             with mock.patch.object(parts, "_git", side_effect=RuntimeError(f"git exited with 128: {said}")):
-                parts._look(None, dict)
+                parts._look()
             self.assertIn(why, parts.why)
         self.assertEqual(self.kept(), [])
         for wrong in (RuntimeError("git exited with 128: fatal: bad object"), KeyError(PRIVATE)):
             with mock.patch.object(parts, "_git", side_effect=wrong):
-                parts._look(None, dict)
+                parts._look()
         self.assertCountEqual(self.kept(), [("ant_farm/parts.py", "RuntimeError", 1), ("ant_farm/parts.py", "KeyError", 1)])
 
     def test_a_look_at_github_without_a_local_git_is_not_kept_and_another_error_of_git_is(self):
         project, run, answer = self.api._projects[0], window.github.run, json.dumps({"data": {"repository": page()}})
         answers = lambda git: mock.patch.object(window.github, "run", lambda command: git(command) if command[0] == "git" else answer)
+        project.look_at_parts = lambda: None  # it reads beside, and has its test above
         for root, why in ((self.folder / "gone", "does not exist"), (self.folder, "is not a git repository")):
             project.config["root"] = str(root)
             with answers(run):

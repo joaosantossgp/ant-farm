@@ -33,7 +33,7 @@ import { WaitingPanel } from "./Waiting";
 const DevBar = lazy(() => import("@/dev/DevBar")); // asked for when dev mode is entered, never before
 
 const NONE: Land[] = [], NO_ACTS: Act[] = [];
-/** A nest waits this long for the parts of its project; then it opens with what the land knows, and is dug again when they come. */
+/** A nest whose parts nobody knows waits this long for them; then it opens without them, and is dug again when they come. */
 const PATIENCE_MS = 1500;
 
 const SIGN: Record<string, { icon: IconName; color: string }> = {
@@ -106,7 +106,7 @@ export function Home() {
     return () => window.clearTimeout(timer);
   }, [ahead?.id]);
   const [{ answer: told, failed: unasked }, readActs] = useActs(), requests = told?.acts ?? NO_ACTS;
-  const known = Boolean(answer && (answer.error !== null || !answer.parts.reading)) || late === ahead?.id;
+  const known = Boolean(answer && (answer.error !== null || answer.parts.list || !answer.parts.reading)) || late === ahead?.id;
   const nest = useMemo(() => (ahead && known ? { place: ahead, inside: nestOf(ahead.land, answer, calledOf(requests, ahead.land.index, last)) } : null), [ahead, known, answer, requests, last]);
   useEffect(() => { if (last?.act && requests.some(({ id }) => id === last.act!.id)) setLast(null); }, [last, requests]); // from here on the list tells it
 
@@ -225,6 +225,7 @@ export function Home() {
     problem ? <Said key="problem" bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null,
     untoldStart ? <Said key="refused" bad={untoldStart.tone === "bad"} raw={others.map(({ text }) => text).join("\n")} onOpen={() => { setOpen(null); setPicked(untoldStart.issue); }}>{`${others.length ? `1 de ${others.length + 1}. ` : ""}${untoldStart.text}`}</Said> : null,
     here && board?.parts.why ? <Said key="parts" bad raw={board.parts.why}>{!board.parts.list ? "As partes não foram lidas" : board.parts.lost ? "As partes são de antes, a última leitura falhou" : "As entregas de cada parte não foram lidas"}</Said> : null,
+    here && nest?.inside.reading && nest.inside.parts.length ? <Said key="reads" icon="history">Lendo as partes</Said> : null, // without any, their one chamber is called so
     unsorted ? <Said key="unsorted" bad raw={unsorted}>A ordem não mudou</Said> : null,
     reading ? <Said key="reading" icon="history">Lendo o GitHub</Said>
       : here ? (stale ? <Said key="stale" icon="history" raw={here.land.github.why}>{stale}</Said> : null)

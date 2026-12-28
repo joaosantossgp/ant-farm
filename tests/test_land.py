@@ -73,7 +73,7 @@ class WithoutDriver(Demo):
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, None)])
 
     def test_github_is_read_without_a_folder(self):
-        with mock.patch("ant_farm.github.fetch", return_value={}) as fetch:
+        with mock.patch("ant_farm.github.fetch", return_value={}) as fetch, mock.patch.object(Project, "look_at_parts"):
             self.project._fetch()
         self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set(), set()), None))
 
@@ -570,7 +570,7 @@ class Land(Demo):
             return {}
 
         projects = [Project(self.project.config) for _ in range(4)]
-        with mock.patch.object(board.github, "fetch", fetch):
+        with mock.patch.object(board.github, "fetch", fetch), mock.patch.object(Project, "look_at_parts"):
             for project in projects * 2:  # asked again while it waits for its turn: once is enough
                 project.look_at_github()
             until = time.monotonic() + 10
@@ -587,7 +587,7 @@ class Land(Demo):
             return {}
 
         first, second, third, last = (Project(self.project.config | {"name": name}) for name in ("first", "second", "third", "last"))
-        with mock.patch.object(board.github, "fetch", fetch):
+        with mock.patch.object(board.github, "fetch", fetch), mock.patch.object(Project, "look_at_parts"):
             first.look_at_github()
             until = time.monotonic() + 10
             while not order and time.monotonic() < until:

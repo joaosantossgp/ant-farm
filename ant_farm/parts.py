@@ -1,12 +1,13 @@
 """The parts of a project, which are the chambers of its nest: what was delivered in each, and the part of each task.
 
 It reads the main branch as the local git last saw it, and the branches of the tasks: without the network, without opening a work folder,
-and it writes nothing. `Parts` in ui/src/lib/bridge.ts says what each field of the answer is, and docs/data-sources.md the rules in words.
+and it writes nothing in the project. What it found last is kept in `parts.json`, so that the next window begins with it. `Parts` in ui/src/lib/bridge.ts says what each field of the answer is, and docs/data-sources.md the rules in words.
 """
 from __future__ import annotations
 
 import os
 import re
+import sys
 import threading
 import time
 from collections import Counter, defaultdict
@@ -14,13 +15,15 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ant_farm import failures, github, records
+from ant_farm import failures, github, kept, records, shared
+from ant_farm.turns import Turns
 
 MOST_PARTS, LEAST = 12, 0.03  # of the parts that the folders make: how many, and the share of the work that makes a folder one of them
 JUST = timedelta(minutes=10)  # one that nobody saw being merged is known at the next look at GitHub, up to 5 minutes later
 GIT_S, AGAIN_S = 60, 60  # the limit of one command, and how long after a failure it is tried again
 LATE = 10  # merges that the local git does not have yet: how many are looked for each time, the newest first
 SHORT = "This clone has only the newest part of the history. git fetch --unshallow brings the rest"
+_turns = Turns()  # the projects whose git is read, one at a time
 _one = threading.Lock()  # one `git` at a time in the whole window: each takes some 36 MB
 
 _PR = re.compile(r"Merge pull request #(\d+) |.*\(#(\d+)\)$")  # how GitHub calls a merge, and a pull request that became one commit
@@ -127,9 +130,12 @@ class Parts:
     """What the window knows of the parts of one project."""
 
     def __init__(self, config: dict) -> None:
-        self.root = config["root"]
+        self.root, self.repo = config["root"], config["repo"]
         self.given = [{"id": part["name"], "name": part["name"]} for part in config.get("parts", ())]
         self._prefixes = {path: part["name"] for part in config.get("parts", ()) for path in part["paths"]}
+        self.before = self.given  # the list until git is read
+        self.keeps = False  # whether what is found is kept on this computer: `begin` says so, and the tests never do
+        self._kept: dict | None = None  # what the file has of this project
         self.history: dict | None = None  # of the last reading that worked, by `_read`
         self.why: str | None = None
         self.reading = False
@@ -139,19 +145,27 @@ class Parts:
         self._seen: dict[int, list[str]] = {}  # the files of those, [] while its commit is not here
         self._placed = False  # whether an answer of GitHub was ever looked at
         self.behind: bool | None = None
+        self._asked: tuple = (None, None)  # what `look` was last given
         self._mark: tuple | None = None
         self._tried = float("-inf")
 
-    def look(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]]) -> None:
-        """Read on beside, when the main branch or the last look at GitHub is another one. `heads`: the commits and branches of each task."""
-        mark = (gh and gh["at"], *map(_changed, (".git/refs/remotes/origin", ".git/packed-refs", ".git/shallow"), (self.root,) * 3))
-        if self.reading or mark == self._mark and (self.why is None or time.monotonic() - self._tried < AGAIN_S):
-            return
-        self.reading, self._mark, self._tried = True, mark, time.monotonic()
-        threading.Thread(target=self._look, args=(gh, heads), daemon=True).start()
+    def look(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]], first: bool = False) -> None:
+        """Read on beside, when the main branch or the last look at GitHub is another one. `heads`: the commits and branches of each task.
+        `first`: before the other projects that wait."""
+        with _turns.lock:
+            self._asked = gh, heads
+            if self._look not in _turns.waiting:
+                if self.reading or self._now(gh) == self._mark and (self.why is None or time.monotonic() - self._tried < AGAIN_S):
+                    return
+                self.reading = True
+            _turns.put(self._look, first)
 
-    def _look(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]]) -> None:
-        why = None
+    def _now(self, gh: dict | None) -> tuple:
+        return gh and gh["at"], *map(_changed, (".git/refs/remotes/origin", ".git/packed-refs", ".git/shallow"), (self.root,) * 3)
+
+    def _look(self) -> None:
+        (gh, heads), why = self._asked, None
+        self._mark, self._tried = self._now(gh), time.monotonic()
         for step in (lambda: self._read(f"origin/{gh['base']}" if gh else "origin/HEAD"), lambda: gh and self._place(gh, heads(gh))):
             try:
                 step()
@@ -159,7 +173,31 @@ class Parts:
                 why = why or str(exc) or type(exc).__name__
                 failures.caught(exc)
         self._placed |= gh is not None
-        self.why, self.reading = why, False
+        self.why = why
+        if gh and self.history:
+            self._keep(gh)
+        self.reading = False
+        if self._asked[0] is not gh:  # GitHub answered meanwhile, and on the land nobody asks again
+            self.look(*self._asked)
+
+    def begin(self, found: dict | None) -> None:
+        """Starts with what the last window found, and keeps what this one does."""
+        self.keeps, self._kept = True, found
+        if found:
+            self.before = self.given or _named(found["parts"])
+            self._places = {int(number): part for number, part in found["tasks"].items()}
+
+    def _keep(self, gh: dict) -> None:
+        """Only the parts and the tasks that GitHub told of now, so the file does not grow. When it cannot be written, the next window begins with less."""
+        found = {"parts": [part["id"] for part in self.history["list"] or ()], "tasks": {str(number): self._places[number] for number in sorted(_names(gh).keys() & self._places.keys())}}
+        if not self.keeps or found == self._kept:
+            return
+        try:
+            with kept.alone():
+                kept.write(shared() / "parts.json", _kept() | {self.repo: found})
+            self._kept = found
+        except Exception as exc:
+            failures.caught(exc)
 
     def _git(self, *command: str) -> str:
         return git(self.root, *command)
@@ -196,8 +234,7 @@ class Parts:
             parts, find = self.given, finder(self._prefixes)
         else:
             folders = from_folders([files for *_, files in reversed(merges)], tree)
-            called = Counter(folder.rpartition("/")[2] for folder in folders)
-            parts = [{"id": folder, "name": _said(last) if called[last := folder.rpartition("/")[2]] == 1 else folder} for folder in folders]
+            parts = _named(folders)
             find = finder({f"{folder}/": folder for folder in folders})
         size = Counter(map(find, tree))
         self.history = {
@@ -209,7 +246,7 @@ class Parts:
     def _place(self, gh: dict, heads: dict[int, list[str]]) -> None:
         """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names."""
         find = self.history["find"] if self.history else finder(self._prefixes)
-        names = {issue["issue"]: issue["names"] for issue in (*gh["ready"], *gh["waiting"], *gh["issues"].values())}
+        names = _names(gh)
         self._places |= {number: most(self._changed(gh, heads.get(number, [])) or [self._whole(name, find) for name in names[number]], find)
                          for number in names}
         merged = {number: pr["headRefOid"] for number, pr in gh["prs"].items() if pr.get("state") == "MERGED"} | {pr["pr"]: pr["head"] for pr in gh["merged"]}
@@ -250,23 +287,68 @@ class Parts:
         fail yet, so their parts are still to come when they were never looked at."""
         history, since = self.history, records.week(now).timestamp()
         whole = history is not None and not history["short"]
-        parts = history["list"] if history else [part | {"size": None} for part in self.given] or None  # [] is a project without folders
+        parts = history["list"] if history else [part | {"size": None} for part in self.before] or None  # [] is a project without folders
         known, prs = {part["id"] for part in parts or ()}, history["prs"] if history else {}
 
         def place(item: dict) -> str | None:
             part = prs[item["pr"]][0] if item["pr"] in prs else self._late.get(item["pr"]) or self._places.get(item["issue"])
             return part if part in known else None
 
+        def told(issue: int, part: str | None, cut: float | None, read: bool = False) -> dict:
+            """`read`: that it has no part was read too. Else, without one, nobody looked yet, and nothing is said of it."""
+            read = read or issue in self._places and (self._placed or self._places[issue] is None)
+            return ({"part": part} if part in known else {"part": None} if read else {}) | {"cut": cut}
+
         late = {item["pr"]: (place(item), item["at"].timestamp()) for item in merged if item["pr"] and item["pr"] not in prs}  # one can close two tasks
         grains = [*prs.values(), *late.values()]
         ever, lately = Counter(part for part, _ in grains), Counter(part for part, at in grains if at >= since)
         count = lambda part: {"delivered": ever[part] if whole else None, "recent": lately[part] if whole else None}
+        found = {issue: told(issue, self._places.get(issue), cut) for issue, cut in tasks.items()} | {
+            item["issue"]: told(item["issue"], place(item), 1.0, read=self._placed or item["pr"] in prs) for item in merged if item["issue"] not in tasks}
+        gh = self._asked[0]
+        coming = history is None or gh and any("part" not in found.get(issue, {"part": None}) for issue in _names(gh))  # one that GitHub just told of
         return {
             "list": parts and [part | count(part["id"]) for part in parts], "lost": count(None) if whole else None, "behind": self.behind,
-            "reading": self.reading and history is None or waits and not self._placed, "why": self.why or (SHORT if history and history["short"] else None),
-            "tasks": {issue: {"part": part if (part := self._places.get(issue)) in known else None, "cut": cut} for issue, cut in tasks.items()}
-            | {item["issue"]: {"part": place(item), "cut": 1.0} for item in merged if item["issue"] not in tasks},
+            "reading": bool(self.reading and coming) or waits and not self._placed, "why": self.why or (SHORT if history and history["short"] else None),
+            "tasks": found,
             "done": [item["issue"] for item in merged if self.opened <= item["at"] and now - item["at"] < JUST]}
+
+
+def begin(projects: list[Parts]) -> None:
+    """Each of them starts with what was found last on this computer, and keeps what it finds."""
+    found = _kept()
+    for parts in projects:
+        parts.begin(found.get(parts.repo))
+
+
+def _kept() -> dict[str, dict]:
+    """Of each repo, the `id` of its parts and the part of each task. It is only a copy of what git says, so a broken one counts as none and the next
+    reading mends it."""
+    try:
+        return kept.read(shared() / "parts.json", {}, _checked)
+    except (OSError, ValueError) as exc:
+        print(f"The parts found last were left out: {exc}", file=sys.stderr)
+        failures.caught(exc)
+        return {}
+
+
+def _checked(said: dict) -> dict:
+    text = lambda value: isinstance(value, str)
+    if not isinstance(said, dict) or not all(
+            isinstance(one, dict) and one.keys() == {"parts", "tasks"} and isinstance(one["parts"], list) and all(map(text, one["parts"])) and isinstance(one["tasks"], dict)
+            and all(number.isdecimal() and (part is None or text(part)) for number, part in one["tasks"].items()) for one in said.values()):
+        raise ValueError("not the parts of projects")
+    return said
+
+
+def _names(gh: dict) -> dict[int, list[str]]:
+    """Each task that GitHub told of, with the files its text names."""
+    return {issue["issue"]: issue["names"] for issue in (*gh["ready"], *gh["waiting"], *gh["issues"].values())}
+
+
+def _named(folders: list[str]) -> list[dict]:
+    called = Counter(folder.rpartition("/")[2] for folder in folders)
+    return [{"id": folder, "name": _said(last) if called[last := folder.rpartition("/")[2]] == 1 else folder} for folder in folders]
 
 
 def _said(folder: str) -> str:

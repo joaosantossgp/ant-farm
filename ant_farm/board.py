@@ -3,19 +3,17 @@ from __future__ import annotations
 
 import os
 import re
-import threading
 import time
-from collections import deque
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from ant_farm import failures, github, records
 from ant_farm.parts import Parts
+from ant_farm.turns import Turns
 
 GITHUB_EVERY_S = 5 * 60
-_turns: deque[Callable[[], None]] = deque()  # the boards and the lists that are read from GitHub next, one at a time
-_asking = threading.Condition()
+_turns = Turns()  # the boards and the lists that are read from GitHub
 
 
 class Project:
@@ -35,18 +33,16 @@ class Project:
         self._list_asked = float("-inf")
         self._quotas: dict[Callable, tuple[float, list]] = {}  # by `parse`: when `_logs` looked, and what it found
 
-    def look_at_github(self, now: bool = False) -> None:
-        """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
-        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
+    def look_at_github(self, now: bool = False, first: bool = False) -> None:
+        """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it is read and goes to
+        the front. `first`: the person is in its nest, so its turn is before the others. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
         and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
-        with _asking:
-            if now and self._fetch in _turns:
-                _turns.remove(self._fetch)
-            elif self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
-                return
-            self.reading, self._asked = True, time.monotonic()
-            _turns.insert(0 if now else len(_turns), self._fetch)
-            _asking.notify()
+        with _turns.lock:
+            if self._fetch not in _turns.waiting:
+                if self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
+                    return
+                self.reading, self._asked = True, time.monotonic()
+            _turns.put(self._fetch, first=now or first)
 
     def _fetch(self) -> None:
         try:
@@ -65,10 +61,11 @@ class Project:
             failures.caught(exc)
         finally:
             self.reading = False
+        self.look_at_parts()  # while the person is still on the land, so that every nest is known before it opens
 
-    def look_at_parts(self) -> None:
-        """Read the local git in the background, when it or GitHub changed. Only for the project whose nest is open."""
-        self.parts.look(self.github, self._heads)
+    def look_at_parts(self, first: bool = False) -> None:
+        """Read the local git in the background, when it or GitHub changed. `first`: the person is in its nest, so its turn is before the others."""
+        self.parts.look(self.github, self._heads, first)
 
     def _heads(self, gh: dict) -> dict[int, list[str]]:
         """Where the work of each task is, for git: the commit of its pull request, and then its branch."""
@@ -79,12 +76,11 @@ class Project:
     def look_at_tasks(self, now: bool = False) -> None:
         """Read every task of GitHub in the background, only while the person has the list open, and before what waits for
         its turn. `now`: the person asked for it."""
-        with _asking:
+        with _turns.lock:
             if self.listing or not now and time.monotonic() - self._list_asked < GITHUB_EVERY_S:
                 return
             self.listing, self._list_asked = True, time.monotonic()
-            _turns.appendleft(self._list)
-            _asking.notify()
+            _turns.put(self._list, first=True)
 
     def _list(self) -> None:
         try:
@@ -435,17 +431,6 @@ class Project:
             if pr and pr["mergedAt"]:
                 item["at"] = records.instant(pr["mergedAt"])
         return sorted(merged.values(), key=lambda item: item["at"], reverse=True)
-
-
-def _take_turns() -> None:
-    while True:
-        with _asking:
-            _asking.wait_for(lambda: _turns)
-            look = _turns.popleft()
-        look()
-
-
-threading.Thread(target=_take_turns, daemon=True).start()
 
 
 def _titles(rows: list[dict], kept: list[dict], gh: dict | None) -> dict[int, str]:

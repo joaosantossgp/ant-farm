@@ -62,10 +62,11 @@ export function LeafName(props: Props) {
   );
 }
 
-/** The name of a chamber, with how much was delivered there: a grain and its number, "?" when nobody knows. `lost`: what belongs nowhere. */
-export function PartName({ name, delivered, tasks, lost = false, open, onOpen }: Pick<Part, "name" | "delivered"> & { tasks: number; lost?: boolean; open: boolean; onOpen: () => void }) {
+/** The name of a chamber, with how much was delivered there: a grain and its number, "?" when nobody knows, and nothing while it is being read.
+ * `lost`: what belongs nowhere. */
+export function PartName({ name, delivered, tasks, lost = false, reading = false, open, onOpen }: Pick<Part, "name" | "delivered"> & { tasks: number; lost?: boolean; reading?: boolean; open: boolean; onOpen: () => void }) {
   const much = delivered === null ? "entregas não lidas" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`;
-  const number: ReactNode = lost && !delivered ? null : (
+  const number: ReactNode = (lost && !delivered) || (reading && delivered === null) ? null : (
     <span className="flex items-center gap-[0.3rem] font-normal text-soft tabular-nums"><i className="h-[0.62rem] w-[0.62rem] rounded-full border border-cave" style={{ background: GARDEN.grain }} />{delivered ?? "?"}</span>
   );
   return (

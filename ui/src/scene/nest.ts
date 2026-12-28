@@ -131,7 +131,7 @@ export class Nest implements NestView {
     // needed, and it is a large one: what waits for the person is often there, and one size for few and for many digs nothing again in sight.
     const rooms = [...parts.map(({ size }, id) => ({ id, share: size === null ? 0.85 : Math.round(lerp(0.66, 1, Math.sqrt(size / most)) * 20) / 20 })), { id: parts.length, share: +!!(some || !parts.length) }];
     const key = JSON.stringify([plot.id, plot.soil, light, this.#width, this.#height, planWidth, planHeight, this.#scale, this.#margin.top, rooms, parts.map(({ id }) => id)]);
-    if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { Object.assign(this.#dug, want); this.#live(true); } return; }
+    if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { const { reading } = this.#dug.inside; Object.assign(this.#dug, want); this.#live(true, reading); } return; }
     this.#key = key;
     const width = this.#width, height = this.#height, scale = this.#scale;
     this.#helper.ask("nest", "nest", { rooms, planWidth, planHeight, before: this.#dug?.plot.id === plot.id ? this.#dug.plan : undefined, width, height, scale, soil: plot.soil, light }, ({ plan, picture }) => {
@@ -151,19 +151,20 @@ export class Nest implements NestView {
       old?.picture.close();
       this.#crumbs.clear();
       this.#dug = { ...this.#want, plan, picture, halls, dir };
-      this.#live(same !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)));
+      this.#live(same !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)), old?.inside.reading);
       this.onReady?.();
     }, (message) => { this.#key = ""; this.#events.onFail?.(message); this.onBroken?.(); });
   }
-  /** Tells the ants what is so now. `seen`: the person looks at this very nest, so what changed is played. */
-  #live(seen: boolean): void {
+  /** Tells the ants what is so now. `seen`: the person looks at this very nest, so what changed is played. `read`: what is new was only
+   * read now, and is found at work. */
+  #live(seen: boolean, read = false): void {
     if (!this.#open) return;
     const { halls, plan, dir, inside: { parts, lost, leaves }, look } = this.#dug!, colony = this.#colony, moves = look.motion === "normal";
     const room = (dir > 0 ? this.#free[0] - plan.mouth : plan.mouth) - FIRST - 44, lies = leaves.filter(({ state, cut }) => state === "called" || (state !== "queued" && state !== "done" && cut < 1)).length;
     let waiting = Math.min(LEAVES, Math.floor(room / PITCH) + 1 - lies);
     colony.whole = clamp(plan.rooms[0].half * 0.0062, 0.4, 0.5);
     colony.pitch = clamp(room / Math.max(1, lies - 1), 22, PITCH);
-    colony.set(leaves.filter(({ state }) => state !== "queued" || waiting-- > 0), halls.map(({ home }) => home), new Map([...parts, { id: null, ...lost }].map(({ id, delivered }) => [id, delivered])), seen, moves);
+    colony.set(leaves.filter(({ state }) => state !== "queued" || waiting-- > 0), halls.map(({ home }) => home), new Map([...parts, { id: null, ...lost }].map(({ id, delivered }) => [id, delivered])), seen, moves, read);
     if (!seen || !moves) for (const hall of halls) hall.lights = this.#lightsOf(hall);
     this.#garden();
     this.#furnish();

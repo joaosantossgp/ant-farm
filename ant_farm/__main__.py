@@ -14,9 +14,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, failures, github, ideas, land, reports, settings, shared
+from ant_farm import acts, failures, github, ideas, land, parts, reports, settings, shared
 from ant_farm.board import Project
-from ant_farm.parts import wrong
 from ant_farm.usage import Usage
 
 HOME = Path(__file__).resolve().parents[1]
@@ -52,7 +51,7 @@ class Api:
                     raise ValueError(f"works has {', '.join(map(str, other))}, and knows only {', '.join(sorted(land.WORKS))}")
                 if other := [stage for stage in project.get("works", {}) if not stage.isdecimal()]:
                     raise ValueError(f"works has the stage {', '.join(other)}, and a stage is a number")
-                if why := _wrong_driver(project) or wrong(project):
+                if why := _wrong_driver(project) or parts.wrong(project):
                     raise ValueError(why)
             self._projects = [Project(project) for project in projects]
         except FileNotFoundError:
@@ -67,8 +66,8 @@ class Api:
         index = asked.get("project") or 0
         project = self._projects[index]
         self._put_in_order()
-        project.look_at_github()
-        project.look_at_parts()
+        project.look_at_github(first=True)
+        project.look_at_parts(first=True)
         replay = self._replay if self._replayed == index else None
         board = project.board(asked.get("opened"), replay) | {
             "projects": [each.config["name"] for each in self._projects], "repo": project.config["repo"],
@@ -342,6 +341,7 @@ def main() -> None:
     failures.start(args.config.resolve())
     api = Api(args.config.resolve())
     api._asks = True
+    parts.begin([project.parts for project in api._projects])
     if args.replay is not None:
         try:
             api.replay_start({"issue": args.replay, "speed": args.speed})
