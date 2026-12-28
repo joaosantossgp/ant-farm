@@ -97,6 +97,19 @@ for a program, and changes nothing. The fields: the top of `ant_farm/failures.py
 - When the file is broken it stays as it was, and when the settings are broken nothing is kept: they may hold a no. Either way, and when a
   failure cannot be noted, one line on the error output says so.
 
+## What was used in the window
+
+`%USERPROFILE%\.ant-farm\habits.json`: how many times, on each day and in each project, a panel was opened or closed at once, a search found
+nothing, an act was refused, a call failed or was slow. `python -m ant_farm.habits` prints it as JSON, and changes nothing. The form, and the
+only names it can have: the top of `ant_farm/habits.py`. Nothing notes one yet, and nothing shows them on screen.
+
+- **Nothing the person wrote or read is in it**, nor an hour or the number of a task. The project is a short hash of its `repo`: whoever knows
+  the `repo` can tell which it is.
+- It starts on. Turned off, it notes nothing and what was kept is deleted.
+- A day older than 90 days goes at the next note. The file holds 256 KB; when that is full before, the oldest day goes first.
+- When the file is broken or the disk refuses, the note is lost and the click goes on. `lost` in the same module says why, and a broken file
+  stays until the person deletes all or turns it off. After "delete all" of a broken one it is off: it may have held a no.
+
 ## The researches
 
 "Pesquisas", in the search of a nest: `docs/research/*.md` of the project (form: `docs/driver.md`), read by the local git from the main branch **as this

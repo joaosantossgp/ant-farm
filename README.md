@@ -7,12 +7,12 @@ what was delivered.
 Every new feature must pass one question: does it let more be delivered with less of the person's time, and
 can the person see it in the app, in the management of the project?
 
-What there is today: a light Windows window with all your projects. It shows what waits for you, what runs now
-and in which stage, what comes next, what was delivered, and how much of the plan limit is used. Behind it is
-ready what puts a task first, starts, stops or answers it, and lets finished work in; the buttons come next. The
-work itself is done by a driver, which the window opens at your click. It comes from elsewhere, and
-[docs/driver.md](docs/driver.md) says what it and a project must give. Creating agents or projects from the window
-is not built yet.
+What there is today: a light Windows window. The land shows every project, the nest of one shows its tasks, and
+the card of a task says where it stands, with buttons that start, stop or answer it, put it first or let it in.
+All the tasks of a project open from its nest; the plan limit, a search and the settings open from the land or a
+nest. The work is done by a driver, which the window opens at your click. It comes from elsewhere, and
+[docs/driver.md](docs/driver.md) says what it and a project must give. Creating agents or projects from the
+window is not built yet.
 
 ## Set up
 
