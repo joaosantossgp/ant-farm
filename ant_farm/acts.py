@@ -130,7 +130,7 @@ def tend(projects: list[Project], closed: threading.Event) -> None:
     """While the window is open: give each of the line its turn, and find out what is not known."""
     while not closed.wait(LOOK_S):
         try:
-            if any(entry["step"] in ("line", "opened", "held", "sending") for entry in _load()):  # one that was opened may come back to the line
+            if any(entry["step"] in ("line", "opened", "held", "sending", "label") for entry in _load()):  # one that was opened may come back to the line
                 look_after(projects)
         except Exception as exc:  # the next look must still come
             print(f"The line of acts failed: {exc!r}", file=sys.stderr)

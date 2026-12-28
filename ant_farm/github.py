@@ -124,7 +124,7 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     return {
         "at": at, "base": base, "head": raw["defaultBranchRef"]["target"]["oid"], "unreleased": unreleased,
         "release": release and {"tag": release["tagName"], "pre": release["isPrerelease"]},
-        "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node)
+        "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node, _labelled(node, labels["waits"]))
                     for node in raw["waiting"]["nodes"]],
         "ready": [task(node) for node in raw["ready"]["nodes"]],
         "issues": {number: task(raw[f"i{number}"]) for number in issues},
@@ -246,7 +246,8 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
     """One task as it is on GitHub now, and a pull request. `fork`: it comes from another repository, which is anyone's. `merged`: the
     task is closed, and a pull request of the project that closes it was merged. Raises when either is not there."""
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", *_names(project)]))["data"]["repository"]
-    found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "version": _comments(raw["issue"])["version"], "pr": None}
+    since = _labelled(raw["issue"], project["labels"]["waits"])
+    found = _issue(raw["issue"]) | {"since": since, "version": _comments(raw["issue"], since)["version"], "pr": None}
     found["merged"] = not found["open"] and any(
         (one["state"], one["repository"]["nameWithOwner"]) == ("MERGED", raw["nameWithOwner"]) for one in raw["issue"]["closers"]["nodes"])
     if pr:
@@ -269,16 +270,19 @@ def _labelled(node: dict, label: str) -> datetime | None:
     return datetime.fromisoformat(found[-1]).astimezone() if found else None
 
 
-def _comments(node: dict) -> dict:
+def _comments(node: dict, since: datetime | None = None) -> dict:
     """The last comment by somebody of the repository, but the answers of this window, which ask nothing, and who wrote a newer one from outside, if anyone did: its text is not what
     the task asks. `explained`: when the person asked after it for a better request, which is no question and hides none. `version`: the mark
-    of its text, for an answer to say which one it is for."""
+    of its text, for an answer to say which one it is for. `since`: when the label that waits came. One that was answered before that asks nothing."""
     def short(found: dict) -> dict:
         return {"at": datetime.fromisoformat(found["createdAt"]).astimezone(), "by": found["author"] and found["author"]["login"]}
 
     newest = node["comments"]["nodes"][::-1]
     inside = [found for found in newest if found["authorAssociation"] in WRITERS]
     ours = next((found for found in inside if not found["body"].startswith(OURS)), None)
+    answers = inside[:inside.index(ours)] if ours and since else []
+    if any(asking.EXPLAIN not in found["body"] and short(found)["at"] < since for found in answers):
+        ours = None  # the label came back, and nobody wrote what it asks now
     return {"comment": ours and short(ours) | {"text": ours["body"]},
             "version": ours and hashlib.sha256(ours["body"].encode()).hexdigest()[:16],
             "explained": short(inside[0])["at"] if inside and inside[0]["body"].startswith(OURS) and asking.EXPLAIN in inside[0]["body"] else None,

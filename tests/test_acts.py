@@ -1301,8 +1301,9 @@ class Answer(Acts):
                 if sent:
                     self.gh.run(["gh", "issue", "comment", "1", "--repo", "demo/demo"], said=f"<!-- ant-farm:{book[0]['id']} -->\n\nBlue\n")
                 self.older(acts.OLD_S["sending"] + 1)
-                acts.look_after(self.api._projects)
-                acts.look_after(self.api._projects)
+                closed = mock.Mock()
+                closed.wait.side_effect = (False, False, True)
+                acts.tend(self.api._projects, closed)
                 self.assertEqual((self.states(), len(self.gh.comments), self.gh.issues[1]["labels"]), ([("answer", 1, "done", None)], 1, []))
                 self.assertEqual(list((self.shared / "answers").iterdir()), [])
 
@@ -1320,6 +1321,25 @@ class Answer(Acts):
                 self.assertEqual((send("Which door?"), len(self.gh.comments)), (("refused", "changed"), 1))
                 self.gh.broken.clear()
                 self.assertEqual((send("Which wall?"), len(self.gh.comments)), (("done", None), 2))
+
+    def test_a_label_that_comes_back_with_no_new_comment_brings_no_answered_question(self):
+        mark = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+        send = lambda version: self.act("answer", text="Blue", conversation=None, since=self.gh.issues[1]["since"], version=version)
+
+        def asks() -> str | None:
+            return github.look(self.api._projects[0].config, 1)["version"]
+        self.gh.issue(1, "mine", said=["Which door?"])
+        self.gh.broken = {"edit"}
+        self.assertEqual((send(mark("Which door?")), asks()), (("done", "label_stays"), mark("Which door?")))  # it only stayed on
+        self.gh.issues[1]["since"] = "2030-01-02T10:00:00Z"  # it came back
+        self.assertEqual((asks(), send(mark("Which door?"))), (None, ("refused", "changed")))
+        self.assertEqual((send(None), asks()), (("done", "label_stays"), None))  # answered in words, and only the label is left
+        self.gh.broken.clear()
+        self.assertEqual((send(None), len(self.gh.comments)), (("done", None), 2))
+        self.gh.issues[1]["said"].append("Which wall?")
+        self.assertEqual(asks(), mark("Which wall?"))
+        self.gh.issue(2, "mine", said=["Which door?", f"{github.OURS}a -->\n{asking.EXPLAIN}"], since="2030-01-02T10:00:00Z")
+        self.assertEqual(github.look(self.api._projects[0].config, 2)["version"], mark("Which door?"))  # nobody answered that one
 
     def test_an_answer_is_for_the_question_of_the_screen_also_when_the_label_stayed_on(self):
         mark = lambda text: github._comments({"comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "authorAssociation": "OWNER", "author": None, "body": text}]}})["version"]
