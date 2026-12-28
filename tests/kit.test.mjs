@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick } from "../ui/src/lib/acts.ts";
+import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick, unsaidOf } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
 import { decideRest, EMPTY as UNSAID, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write } from "../ui/src/lib/interview.ts";
 import { keep } from "../ui/src/lib/keep.ts";
@@ -243,6 +243,14 @@ test("the end of an act is said, and only until the task moves on", () => {
   assert.equal(follow({ ...mine(answer), since: "1" }, [], "waits 2", "2"), null); // "it arrived" is not said over another question
   assert.ok(follow({ ...mine(answer), since: "1" }, [], "waits 1", "1") && follow({ ...mine(answer), since: "1" }, [], "runs"));
   assert.deepEqual(follow(mine(no), [], "runs"), mine(no, false, "runs")); // no card was open when it came: it is still said
+});
+
+test("a nest says which of its tasks did not start and why, and only what is still to be said", () => {
+  const no = (issue, why, more) => ({ id: `a${issue}`, project: 0, issue, kind: "start", state: "refused", unsaid: true, why, ...more });
+  const acts = [no(5, { code: "too_old" }), no(6, { code: "cannot_start", reason: "blocked by #2" }), no(7, { code: "merged" }), no(8, { code: "too_old" }, { unsaid: false }), no(9, { code: "too_old" }, { project: 1 })];
+  assert.deepEqual(unsaidOf(acts, { ...EMPTY, next: { issue: 5, title: "Paint" } }, { next: [{ issue: 6, title: "Ring" }], delivered: null }).map(({ issue, tone, text }) => [issue, tone, text]), [
+    [5, "bad", "Não começou: “Paint”. Ficou um dia na vez e saiu dela"], [6, "bad", "Não começou: “Ring”. Não pode começar: depende de outra"], [7, "soft", "Não começou: “Tarefa 7”. Já entrou"]]);
+  assert.deepEqual(unsaidOf([], EMPTY, null), []);
 });
 
 test("the task that waits and shows stays, whatever comes before it", () => {

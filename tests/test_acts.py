@@ -496,6 +496,38 @@ class Line(Acts):
         self.act("start", 1)
         self.assertEqual(self.act("stop", 1), ("done", None))
         self.assertEqual((self.states(), self.commands()), ([("start", 1, "refused", "taken_back")], []))
+        self.assertEqual(self.unsaid(), [])  # who did it knows it
+
+    def unsaid(self) -> list[int]:
+        """As a window that opens now gets them."""
+        return [act["issue"] for act in window.Api(self.config).acts({}) if act["unsaid"]]
+
+    def refused_in_line(self) -> str:
+        self.lock(os.getpid(), 7)
+        self.gh.issue(1, "ready", "size:s")
+        self.act("start", 1)
+        self.assertEqual(self.unsaid(), [])
+        (self.records / "run.lock").unlink()
+        self.gh.issue(1, "size:s")
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), self.unsaid()), ([("start", 1, "refused", "not_ready")], [1]))
+        return self.api.acts({})[0]["id"]
+
+    def test_a_start_refused_in_the_line_is_unsaid_until_the_person_saw_it(self):
+        found = self.refused_in_line()
+        self.older(3 * acts.DAY)
+        self.assertEqual(self.unsaid(), [1])  # nobody looked for days
+        self.api.saw_act({"id": found})
+        self.assertEqual((self.unsaid(), self.states()), ([], [("start", 1, "refused", "not_ready")]))  # its card still tells it
+        self.older(acts.DAY + 1)
+        self.api.saw_act({"id": found})  # it is gone by now: nothing to do
+        self.assertEqual(self.states(), [])
+
+    def test_a_start_refused_in_the_line_is_not_unsaid_once_the_task_is_asked_for_again(self):
+        self.refused_in_line()
+        self.gh.issue(1, "ready", "size:s")
+        self.lock(os.getpid(), 7)
+        self.assertEqual((self.act("start", 1), self.unsaid()), (("sent", "in_line"), []))
 
 
 class Limit(Acts):
@@ -1248,7 +1280,7 @@ class Asked(Acts):
         front = ({"project": (COUNT, None), "issue": (COUNT, None)}, None)
         bridge = (ROOT / "ui/src/lib/bridge.ts").read_text(encoding="utf-8")
         codes = set(re.findall(r'"(\w+)"', "".join(re.findall(r"\bcode: ([^;}]+)", bridge))))
-        shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "state": {"sent", "done", "refused", "unknown"},
+        shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "unsaid": {True, False}, "state": {"sent", "done", "refused", "unknown"},
                   "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"waits_limit"}, "until": (TEXT, None)}, {"code": {"waits_driver"}, "because": (codes, None)}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
         example = json.loads((ROOT / "ui/src/lib/acts.example.json").read_text(encoding="utf-8"))
         self.assertEqual(misfits(example, shape), [])

@@ -1,4 +1,4 @@
-import type { Act, Land } from "./bridge";
+import type { Act, Board, Land } from "./bridge";
 import { formatNext, formatTime } from "./format.ts";
 import { shortWhyOf, titleOf } from "./projects.ts";
 
@@ -85,6 +85,15 @@ export function lastOfTask(acts: Act[], project: number, issue: number, mine: Ac
   const known = acts.filter((act) => act.project === project && act.issue === issue && act.id !== mine?.id), [newest] = known;
   if (mine && isOpen(mine)) return mine;
   return known.find((act) => isOpen(act) && act.id !== over) ?? mine ?? (newest && newest.id !== over && (newest.state === "refused" ? newest.why.code !== "taken_back" && newest.why.code !== "said_no" : newest.why) ? newest : null);
+}
+
+/** What the nest of a project says of the starts that were refused while nobody looked, the newest first. */
+export function unsaidOf(acts: Act[], land: Land, board: Board | null): (Told & { id: string; issue: number })[] {
+  const named = [...land.running, ...land.waits, ...land.failed, land.next, land.last, ...(board?.next ?? []), ...(board?.delivered ?? [])];
+  return acts.filter(({ project, unsaid }) => unsaid && project === land.index).map((act) => {
+    const { issue, id } = act, { tone, text } = actOf(act, [land], land.index);
+    return { id, issue, tone, text: `Não começou: “${titleOf({ issue, title: named.find((task) => task?.issue === issue && task.title)?.title ?? null })}”. ${text}` };
+  });
 }
 
 /** The first sentence of what a pull request says that it changes, and how many pictures it has: only GitHub shows them. */

@@ -255,8 +255,9 @@ type Refusal =
   | { code: "limit_far" | "driver_refused" |"driver_died" | "over" | "merged" | "other_session" | "no_session" | "not_sent" | "taken_back" };
 /** A `start` that is `sent` with `starting` is what the scene calls "called": the person clicked, and the driver gave no sign yet. Nothing else says it.
  * `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
- * whether it happened. The window goes on looking, and the same act again never sends it twice. */
-export type Act = { id: string; project: number; issue: number; kind: Kind; at: string } & (
+ * whether it happened. The window goes on looking, and the same act again never sends it twice.
+ * `unsaid`, in the list: a `start` refused after its click, not taken back, that the person did not see nor ask for again. */
+export type Act = { id: string; project: number; issue: number; kind: Kind; at: string; unsaid: boolean } & (
   /** `label_stays`: the comment is on GitHub and the label is still on; the same answer again only tries the label. */
   | { state: "done"; why: { code: "label_stays" } | null }
   | { state: "sent"; why: OnItsWay }
@@ -285,10 +286,12 @@ export type Picks = Record<string, { variant: string; comment: string; picked_at
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
   act(asked: { project: number; issue: number } & Deed): Act;
-  /** Every act that is on its way or ended in the last day, the newest first, also those of another window. Ask again while one
+  /** Every act that is on its way, ended in the last day or is `unsaid` (up to 7 days), the newest first, also those of another window. Ask again while one
    * is `sent` or `unknown`: `act` answers with its first state. No `first` in it, and no refusal that came at once.
    * An invented answer is in ui/src/lib/acts.example.json. */
   acts(asked: Record<string, never>): Act[];
+  /** The person saw it on the card of its task: it is `unsaid` no more, in any window. */
+  saw_act(asked: { id: string }): null;
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
   land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;
