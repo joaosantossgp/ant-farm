@@ -6,7 +6,7 @@ The one screen: the land with every project, and the nest of the one the person 
 - `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of the tasks in the boxes it gives.
 - `AllTasks.tsx`: every task of a project, over the nest. `Limits.tsx`: the limit of each AI, always in the header.
 - `NestBar.tsx`: the queue, the deliveries and the limit of a project. `Task.tsx`: one task, whole, beside the
-  nest. `Steps.tsx`: its run, stage by stage.
+  nest. `Deeds.tsx`: what a click does to it, and what became of the last one. `Steps.tsx`: its run, stage by stage.
 
 ## What breaks silently
 
@@ -17,6 +17,10 @@ The one screen: the land with every project, and the nest of the one the person 
   puts it back in every start.
 - **`Steps.tsx` is the only file that uses assistant-ui.** Its read-only thread fails
   without the `tools` and `dataRenderers` scopes around it, even when they are empty.
+- **Only a click acts**, and no other file calls `act` but `Home.tsx`. What waits for a yes shows what changed, its pull request and its commit
+  before the button is there: without them there is no button.
+- **An answer goes back with the `conversation` and the `since` of when the person began to write** (`useDraft`), never of a later look. What was
+  written stays until the answer arrived.
 - **Unknown values:** each field that can be null has its own words here. A new one needs
   them too.
 

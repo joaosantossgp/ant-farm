@@ -259,6 +259,8 @@ hard rule 2 of `AGENTS.md`. How, and why so:
 - **The driver goes on without the window.** It gets a hidden console, so that what it starts shows none either, and leaves the job of
   Windows the window may be in. Where that job lets nothing leave, it ends with who opened the window.
 - **An answer is no approval**, and says so in the comment.
+- **A click on a leaf puts its task first, and opens it.** Nothing starts by that: the button is on the card.
+- **No button asks twice.** A stop keeps the work, and what waits in the line can be taken out. Only the merge asks, in the dialog of Windows.
 
 ## 2026-12-27: one standard between the window and what does the work
 

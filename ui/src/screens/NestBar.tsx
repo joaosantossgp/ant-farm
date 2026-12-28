@@ -23,7 +23,14 @@ function Panel({ title, beside = "", children }: { title: string; beside?: strin
 }
 const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
 
-function Item({ icon, title, beside, note, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onOpen: () => void }) {
+/** `onFirst`: its sign is a button of its own, which puts the task first. */
+function Item({ icon, title, beside, note, onFirst, onOpen }: { icon: IconName; title: string; beside: string; note?: string; onFirst?: () => void; onOpen: () => void }) {
+  if (onFirst) return (
+    <div className="grid grid-cols-[1.8rem_minmax(0,1fr)] items-center">
+      <button type="button" aria-label={`Pôr em primeiro: ${title}`} title="Pôr em primeiro" onClick={onFirst} className="grid h-[max(24px,1.8rem)] w-[max(24px,1.8rem)] -translate-x-[0.25rem] place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"><Icon name={icon} /></button>
+      <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] grid-cols-[minmax(0,1fr)_auto] items-center text-left -outline-offset-2!"><span className="truncate group-hover:text-hot" title={title}>{title}</span><small className="pl-[0.8rem] text-note text-soft">{beside}</small></button>
+    </div>
+  );
   return (
     <button type="button" onClick={onOpen} className="group grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] w-full grid-cols-[1.8rem_minmax(0,1fr)_auto] items-center text-left -outline-offset-2!">
       <Icon name={icon} className="text-soft" />
@@ -35,13 +42,13 @@ function Item({ icon, title, beside, note, onOpen }: { icon: IconName; title: st
 }
 
 type OnTask = (issue: number) => void;
-function Queue({ land, board, onTask }: { land: Land; board: Board | null; onTask: OnTask }) {
+function Queue({ land, board, onTask, onFirst }: { land: Land; board: Board | null; onTask: OnTask; onFirst: OnTask | null }) {
   if (!board || land.queued === null) return <Panel title="Fila"><Empty>A fila ainda não foi lida</Empty></Panel>;
   const can = board.next.filter(({ why }) => why === null), cannot = board.next.filter(({ why }) => why !== null), alone = land.driver === "none";
   return (
     <Panel title="Fila" beside={can.length ? `${can.length} ${alone ? (can.length === 1 ? "anotada" : "anotadas") : `${can.length === 1 ? "pode" : "podem"} começar`}` : ""}>
       {alone && can.length ? <p className="mb-[0.4rem] text-note text-soft">Aqui ninguém começa tarefas sozinho ainda</p> : null}
-      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place || alone ? "" : "é a próxima"} onOpen={() => onTask(task.issue)} />)}
+      {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place || alone ? "" : "é a próxima"} onFirst={place && onFirst ? () => onFirst(task.issue) : undefined} onOpen={() => onTask(task.issue)} />)}
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
       {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
@@ -94,12 +101,14 @@ type Props = {
   open: PanelName | null;
   onOpen: (name: PanelName | null) => void;
   onTask: OnTask;
+  /** null: nothing can be put in order now. */
+  onFirst: OnTask | null;
   onSearch: () => void;
 };
 
 /** What there is to see in a project, at the foot of its nest, and the panel that each button opens over it. The one of all the
  * tasks is `AllTasks`: it is larger, and stays beside the nest. */
-export function NestBar({ land, board, limit, now, open, onOpen, onTask, onSearch }: Props) {
+export function NestBar({ land, board, limit, now, open, onOpen, onTask, onFirst, onSearch }: Props) {
   const holder = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { // over its button
     const button = holder.current?.querySelector<HTMLElement>('[aria-expanded="true"]');
@@ -109,7 +118,7 @@ export function NestBar({ land, board, limit, now, open, onOpen, onTask, onSearc
     <div ref={holder} className="absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
       {open ? (
         <div ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "tasks" ? null : open === "queue" ? <Queue land={land} board={board} onTask={onTask} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "queue" ? <Queue land={land} board={board} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">

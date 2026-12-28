@@ -11,6 +11,7 @@ What the screens share and does not draw.
 - `acts.example.json`: an invented answer of `acts`. `tests/test_acts.py` holds its shape, and that every code Python says is in `bridge.ts`.
 - `projects.ts`: what a project says in Portuguese, its state, order and search. These two import values only
   by names with their ending, so that Node can test them.
+- `acts.ts`: what an act says in Portuguese, and which one a card tells. A new code of `bridge.ts` needs its words here: `tests/kit.test.mjs`.
 - `look.ts`: how the person likes the page, on the root of the page and kept by Python (`ant_farm/settings.py`).
   `tests/test_settings.py` holds the values of both together.
 - `keep.ts`: how each choice is read and sent, only what changed. No React in it, so that Node can test it.

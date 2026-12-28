@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { actOf, changeOf, lastOfTask } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
 import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
@@ -116,6 +117,39 @@ test("the limit nearer its end, and never one that renewed since it was read", (
   const fit = (share, over = false) => ({ share, over });
   assert.deepEqual([[fit(0.54), fit(0.39)], [fit(0.2), fit(0.39)], [fit(0.9, true), fit(0.39)], [fit(0.9, true), null], [null, null]].map(([five_hour, seven_day]) => nearestOf({ five_hour, seven_day })),
     ["five_hour", "seven_day", "seven_day", null, null]);
+});
+
+test("every state of an act has its words", () => {
+  const said = read("../ui/src/lib/bridge.ts").match(/type OnItsWay =[^]+?export type Bridge/)[0];
+  const codes = [...said.matchAll(/code: ([^;}]+)/g)].flatMap(([, names]) => [...names.matchAll(/"(\w+)"/g)].map(([, name]) => name)), way = codes.slice(0, codes.indexOf("no_driver"));
+  assert.ok(way.includes("in_line") && codes.includes("driver_died") && codes.length > 40);
+  const more = { front: null, ahead: 0, reason: "blocked by #2", limit: 10000, checks: "failed", kind: "stop" }, lands = [{ ...EMPTY, index: 0, name: "Doors" }, { ...EMPTY, index: 1, name: "Bells", running: [{ issue: 12, title: "Ring twice" }] }];
+  for (const code of codes.filter((code) => !["no_sign", "label_stays"].includes(code))) {
+    const { text } = actOf({ kind: "answer", state: way.includes(code) ? "sent" : "refused", why: { code, ...more } }, lands, 0);
+    assert.ok(text && !/undefined|_/.test(text), code);
+  }
+  for (const kind of ["start", "stop", "answer", "let_in", "first"]) assert.ok(actOf({ kind, state: "done", why: null }, lands, 0).text);
+  const line = (front, ahead) => actOf({ kind: "start", state: "sent", why: { code: "in_line", front, ahead } }, lands, 0).text;
+  assert.deepEqual([line(null, 0), line(null, 2), line({ project: 1, issue: 12 }, 0), line({ project: 1, issue: 12 }, 1), line({ project: null, issue: 3 }, 0), line({ project: 0, issue: 0 }, 0)],
+    ["Na vez, começa em instantes", "Na vez, 2 na frente", "Na vez, atrás de Ring twice, de Bells", "Na vez, atrás de Ring twice, de Bells, e mais 1 na frente", "Na vez, atrás de uma tarefa de outro projeto", "Na vez, atrás de uma tarefa que está sendo escolhida"]);
+});
+
+test("the act that a card tells", () => {
+  const act = (id, state, code, issue = 5) => ({ id, project: 0, issue, kind: "start", state, why: code && { code } });
+  const told = (acts, mine = null) => lastOfTask(acts, 0, 5, mine)?.id;
+  assert.equal(told([act("a", "sent", "starting", 6)]), undefined);
+  assert.equal(told([act("b", "done"), act("a", "refused", "running")]), undefined); // it went well after that
+  assert.equal(told([act("b", "refused", "driver_refused"), act("a", "done")]), "b");
+  assert.equal(told([act("b", "refused", "running"), act("a", "sent", "starting")]), "a");
+  assert.equal(told([act("b", "refused", "taken_back")]), undefined);
+  assert.equal(told([], act("c", "refused", "said_no")), "c"); // what came at once is in no list
+  assert.equal(lastOfTask([act("c", "done")], 0, 5, act("c", "sent", "starting")).state, "done");
+});
+
+test("what a pull request changes, in one sentence, and its pictures", () => {
+  assert.deepEqual(changeOf({ title: "Blue doors", body: "![a](b) <img src=x> ![](y)" }, "Every door is blue. And v1.2 too."), { says: "Every door is blue.", pictures: 3 });
+  assert.deepEqual(changeOf({ title: "Blue doors", body: "" }, ""), { says: "Blue doors", pictures: 0 });
+  assert.equal(changeOf({ title: "x", body: "" }, "Now v1.2 works").says, "Now v1.2 works");
 });
 
 test("the first paragraph of an issue that says something", () => {
