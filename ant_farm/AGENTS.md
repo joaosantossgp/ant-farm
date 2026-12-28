@@ -26,6 +26,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land and no driver just wrote it, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
+- **The level of a project, and what its folder lacks for it:** `levels.py`, a command of its own that only reads. The questions and what each level
+  asks for are its two tables. The window does not load it.
 - **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window reads the kept rows
   in `land.py`, for what a task usually takes, and brings them up to date only in `Api.management`, when the person opens "Gestão" (`lately`).
 - **Where the agents lose time:** `stumbles.py`, a command of its own that only reads those rows. The window does not load it.
