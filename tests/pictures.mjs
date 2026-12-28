@@ -1,8 +1,9 @@
 /** Takes pictures of the built page in the Edge that Windows has, with no window: node tests/pictures.mjs
  *
  * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures. Python is a stand-in
- * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Build the
- * page before. GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
+ * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Beside
+ * each picture, a file of the same name has what tests/eye.mjs found in that view, which fails nothing. Build the page before.
+ * GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { eye } from "./eye.mjs";
 import { faultOf, standIn } from "./stand_in.mjs";
 
 const UI = fileURLToPath(new URL("../ui/", import.meta.url)), PICTURES = join(UI, "dist/pictures");
@@ -84,7 +86,9 @@ async function photograph(edge, address, mode, size) {
   const take = async (what) => {
     const { data } = await tell("Page.captureScreenshot", { format: "png" }), name = `${mode}-${size.join("x")}-${what}.png`;
     writeFileSync(join(PICTURES, name), data, "base64");
-    console.log(name);
+    const seen = await run(`(${eye})()`), count = Object.entries(Object.groupBy(seen, ({ rule }) => rule)).map(([rule, { length }]) => `${rule} ${length}`);
+    writeFileSync(join(PICTURES, name.replace(".png", ".json")), `[${seen.map((one) => `\n${JSON.stringify(one)}`).join(",")}\n]\n`);
+    console.log(`${name}: ${count.join(", ") || "nothing to say"}`); // it only tells: none of these fails the run
   };
   try {
     await tell("Page.addScriptToEvaluateOnNewDocument", { source: STAND_IN });
