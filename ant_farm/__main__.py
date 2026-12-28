@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from ant_farm import acts, github, land, settings, shared
 from ant_farm.board import Project
+from ant_farm.parts import wrong
 from ant_farm.usage import Usage
 
 HOME = Path(__file__).resolve().parents[1]
@@ -46,10 +47,12 @@ class Api:
             for project in projects:
                 if missing := (KEYS | (DRIVER_KEYS if DRIVER_KEYS & project.keys() else set())) - project.keys():
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
-                if wrong := set(project.get("works", {}).values()) - land.WORKS:
-                    raise ValueError(f"works has {', '.join(map(str, wrong))}, and knows only {', '.join(sorted(land.WORKS))}")
-                if wrong := _wrong_driver(project):
-                    raise ValueError(wrong)
+                if other := set(project.get("works", {}).values()) - land.WORKS:
+                    raise ValueError(f"works has {', '.join(map(str, other))}, and knows only {', '.join(sorted(land.WORKS))}")
+                if other := [stage for stage in project.get("works", {}) if not stage.isdecimal()]:
+                    raise ValueError(f"works has the stage {', '.join(other)}, and a stage is a number")
+                if why := _wrong_driver(project) or wrong(project):
+                    raise ValueError(why)
             self._projects = [Project(project) for project in projects]
         except FileNotFoundError:
             self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"
@@ -64,6 +67,7 @@ class Api:
         project = self._projects[index]
         self._put_in_order()
         project.look_at_github()
+        project.look_at_parts()
         replay = self._replay if self._replayed == index else None
         board = project.board(asked.get("opened"), replay) | {
             "projects": [each.config["name"] for each in self._projects], "repo": project.config["repo"],

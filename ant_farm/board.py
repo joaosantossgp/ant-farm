@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ant_farm import github, records
+from ant_farm.parts import Parts
 
 GITHUB_EVERY_S = 5 * 60
 _turns: deque[Callable[[], None]] = deque()  # the boards and the lists that are read from GitHub next, one at a time
@@ -22,6 +23,7 @@ class Project:
         self.config = config
         self.folder = Path(config["root"]) / config["records"] if "records" in config else None  # None: no driver here
         self.files = records.Files()
+        self.parts = Parts(config)
         self.github: dict | None = None  # the last look that worked
         self.failed: dict | None = None  # {"at", "why"} of the last look, when it did not
         self.reading = False
@@ -62,6 +64,16 @@ class Project:
             self.failed = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
         finally:
             self.reading = False
+
+    def look_at_parts(self) -> None:
+        """Read the local git in the background, when it or GitHub changed. Only for the project whose nest is open."""
+        self.parts.look(self.github, self._heads)
+
+    def _heads(self, gh: dict) -> dict[int, list[str]]:
+        """Where the work of each task is, for git: the commit of its pull request, and then its branch."""
+        found = {issue: [name, f"origin/{name}"] for issue, name in gh["branches"].items()}
+        pushed = gh["heads"] | {run["issue"]: gh["prs"][run["pr"]]["headRefOid"] for run in self._saved_runs()[1] if run["pr"] in gh["prs"]}
+        return found | {issue: [commit, *found.get(issue, ())] for issue, commit in pushed.items()}
 
     def look_at_tasks(self, now: bool = False) -> None:
         """Read every task of GitHub in the background, only while the person has the list open, and before what waits for
@@ -206,12 +218,18 @@ class Project:
         running = self._running(lock, folder, clock, rows or [], titles)
         kept, unrecorded = _split(kept, gh)
         active = _running(real)
+        needs, following = self._needs(kept, gh, active), self._next(kept, gh, active)
+        delivered = None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh)
+        # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
+        begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
+        built = {item["issue"]: None if self.folder is None or unlisted or item["issue"] in begun else 0.0 for item in (*needs, *following)}
+        built |= self._built(rows or [], kept, folder, _running(lock), clock)
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),
-            "needs": self._needs(kept, gh, active), "running": running, "lock": lock["state"],
+            "needs": needs, "running": running, "lock": lock["state"],
             "last_run": {**rows[-1], "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
-            "queue_end": self._queue_end(), "next": self._next(kept, gh, active),
-            "delivered": None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh),
+            "queue_end": self._queue_end(), "next": following, "delivered": delivered,
+            "parts": self.parts.answer(now, delivered or [], built, waits=gh is not None or self.failed is None),
             "quota": records.quota(rows or [], self._logs(), now),
             "github": self.github_look(),
             "opened": opened and self._opened(opened, lock, folder, clock, titles),
@@ -235,15 +253,32 @@ class Project:
         self._quotas[parse] = (time.monotonic(), found)
         return found
 
+    def _logged(self, issue: int) -> tuple[float, dict[int, float]]:
+        """The minutes of a past task by its log, in all and in each stage."""
+        try:
+            return self.files.get(self.folder / "runs" / str(issue) / "run.log", records.log_minutes)
+        except OSError:
+            return 0.0, {}  # the log is gone: the ledger is what is left
+
     def _took(self, rows: list[dict]) -> dict[int, float]:
         """The minutes of each past task: by its log or by the ledger, whichever has more of it."""
-        took = records.minutes(rows)
-        for issue in took:
+        return {issue: max(minutes, self._logged(issue)[0]) for issue, minutes in records.minutes(rows).items()}
+
+    def _built(self, rows: list[dict], kept: list[dict], folder: Path | None, active: int | None, now: datetime) -> dict[int, float | None]:
+        """How much of the building is done, of each task with a run that is not over. The usual time is the middle one of the tasks that were merged."""
+        runs = [(run["issue"], self.folder, None, run["stage"]) for run in kept] + ([(active, folder, now, None)] if active else [])
+        if not runs:
+            return {}
+        building = {int(stage) for stage, work in self.config.get("works", {}).items() if work == "carrier"}
+        past = sorted(filter(None, (sum(self._logged(issue)[1].get(stage, 0.0) for stage in building)
+                                    for issue in {row["issue"] for row in rows if row["result"].startswith("merged")})))
+        found = {}
+        for issue, place, clock, stage in runs:
             try:
-                took[issue] = max(took[issue], self.files.get(self.folder / "runs" / str(issue) / "run.log", records.log_minutes))
-            except OSError:
-                continue  # the log is gone: the ledger is what is left
-        return took
+                found[issue] = records.built(self._log(place, issue), clock, building, past[len(past) // 2] if past else None, stage)
+            except OSError as exc:  # it is not there yet, or cannot be read, or is gone
+                found[issue] = 0.0 if clock and isinstance(exc, FileNotFoundError) else None
+        return found
 
     def _queue_end(self) -> dict | None:
         if self.folder is None:
@@ -382,7 +417,7 @@ class Project:
     def _merged(self, rows: list[dict], unrecorded: list[dict], gh: dict | None) -> list[dict]:
         """The issues that were delivered, the newest first; without a driver, the last pull requests that were merged."""
         if self.folder is None:
-            return sorted((pr | {"how": None} for pr in gh["merged"]), key=lambda item: item["at"], reverse=True) if gh else []
+            return sorted(({key: pr[key] for key in ("issue", "title", "pr", "at")} | {"how": None} for pr in gh["merged"]), key=lambda item: item["at"], reverse=True) if gh else []
         merged = {row["issue"]: {"issue": row["issue"], "title": row["title"], "pr": row["pr"], "at": row["ended"],
                                  "how": None if row["result"] == "merged" else row["result"]}
                   for row in rows if row["result"].startswith("merged")}
