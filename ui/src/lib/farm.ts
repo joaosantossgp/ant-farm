@@ -58,7 +58,7 @@ export function insideOf(land: Land, board: Board | null): Inside[] {
     if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), state, work: (more.work ?? null) as Body, ai: more.ai ?? null, time: more.time ?? null });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
-    if (board.running) add(board.running, "runs", { time: minutesOf(board.running.view?.minutes ?? null) });
+    if (board.running) add(board.running, "runs", { ai: board.running.view?.ai, time: minutesOf(board.running.view?.minutes ?? null) });
   } else for (const task of land.running) add(task, "runs", { ...task, time: minutesOf(task.minutes) });
   land.waits.forEach((task) => add(task, "waits"));
   land.failed.forEach((task) => add(task, "failed"));

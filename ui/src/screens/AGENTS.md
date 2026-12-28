@@ -16,8 +16,9 @@ The one screen: the land with every project, and the nest of the one the person 
 - **`show` comes before `enter`:** the effects of `Farm.tsx` run in the order they are written.
 - **Weight:** `Steps.tsx` and the dev bar are loaded on demand. A normal `import` of either
   puts it back in every start.
-- **`Steps.tsx` is the only file that uses assistant-ui.** Its read-only thread fails
-  without the `tools` and `dataRenderers` scopes around it, even when they are empty.
+- **`Steps.tsx` is the only file that uses assistant-ui.** Its read-only thread only keeps
+  the end in sight, and the lines are drawn here, from `rowsOf` in `ui/src/lib/steps.ts`. The thread stops following when something with
+  `aria-expanded` opens, and does not go on by itself where all of it fits: a new part that opens needs `useFollowing`.
 - **Only a click acts**, and no other file calls `act` but `Home.tsx`. What waits for a yes shows what changed, its pull request and its commit
   before the button is there: without them there is no button.
 - **An answer goes back with the `conversation` and the `since` of when the person began to write** (`useDraft`), never of a later look. What was

@@ -34,6 +34,8 @@ value lives in `ui/src/tokens.css`, but the colors of the drawing, which are in 
   is worked out, the line under it says how.
 - **No promise:** time left is a range with its basis, never one hour.
 - **What is not known is said**, with the age of what is shown in its place.
+- **What the agent says comes before what it does.** The newest sentence is the largest, a thought is lighter, in italics and with its sign, and
+  the commands between two of them are one folded line that still shows a refusal.
 - **Nothing that does nothing:** no disabled button for a feature to come.
 - **From 900 px up**, the page never scrolls; the list, the panels and the steps scroll by
   themselves.

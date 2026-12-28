@@ -57,7 +57,7 @@ def invent(root: Path, count: int) -> Path:
     return config
 
 
-def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
+def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset()) -> dict:
     def issue(number: int) -> dict:
         return {"issue": number, "title": TITLES[number % 6], "open": True, "labels": ["ready", "size:s"], "blocked": []}
 

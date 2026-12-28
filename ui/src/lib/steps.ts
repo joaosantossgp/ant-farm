@@ -1,0 +1,27 @@
+import type { Step } from "./bridge";
+
+/** A line of the list of steps: a step, or the commands between two sentences as one. */
+export type Row = { id: string; step: Step } | { id: string; folded: Step[] };
+
+/** What the agent itself says, and not what it does. */
+export const isSentence = ({ kind }: Step) => kind === "said" || kind === "thought";
+
+/** The steps of a stage as lines. `fold`: the agent speaks in this run, so its commands stay under the sentence before them.
+ * The id of folded ones is the first of them, which stays when more come. */
+export function rowsOf(steps: Step[], fold: boolean): Row[] {
+  const rows: Row[] = [];
+  for (const step of steps) {
+    const last = rows.at(-1);
+    if (!fold || !(step.kind === "tool" || step.kind === "refused")) rows.push({ id: step.id, step });
+    else if (last && "folded" in last) last.folded.push(step);
+    else rows.push({ id: step.id, folded: [step] });
+  }
+  return rows;
+}
+
+/** "12 comandos" and "1 negado", which is "" when all went through. A refusal has a line of its own after the one of its
+ * command, so it is no command more. */
+export function countOf(folded: Step[]): [string, string] {
+  const refused = folded.filter(({ kind }) => kind === "refused").length, commands = Math.max(folded.length - refused, refused);
+  return [`${commands} ${commands === 1 ? "comando" : "comandos"}`, refused ? `${refused} ${refused === 1 ? "negado" : "negados"}` : ""];
+}

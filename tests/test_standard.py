@@ -65,7 +65,9 @@ class Example(Demo):
         self.assertEqual((green["issue"], green["kind"], green["pr"]), (8, "green", 18))
         self.assertEqual([(item["issue"], item["pr"], item["minutes"]) for item in board["delivered"]], [(5, 15, 40)])
         self.assertEqual((short["last"]["title"], short["spent"]["tasks"], board["quota"]["five_hour"]["share"]), ("Sell green doors", 1, 0.1))
-        self.assertEqual(project.board(opened=7)["opened"]["view"]["stage"]["number"], 4)
+        view = project.board(opened=7)["opened"]["view"]
+        self.assertEqual((view["stage"]["number"], view["ai"]), (4, "demo-1"))
+        self.assertEqual([step["kind"] for step in view["stages"][-1]["steps"]], ["said", "tool", "tool", "refused", "thought", "said", "note"])
 
     def test_the_commands_of_the_example_are_the_ones_the_window_writes_and_reads(self):
         written, = (EXAMPLE / "logs/commands/inbox").glob("*.json")
