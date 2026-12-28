@@ -71,7 +71,8 @@ export type Opened = {
   problem: string | null;
 };
 /** A part of the project: a chamber of its nest. `size`: how many files git follows there. `delivered`: the merged pull requests that have most of
- * their files there, since ever; `recent`: those of the last 7 days. The three are null, never 0, while git was not read. */
+ * their files there, since ever; `recent`: those of the last 7 days. The three are null, never 0, while git was not read. The last two are null too
+ * when this computer has only the newest part of the history: `why` says so. */
 export type ProjectPart = { id: string; name: string; size: number | null; delivered: number | null; recent: number | null };
 /** What the nest by parts needs and only the open project is read for. An invented one of each kind is in ui/src/lib/parts.example.json. */
 export type Parts = {
@@ -79,13 +80,18 @@ export type Parts = {
   list: ProjectPart[] | null;
   /** Merged ones that belong to no part, or as much to two. null as above. */
   lost: { delivered: number; recent: number } | null;
-  /** The history is on its way for the first time: null then only means "not yet". */
+  /** GitHub has merged changes that were not fetched to this computer, so the numbers are of before them. What the board says was delivered counts
+   * all the same. null: git or GitHub was not read. */
+  behind: boolean | null;
+  /** The history, or the parts of the tasks, are on their way for the first time: null then only means "not yet". It ends when both were read once, or
+   * failed. */
   reading: boolean;
-  /** Why git could not be read. With numbers in `list`, they are the ones of before. */
+  /** Why git could not be read, or only in part. With numbers in `list`, they are the ones of before. */
   why: string | null;
   /** By the number of the task, for all that `Board` names and for `waits`, `running` and `failed` of `Land`. One that is not there is as one with
    * both null. `part`: the `id` of the one it touches most; null: nobody knows, or two as much. `cut`: how much of the building is done, 0 to 1. It is
-   * 0 before the building, 1 only when it ended, and null while it builds and no past task says how long that takes. */
+   * 0 before the building and 1 only when it ended. null: nobody knows. The project has no driver, or the task has a branch, a pull request or a work
+   * folder and no run (somebody may have built it by hand), or its log is gone, or it builds and no past task says how long that takes. */
   tasks: Record<string, { part: string | null; cut: number | null }>;
   /** Let in just now, while this window was open. Each stays here for some minutes, so that no look misses it: show it once, by its number.
    * `delivered` and `recent` of its part count it already. */

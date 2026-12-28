@@ -36,6 +36,7 @@ _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 VERSION = 1  # of the standard in docs/driver.md
 DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
 WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
+START_STAGE = 3  # makes the branch and the work folder, once for each run: one that goes on does not pass it again
 ALMOST = 0.95  # of the building, however long it takes, while it goes on
 LINE = re.compile(r"(\d\d:\d\d:\d\d) (.*)")
 START = re.compile(r"--- (\d{4}-\d\d-\d\d), issue #\d+")
@@ -173,6 +174,8 @@ def _stages(lines: list[dict], now: datetime | None) -> tuple[dict[int, float], 
             spent[current] = spent.get(current, 0.0) + (line["at"] - before).total_seconds() / 60
         if stage := _STAGE.match(line["text"]):
             current = int(stage[1])
+            if current == START_STAGE:
+                spent, ended = {}, set()  # what is above it is of a run that was discarded: the log stays when a run goes
         elif done := re.fullmatch(r"stage (\d+) done", line["text"]):
             ended, current = ended | {int(done[1])}, None
         before = line["at"]

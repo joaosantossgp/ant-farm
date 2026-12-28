@@ -19,7 +19,9 @@ from ant_farm import github, records
 MOST_PARTS, LEAST = 12, 0.03  # of the parts that the folders make: how many, and the share of the work that makes a folder one of them
 JUST = timedelta(minutes=10)  # one that nobody saw being merged is known at the next look at GitHub, up to 5 minutes later
 GIT_S, AGAIN_S = 60, 60  # the limit of one command, and how long after a failure it is tried again
-LATE = 10  # merges that the local git does not have yet: only the newest are looked for
+LATE = 10  # merges that the local git does not have yet: how many are looked for each time, the newest first
+SHORT = "This clone has only the newest part of the history. git fetch --unshallow brings the rest"
+_one = threading.Lock()  # one `git` at a time in the whole window: each takes some 36 MB
 
 _PR = re.compile(r"Merge pull request #(\d+) |.*\(#(\d+)\)$")  # how GitHub calls a merge, and a pull request that became one commit
 _BESIDE = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e|docs?)/|(^|/)(test_[^/]*|conftest\.py|[^/]*(_test|[.-](test|spec))\.\w+)$|\.(md|mdx|rst)$", re.IGNORECASE)
@@ -104,14 +106,14 @@ def from_folders(changes: list[list[str]], tree: list[str]) -> list[str]:
             return sorted(found)
 
 
-def _merges(log: str) -> list[tuple[int, int | None, list[str]]]:
-    """Each change of the main branch, the newest first: when, the number of its pull request, and its files."""
+def _merges(log: str) -> list[tuple[int, int | None, bool, list[str]]]:
+    """Each change of the main branch, the newest first: when, the number of its pull request, whether it is a merge of it by its name, and its files."""
     found = []
     for block in log.split("\0")[1:]:
         head, *files = block.split("\n")
         at, _, title = head.partition(" ")
         pr = _PR.match(title)
-        found.append((int(at), pr and int(pr[1] or pr[2]), [path for path in files if path]))
+        found.append((int(at), pr and int(pr[1] or pr[2]), bool(pr and pr[1]), [path for path in files if path]))
     return found
 
 
@@ -128,12 +130,15 @@ class Parts:
         self.opened = datetime.now().astimezone()
         self._places: dict[int, str | None] = {}  # the part of each task by its branch or its text, and `_late` that of each
         self._late: dict[int, str | None] = {}  # merged pull request that is not in the local git yet
+        self._seen: dict[int, list[str]] = {}  # the files of those, [] while its commit is not here
+        self._placed = False  # whether an answer of GitHub was ever looked at
+        self.behind: bool | None = None
         self._mark: tuple | None = None
         self._tried = float("-inf")
 
     def look(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]]) -> None:
         """Read on beside, when the main branch or the last look at GitHub is another one. `heads`: the commits and branches of each task."""
-        mark = (gh and gh["at"], *map(_changed, (".git/refs/remotes/origin", ".git/packed-refs"), (self.root,) * 2))
+        mark = (gh and gh["at"], *map(_changed, (".git/refs/remotes/origin", ".git/packed-refs", ".git/shallow"), (self.root,) * 3))
         if self.reading or mark == self._mark and (self.why is None or time.monotonic() - self._tried < AGAIN_S):
             return
         self.reading, self._mark, self._tried = True, mark, time.monotonic()
@@ -146,17 +151,32 @@ class Parts:
                 step()
             except Exception as exc:  # whatever failed, the page says so and keeps what it had
                 why = why or str(exc) or type(exc).__name__
+        self._placed |= gh is not None
         self.why, self.reading = why, False
 
     def _git(self, *command: str) -> str:
-        return github.run(["git", "-C", self.root, "-c", "core.quotePath=false", *command], GIT_S)
+        """`command` of git, without the network: a clone made with --filter would else download what it lacks, and write it in the project."""
+        with _one:
+            return github.run(["git", "-C", self.root, "-c", "core.quotePath=false", *command], GIT_S, env=os.environ | {"GIT_NO_LAZY_FETCH": "1"})
+
+    def files(self) -> list[str]:
+        """What git follows in the work folder now, whatever was fetched."""
+        return self._git("ls-files", "--full-name", ":/").splitlines()
 
     def _read(self, main: str) -> None:
-        """Makes `history` new: {"head", "merges", "tree", "find", "list", "prs": {number: (part, when)}}. It goes on from the one before, when that
-        commit is still in the main branch."""
+        """Makes `history` new: {"head", "short", "merges", "tree", "find", "list", "prs": {number: (part, when)}}. It goes on from the one before,
+        when that commit is still in the main branch."""
         if not Path(self.root).is_dir():
             raise RuntimeError("The folder of the project does not exist")
-        before, head = self.history, self._git("rev-parse", "--verify", f"{main}^{{commit}}").strip()
+        try:
+            short, head = self._git("rev-parse", "--is-shallow-repository", f"{main}^{{commit}}").split()
+        except RuntimeError as exc:
+            for said, plain in (("not a git repository", "The folder of the project is not a git repository"),
+                                ("unknown revision", f"The git of the project does not know {main}. Either it has no remote called origin, or that was never fetched")):
+                if said in str(exc):
+                    raise RuntimeError(plain) from exc
+            raise
+        before = self.history if self.history and self.history["short"] == (short == "true") else None
         if before and before["head"] == head:
             return
         try:
@@ -164,19 +184,25 @@ class Parts:
         except RuntimeError:
             goes_on = False  # the history was written again, and has nothing of the old one
         merges = _merges(self._git("log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=%x00%ct %s",
-                                   f"{before['head']}..{head}" if goes_on else head)) + (before["merges"] if goes_on else [])
-        tree = self._git("ls-tree", "-r", "--name-only", head).splitlines()
+                                   f"{before['head']}..{head}" if goes_on else head))
+        if goes_on:
+            merges += before["merges"]
+        elif short == "true":
+            merges.pop()  # the last one there is has no change before it, so it shows every file as its own
+        tree = self._git("ls-tree", "-r", "--name-only", "--full-tree", head).splitlines()
         if self.given:
             parts, find = self.given, finder(self._prefixes)
         else:
-            folders = from_folders([files for _, _, files in reversed(merges)], tree)
+            folders = from_folders([files for *_, files in reversed(merges)], tree)
             called = Counter(folder.rpartition("/")[2] for folder in folders)
             parts = [{"id": folder, "name": _said(last) if called[last := folder.rpartition("/")[2]] == 1 else folder} for folder in folders]
             find = finder({f"{folder}/": folder for folder in folders})
         size = Counter(map(find, tree))
         self.history = {
-            "head": head, "merges": merges, "tree": tree, "find": find, "list": [part | {"size": size[part["id"]]} for part in parts],
-            "prs": {pr: (most(files, find), at) for at, pr, files in reversed(merges) if pr}}
+            "head": head, "short": short == "true", "merges": merges, "tree": tree, "find": find, "list": [part | {"size": size[part["id"]]} for part in parts],
+            # The first one with a number has it, and a merge before all: a later commit can only be about it
+            "prs": {pr: (most(files, find), at) for own in (False, True) for at, pr, merge, files in merges if pr and merge is own}}
+        self._seen = {number: files for number, files in self._seen.items() if files}  # something was fetched: the others may be here now
 
     def _place(self, gh: dict, heads: dict[int, list[str]]) -> None:
         """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names."""
@@ -185,8 +211,20 @@ class Parts:
         self._places |= {number: most(self._changed(gh, heads.get(number, [])) or [self._whole(name, find) for name in names[number]], find)
                          for number in names}
         merged = {number: pr["headRefOid"] for number, pr in gh["prs"].items() if pr.get("state") == "MERGED"} | {pr["pr"]: pr["head"] for pr in gh["merged"]}
-        late = sorted(merged.keys() - (self.history["prs"] if self.history else ()))[-LATE:]
-        self._late = {number: part for number in late if (part := most(self._changed(gh, [merged[number]]), find))}
+        late = sorted(merged.keys() - (self.history["prs"] if self.history else {}).keys() - self._seen.keys())[-LATE:]
+        self._seen |= {number: self._changed(gh, [merged[number]]) for number in late}
+        self._late = {number: most(files, find) for number, files in self._seen.items()}
+        self.behind = self._is_behind(gh["head"]) if self.history else None
+
+    def _is_behind(self, head: str) -> bool | None:
+        """Whether the main branch of GitHub, at `head`, has changes that were not fetched here."""
+        if head == self.history["head"]:
+            return False
+        try:
+            self._git("merge-base", "--is-ancestor", head, self.history["head"])
+            return False  # it was fetched after that look at GitHub
+        except RuntimeError as exc:  # it is after ours, or was never here
+            return None if "timed out" in str(exc) else True
 
     def _changed(self, gh: dict, heads: list[str]) -> list[str]:
         """The files that the first of `heads` this git knows, and that changed any, changed since it left the main branch."""
@@ -205,9 +243,11 @@ class Parts:
         fits = [path for path in self.history["tree"] if f"/{name.strip('/')}/" in f"/{path}/"]
         return fits[0] if len(set(map(find, fits))) == 1 else name
 
-    def answer(self, now: datetime, merged: list[dict], tasks: dict[int, float | None]) -> dict:
-        """`merged`: what the board says was delivered. `tasks`: how much of each of the others is built."""
+    def answer(self, now: datetime, merged: list[dict], tasks: dict[int, float | None], waits: bool = False) -> dict:
+        """`merged`: what the board says was delivered. `tasks`: how much of each of the others is built. `waits`: GitHub told of the tasks, or did not
+        fail yet, so their parts are still to come when they were never looked at."""
         history, since = self.history, records.week(now).timestamp()
+        whole = history is not None and not history["short"]
         parts = history["list"] if history else [part | {"size": None} for part in self.given] or None  # [] is a project without folders
         known, prs = {part["id"] for part in parts or ()}, history["prs"] if history else {}
 
@@ -215,13 +255,13 @@ class Parts:
             part = prs[item["pr"]][0] if item["pr"] in prs else self._late.get(item["pr"]) or self._places.get(item["issue"])
             return part if part in known else None
 
-        late = [(place(item), item["at"].timestamp()) for item in merged if item["pr"] and item["pr"] not in prs]
-        grains = [*prs.values(), *late] if history else []
+        late = {item["pr"]: (place(item), item["at"].timestamp()) for item in merged if item["pr"] and item["pr"] not in prs}  # one can close two tasks
+        grains = [*prs.values(), *late.values()]
         ever, lately = Counter(part for part, _ in grains), Counter(part for part, at in grains if at >= since)
-        count = lambda part: {"delivered": ever[part] if history else None, "recent": lately[part] if history else None}
+        count = lambda part: {"delivered": ever[part] if whole else None, "recent": lately[part] if whole else None}
         return {
-            "list": parts and [part | count(part["id"]) for part in parts], "lost": count(None) if history else None,
-            "reading": self.reading and history is None, "why": self.why,
+            "list": parts and [part | count(part["id"]) for part in parts], "lost": count(None) if whole else None, "behind": self.behind,
+            "reading": self.reading and history is None or waits and not self._placed, "why": self.why or (SHORT if history and history["short"] else None),
             "tasks": {issue: {"part": part if (part := self._places.get(issue)) in known else None, "cut": cut} for issue, cut in tasks.items()}
             | {item["issue"]: {"part": place(item), "cut": 1.0} for item in merged if item["issue"] not in tasks},
             "done": [item["issue"] for item in merged if self.opened <= item["at"] and now - item["at"] < JUST]}

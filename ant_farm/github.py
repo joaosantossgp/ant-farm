@@ -16,7 +16,7 @@ CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; th
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
   repository(owner: $owner, name: $name) {
-    defaultBranchRef { name }
+    defaultBranchRef { name target { oid } }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
       totalCount
       nodes { ...facts comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }
@@ -50,8 +50,9 @@ _PR = "pr: pullRequest(number: %d) { title state isCrossRepository headRefOid co
 _CHECKS = {None: "none", "SUCCESS": "green", "FAILURE": "failed", "ERROR": "failed"}  # any other: pending
 
 SECTIONS = ("Files it touches", "Files and areas")  # what the section of an issue that names its files is called, without `file_sections` in the config
-_TITLE = re.compile(r"#+\s+(.*?)[\s#:]*$")
-_NAME = re.compile(r"`([^`\n]+)`|([\w.@-]*[\\/][\w.@\\/*-]*)")
+_TITLE = re.compile(r"#+\s+(.*)")
+_NAME = re.compile(r"`([^`\n]+)`|((?<![\w.@-])[\w.@-]*[\\/][\w.@\\/*-]*)")  # without what may not be before, a long word takes minutes
+NAMES = 100  # shortcut: the files read of one issue; more when a task really names so many
 WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment on a public repository, and nothing more
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt headRefOid } }"
 
@@ -95,7 +96,7 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     task = lambda node: _issue(node) | {"names": named(node["body"], project.get("file_sections", SECTIONS))}
     ours = [pr for pr in raw["open"]["nodes"] if not pr["isCrossRepository"]]  # a fork could block any task
     return {
-        "at": at, "base": base, "unreleased": unreleased,
+        "at": at, "base": base, "head": raw["defaultBranchRef"]["target"]["oid"], "unreleased": unreleased,
         "release": release and {"tag": release["tagName"], "pre": release["isPrerelease"]},
         "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node)
                     for node in raw["waiting"]["nodes"]],
@@ -117,10 +118,10 @@ def named(text: str, titles: Iterable[str] = SECTIONS) -> list[str]:
     wanted, found, inside = {title.casefold() for title in titles}, [], False
     for line in text.splitlines():
         if title := _TITLE.match(line):
-            inside = title[1].casefold() in wanted
+            inside = title[1].rstrip(" \t#:").casefold() in wanted
         elif inside:
             found += [(one[1] or one[2]).replace("\\", "/").partition("*")[0].strip().rstrip(".").removeprefix("./") for one in _NAME.finditer(line)]
-    return [name for name in dict.fromkeys(found) if re.search(r"\w", name) and re.search(r"[/.]", name)]
+    return [name for name in dict.fromkeys(found) if re.search(r"\w", name) and re.search(r"[/.]", name)][:NAMES]
 
 
 _LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: String) {

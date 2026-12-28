@@ -1,6 +1,9 @@
 """The parts of a project, what was delivered in each and the part of a task. Every name, number and time here is invented."""
 import json
+import os
 import subprocess
+import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime, timedelta
@@ -17,7 +20,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/parts.example.json"
 MAYBE_COUNT = (int, None)
 # `Parts` of ui/src/lib/bridge.ts, without `tasks`, whose keys are numbers. As in test_land.py: a tuple is one of these shapes.
 PARTS = {"list": ([{"id": str, "name": str, "size": MAYBE_COUNT, "delivered": MAYBE_COUNT, "recent": MAYBE_COUNT}], None),
-         "lost": ({"delivered": int, "recent": int}, None), "reading": bool, "why": (str, None), "done": [int]}
+         "lost": ({"delivered": int, "recent": int}, None), "behind": (bool, None), "reading": bool, "why": (str, None), "done": [int]}
 TASK = {"part": (str, None), "cut": (float, None)}
 
 
@@ -75,6 +78,14 @@ class Rules(unittest.TestCase):
         self.assertEqual(github.named(text, ["how we KNOW"]), ["shop/nor_this.py"])
         self.assertEqual(github.named("nothing"), [])
 
+    def test_a_very_long_word_does_not_stop_the_window(self):
+        start = time.perf_counter()
+        self.assertEqual(github.named("## Files it touches\n" + "a" * 32_000 + "\n`shop/a.py`"), ["shop/a.py"])
+        self.assertEqual(github.named("## Files" + " " * 32_000 + "x\n`shop/a.py`"), [])
+        self.assertLess(time.perf_counter() - start, 1)
+        self.assertEqual(github.named("### Files it touches: ##\n`shop/a.py`"), ["shop/a.py"])
+        self.assertEqual(len(github.named("## Files it touches\n" + " ".join(f"a/{n}.py" for n in range(500)))), 100)
+
     def test_the_folders_where_the_work_lands_are_the_parts(self):
         work = [["app/web/src/screens/a.tsx", "app/web/tests/a.test.tsx"], ["app/web/src/data/b.ts"], ["app/web/src/screens/c.tsx", "docs/c.md"], ["server/x.py"],
                 ["server/y.py", "server/tests/test_y.py"], ["old/gone.py"], [".github/check.yml"], ["docs/only.md"]] * 4
@@ -104,6 +115,14 @@ class Rules(unittest.TestCase):
             self.assertIn(said, parts.wrong({"parts": given}) or "", given)
         self.assertIn("file_sections", parts.wrong({"file_sections": "Files"}))
 
+    def test_a_stage_that_is_no_number_is_said(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "demo.json"
+            for works, said in (({"build": "carrier"}, "has the stage build"), ({"4a": "carrier"}, "has the stage 4a"), ({"4": "carrier"}, None)):
+                config.write_text(json.dumps({"projects": [{"name": "Demo", "repo": "demo/demo", "root": folder, "records": "logs", "worktrees": ".trees",
+                                                            "stages": 10, "labels": {}, "works": works}]}), encoding="utf-8")
+                self.assertIn(said or "None", str(window.Api(config).land({"stamp": None}).get("error")))
+
 
 class Built(unittest.TestCase):
     """How much of the building is done. In LOG the author, stage 4, works 10 minutes and then again, to correct."""
@@ -124,6 +143,22 @@ class Built(unittest.TestCase):
 
     def test_before_it_there_is_nothing(self):
         self.assertEqual(self.built("10:00:00 --- 2030-01-01, issue #7\n10:00:01 stage 1 started: Check\n", 5, usual=None), 0)
+
+    def test_what_was_discarded_is_not_built(self):
+        first = """10:00:00 --- 2030-01-01, issue #7
+10:00:01 stage 1 started: Check
+10:00:02 stage 1 done
+10:00:03 stage 3 started: Make the work folder
+10:00:04 stage 3 done
+10:00:05 stage 4 started: Build
+10:20:05 stage 4 done
+"""
+        self.assertEqual(self.built(first), 1)
+        again = first + first.replace("10:", "11:")
+        upto = lambda text: again[:again.rindex(text) + len(text)] + "\n"
+        self.assertEqual([self.built(upto("stage 3 done")), self.built(upto("stage 4 started: Build"), 5)], [0, 0.25])
+        goes_on = first + "11:00:00 --- 2030-01-01, issue #7\n11:00:01 stage 1 started: Check\n11:00:02 stage 1 done\n"
+        self.assertEqual(self.built(goes_on), 1)  # the same run, that only checks again whether it can go on
 
     def test_the_time_between_two_starts_is_out(self):
         text = "10:00:00 --- 2030-01-01, issue #7\n10:00:00 stage 4 started: Build\n10:05:00 stopped\n"
@@ -200,6 +235,7 @@ class History(Repository):
         self.commit("Search by name (#5) (#12)", "shop/search.py")
         self.commit("Both of them (#13)", "shop/search.py", "tools/a.py")
         self.commit("By hand, and of no pull request (#5) yet", "tools/b.py")
+        self.commit("By hand, after what was merged (#11)", "tools/b.py")
         before = self.answer()
         self.assertEqual((before["list"], before["lost"]), ([{"id": name, "name": name, "size": None, "delivered": None, "recent": None} for name in ("Baskets", "Shop", "Tools")], None))
         self.look()
@@ -247,9 +283,109 @@ class History(Repository):
         self.look()
         self.assertEqual((self.counts()["Tools"], "origin/HEAD" in self.answer()["why"]), ((2, 1, 0), True))
         self.assertEqual(self.look(), [])  # not again at once
+        self.project.parts._tried -= parts.AGAIN_S
+        self.assertNotEqual(self.look(), [])
         self.git("update-ref", "refs/remotes/origin/main", head)
         self.look()
         self.assertIsNone(self.answer()["why"])
+
+    def test_the_reason_is_in_plain_words(self):
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.look()
+        self.assertIn("does not know origin/HEAD. Either it has no remote", self.answer()["why"])
+        with tempfile.TemporaryDirectory() as folder:
+            self.project = Project(self.project.config | {"root": folder})
+            self.look()
+            self.assertEqual(self.answer()["why"], "The folder of the project is not a git repository")
+
+    def test_names_with_an_accent_or_a_space_and_files_that_moved(self):
+        self.shop(parts=[{"name": "Avisos", "paths": ["Avisos e ações/"]}, {"name": "Tools", "paths": ["tools/"]}])
+        self.commit("One (#11)", "Avisos e ações/a b.py")
+        # A move is the old place and the new: git told as one rename would give only the new, and the part of it
+        self.git("fast-import", "--quiet", "--force", said=f"commit refs/heads/main\ncommitter Demo <demo@demo.test> {int(self.at.timestamp())} +0000\ndata 9\nTwo (#12)\n"
+                 "from refs/heads/main^0\nR tools/a.py \"Avisos e a\\303\\247\\303\\265es/c.py\"\nreset refs/remotes/origin/main\nfrom refs/heads/main\n")
+        self.look()
+        self.assertEqual((self.counts(), self.answer()["lost"]), ({"Avisos": (2, 1, 0), "Tools": (0, 0, 0)}, {"delivered": 1, "recent": 0}))
+
+    def test_a_project_in_a_folder_of_its_repository(self):
+        self.shop()
+        (self.root / "shop").mkdir()
+        self.project = Project(self.project.config | {"root": str(self.root / "shop")})
+        self.look()
+        self.assertEqual(self.counts(), {"Baskets": (1, 0, 0), "Shop": (1, 0, 0), "Tools": (1, 0, 0)})
+
+    def test_one_git_at_a_time_in_the_whole_window(self):
+        other, working, most = Project(self.project.config), [], []
+
+        def run(command, *more, **place):
+            working.append(1)
+            most.append(len(working))
+            time.sleep(0.01)
+            working.pop()
+            return ""
+
+        with mock.patch.object(github, "run", run):
+            each = [threading.Thread(target=lambda one=one: [one.parts._git("log") for _ in range(5)]) for one in (self.project, other)]
+            for one in each:
+                one.start()
+            for one in each:
+                one.join()
+        self.assertEqual(max(most), 1)
+
+    def clone(self, *how: str) -> None:
+        """The project becomes a clone of the one that was made here."""
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        for key in ("allowFilter", "allowAnySHA1InWant"):
+            self.git("config", f"uploadpack.{key}", "true")
+        subprocess.run(["git", "clone", "-q", "--no-checkout", *how, self.root.as_uri(), folder.name], check=True, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.source, self.root = self.root, Path(folder.name)
+        self.project = Project(self.project.config | {"root": folder.name})
+
+    def test_a_clone_with_only_the_newest_history_has_no_numbers(self):
+        self.shop()
+        for number in (11, 12, 13):
+            self.commit(f"One (#{number})", f"tools/{number}.py")
+        self.clone("--depth", "2")
+        self.look()
+        answer = self.answer()
+        self.assertEqual((self.counts()["Tools"], answer["lost"], answer["why"]), ((4, None, None), None, parts.SHORT))
+        self.assertEqual(list(self.project.parts.history["prs"]), [13])  # the oldest there shows every file as its own
+        self.assertEqual(self.look(), [])
+        self.git("fetch", "-q", "--unshallow")
+        self.look()
+        self.assertEqual((self.counts()["Tools"], self.answer()["why"]), ((4, 3, 0), None))
+
+    def test_a_clone_without_the_files_downloads_nothing(self):
+        self.shop()
+        self.commit("One (#11)", "tools/b.py")
+        self.clone("--filter=blob:none")
+        source, self.root = self.root, self.source
+        head = self.branch("feat/1-sum", "tools/sum.py")
+        self.root = source
+        self.github([(1, ["ready"])], heads={1: head})
+        self.project.github["ready"][0]["names"] = ["shop/a.py"]
+        state = lambda: {path for path in self.root.rglob("*")}
+        before = state()
+        self.assertTrue(any(command.startswith("diff") and head in command for command in self.look()))
+        self.assertEqual(state(), before)
+        self.assertEqual(self.counts()["Tools"], (2, 1, 0))
+        self.assertEqual(self.project.parts.answer(NOW, [], {1: 0.0})["tasks"][1]["part"], "Shop")  # by its text
+
+    def test_whether_what_is_here_is_behind_github(self):
+        self.shop()
+        self.look()
+        self.assertIsNone(self.answer()["behind"])  # GitHub did not tell yet
+        old = self.git("rev-parse", "main")
+        self.commit("One (#11)", "tools/b.py")
+        for head, behind in ((self.git("rev-parse", "main"), False), (old, False), ("1" * 40, True)):
+            self.github(head=head)
+            self.look()
+            self.assertEqual(self.answer()["behind"], behind, head)
+        self.git("update-ref", "refs/remotes/origin/main", old)
+        self.github(head=self.git("rev-parse", "main"))
+        self.look()
+        self.assertTrue(self.answer()["behind"])
 
     def test_nothing_is_written_in_the_project(self):
         state = lambda: {path: path.stat().st_mtime_ns for path in self.root.rglob("*")}
@@ -281,6 +417,66 @@ class Places(Repository):
         # 3: its path has no beginning, and one file ends so. 4: a tie is not looked for elsewhere. 6: files of two parts end so.
         self.assertEqual({number: self.task(number) for number in range(1, 7)}, {1: "Tools", 2: "Baskets", 3: "Baskets", 4: None, 5: "Tools", 6: None})
 
+    def test_a_branch_that_is_only_on_github_is_known_by_its_name_there(self):
+        self.shop()
+        self.git("update-ref", "refs/remotes/origin/feat/1-sum", self.branch("feat/1-sum", "tools/sum.py"))
+        self.git("update-ref", "-d", "refs/heads/feat/1-sum")
+        self.github([(1, ["ready"])], branches={1: "feat/1-sum"})
+        self.look()
+        self.assertEqual(self.task(1), "Tools")
+
+    def test_until_github_answered_the_parts_of_the_tasks_are_on_their_way(self):
+        self.shop()
+        reading = lambda: self.project.board()["parts"]["reading"]
+        self.assertTrue(reading())
+        self.look()
+        self.assertTrue(reading())  # git was read, and no task was looked at
+        self.project.failed = {"at": NOW, "why": "no network"}
+        self.assertFalse(reading())
+        self.project.failed = None
+        self.github([(1, ["ready"])])
+        self.assertTrue(reading())
+        self.look()
+        self.assertFalse(reading())
+
+    def test_only_what_was_merged_counts_before_it_is_fetched(self):
+        self.shop()
+        heads = {number: self.branch(f"feat/{number}-x", "tools/x.py") for number in (1, 2, 3)}
+        state = {1: "MERGED", 2: "CLOSED", 3: "OPEN"}
+        self.github(prs={number + 10: {"number": number + 10, "state": state[number], "headRefOid": head, "baseRefName": "main", "mergeCommit": None, "mergedAt": None}
+                         for number, head in heads.items()})
+        self.look()
+        self.assertEqual(self.project.parts._late, {11: "Tools"})
+
+    def test_two_tasks_of_one_pull_request_are_one_grain(self):
+        self.shop()
+        head = self.branch("feat/1-sum", "tools/sum.py")
+        at = NOW - timedelta(minutes=1)
+        self.github(merged=[{"issue": number, "title": "Paint", "pr": 11, "head": head, "at": at} for number in (1, 2)])
+        self.look()
+        answer = self.project.parts.answer(NOW, self.project.github["merged"], {})
+        self.assertEqual((answer["list"][2]["delivered"], [answer["tasks"][number]["part"] for number in (1, 2)]), (1, ["Tools", "Tools"]))
+
+    def test_all_that_were_merged_without_their_number_are_looked_for_a_few_at_each_look(self):
+        self.shop()
+        head = self.branch("feat/1-x", "tools/x.py")
+        merged = [{"issue": number, "title": "Paint", "pr": number + 100, "head": head, "at": NOW} for number in range(1, 14)]
+        for known in (10, 13):
+            self.github(merged=merged)
+            self.look()
+            self.assertEqual(self.project.parts.answer(NOW, merged, {})["list"][2]["delivered"], known)
+
+    def test_a_commit_that_comes_later_is_looked_for_again(self):
+        self.shop()
+        head = self.branch("feat/1-sum", "tools/sum.py")
+        self.github(merged=[{"issue": 1, "title": "Paint", "pr": 11, "head": "1" * 40, "at": NOW}])
+        self.look()
+        self.assertEqual(self.project.parts._late, {11: None})
+        self.commit("Paint without its number", "tools/sum.py")
+        self.github(merged=[{"issue": 1, "title": "Paint", "pr": 11, "head": head, "at": NOW}])
+        self.look()
+        self.assertEqual(self.project.parts._late, {11: "Tools"})
+
     def test_what_was_merged_and_not_fetched_yet_counts_at_once(self):
         self.shop()
         head = self.branch("feat/1-sum", "tools/sum.py")
@@ -302,6 +498,40 @@ class Places(Repository):
         self.assertEqual(self.project.parts.answer(NOW, merged, {})["done"], [1])
         self.project.parts.opened = NOW  # it was let in before the window opened: a grain, and no more
         self.assertEqual(self.project.parts.answer(NOW, merged, {})["done"], [])
+
+
+class Cut(Repository):
+    """How much of a task is built, on the board."""
+
+    def cuts(self) -> dict:
+        return {number: task["cut"] for number, task in self.project.board()["parts"]["tasks"].items()}
+
+    def test_what_somebody_may_have_begun_is_not_known(self):
+        (self.root / ".trees/4-door").mkdir(parents=True)
+        self.github([(number, ["ready"]) for number in range(1, 5)], closing={2: 12}, branches={3: "feat/3-x"})
+        self.assertEqual(self.cuts(), {1: 0, 2: None, 3: None, 4: None})
+
+    def test_without_a_driver_nobody_knows(self):
+        self.project = Project({key: value for key, value in self.project.config.items() if key not in ("records", "worktrees", "stages")})
+        self.github([(1, ["ready"])])
+        self.assertEqual(self.cuts(), {1: None})
+
+    def test_the_one_that_runs(self):
+        self.project = Project(self.project.config | {"works": {"4": "carrier"}})
+        self.lock(os.getpid(), 7)
+        self.github([(1, ["ready"])])
+        self.assertEqual(self.cuts(), {7: 0, 1: 0})  # its log is not there yet
+        for number, text in ((3, LOG), (7, "".join(LOG.splitlines(keepends=True)[:4]).replace("2030", "2020"))):
+            (self.records / "runs" / str(number)).mkdir()
+            (self.records / "runs" / str(number) / "run.log").write_text(text, encoding="utf-8")
+        self.assertIsNone(self.cuts()[7])  # it builds, and nothing says how long that takes
+        (self.records / "ledger.jsonl").write_text(ledger_line(3, "10:00", 12), encoding="utf-8")
+        self.assertEqual(self.cuts(), {7: 0.95, 1: 0, 3: 1})  # it began long ago
+
+    def test_a_saved_one_whose_log_is_gone(self):
+        self.project = Project(self.project.config | {"works": {"4": "carrier"}})
+        self.save(2, stopped="which color?", stage=4)
+        self.assertEqual(self.cuts(), {2: None})
 
 
 class Page(Repository):
@@ -330,6 +560,8 @@ class Page(Repository):
         self.assertEqual(answer["list"][2], {"id": "Tools", "name": "Tools", "size": 2, "delivered": 1, "recent": 0})
 
     def test_a_path_that_fits_no_file_is_said(self):
+        self.git("read-tree", "main")
+        self.git("symbolic-ref", "-d", "refs/remotes/origin/HEAD")  # not every clone has it, and this does not need it
         self.shop(parts=[SHOP[2], {"name": "Old", "paths": ["gone/"]}])
         self.assertEqual(standard._parts(self.project), ["no file of today begins with gone/, a path of the part Old"])
 
