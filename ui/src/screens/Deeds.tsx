@@ -11,6 +11,8 @@ type Wait = Land["waits"][number];
 type Draft = { picked: string | null; text: string; of: { conversation: string | null; since: string | null } | null };
 /** Of each task, while the window is open: it comes back with its card. */
 const drafts = new Map<string, Draft>();
+/** The answers whose end was already seen here, by the id of the act. */
+const seen = new Set<string>();
 const EMPTY: Draft = { picked: null, text: "", of: null };
 
 export type Writing = { draft: Draft; write: (part: Partial<Draft>) => void };
@@ -56,14 +58,18 @@ type Props = {
 export function Deeds({ land, lands, issue, state, wait, ready, shown, first, acts, unread, writing: { draft, write }, now, onAct, children }: Props) {
   const [mine, setMine] = useState<Act | null>(null), [busy, setBusy] = useState<Deed["kind"] | null>(null), [failed, setFailed] = useState<string | null>(null), [asks, setAsks] = useState(false);
   const act = lastOfTask(acts, land.index, issue, mine), told = act && !(act.state === "done" && act.kind === "start" && state === "runs") ? actOf(act, lands, land.index) : null, open = act !== null && isOpen(act);
-  const send = (deed: Deed) => {
+  const send = (deed: Deed, out?: Act) => { // `out`: the one that this takes out of the line, which then says so
     setBusy(deed.kind);
     setFailed(null);
-    onAct(issue, deed).then((said) => { setMine(said); setAsks(false); }, (error) => setFailed(error instanceof Error ? error.message : String(error))).finally(() => setBusy(null));
+    onAct(issue, deed).then((said) => { setMine(out && said.state === "done" ? out : said); setAsks(false); }, (error) => setFailed(error instanceof Error ? error.message : String(error))).finally(() => setBusy(null));
   };
-  const changed = act?.kind === "answer" && act.state === "refused" && act.why.code === "changed" ? act.id : null, arrived = act?.kind === "answer" && act.state === "done" && !act.why ? act.id : null;
-  useEffect(() => { if (changed) write({ of: null }); }, [changed]); // eslint-disable-line -- the next answer is to the question that shows now
-  useEffect(() => { if (arrived && mine) write(EMPTY); }, [arrived]); // eslint-disable-line
+  const ended = [act, ...acts].find((one) => one?.kind === "answer" && one.project === land.index && one.issue === issue && !isOpen(one));
+  useEffect(() => { // one that arrived leaves nothing to send; after one to a question that changed, the next is to the one that shows now
+    if (!ended || seen.has(ended.id)) return;
+    seen.add(ended.id);
+    if (ended.state === "done" && !ended.why) write(EMPTY);
+    else if (ended.state === "refused" && ended.why.code === "changed") write({ of: null });
+  }, [ended?.id]); // eslint-disable-line
 
   const picked = wait?.question?.options.some(({ name }) => name === draft.picked) ? draft.picked : null, text = [picked, draft.text.trim()].filter(Boolean).join("\n\n");
   const green = wait?.kind === "green", canAnswer = wait && (wait.conversation === null || land.can_start), writes = canAnswer && !open && (!green || asks);
@@ -94,7 +100,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
       <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem] empty:hidden">
         {writes ? <Main icon="arrow-right" disabled={off || !text} title="Ctrl+Enter" onClick={answer}>Responder</Main>
           : open && act.state === "sent" && act.why.code === "waits_driver" && text && wait ? <Quiet disabled={off} onClick={answer}>Tentar agora</Quiet> : null}
-        {open && told?.line && act.kind !== "answer" ? <Quiet disabled={off} onClick={() => send({ kind: "stop" })}>Tirar da vez</Quiet> : null}
+        {open && told?.line && act.kind !== "answer" ? <Quiet disabled={off} onClick={() => send({ kind: "stop" }, act)}>Tirar da vez</Quiet> : null}
         {open || !land.can_start ? null : (
           <>
             {green && !asks ? <>{shown && wait.pr && wait.commit ? <Main icon="check" disabled={off} onClick={() => send({ kind: "let_in", pr: wait.pr!, commit: wait.commit! })}>Pode entrar</Main> : null}<Quiet disabled={off} onClick={() => setAsks(true)}>Pedir mudança</Quiet></> : null}
