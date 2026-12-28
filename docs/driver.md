@@ -21,6 +21,8 @@ that it and the window agree on, the same for every project. This is **version 1
   cannot know that no run waits, and starts nothing. They hold titles, prompts and paths, and never go to GitHub.
 - **Who may let work in.** The driver merges alone only what the project allows, and holds everything else, green, for the person.
   `publishes` in the config says in words what each label makes of a merge, for the dialog that asks.
+- **Where its work lands**, for the parts in its nest: a section in each issue that names the files it touches (`file_sections`), and, when the
+  folders do not say it well, `parts`. Both are optional.
 - **One check** that ends with 0 when the work is good. The driver runs it; the window only sees the checks on GitHub.
   A project that has none there says `ci: false`: then `held` is the word of the driver that the check and the review passed.
 
@@ -58,6 +60,9 @@ the refusal is one like any other; `(cap N%)`, and nothing is said before the cl
   is not shown as a question.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
+
+**A branch called `<type>/<number>-...`**, and a `git fetch` after each merge: by the first the window knows which part of the project a task
+works on, and by the second, without the network, what was delivered in each. Without them it goes by the text of the issue, and by what is fetched later.
 
 **A line of the ledger:** `issue`, `started`, `ended`, and `result`, which is `merged` when the driver merged it itself and begins so
 when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`

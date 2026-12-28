@@ -11,6 +11,12 @@
       "driver": ["C:/path/to/driver/.venv/Scripts/python.exe", "C:/path/to/driver/run.py", "--issue", "{issue}"],
       "publishes": { "size:s": "Não publica uma versão.", "size:l": "Publica uma versão nova." },
       "works": { "4": "carrier", "5": "gardener", "7": "soldier" },
+      "parts": [
+        { "name": "Screens", "paths": ["app/src/screens/", "app/src/routes/"] },
+        { "name": "Basket", "paths": ["app/src/screens/basket/", "server/basket"] },
+        { "name": "Server", "paths": ["server/"] }
+      ],
+      "file_sections": ["Files it touches"],
       "labels": {
         "waits": "waits-for-me",
         "ready": "ready",

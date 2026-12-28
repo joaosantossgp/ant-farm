@@ -21,6 +21,8 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `publishes` | Optional. By label, the words that the dialog says of what a merge publishes. With no label of these on the task it says that nobody knows |
 | `ci` | Optional. `false`: GitHub runs no check for this project, so work can be let in without one, on the word of the driver that holds it, and the dialog says so. Without this key, no check on GitHub is a refusal |
 | `works` | Optional. The kind of work of a stage, by its number: `carrier` builds, `gardener` tests, `soldier` reviews, `scout` researches. A stage that is not here has no kind on screen |
+| `parts` | Optional. The parts of the project, which are the chambers of its nest, in their order: a list, each with a `name` and its `paths`. A path is how a file begins, from the root and with `/`: "app/src/basket" takes "app/src/basket/a.ts" and "app/src/basketList.ts", and "app/src/basket/" only what is in the folder. The longest that fits wins. Without this key the folders make them ("The parts of a project", below). A list of another shape, or with a name or a path twice, is a config that cannot be read; a path that fits no file is a line of `--check-projects` |
+| `file_sections` | Optional. How the issues of this project call the section that names the files they touch, a list. Without it: "Files it touches" and "Files and areas" |
 | `labels` | `waits`: waits for the person. `ready`: may start. `goal`: a parent, never started. `exactly_one`: a prefix of which an issue needs one. `priority`: a prefix, then 0, 1, 2… |
 
 A project without a driver leaves out `records`, `worktrees` and `stages`, the three together. Only its
@@ -96,6 +98,7 @@ worst, and waits for what is read before it. When a look fails, the one before s
 |---|---|
 | Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
 | Ready to be let in: what changed | The first sentence of the text of its pull request, which the agent wrote, with the commit of the same look at GitHub. Not shown, and no button, when it was not read or comes from another repository. Its pictures are only counted: the policy of the page loads none from outside |
+| The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 
@@ -138,6 +141,32 @@ kept nowhere. Whoever wrote each is named, with "de fora do projeto" when they c
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops | null under 5 merged tasks with a cost, or when the reading is older than its window |
 
 The logs of all the projects are looked at for the plan limit at most every 30 seconds.
+
+## The parts of a project
+
+`parts` in the answer of `read`, so only for the project whose nest is open. It comes from the local git of `root`, without the network: the main
+branch **as this computer last fetched it** (origin/HEAD, or the main branch that GitHub names). Read in the background, whole at the first nest of a project and
+then only what is new; again when a ref of `origin` changes, seen by the time of two files of git, and after each look at GitHub. Nothing is
+written there, and no work folder is opened. Kept in memory, until the window closes.
+
+| What | From | When it is not known |
+|---|---|---|
+| The list | `parts` of the config. Without it, the folders where the work lands: one with less than 3% of it is no part, one with more than a quarter gives way to the folders in it, at most 12, by the order of their names. What begins with a dot and folders that are gone do not count, and the newest changes, up to a fifth of all, not yet: so one more merge changes nothing | null: no list, and git was not read. Empty: every file is at the root |
+| `size` | How many files git follows there | null while git was not read, never 0 |
+| `delivered`, `recent` | One for each pull request that was merged, in the part where most of its files are; `recent` in the last 7 days of this computer. A pull request is a change of the main branch called "Merge pull request #N" or ending in "(#N)": one merged with other words is not counted, and one pushed by hand with such an end is | null while git was not read. The ones of a tie, or of files of no part, are in `lost` |
+| One that is merged and not fetched here yet | What the board says was delivered, with a pull request that the main branch does not have. Its part: from its last commit, when it was made on this computer, and else the one its task had | It counts in `lost` |
+| The part of a task | The files its pull request or its branch (`<type>/<number>-...`) changed since the main branch, when this git has the commits: what is not in a commit yet is not seen. Before that, the files its issue names; a path without its beginning counts when all the files that end so are of one part. Most files win | null: nobody knows, or a tie. Never a guess |
+| `cut` | The time so far in the stages that are `carrier` in `works`, against the middle one of the merged tasks. At most 0.95 until the log says that the stage ended, and again while it is corrected | null: no past task has a time, no stage is known to build, or the log is gone |
+| `done` | What was delivered after the window opened and less than 10 minutes ago. The page shows each one once, and what was merged with the window closed is only a grain | Empty |
+| "Called": the person clicked, and the driver gave no sign yet | `acts` already says it: a `start` that is `sent` or `unknown` | |
+| `why` | What git said when it failed. The numbers of before stay; it is tried again a minute later | |
+
+**Files of tests and of documents count only when a change has no other**: they follow the code they came with. They are known by their
+folder (`tests`, `docs`, `e2e`, `spec`) and by their name (test_x, x.test, those that end in .md).
+
+Measured on 2026-12-28 on three projects of 19, 529 and 864 changes, on a laptop at work: the first reading took 0.6 to 3 s, 0.3 s of it when Windows has the
+files at hand; the ones after it, 0.2 to 2.2 s, most of it one `git` for each task with a branch. Each `git` reserves 36 MB while it lasts, one at a
+time, and what is kept takes 0.1 to 1.9 MB. The board took as long as before.
 
 ## What the AI says of its own limit
 
