@@ -403,16 +403,16 @@ class Land(Demo):
         found = land.every([self.project], NOW, said)["limit"]["five_hour"]
         self.assertEqual((found["share"], found["resets"], found["over"]), (0.4, None, False))
 
-    def told(self, said: float, read: float | None, began: float = 60, renews: float = 60) -> tuple[bool, float | None]:
+    def told(self, said: float, read: float | None, began: float = 60, renews: float | None = 60) -> tuple[bool, float | None]:
         """Whether the window asks the AI, and the share of the 5 hours it shows. All in minutes: the AI said 10% `said` ago, and that the 5
-        hours renew in `renews`; a run that began `began` ago read 50%, `read` ago."""
+        hours renew in `renews`, or not when; a run that began `began` ago read 50%, `read` ago."""
         now = datetime.now().astimezone().replace(microsecond=0)
         ago = lambda minutes: now - timedelta(minutes=minutes)  # noqa: E731
         (self.records / "runs/1").mkdir(exist_ok=True)
         (self.records / "runs/1/run.log").write_text(f"{ago(began):%H:%M:%S} --- {ago(began):%Y-%m-%d}, issue #1\n" + ("" if read is None else
             f"{ago(read):%H:%M:%S} author session 1 (first): quota used {{'five_hour': 0.5, 'seven_day': 0.5}}\n"), encoding="utf-8")
         one = usage.Usage()
-        one.last = {"at": ago(said), "windows": {"five_hour": {"share": 0.1, "resets": ago(-renews)}, "seven_day": {"share": 0.1, "resets": ago(-3000)}}}
+        one.last = {"at": ago(said), "windows": {"five_hour": {"share": 0.1, "resets": None if renews is None else ago(-renews)}, "seven_day": {"share": 0.1, "resets": ago(-3000)}}}
         with mock.patch.object(land, "LOGS_EVERY_S", 0), mock.patch.object(one, "ask") as ask:
             limit = land.every([self.project], now, one.last)["limit"]
             one.look(limit)
@@ -431,10 +431,15 @@ class Land(Demo):
         self.assertEqual(self.told(said=30, read=2, began=9, renews=-10), (False, 0.5))
         self.assertEqual(self.told(said=5, read=2, began=20, renews=290), (True, 0.1))  # the AI answered since that renewal
         self.assertEqual(self.told(said=700, read=2, began=20, renews=-300), (True, 0.5))  # it can have renewed again, and nobody said when
+        self.assertEqual(self.told(said=290, read=2, began=20, renews=None), (False, 0.5))  # the AI gave no renewal: counted from its answer
+        self.assertEqual(self.told(said=310, read=2, began=20, renews=None), (True, 0.5))
 
-    def test_a_reading_of_one_window_alone_is_no_answer(self):
-        one, read = usage.Usage(), {"at": datetime.now().astimezone(), "over": False}
-        for week, asks in ((read, False), (None, True)):
+    def test_a_reading_of_one_window_alone_is_no_answer_nor_is_any_before_the_first_of_the_ai(self):
+        now = datetime.now().astimezone()
+        read, last = {"at": now, "over": False}, {"at": now - timedelta(minutes=30), "windows": {}}
+        for said, week, asks in ((last, read, False), (last, None, True), (None, read, True)):
+            one = usage.Usage()
+            one.last = said
             with mock.patch.object(one, "ask") as ask:
                 one.look({"five_hour": read, "seven_day": week})
             self.assertEqual(ask.called, asks)

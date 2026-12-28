@@ -207,6 +207,17 @@ class Plan(Shared):
             one.look(NOBODY)  # it is not time yet
         self.assertFalse(run.called or one.reading)
 
+    def test_while_a_driver_says_it_the_answer_another_window_got_is_still_taken(self):
+        self.keep(30, 30)
+        one, read = usage.Usage(), {"at": datetime.now().astimezone(), "over": False}
+        self.keep(5, 5)
+        with mock.patch.object(one, "ask") as ask:
+            one.look({"five_hour": read, "seven_day": read})
+            self.assertEqual(one.last, usage.Usage().last)
+            with mock.patch.object(usage, "_kept") as kept:
+                one.look({"five_hour": read, "seven_day": read})  # not at each look
+        self.assertFalse(ask.called or kept.called)
+
     def test_after_a_failure_nobody_asks_again_for_a_while_but_a_click_does(self):
         self.times(usage.Usage(), 1, side_effect=RuntimeError("gone"))
         self.times(usage.Usage(), 0)

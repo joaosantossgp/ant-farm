@@ -356,7 +356,8 @@ The app starts Claude's own program with `/usage` and nothing else, without tool
 **It asks by itself while the window is open and seen**, and at once by "Ler agora": when the window opens, if the last answer is older
 than 5 minutes, and then every 10. **It does not ask while a driver says it:** a reading of both limits in the ledger or the log of a run, newer than
 the last answer and less than 10 minutes old, counts as one. The renewal on screen is still that of the last answer, and is "renovação não
-lida" once that passed; one more whole window after it, the program is asked all the same. A minimized window, a replay and the tests never do. All the windows of this computer share one
+lida" once that passed; one more whole window after it, or after the last answer when that gave no renewal, the program is asked all the same,
+and so it is before its first answer. Meanwhile an answer that another window got is taken within about a minute. A minimized window, a replay and the tests never do. All the windows of this computer share one
 answer and one turn, so two never ask at once, and after a failure nobody asks by itself for 10 minutes. That program
 takes 257 to 263 MB reserved (some 180 in use) for about 5 seconds each time, outside the window. Peak of the window and all it starts, reserved,
 measured on 2026-12-28 with real projects on a laptop with 1 GB free: 550 MB with that program, 312 MB without it. **Never give it
