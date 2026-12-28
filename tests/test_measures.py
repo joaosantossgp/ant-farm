@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import measures
+from ant_farm.__main__ import Api
 from ant_farm.board import Project
 
 LABELS = {"waits": "mine", "ready": "ready", "goal": "epic", "exactly_one": "size:", "priority": "p"}
@@ -324,6 +325,40 @@ class Measures(unittest.TestCase):
         found = measures.summary([row | {"points_seven_day": points} for points in (0, 0, 0, 1, 1)])
         self.assertEqual((found["projects"]["demo/one"]["points_seven_day"]["median"], found["projects"]["demo/one"]["points_seven_day"]["per_task"]), (0, 0.4))
         self.assertIn("0 (0-1), 0.40 a task", measures.table(found))
+
+    def test_the_panel_gets_the_last_30_days_and_the_30_before(self):
+        now = datetime.fromisoformat("2030-03-01T12:00:00").astimezone()
+        days = ["2029-12-31", "2030-01-01", "2030-01-30", "2030-01-31", "2030-03-01"]  # the first and the last of each 30, and one too old
+        mine = self.project([line(at, f"{day}T10:00:00", f"{day}T10:10:00") for at, day in enumerate(days)],
+                            {4: "10:00:00 --- 2030-03-01, issue #4\n10:00:00 stage 4 started: Author session\n10:10:00 stage 4 done\n"})
+        broken = self.project(["{broken"], name="two")
+        found = measures.lately([mine, broken, Project(self.config("quiet", driver=False))], mine, now)
+        self.assertEqual((found["last"]["days"], found["before"]["days"]), ({"2030-01-31": 1, "2030-03-01": 1}, {"2030-01-01": 1, "2030-01-30": 1}))
+        self.assertEqual((found["stages"], found["problems"], found["others"]), ({"4": "Author session"}, [], ["two"]))
+        found = measures.lately([mine, broken], broken, now)
+        self.assertEqual((found["last"]["tasks"], found["problems"], found["others"]), (0, ["its ledger has lines that cannot be read, left out: 1"], []))
+
+    def test_the_panel_can_be_made_of_enough_tasks(self):
+        change = {"files": 1, "added": 8, "removed": 2}
+        mine = self.project([line(at, f"2030-03-01T1{at}:00:00", f"2030-03-01T1{at}:10:00", change=change) for at in range(5)])
+        last = measures.lately([mine], mine, datetime.fromisoformat("2030-03-01T18:00:00").astimezone())["last"]
+        self.assertEqual((last["lines"]["median"], last["minutes_by_size"][0]["tasks"], last["waited"]["of"]), (10, 5, 0))
+
+    def test_the_summary_says_who_waited_who_ran_beside_and_the_minutes_of_the_stages(self):
+        row = self.only(self.project(TWO, {7: LOG}))
+        rows = [row] * 5 + [row | {"green_minutes": None}, row | {"green_minutes": None, "missing": ["log"]}, row | {"how": "merged by somebody else"}, row | {"overlapped": True}]
+        group = measures.summary(rows)["projects"]["demo/one"]
+        self.assertEqual((group["beside"], group["waited"]["tasks"], group["waited"]["of"], group["waited"]["median"]), (1, 6, 7, 56 * 60 + 12))
+        self.assertEqual((group["stages"]["tasks"], group["stages"]["minutes"]), (9, 102))  # the ledger can say the stages of a task without a log
+
+    def test_the_window_brings_the_table_up_to_date_and_keeps_no_log(self):
+        self.project(TWO, {7: LOG})
+        config = self.root / "demo.local.json"
+        config.write_text(json.dumps({"projects": [self.config("one")]}), encoding="utf-8")
+        api = Api(config)
+        found = json.loads(json.dumps(api.management({"project": 0})))
+        self.assertEqual((found["stages"]["9"], len(self.kept.read_text().splitlines())), ("Merge", 1))
+        self.assertEqual(api._projects[0].files._seen, {})
 
     def test_the_command_prints_a_table_or_all_of_it(self):
         self.project(TWO, {7: LOG})

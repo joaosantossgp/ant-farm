@@ -125,7 +125,7 @@ change in the code:
 ## The measures of the finished tasks
 
 `python -m ant_farm.measures [--config FILE]` brings the table up to date and prints a summary; `--json` prints the rows, the
-summary and what could not be read. The window only reads the kept rows, for what a task usually takes ("Every project at once", below), and nothing runs the command by itself: run it before a driver cleans its logs. It asks no AI and no GitHub, and
+summary and what could not be read. The window brings the table up to date only when the person opens "Gestão" (below) or asks it to read again; else it only reads the kept rows, for what a task usually takes ("Every project at once", below). Nothing does it by itself: run the command before a driver cleans its logs. It asks no AI and no GitHub, and
 only reads in the followed projects.
 
 **Kept** in `%USERPROFILE%\.ant-farm\measures.jsonl`, one line of JSON for each task that was merged, all its runs together.
@@ -170,8 +170,26 @@ are null, and the next command that can read it replaces the row. A row kept bef
 percentile of the minutes, of the weight, of each kind of token, of the points, without the rows that overlapped, of the files, of the `lines` (added and removed together) and of the memory;
 `minutes_by_size`, the minutes of the tasks of up to 100 lines, of 101 to 400 and of more, which say how the time grows with the size; the part of each stage in the time of all of them; how many
 needed a correction, a second start, or either. The **weight** of a task is its nominal cost with the median of its own project as 1, so it is never read as money. The points
-also have `per_task`, their sum over the number of those tasks: a limit is read in whole points, so the median of small tasks can be 0, and they are not free. Each figure says how many tasks are behind it. Under 5 tasks there is only
+also have `per_task`, their sum over the number of those tasks: a limit is read in whole points, so the median of small tasks can be 0, and they are not free. `beside` counts the rows that overlapped, `minutes` in `stages` is the
+mean of all of them together in a task, and `waited` has the same three figures of `green_minutes`, without what somebody else merged; its `of` counts the tasks that say whether they waited. Each figure says how many tasks are behind it. Under 5 tasks there is only
 their number, and a figure with fewer than 5 is null.
+
+### How the work of a project goes
+
+"Gestão", in the search of a nest with a driver: the summary above for the last 30 days, today included, and for the 30 before, by the day of the merge
+(`lately` in `ant_farm/measures.py`; the words and the rounding are in `ui/src/lib/management.ts`). Asked when the panel opens and by "Ler de novo", never by itself:
+it reads every log of every followed project, to know what ran beside, and keeps none of them. Its age is beside the title.
+
+| On screen | From | When it is not known |
+|---|---|---|
+| Prontas | The rows by day; a bar for each of the last 14 | With a ledger that was not read, or not whole, a day without rows is "?" and the count is "pelo menos" |
+| Uma tarefa leva, Esperaram para entrar | The median of `minutes` and of `waited`, and from the 25th to the 75th percentile | "Não lido", and why |
+| Uma tarefa usa | The median of `points_five_hour`, of the tasks that ran alone; under 1 point it says "menos de 1%". The line counts the ones that ran beside another, and the ones without a reading | "Não dá para dizer" when all ran beside another |
+| Para onde vai o tempo | The part of each stage. The rows have only its number: the name is of the newest log of a finished task that says it | "Etapa 4" for one that no log names |
+| Precisaram de correção | `corrected`, of the tasks with a whole log | "Não lido", and why |
+
+Under 5 tasks, in all or behind one figure, it says "Ainda são poucas para dizer" and how many there are. What was not read is named under the lines. When the table is
+broken, or Python does not answer, the panel says why, and the figures of before stay.
 
 ### Where the agents lose time
 

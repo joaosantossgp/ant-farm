@@ -30,6 +30,7 @@ by `test_kit.py` and `test_scene.py`.
   `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its test, `pictures.test.mjs`, opens no browser, and
   `test_kit.py` runs it.
 - `waiting.test.mjs`: the order and the minutes of what waits in all the projects, and where that is not known. Also run by `test_kit.py`.
+- `management.test.mjs`: what "Gestão" says and how it is rounded: usual, few tasks, a part missing, nothing at all. Also run by `test_kit.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects, the chambers and their names go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.
 - `scene.test.ts`: from where the land is looked at, how far the ground goes, the helper when one of its jobs breaks, the
