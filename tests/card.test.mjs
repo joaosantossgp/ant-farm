@@ -9,7 +9,7 @@ globalThis.window ??= new EventTarget(); // where Python will be
 const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire(ui + "package.json"), can = existsSync(ui + "node_modules");
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
-const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
+const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { Ended, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {}, { EMPTY, pick } = can ? await vite.ssrLoadModule("/src/lib/interview.ts") : {};
 const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {}, { List, One } = can ? await vite.ssrLoadModule("/src/screens/Reports.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
@@ -53,6 +53,25 @@ test("how a task ended stays said after it left the screen, until it waits again
   assert.doesNotMatch(card(gone), /Mudou desde/);
   keep(id, { mine: { act: act({ project: 11, kind: "let_in", why: { code: "in_line", front: null, ahead: 0 } }), listed: true, moment: null } });
   assert.match(card(gone, { acts: [no("merged")] }), /Já entrou/); // it waited in the line, and no card was open when its turn came
+});
+
+test("a task that was delivered does not say an older ending too", { skip }, () => {
+  const at = (hour) => `2030-01-08T${hour}:00:00Z`, past = { issue: 5, title: "Paint", at: at(13) }, listed = { ...past, group: "done", why: null };
+  for (const kind of ["let_in", "answer", "start"]) for (const code of ["merged", "not_open", "pr_closed"]) for (const hour of [10, 14]) {
+    const acts = [act({ project: 15, kind, at: at(hour), state: "refused", why: { code } })], ends = /Já entrou|já foi fechada/;
+    assert.match(card(land(15), { acts }), ends);
+    for (const html of [card(land(15, { last: past }), { acts }), card(land(15), { acts, listed, listedAt: at(14) })]) {
+      assert.match(html, /Pronta há 2 h/);
+      assert.doesNotMatch(html, ends);
+    }
+  }
+});
+
+test("where nothing else says that it was delivered, a refusal for that still does, and an older ending does not", { skip }, () => {
+  const at = land(16, { last: { issue: 5, title: "Paint", at: "2030-01-08T14:10:00Z" } }); // after the click
+  const ended = (code) => renderToStaticMarkup(createElement(Ended, { land: at, lands: [at], board: board(), issue: 5, now, acts: [act({ project: 16, kind: "let_in", state: "refused", why: { code } })] }));
+  assert.match(ended("merged"), /Já entrou, não precisa mais do seu sim/);
+  for (const code of ["not_open", "pr_closed"]) assert.equal(ended(code), "");
 });
 
 test("why a start was refused is on the card whatever the task is by now, until it is delivered", { skip }, () => {

@@ -314,7 +314,7 @@ nor of a file that is gone.
 | Questions of a waiting task | `question` in its saved state, whole: text, options, each with a name and a meaning, and a recommended one that is among them. Without a run: the 1 to 8 of the block `question` (`docs/driver.md`), all of them whole and not too long to quote, of the last comment by somebody of the repository, as old as the look at GitHub | The task waits as "stopped", or by its label, without the question |
 | `problem` | A folder, ledger line, saved run or list of runs that cannot be read | |
 | `cut` | The lists of GitHub that have more than the 100 that were read. Nothing failed; `queued` is then at least what it says | Empty |
-| Failed | A saved run that the machine stopped, or whose process is gone | |
+| Failed | A saved run that the machine stopped, or whose process is gone. One is left out when GitHub says that its task is closed | While GitHub was not read, none is left out |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
 | AI of a running task | `model: <id>` in its log, the last one, or `ai` in the ledger line of an earlier run of it: the saved state of a live run is not opened. An id like `claude-opus-5-6` shows as "Opus 5.6", another as it came | null: the card of the task says "IA não informada", and so does what shows over its name in the nest |
 | Deliveries of the week | The delivered list, by day of this computer, today and the 6 before. Without a driver: the last 100 pull requests that were merged | null in each day when the ledger, or that GitHub, was not read |
