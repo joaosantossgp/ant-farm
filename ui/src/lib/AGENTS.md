@@ -12,7 +12,7 @@ What the screens share and does not draw.
 - `acts.example.json`: an invented answer of `acts`. `tests/test_acts.py` holds its shape, and that every code Python says is in `bridge.ts`.
 - `projects.ts`: what a project says in Portuguese, its state, order and search. These two import values only
   by names with their ending, so that Node can test them.
-- `acts.ts`: what an act says in Portuguese, and which one a card tells, for how long, and which of the tasks that wait shows. A new code of `bridge.ts` needs its words here: `tests/kit.test.mjs`.
+- `acts.ts`: what an act says in Portuguese, and which one a card tells, for how long, which refused starts a nest says, and which of the tasks that wait shows. A new code of `bridge.ts` needs its words here: `tests/kit.test.mjs`.
 - `waiting.ts`: what waits for the person in all the projects: its order, about how many minutes it takes, and where that is not known. No React in it: `tests/waiting.test.mjs`.
 - `management.ts`: what "Gestão" says of the finished tasks of a project, how it is rounded, and what was not read. No React in it: `tests/management.test.mjs`.
 - `interview.ts`: the steps of an answer to one question or to several: which is on the card, what is open, "Decidir o resto", and the text that is sent. No React in it.
