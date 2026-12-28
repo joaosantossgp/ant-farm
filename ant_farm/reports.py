@@ -8,6 +8,8 @@ no_branch, no_folder, failed, and of one research also no_such and large.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import uuid
 from datetime import date
@@ -94,7 +96,7 @@ def _research(name: str, text: str | None) -> dict:
     """What the list says of one. `text` is None when it is too large to be read: `why` says it, and what is in it is not known."""
     title, sections, _, _ = _headings(text or "")
     return {"name": name, "date": _date(name), "title": title, "question": _question(sections.get(QUESTION, [])),
-            "steps": _steps(sections.get(STEPS, [])), "why": "large" if text is None else None}
+            "steps": _steps(name, sections.get(STEPS, [])), "why": "large" if text is None else None}
 
 
 def _date(name: str) -> str | None:
@@ -173,10 +175,12 @@ def _recommended(advice: str, options: list[dict]) -> tuple[str | None, str | No
     return name, name and advice[len(name) + 1:].strip() or None
 
 
-def _steps(lines: list[str]) -> list[dict] | None:
-    """The tasks it proposes: None when it has words there and none is in the form. `changes` is None when it does not say what each one changes."""
+def _steps(name: str, lines: list[str]) -> list[dict] | None:
+    """The tasks it proposes: None when it has words there and none is in the form. `changes` is None when it does not say what each one changes.
+    `mark` is of these words in this research: with one letter changed it is another."""
     blocks = _blocks(lines)
     items = [block[2:].partition(":") for block in blocks if block.startswith("- ")]
     if blocks and not items:
         return None
-    return [{"title": title.strip(), "changes": changes.strip() or None} for title, _, changes in items if title.strip()]
+    steps = [{"title": title.strip(), "changes": changes.strip() or None} for title, _, changes in items if title.strip()]
+    return [step | {"mark": hashlib.sha256(json.dumps([name, *step.values()]).encode()).hexdigest()} for step in steps]

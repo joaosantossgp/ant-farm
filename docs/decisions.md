@@ -326,3 +326,18 @@ window: the note above still holds.
 - **The price:** a window from before this change gives no warning. It shows the second run as left behind, and opens its saved state while it runs, which can
   make the driver's own replace fail. The window has no installer and runs from this repository, so the way out is to update it.
 - **The next such change takes a new number**, as `docs/driver.md` says.
+
+## 2026-12-28: a next step of a research becomes an issue with a click
+
+The owner chose that next steps are suggested as tasks to accept (#39). It adds one write to "the window acts, at a click", above, and to hard rule 2
+of `AGENTS.md`: one issue, in the `repo` of the config.
+
+- **The page sends no words, only the name of the research and a mark of the step.** Python reads the step again from the main branch, and files what is
+  there. So a page that was fooled can file only what a research of the project already says. One letter changed, and it is refused.
+- **Filed once.** The act is written down before it is sent, as the others. The issue has the mark in a comment that GitHub does not show, and before
+  each try all the issues are read for it, the closed ones too: the search of GitHub learns of a new one only later. A mark counts only in an issue by
+  somebody who may write there, or a stranger could keep a step from being filed. It costs a call for each 100 issues, only at a click.
+- **It does not start.** It gets the label `new` of the config, if there is one, and never `ready`, also when the config calls both the same.
+- **What the window still may not:** write words of its own or of an AI in an issue, file more than one with a click, change or close one, or file
+  without a click.
+- **The last 100 steps that were filed are remembered on this computer.** An older one shows its button again, and a click finds its task and files nothing.

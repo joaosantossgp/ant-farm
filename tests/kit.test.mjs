@@ -214,6 +214,9 @@ test("every state of an act has its words", () => {
   }
   for (const kind of ["start", "stop", "answer", "let_in", "first"]) assert.ok(actOf({ kind, state: "done", why: null }, lands, 0).text);
   const no = (kind, code) => { const { tone, text } = actOf({ kind, state: "refused", why: { code } }, lands, 0); return [tone, text]; };
+  assert.equal(actOf({ kind: "file", issue: 12, state: "done", why: null }, lands, 0).text, "Virou a tarefa 12");
+  assert.equal(actOf({ kind: "file", state: "sent", why: { code: "sending" } }, lands, 0).text, "Criando a tarefa no GitHub");
+  assert.deepEqual(["changed", "not_sent", "github"].map((code) => no("file", code)[1]), ["Este passo mudou na pesquisa. Abra a pesquisa de novo", "A tarefa não chegou ao GitHub", "O GitHub não respondeu, nada foi feito"]);
   assert.deepEqual([no("let_in", "merged"), no("let_in", "not_open"), no("start", "merged")],
     [["soft", "Já entrou, não precisa mais do seu sim"], ["bad", "A tarefa já foi fechada, sem entrega"], ["soft", "Já entrou"]]);
   const line = (front, ahead) => actOf({ kind: "start", state: "sent", why: { code: "in_line", front, ahead } }, lands, 0).text;
@@ -233,6 +236,7 @@ test("the act that a card tells", () => {
   assert.equal(told([], act("c", "refused", "said_no")), "c"); // what came at once is in no list
   assert.equal(told([act("d", "sent", "starting")], act("c", "refused", "said_no")), "d"); // another window asked after that
   assert.equal(lastOfTask([act("c", "refused", "running")], 0, 5, null, "c"), null); // the task moved on since
+  assert.equal(told([{ ...act("e", "done"), kind: "file" }, act("a", "refused", "running")]), "a"); // the step it came from says nothing of it
 });
 
 test("the end of an act is said, and only until the task moves on", () => {
