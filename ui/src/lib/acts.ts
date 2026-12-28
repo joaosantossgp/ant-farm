@@ -29,26 +29,26 @@ function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: numbe
 
 const REFUSED: { [Name in Exclude<Code<"refused">["code"], "cannot_start" | "too_long" | "not_green" | "other_act">]: string } = {
   no_driver: "Este projeto não tem executor aqui", other_version: "O executor deste projeto é de outra versão", replay: "Isto é uma repetição, nada começa daqui", github: "O GitHub não respondeu, nada foi feito", disk: "Não deu para gravar neste computador",
-  not_open: "A tarefa já foi fechada", too_old: "Ficou um dia na vez e saiu dela", running: "Já está rodando", not_running: "Já não está rodando", opening: "O executor ainda está abrindo, tente em um instante",
+  not_open: "A tarefa já foi fechada, sem entrega", too_old: "Ficou um dia na vez e saiu dela", running: "Já está rodando", not_running: "Já não está rodando", opening: "O executor ainda está abrindo, tente em um instante",
   held: "Está pronta e espera o seu “pode entrar”", asks: "O agente fez uma pergunta, responda primeiro", run_unreadable: "O que ficou guardado dela não pôde ser lido", waits_for_you: "Ela espera você, responda primeiro", not_ready: "Ainda não está marcada como pronta para começar",
   not_in_queue: "Já não está na fila", settings_broken: "A ordem não pôde ser guardada", from_fork: "Veio de fora do projeto, não entra por aqui", changed: "Mudou desde que você viu. Confira de novo", no_text: "Falta escrever a resposta",
   not_waiting: "Ela já não espera resposta", not_held: "Ela já não espera o seu sim", pr_closed: "A entrega dela já foi fechada", said_no: "Você cancelou, nada entrou", asking: "A pergunta do Windows já está aberta", driver_refused: "O executor não aceitou",
-  driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
+  driver_died: "O executor fechou antes de dizer o que fez", over: "A tarefa acabou antes", merged: "Já entrou, não precisa mais do seu sim", other_session: "Outra conversa já está em andamento", no_session: "A conversa com o agente já acabou", not_sent: "A resposta não chegou ao GitHub", taken_back: "Você tirou da vez",
   limit_far: "O limite demora mais de um dia para renovar. Peça de novo depois disso",
 };
 const KINDS: Record<Act["kind"], string> = { first: "A ordem", start: "O começo", stop: "A parada", answer: "Uma resposta", let_in: "O “pode entrar”" };
 const CHECKS = { pending: "As verificações ainda não terminaram", failed: "As verificações falharam", none: "Ninguém verificou esta entrega" };
 
-function refusedOf(why: Code<"refused">): Told {
+function refusedOf(why: Code<"refused">, kind: Act["kind"]): Told {
   const text = why.code === "cannot_start" ? `Não pode começar: ${shortWhyOf(why.reason)}` : why.code === "too_long" ? `O texto passa de ${why.limit.toLocaleString("pt-BR")} letras` : why.code === "not_green" ? CHECKS[why.checks]
-    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : REFUSED[why.code];
+    : why.code === "other_act" ? `${KINDS[why.kind]} desta tarefa ainda está a caminho` : why.code === "merged" && kind === "stop" ? "Já entrou" : REFUSED[why.code];
   return { tone: ["said_no", "taken_back", "over", "merged", "limit_far"].includes(why.code) ? "soft" : "bad", text };
 }
 
 /** One act in one line. `here`: the project on the screen. */
 export function actOf(act: Act, lands: Land[], here: number): Told {
   if (act.state === "sent") return sentOf(act.why, act.kind, lands, here);
-  if (act.state === "refused") return refusedOf(act.why);
+  if (act.state === "refused") return refusedOf(act.why, act.kind);
   if (act.state === "unknown") return { tone: "bad", text: "Não deu para confirmar se chegou" };
   if (act.why) return { tone: "bad", text: "A resposta chegou, mas a marca de espera ficou na tarefa" };
   return { tone: "soft", text: { first: "É a próxima", start: "Começou", stop: "Parou, e o trabalho está guardado", answer: "Resposta entregue", let_in: "Entrando, o executor confere e termina" }[act.kind] };

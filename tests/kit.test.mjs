@@ -205,6 +205,9 @@ test("every state of an act has its words", () => {
     assert.ok(text && !/undefined|_/.test(text), code);
   }
   for (const kind of ["start", "stop", "answer", "let_in", "first"]) assert.ok(actOf({ kind, state: "done", why: null }, lands, 0).text);
+  const no = (kind, code) => { const { tone, text } = actOf({ kind, state: "refused", why: { code } }, lands, 0); return [tone, text]; };
+  assert.deepEqual([no("let_in", "merged"), no("let_in", "not_open"), no("stop", "merged")],
+    [["soft", "Já entrou, não precisa mais do seu sim"], ["bad", "A tarefa já foi fechada, sem entrega"], ["soft", "Já entrou"]]);
   const line = (front, ahead) => actOf({ kind: "start", state: "sent", why: { code: "in_line", front, ahead } }, lands, 0).text;
   assert.deepEqual([line(null, 0), line(null, 2), line({ project: 1, issue: 12 }, 0), line({ project: 1, issue: 12 }, 1), line({ project: null, issue: 3 }, 0), line({ project: 0, issue: 0 }, 0), line({ project: 1, issue: 99 }, 0), line({ project: 0, issue: null }, 1)],
     ["Na vez, começa em instantes", "Na vez, 2 na frente", "Na vez, atrás de Ring twice, de Bells", "Na vez, atrás de Ring twice, de Bells, e mais 1 na frente", "Na vez, atrás de uma tarefa de outro projeto", "Na vez, atrás de uma tarefa que está sendo escolhida",
