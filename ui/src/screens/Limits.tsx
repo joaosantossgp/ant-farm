@@ -127,7 +127,7 @@ export const LimitPanel = ({ plans, projects, inside, now, onAsk }: Props) => (
             );
           })}
           {usage.failed ? <p role="alert" title={usage.failed} className="flex items-center gap-[0.5rem] text-note text-bad"><Icon name="alert" />O {ai} não respondeu</p> : null}
-          {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : () => onAsk(id)} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? (id === "claude" ? "Lendo, leva uns 10 segundos" : "Lendo") : "Ler agora"}</span></button> : null}
+          {usage.can ? <button type="button" aria-disabled={usage.reading} onClick={usage.reading ? undefined : () => onAsk(id)} className="min-h-[24px] justify-self-start text-hot underline underline-offset-[3px] aria-disabled:cursor-default aria-disabled:text-soft aria-disabled:no-underline"><span aria-live="polite">{usage.reading ? "Lendo" : "Ler agora"}</span></button> : null}
         </section>
       );
     })}

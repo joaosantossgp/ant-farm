@@ -399,14 +399,15 @@ Claude shows when its program is on this computer, or when some run wrote its li
 
 - **Never by itself twice in 10 minutes**, also when a window opens, and no driver says it: no run writes how much of this plan it used.
 - **Three times in a row**, up to 20 seconds each, because its service answers from copies of different age. Of each window the answer with the least left counts;
-  one of before a renewal that has passed, only when there is no other. The program of Claude waits meanwhile, and this one for it: never both at once.
+  one of before a renewal that has passed, only when there is no other. In one window the program of Claude waits meanwhile, and this one for it. Two open windows can have one of each open.
 - **Two accounts, each with 5 hours and a week:** Gemini (`gemini-5h`, `gemini-weekly`) and the other models of the plan (`3p-5h`, `3p-weekly`). The share used is 1 minus
   `remaining_fraction`. The header shows the account that is nearer its end, as "Google, outros" when that is the second.
 - **Kept in a file of its own, in the same folder:** shares, renewals and times. The rest of the answer, and what the program says when it fails, may name the account: neither
   is kept or shown.
 
 **How the program lays out its answer was not seen when this was written**, only the names above. So a window is found by its name wherever it is, and its renewal in a field with
-`reset` in its name, when that is a date with hour and zone. How long it takes and its memory were not measured either.
+`reset` in its name, when that is a date with hour and zone. How long it takes and its memory were not measured either, so nobody
+knows yet whether it keeps to the 5 seconds of hard rule 5: the three answers together may take up to a minute, also while a driver works.
 
 | On screen | When it is not known |
 |---|---|

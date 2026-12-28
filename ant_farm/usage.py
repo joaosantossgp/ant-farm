@@ -31,7 +31,7 @@ QUIET = {"DISABLE_AUTOUPDATER": "1"}
 GOOGLE = {"gemini": {"five_hour": "gemini-5h", "seven_day": "gemini-weekly"}, "others": {"five_hour": "3p-5h", "seven_day": "3p-weekly"}}
 BUCKETS = [bucket for account in GOOGLE.values() for bucket in account.values()]
 TIMES = 3  # `agy` is asked in a row, because its service answers from copies of different age
-_program = threading.Lock()  # the programs of two AIs are not open at once: each takes memory
+_program = threading.Lock()  # one window does not open the programs of two AIs at once: each takes memory. Two windows can
 
 
 class Usage:
