@@ -290,7 +290,7 @@ class Folder(Demo):
         self.github(labels={1: ["mine", "size:s"], 2: ["mine", "size:s"], 3: ["size:s"], 4: ["mine"], 5: ["size:s"]},
                     prs={104: {"state": "MERGED", "mergedAt": "2030-01-02T10:00:00Z", "baseRefName": "main",
                                "mergeCommit": {"oid": "abc"}}},
-                    waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+                    waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         (self.records / "ledger.jsonl").write_text("", encoding="utf-8")
         board = self.project.board()
         # 3 is the machine's problem, 4 was merged on GitHub, 5 lost its label: the owner said go.

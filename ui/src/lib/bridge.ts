@@ -39,7 +39,11 @@ export type Need = {
   kind: "green" | "stopped" | "label";
   why: string | null;
   body: string | null;
-  comment: { at: string; text: string } | null;
+  /** The last one by somebody of the repository, among the newest 20: the only one that can say what the task asks. */
+  comment: { at: string; by: string | null; text: string } | null;
+  /** Somebody from outside wrote after that, or alone. Say who and when, and never show it as what the task asks: anyone can
+   * comment on a public repository. `by` null, in both: the account is gone. */
+  outsider: { at: string; by: string | null } | null;
 };
 /** `why` null: it can start. "?": only GitHub can say, and it was not read. */
 export type Next = { issue: number; title: string; kept: boolean; why: string | null };
@@ -94,6 +98,8 @@ export type Land = {
   about: string | null;
   /** "none": there is no driver here, only GitHub. "running" with nothing in `running`: it is picking a task. */
   driver: "running" | "idle" | "dead" | "unreadable" | "none";
+  /** Whether the config says how to open the driver. If not, the window can only order tasks and answer where there is no run. */
+  can_start: boolean;
   /** What cannot be read: the whole records folder, or only a part of it. Then the rest still holds. */
   problem: string | null;
   /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
@@ -104,9 +110,14 @@ export type Land = {
     issue: number;
     title: string | null;
     kind: "question" | "green" | "stopped" | "label";
+    /** Goes back in an `answer`, as it came. */
     since: string | null;
     pr: number | null;
     question: { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null } | null;
+    /** Goes back in an `answer`: which conversation of the saved run asks. null: there is no run, and an answer goes to GitHub. */
+    conversation: string | null;
+    /** Goes back in a `let_in`: the last commit of `pr` at the last look at GitHub. null: not read, so nothing can be let in. */
+    commit: string | null;
   }[];
   /** Stopped by the machine: nobody has to answer. The driver takes it up again, so it is counted in `queued` too. */
   failed: { issue: number; title: string | null; why: string }[];
@@ -129,7 +140,67 @@ export type Fit = { share: number; at: string; over: boolean; fits: [number, num
 /** `error`: the config cannot be read, and there are no projects. */
 export type Lands = { stamp: string; error: string | null; projects: Land[]; limit: { five_hour: Fit | null; seven_day: Fit | null } };
 
+/** What the person does to one task. Only a click may send one, and never what a title or a comment says.
+ * `first`: in front of the others, in the window's own order. `start`: also takes up again a run that stopped. `stop`: the run
+ * that works now, or takes back a `start` or a `let_in` that is still in the line. `let_in`: Windows asks in a dialog of its
+ * own, outside the page, so the answer comes only after the person chose there.
+ * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look.
+ * Another `since` means another question, for a saved run too, and is refused as `changed`. */
+export type Deed =
+  | { kind: "first" | "start" | "stop" }
+  | { kind: "answer"; text: string; conversation: string | null; since: string | null }
+  | { kind: "let_in"; pr: number; commit: string };
+/** `sent`: still on its way. */
+type OnItsWay =
+  /** One run at a time on the computer. `front`: who runs; null: nobody, and it goes in a moment. `project` null: one that this
+   * window does not follow. `issue` null: a lock that cannot be read; 0: the driver is picking one. `ahead`: how many of the line go before. */
+  | { code: "in_line"; front: { project: number | null; issue: number | null } | null; ahead: number }
+  /** `starting`: the driver was opened and did not say yet that it has the task. `waits_receipt`: it did not say yet that it
+   * took the command. `waits_driver`: no start took the answer; it is kept for the next one, and the same answer again tries now.
+   * `sending`: on its way to GitHub. `waits_github`: it is its turn, and the GitHub of its project does not answer; it keeps its place
+   * in the line and is tried again every 5 seconds, and those of other projects go before. */
+  | { code: "starting" | "waits_receipt" | "waits_driver" | "sending" | "waits_github" };
+/** `refused`: nothing was done, but for `driver_died`, and the same act may be tried again. */
+type Refusal =
+  /** `other_version`: its driver follows another version of docs/driver.md, so it is asked for nothing. */
+  | { code: "no_driver" | "other_version" | "replay" | "github" | "disk" | "not_open" | "too_old" }
+  /** About the run: it works now; it is green, so `let_in` is the way; it asks, so `answer` is; its saved state cannot be read.
+   * `opening`: a stop, while the driver opens for a start, an answer or a yes: it cannot hear one yet, so try again in a moment. */
+  | { code: "running" | "not_running" | "opening" | "held" | "asks" | "run_unreadable" }
+  /** `waits_for_you`: the label is on it, so answer first. `not_ready`: neither marked as ready nor started before. */
+  | { code: "waits_for_you" | "not_ready" | "not_in_queue" | "settings_broken" }
+  /** `reason`: as `why` in `Next`. */
+  | { code: "cannot_start"; reason: string }
+  /** `changed`: the conversation, the question, the pull request or its commit is not the one that was on screen; or, while it waited in
+   * the line, the run stopped again, or the labels say something else of what is published. `asking`: the dialog is open.
+   * `from_fork`: the pull request comes from another repository, so it is not the one of the driver. */
+  | { code: "from_fork" | "changed" | "no_text" | "not_waiting" | "not_held" | "pr_closed" | "said_no" | "asking" }
+  | { code: "too_long"; limit: number }
+  | { code: "not_green"; checks: "pending" | "failed" | "none" }
+  /** Another act on the same task has not ended. */
+  | { code: "other_act"; kind: Deed["kind"] }
+  /** Seen later. `driver_refused`: it ended without taking the task, or refused the command. `over`, `merged`: the task was.
+   * `other_session`, `no_session`: another conversation or none works now. `not_sent`: the comment never got to GitHub.
+   * `taken_back`: by a `stop` while it was in the line. `driver_died`: the driver took a stop or an answer and ended without saying what
+   * it did, so nobody knows; the same one again is a new one. */
+  | { code: "driver_refused" | "driver_died" | "over" | "merged" | "other_session" | "no_session" | "not_sent" | "taken_back" };
+/** `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
+ * whether it happened. The window goes on looking, and the same act again never sends it twice. */
+export type Act = { id: string; project: number; issue: number; kind: Deed["kind"]; at: string } & (
+  /** `label_stays`: the comment is on GitHub and the label is still on; the same answer again only tries the label. */
+  | { state: "done"; why: { code: "label_stays" } | null }
+  | { state: "sent"; why: OnItsWay }
+  | { state: "refused"; why: Refusal }
+  | { state: "unknown"; why: { code: "no_sign" } }
+);
+
 export type Bridge = {
+  /** Fails only for what a page of ours never asks. */
+  act(asked: { project: number; issue: number } & Deed): Act;
+  /** Every act that is on its way or ended in the last day, the newest first, also those of another window. Ask again while one
+   * is `sent` or `unknown`: `act` answers with its first state. No `first` in it, and no refusal that came at once.
+   * An invented answer is in ui/src/lib/acts.example.json. */
+  acts(asked: Record<string, never>): Act[];
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
   land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;

@@ -45,7 +45,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     """`rates`: how much of each window of the plan a unit of cost takes. Whatever fails here stays in this project."""
     unknown = {
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
-        "driver": "unreadable" if project.folder else "none", "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
+        "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
         "queued": None, "next": None, "last": None, "week": [None] * DAYS,
         "spent": {"week": None, "week_share": None, "tasks": 0}, "github": project.github_look()}
     try:
@@ -70,6 +70,8 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     lock, kept, unread, unlisted = project._saved_runs()
     if unlisted:
         problems.append(f"The saved runs cannot be listed: {unlisted}")
+    if project.folder and (version := records.version(project.folder)) not in (None, records.VERSION):
+        problems.append(f"Its driver follows version {version} of the standard, and this window {records.VERSION}")
     if unread:
         problems.append(f"A saved run cannot be read, and may wait for you: {', '.join(f'#{issue}' for issue in unread)}")
     titles = _titles(rows or [], kept, gh)
@@ -115,12 +117,15 @@ def _at_work(project: Project, lock: dict, now: datetime, rows: list[dict], titl
 
 
 def _waiting(project: Project, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
-    asked = {run["issue"]: run["question"] for run in kept}
+    runs = {run["issue"]: run for run in kept}
     found = []
     for need in project._needs(kept, gh, active):
-        question = asked.get(need["issue"]) if need["kind"] == "stopped" else None
+        run = runs.get(need["issue"]) if need["kind"] != "label" else None
+        question = run["question"] if need["kind"] == "stopped" else None
         found.append({key: need[key] for key in ("issue", "title", "since", "pr")}
-                     | {"kind": "question" if question else need["kind"], "question": question})
+                     | {"kind": "question" if question else need["kind"], "question": question,
+                        "conversation": (run["conversation"] or "") if run else None,
+                        "commit": gh["prs"].get(need["pr"], {}).get("headRefOid") if gh and need["kind"] == "green" else None})
     return found
 
 
