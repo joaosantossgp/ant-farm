@@ -193,7 +193,7 @@ test("the ideas of a project: what became of each, and what was written stays wh
   assert.equal(said(panel({ answer: { ideas: [] } })), "Ideias Conte em uma frase algo que você quer neste projeto");
   assert.equal(said(panel({})), "Ideias Lendo as ideias");
   assert.equal(said(panel({ failed: "broken" })), "Ideias As ideias não puderam ser lidas"); // and never that there are none
-  keepIdea("example-org/p0", { text: "Sell rain", failed: { says: "Não deu para guardar", why: "the disk is full" } });
+  keepIdea("example-org/p0", { text: "Sell rain", failed: "the disk is full" });
   assert.match(panel({}), /<textarea[^>]*>Sell rain<\/textarea>.*title="the disk is full".*Não deu para guardar/s);
   assert.doesNotMatch(panel({}, land(1)), /Sell rain|Não deu/);
   for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));

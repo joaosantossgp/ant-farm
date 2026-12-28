@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 
 import { Icon } from "@/components/Icon";
 import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
@@ -10,7 +10,7 @@ import { useIdeas } from "@/lib/usePoll";
 
 import { Empty, Item, Panel } from "./NestBar";
 
-type Draft = { text: string; busy: boolean; failed: { says: string; why: string } | null };
+type Draft = { text: string; busy: boolean; failed: string | null };
 const BLANK: Draft = { text: "", busy: false, failed: null };
 /** What was written and not kept yet, by the `repo` of its project, while the window is open: the panel closes, and it comes back with it. */
 const drafts = new Map<string, Draft>(), hears = new Set<() => void>();
@@ -19,6 +19,7 @@ export function keep(repo: string, part: Partial<Draft>) {
   hears.forEach((hear) => hear());
 }
 const hear = (one: () => void) => { hears.add(one); return () => void hears.delete(one); };
+const whyOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 type Props = { land: Land; now: Date; onTask: (issue: number) => void; onClose: () => void };
 
@@ -26,16 +27,15 @@ type Props = { land: Land; now: Date; onTask: (issue: number) => void; onClose: 
 export function Told({ land, now, onTask, onClose, heard: { answer, failed: unread }, onAgain }: Props & { heard: Heard<{ ideas: Idea[] }>; onAgain: () => void }) {
   const holder = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), draftOf = () => drafts.get(land.repo) ?? BLANK;
   const { text, busy, failed } = useSyncExternalStore(hear, draftOf, draftOf), ideas = answer?.ideas.filter(({ became, ended }) => became !== null || ended === null);
+  const [stuck, setStuck] = useState<string | null>(null); // apart from the draft: a put-away says nothing of a written idea that was not kept
   useFocusKept(holder);
   useFocusBack(field);
-  const fail = (says: string) => (error: unknown) => keep(land.repo, { busy: false, failed: { says, why: error instanceof Error ? error.message : String(error) } });
   const tell = () => {
     if (busy || !text.trim()) return;
     keep(land.repo, { busy: true, failed: null });
-    callBridge("tell_idea", { project: land.index, text }).then(() => { keep(land.repo, BLANK); onAgain(); }, fail("Não deu para guardar"));
+    callBridge("tell_idea", { project: land.index, text }).then(() => { keep(land.repo, BLANK); onAgain(); }, (error: unknown) => keep(land.repo, { busy: false, failed: whyOf(error) }));
   };
-  const stays = "Não deu para descartar"; // the only warning that putting one away takes off: the written idea may still not be kept
-  const putAway = (id: string) => void callBridge("put_away_idea", { id }).then(() => { if (draftOf().failed?.says === stays) keep(land.repo, { failed: null }); }, fail(stays)).then(onAgain);
+  const putAway = (id: string) => void callBridge("put_away_idea", { id }).then(() => setStuck(null), (error: unknown) => setStuck(whyOf(error))).then(onAgain);
   return (
     <Panel title="Ideias">
       <div ref={holder} tabIndex={-1} className="outline-none!">
@@ -48,8 +48,9 @@ export function Told({ land, now, onTask, onClose, heard: { answer, failed: unre
           }}
           className="scroll-thin field-sizing-content max-h-[9rem] min-h-field w-full resize-none rounded-control border border-edge bg-transparent px-[0.9rem] py-[0.7rem] placeholder:text-soft focus:border-hot focus:outline-none!"
         />
-        {failed ? <p role="alert" title={failed.why} className="mt-[0.4rem] flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />{failed.says}</p> : null}
-        {unread ? <p role="alert" title={unread} className="mt-[0.4rem] flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />As ideias não puderam ser lidas</p> : null}
+        {([["Não deu para guardar", failed], ["Não deu para descartar", stuck], ["As ideias não puderam ser lidas", unread]] as const).map(([says, why]) => why === null ? null : (
+          <p key={says} role="alert" title={why} className="mt-[0.4rem] flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />{says}</p>
+        ))}
         {ideas?.map(({ id, text, at, became }) => became !== null ? <Item key={id} icon="leaf" title={text} beside={agoOf(at, now)} note={`Virou a tarefa ${became}`} onOpen={() => onTask(became)} /> : (
           <div key={id} className="grid min-h-[max(32px,calc(2rem+0.5rem*var(--air)))] grid-cols-[1.8rem_minmax(0,1fr)_auto_auto] items-center">
             <Icon name="thought" className="text-soft" />
