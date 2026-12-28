@@ -129,8 +129,10 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         "waits": _waiting(project, kept, gh, active),
         "failed": [project.titled({"issue": run["issue"], "title": run["title"], "why": why}) for run in kept if (why := _failure(run, locks, gh))]}
     if gh and not unlisted:
-        ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
-        found |= {"queued": len(ready), "next": project.titled({key: ready[0][key] for key in ("issue", "title")}) if ready else None}
+        following = project._next(kept, gh, active)
+        ready = [item for item in following if item["why"] is None]
+        if ready or all(item["why"] != "?" for item in following):  # else one may be able to start, and 0 would be a guess
+            found |= {"queued": len(ready), "next": project.titled({key: ready[0][key] for key in ("issue", "title")}) if ready else None}
     if project.folder is None:
         return found | (_delivered(project, project._merged([], [], gh), now) if gh else {})
     found["driver"] = {"alive": "running", "none": "idle"}.get(state, state)

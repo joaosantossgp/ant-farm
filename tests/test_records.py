@@ -480,6 +480,12 @@ class Folder(Demo):
         board = self.project.board()
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, "?"), (2, "?"), (3, "waits for you"), (4, "waits for you")])
         self.assertEqual([item["issue"] for item in board["needs"]], [3, 4])
+        short = lambda: window.land.every([self.project], datetime.now().astimezone())["projects"][0]
+        self.assertEqual((short()["queued"], short()["next"]), (None, None))  # one of them may be able to start
+        self.project.github["prs"] |= {101: {"state": "OPEN"}}
+        self.assertEqual((short()["queued"], short()["next"]["issue"]), (1, 1))
+        self.project.github["prs"] |= {101: {"state": "CLOSED"}, 102: {"state": "CLOSED"}}
+        self.assertEqual((short()["queued"], short()["next"]), (0, None))
         plain = Project({key: value for key, value in self.project.config.items() if key not in ("records", "worktrees", "stages")})
         answer = {"defaultBranchRef": {"name": "main", "target": {"oid": "a" * 40}}, "waiting": {"totalCount": 0, "nodes": []},
                   "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 0, "nodes": []},
