@@ -59,6 +59,7 @@ the refusal is one like any other; `(cap N%)`, and nothing is said before the cl
 - `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost a part
   is not shown as a question.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
+- `branch`: the branch of the run. The window does not use it yet: "A research", below.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
 
 **A branch called `<type>/<number>-...`**, and a `git fetch` after each merge: by the first the window knows which part of the project a task
@@ -81,6 +82,37 @@ task add up, while `usage` is of the issue so far:
 - `refused`: how many calls of each tool were not let through, by the name of the tool.
 - `reviews`, one for each commit that a review session judged: `head`, `must_fix`, `should_fix`, `nice_to_have`, null when it gave no verdict, and
   `usage`, with the keys of the other `usage`. A review is in one line only.
+
+## A research
+
+Optional. A task can end in a research in place of code: one file `docs/research/<YYYY-MM-DD>-<subject>.md`, the subject in small letters, digits and
+hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as the last `git fetch` left it, by these headings:
+
+    # Título
+
+    ## Em português, para decidir
+
+    Um ou mais parágrafos curtos.
+
+    ### Pergunta
+
+    Qual dos dois fica?
+
+    - **Nome da opção**: o que significa
+    - **Outra opção**: o que significa
+
+    Recomendada: Nome da opção. Por quê, em uma frase.
+
+    ### Próximos passos
+
+    - Título de uma tarefa: o que muda quando ela fica pronta
+
+Only the title is needed. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
+nothing to choose. The title of a step has no colon. What comes after this part is free. A driver may ask for more than this.
+
+**What tells that a task is a research:** the label `research` of its issue, and in the state of its run a `branch` that is `research/<number>-...`.
+The window does not use either yet. In `run.log`,
+`WebSearch <what was looked for>` and `WebFetch <address>` are commands like the others. All of it may be missing.
 
 ## What the window may ask
 
