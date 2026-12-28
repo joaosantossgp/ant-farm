@@ -10,8 +10,8 @@ Faltam três coisas que você pediu: ver a opção, continuar outro dia depois d
 
 **Três jeitos de mostrar.**
 
-- **Ao vivo, no cartão.** Você clica em uma opção e a própria janela muda: cor, tamanho, espaço, palavras. No fim, passeia por ela com todas as escolhas juntas.
-  Só serve para esta janela, e só para o que ela já sabe mudar. Um desenho novo não cabe.
+- **Ao vivo, no cartão.** Você clica em uma opção e a própria janela muda: cor, tamanho, espaço. No fim, passeia por ela com todas as escolhas juntas.
+  Só serve para esta janela, e só para o que ela já sabe mudar. Um desenho novo não cabe, nem a troca de uma palavra.
 - **Versões prontas, no modo de teste.** O agente constrói cada versão e você troca entre elas, com movimento e tudo. Mostra qualquer coisa. Mas ou
   você abre no seu computador uma janela com código ainda não revisado, ou todas as versões entram no app antes de você escolher.
 - **Fotos.** O GitHub já fotografa as mudanças desta janela. As fotos de cada versão apareceriam no cartão, grandes, uma no lugar da outra. Serve também para outros
@@ -19,14 +19,15 @@ Faltam três coisas que você pediu: ver a opção, continuar outro dia depois d
 
 **Quantas de cada vez.** Duas ou três. Mais que isso cansa, e fica difícil dizer a diferença.
 
-**A recomendação influencia.** Os estudos dizem que o que vem indicado é mais escolhido. Por isso sugerimos que, no visual, a marca "recomendada" só apareça
-depois do seu primeiro clique, ou quando você pedir. Você ainda pode trocar.
+**A recomendação pode influenciar.** Estudos mostram que uma opção que já vem marcada é mais escolhida. Sobre uma simples indicação, como a nossa, não achamos
+estudo; é provável que também influencie. Por cautela, sugerimos que, no visual, a marca "recomendada" só apareça depois do seu primeiro clique, ou quando você
+pedir. Você ainda pode trocar.
 
 **"Nenhuma destas" tem de ajudar.** Sozinha, ela não diz nada ao agente. O app perguntaria qual chegou mais perto e o que incomoda nela, com respostas prontas
 para clicar e um espaço para escrever. Escrever não seria obrigatório.
 
 **O que muda para você, no jeito recomendado.** A pergunta chega no mesmo cartão de sempre. Você clica e vê: a janela muda na hora, ou aparece uma foto grande.
-Pode parar e voltar outro dia. No fim há uma lista com todas as escolhas, cada uma com um botão para mudar. O que você não escolheu aparece com a recomendação, e isso é dito.
+Hoje um clique já passa à próxima pergunta. Nas perguntas de visual, ele só experimenta: você vê todas as opções e segue quando quiser. Pode parar e voltar outro dia. No fim há uma lista com todas as escolhas, cada uma com um botão para mudar. O que você não escolheu aparece com a recomendação, e isso é dito.
 
 **Quanto custa.** Nenhum programa novo e nenhuma assinatura. São seis tarefas, listadas abaixo, e as duas primeiras já melhoram as perguntas de
 hoje. Quanto tempo levam, não medimos. Em projeto público, as fotos no GitHub são grátis; em projeto privado, gastam os minutos do plano.
@@ -43,7 +44,7 @@ ser só de palavras: ela continua funcionando sem elas.
 Como o app mostra as opções quando pede para você escolher um visual?
 
 - **Ao vivo ou por foto, no cartão**: você clica e a janela muda na hora; quando o desenho é novo, vê uma foto grande; é o que dá mais trabalho, mas chega em partes
-- **Só ao vivo, no cartão**: você passeia pela janela com tudo aplicado; serve para cores, tamanhos e palavras desta janela, e não para desenhos novos
+- **Só ao vivo, no cartão**: você passeia pela janela com tudo aplicado; serve para cores, tamanhos e espaços desta janela, e não para palavras nem desenhos novos
 - **Só fotos, no cartão**: mostra qualquer desenho parado, também de outros projetos; as escolhas juntas só aparecem depois
 - **Versões prontas, no modo de teste**: mostra tudo, até movimento, mas só desta janela; pede abrir código ainda não revisado, ou pôr no app versões que serão jogadas fora
 - **Só palavras, como hoje**: não custa nada; você continua imaginando como cada opção fica
@@ -55,7 +56,7 @@ Recomendada: Ao vivo ou por foto, no cartão. Você responde sempre no mesmo lug
 - Guardar o que você já respondeu: fechar a janela no meio das perguntas não perde nada, e você continua outro dia
 - Mostrar tudo junto antes de mandar: uma lista com cada escolha, um botão para mudar, e o que ficou com a recomendação dito com clareza
 - Perguntar melhor quando nenhuma serve: você aponta a que chegou mais perto e o que incomoda, com um clique
-- Experimentar cores, tamanhos e palavras ao vivo: a janela muda ao clicar em uma opção e volta ao normal com outro clique
+- Experimentar cores, tamanhos e espaços ao vivo: a janela muda ao clicar em uma opção, volta ao normal com outro clique, e só passa à próxima pergunta quando você manda
 - Mostrar fotos nas opções: as fotos que o GitHub tira aparecem grandes no cartão, com a data de cada uma
 - Usar em uma decisão de verdade: uma tarefa que espera um visual é a primeira, e vemos o que faltou antes de seguir
 
@@ -70,9 +71,9 @@ Nothing was run. "Maker" marks what somebody says of their own product. The cost
 
 | Way | The person clicks | At once | At the end | Beyond what the window has |
 |---|---|---|---|---|
-| **A. Live, on the card** | An option; the whole window takes that look | One look, two or three options to go through | The window with every choice applied, to walk through | A closed list of values that may change; put on and take off |
-| **B. Prototypes in dev mode** | A version, in a window built from the branch | One, or copies side by side | The window with every choice applied | Nearly all of the page side: see below |
-| **C. Pictures from GitHub** | An option; its picture, large | One large, the others small beside it | The chosen pictures in a row, each on its own | Pictures for each version, their download, a viewer |
+| **A. Live, on the card** | An option; the whole window takes that look | One look, two or three options to go through | The window with every choice applied, to walk through | A closed list of values that may change; put on and take off; a click that tries and stays |
+| **B. Prototypes in dev mode** | A version, in a window built from the branch | One, or copies side by side | The window with every choice applied | Most of the page side; a pick can be kept already: see below |
+| **C. Pictures from GitHub** | An option; its picture, large | One large, the others small beside it | The chosen pictures in a row, each on its own | Pictures for each version, their download, a viewer; a click that tries and stays |
 | **A and C on one card** | The same, whichever sample the option carries | The same | A for values; C for the rest, and it says so | Both lists, on one base |
 | **Words only** | An option | Two to six lines | Nothing: the last question has the button that sends | Nothing |
 
@@ -80,13 +81,15 @@ Nothing was run. "Maker" marks what somebody says of their own product. The cost
 
 - **The interview.** `ui/src/lib/interview.ts` holds up to eight questions (`QUESTIONS` in `ant_farm/records.py`), one on the card at a time, with a way back, "Decidir o resto" and a line in the
   answer that names what was taken from the recommendation and not chosen.
+- **A click goes on.** `pick` in `ui/src/lib/interview.ts` chooses an option and moves to the next question in the same click, so nobody can try the looks of one question in turn. And `Options` in
+  `ui/src/screens/Task.tsx` writes "recomendada" from the start.
 - **It forgets.** The draft lives in a `Map` of `ui/src/screens/Deeds.tsx`, "while the window is open". So stop and go on works until the window closes. `ant_farm/kept.py` is there to keep it.
 - **No view of all the answers.** On the last question the button sends (`ui/src/screens/Deeds.tsx`).
 - **An option is only a name and a meaning.** `_question` in `ant_farm/records.py` drops every other field. An older window would then show the question without its sample, and not break. By
   `docs/driver.md` a new optional field needs no new version.
 - **A saved run holds one question.** Lists are only for a comment on a task without a run (`docs/driver.md`). A round inside a run needs a new optional field for a list.
-- **Dev mode has the Python side and not the page side.** `ant_farm/dev.py` keeps picks and the queue on disk. In `ui/src` we found no prototype file, no caller of `dev_pick`, and nothing that
-  takes the command `show`. `ui/src/lib/AGENTS.md` says that the fields of `ui/src/lib/prototypes.ts` wait for tools to come.
+- **Dev mode has the Python side and little of the page side.** `ant_farm/dev.py` keeps picks and the queue on disk. The page saves and reads back a pick in one place, outside dev mode: the answer to a research
+  (`ui/src/screens/Reports.tsx`, by `dev_pick` and `dev_picks`), one option for each research and no comment. In `ui/src` we found no prototype file, no bar with versions, and nothing that takes the command `show`. `ui/src/lib/AGENTS.md` says that the fields of `ui/src/lib/prototypes.ts` wait for tools to come.
 - **Pictures exist, for one version.** `tests/pictures.mjs` takes three views in two modes and two sizes, with invented projects. They are kept 14 days as a file to download
   (`.github/workflows/pictures.yml`), and the card only counts the pictures of a pull request (`docs/data-sources.md`).
 
@@ -95,13 +98,14 @@ Nothing was run. "Maker" marks what somebody says of their own product. The cost
 **A. A question with options on the card.** The card says "Pergunta 2 de 4: quanto espaço entre as linhas?" with three options. A click changes the window behind the card, and a strip says "Você está vendo: mais espaço. Voltar ao
 normal". The next question keeps the look chosen before. After the last one comes a list of the choices, each with "Mudar", and the window wears all of them.
 
-- *Needs:* the names of what may change, from `ui/src/tokens.css`, with the range of each; the strip; the end list; a draft on disk.
-- *Limits:* only this window. The colors of the drawing are in `ui/src/scene/soils.ts`, not in the tokens, so they need their own entry. A new layout cannot be said in values, unless the page already has both.
+- *Needs:* the names of what may change, from `ui/src/tokens.css`, with the range of each; the strip; the end list; a draft on disk. In a question with samples a click only tries the option and "Próxima" goes on, which changes
+  `pick` in `ui/src/lib/interview.ts`; and the mark "recomendada" waits for the first click. Questions in words can stay as they are.
+- *Limits:* only this window. Its words are written inside the components ("Responder" in `ui/src/screens/Deeds.tsx`), not in the tokens, so another word cannot be tried in place: the options say both, or a picture shows them. The colors of the drawing are in `ui/src/scene/soils.ts`, not in the tokens, so they need their own entry. A new layout cannot be said in values, unless the page already has both.
 - *Way back:* nothing is saved in the settings, so to close the window is enough.
 
 **B. Prototypes in dev mode.** The agent builds the versions in its branch and asks the window to show them. The owner enters dev mode, sees a bar with the versions, goes through the places where they differ, picks and comments.
 
-- *Needs:* the bar, the receiver of `show`, the pick and the end view, all on the page; a build of the branch on the laptop, and a window opened from it.
+- *Needs:* the bar, the receiver of `show`, the pick with its comment (the way to keep it is there) and the end view, all on the page; a build of the branch on the laptop, and a window opened from it.
 - *Limits:* the code of the branch runs in a window whose page can call every Python method, `act` among them, before a review. The policy does not stop it, because the build makes those files part of the page. The other
   way is to review and merge every version first, the ones that will lose included. One window at a time on the one laptop is why pictures went to GitHub (`docs/decisions.md`). It is only for this repository.
 - *Way back:* close that window. The code of the versions that lost has to be taken out of the branch.
@@ -109,7 +113,7 @@ normal". The next question keeps the look chosen before. After the last one come
 **C. Pictures of the page taken on GitHub (#74).** The card shows the first picture as large as the window lets it, and the options under it. A click, or an arrow key, puts another picture in the same place. At the end the chosen ones stand
 in a row, with "cada foto mostra uma escolha por vez".
 
-- *Needs:* a way for the agent to say which versions to photograph, so that `tests/pictures.mjs` takes each; the download by Python; a copy on the computer, because they expire; the viewer. Also a moment to take them: today only a pull request starts them
+- *Needs:* a way for the agent to say which versions to photograph, so that `tests/pictures.mjs` takes each; the download by Python; a copy on the computer, because they expire; the viewer; the same click that only tries, and the mark that waits, as in A. Also a moment to take them: today only a pull request starts them
   (`.github/workflows/pictures.yml`), so a run that asks before it opens one has no picture to show.
 - *Costs:* no money for a public repository (`docs/decisions.md`); a private one spends the minutes of its plan (`docs/research/2026-12-28-standard-project.md`). The code of the versions runs on the machine of GitHub, without a secret, and not here.
 - *Limits:* no movement and no use. All choices together would be a picture for each combination: four questions of three options are 81 (our sum). So the whole is only seen in the pictures of the
@@ -168,7 +172,7 @@ The policy lets in only files of the page itself, and pictures written as `data:
 |---|---|---|
 | **Values**: `{"space": 1.4, "accent": "#d08020"}`, invented | Sets each on the root of the page, as `ui/src/lib/look.ts` does with the size of the letter. A style set one property at a time by the script of the page passes such a policy; a `style` written in markup does not [23] | A name off the list, a color that is not six hex digits, a number out of its range, too little contrast |
 | **A picture** | Python reads the file and hands it over as `data:`, which the policy already allows | Another type, too large, more than three for a question |
-| **Words** | As text | Too long |
+| **Words**, of the option itself and not put in the window | As text | Too long |
 | **The name of a version that the page already has** | The page picks its own code | A name it does not know |
 
 - **Not HTML.** The small drawings of Claude Code are pieces of HTML with their style inside [21]. Our policy would strip that style [23], and the test above forbids the rest.
@@ -196,7 +200,7 @@ Read in the copy of the issue that this session was given, so it has no number i
 
 **One card, where an option may carry values or a picture.** The reasons:
 
-1. The hard part is there: the interview, the way back, the recommendation, the answer that reaches the agent.
+1. The base is there: the interview, the way back, the recommendation, the answer that reaches the agent. What a click does has to change for questions with samples, as A says.
 2. Both samples are data that the policy already lets through. Dev mode either runs code that nobody reviewed, in a window that can act, or merges versions only to throw them away.
 3. Each covers what the other cannot. Values can be walked through with all choices on, but only in this window. Pictures show any drawing and any project that takes them, but stand still.
 4. It can stop after any step. The draft on disk and the list at the end serve questions in words too, so they come first.
