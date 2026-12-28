@@ -197,7 +197,8 @@ class Acts(Demo):
         until = time.monotonic() + 15
         while time.monotonic() < until:
             with contextlib.suppress(PermissionError):  # a driver that is not over holds it, also before it says that it was opened
-                (self.shared / "driver.log").unlink(missing_ok=True)
+                for log in self.shared.glob("driver-*.log"):
+                    log.unlink()
                 break
             time.sleep(0.02)
         for root in (self.root, self.root / "blog"):
@@ -230,7 +231,7 @@ class Start(Acts):
         self.assertEqual(self.act("start"), ("refused", "running"))
         opened, = self.opened()
         self.assertEqual((opened["issue"], Path(opened["folder"]).resolve(), opened["console"], opened["browser"]), (1, self.root.resolve(), False, False))
-        self.assertIn("a word of the driver", (self.shared / "driver.log").read_text())
+        self.assertIn("a word of the driver", (self.shared / "driver-demo-demo-1.log").read_text())
         self.assertEqual(self.gh.sent, [])
 
     def test_two_windows_at_the_same_moment_start_it_once(self):
@@ -614,6 +615,15 @@ class Beside(Acts):
         self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "done", None), ("stop", 1, "done", None))
         self.assertEqual(self.run_now(), {2, 3})
 
+    def test_what_each_driver_says_stays_in_its_own_file_for_a_day(self):
+        old, new = self.shared / "driver-demo-demo-8.log", self.shared / "driver-demo-demo-9.log"
+        for log in (old, new):
+            log.write_text("it broke")
+        os.utime(old, (time.time() - acts.DAY - 60,) * 2)
+        self.two()
+        self.assertEqual({log.name: log.read_text().strip() for log in self.shared.glob("driver*.log")},
+                         {"driver-demo-demo-1.log": "a word of the driver", "driver-demo-demo-2.log": "a word of the driver", new.name: "it broke"})
+
     def test_a_stop_goes_to_the_run_of_that_task_and_to_no_other(self):
         self.two()
         self.act("stop", 1)  # the other one is left alone in its file, whichever it is
@@ -753,6 +763,13 @@ class Limit(Acts):
         self.assertEqual(self.later("stage 4 started: Author session", seconds=1), [("start", 1, "done", None)])
         self.says = "refused: every place is taken\nrefused: the disk is full"
         self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))  # to wait would not help
+
+    def test_when_the_one_it_shares_a_file_with_ended_already_it_waits_a_minute(self):
+        self.says = "refused: it shares src/door.py with #7, which runs"
+        self.assertEqual(self.act("start"), ("sent", "shares_file"))
+        self.assertEqual(self.later(seconds=59), [("start", 1, "sent", "shares_file")])
+        self.driver_opened.assert_called_once()
+        self.assertEqual(self.later("stage 4 started: Author session", seconds=1), [("start", 1, "done", None)])
 
     def test_it_can_be_taken_out_and_then_never_starts(self):
         self.said(self.renewal)
@@ -984,6 +1001,22 @@ class Answer(Acts):
         acts.look_after(self.api._projects)
         self.until(("answer", 1, "done", None))
         self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
+
+    def test_a_wait_for_room_is_forgotten_once_the_driver_was_opened_again(self):
+        self.waiting()
+        (self.root / "refuse").write_text("every place is taken")
+        self.answer()
+        self.until(("answer", 1, "sent", "no_place"))
+        (self.root / "refuse").write_text("the disk is full")
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "sent", "waits_driver"))
+        self.lock(os.getpid(), 7)  # and runs again
+        self.assertEqual(self.act("again", act=self.api.acts({})[0]["id"]), ("sent", "in_line"))
+        (self.records / "run.lock").unlink()
+        (self.root / "refuse").unlink()
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
 
     def kept(self, **more) -> str:
         """The id of an answer that no start took, in a window that was opened after that."""

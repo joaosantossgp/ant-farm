@@ -28,6 +28,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import unicodedata
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
@@ -177,6 +178,8 @@ def _put(entry: dict, state: str, code: str | None, step: str | None = None) -> 
     entry |= {"state": state, "why": code and {"code": code}}
     if entry["step"] != step:
         entry |= {"step": step, "moved": _now().isoformat()}
+        for old in ("not_before", "beside"):  # that wait is over: who puts it back in the line for another one says it anew
+            entry.pop(old, None)
     return entry
 
 
@@ -554,10 +557,14 @@ def _turn(projects: list[Project]) -> None:
 
 
 def _open_driver(project: Project, issue: int) -> int:
-    """Open the driver of the config, without a console and without a tie to this window. What it says is in `driver.log`."""
+    """Open the driver of the config, without a console and without a tie to this window. What it says is in a file of its own."""
     command = [part.replace("{issue}", str(issue)) for part in project.config["driver"]]
     environment = {name: value for name, value in os.environ.items() if name != "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"}  # of our window alone
-    with open(shared() / "driver.log", "wb") as log:
+    for old in shared().glob("driver*.log"):
+        with contextlib.suppress(OSError):  # a driver that still runs holds its own
+            if time.time() - old.stat().st_mtime > DAY:
+                old.unlink()
+    with open(shared() / f"driver-{project.config['repo'].replace('/', '-')}-{issue}.log", "wb") as log:
         def start(more: int = 0) -> int:
             return subprocess.Popen(command, cwd=project.config["root"], env=environment, stdin=subprocess.DEVNULL, stdout=log,
                                     stderr=log, creationflags=subprocess.CREATE_NO_WINDOW | more).pid
@@ -647,9 +654,12 @@ def _wait_for_room(entry: dict) -> bool:
     if not said or not all(room for _, room in said):
         return False
     at, (_, code, again_s) = said[-1]
+    beside = _active(records.read_locks(Path(entry["folder"])))
+    if code == "shares_file" and not beside:  # the one it shares with ended before this look
+        again_s = 60
     _put(entry, "sent", code, "line")
     entry |= {"moved": entry["at"], "not_before": (at + timedelta(seconds=again_s)).isoformat(),  # its day counts from the click
-              "beside": _active(records.read_locks(Path(entry["folder"])))}
+              "beside": beside}
     return True
 
 

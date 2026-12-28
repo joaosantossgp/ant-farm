@@ -230,7 +230,8 @@ type OnItsWay =
    * in the line and is tried again every 5 seconds, and those of other projects go before. */
   | { code: "starting" | "waits_receipt" | "sending" | "waits_github" }
   /** The driver had no room for one more run: the task touches a file of one that runs, every place is taken, or little memory is free. It is
-   * opened again when a task that ran then in its project ends, or half an hour later; for the memory, 5 minutes later. */
+   * opened again when a task that ran then in its project ends, or half an hour later; for the memory, 5 minutes later; for a shared file,
+   * when no task runs there any more, a minute later. */
   | { code: "shares_file" | "no_place" | "low_memory" }
   /** No start took the answer: it is kept for the next one, and `again`, or the same answer again, tries now. `because`: what keeps it
    * there, or kept the last try from being done; null: nothing that is known. */
