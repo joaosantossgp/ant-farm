@@ -123,7 +123,7 @@ export default function Steps({ stages }: { stages: Stage[] }) {
   const opens = [stages.findLast(({ steps }) => steps.length)?.id, spoken?.id], newest = spoken?.steps.findLast(isSentence)?.id;
   return (
     <ReadonlyThreadProvider messages={messages}>
-      <ThreadPrimitive.Viewport tabIndex={0} aria-label="Passos da tarefa" className="scroll-thin min-h-[8rem] flex-1 select-text overflow-auto pr-[0.4rem] -outline-offset-2!">
+      <ThreadPrimitive.Viewport tabIndex={0} aria-label="Passos da tarefa" className="scroll-thin min-h-[6rem] flex-1 select-text overflow-auto pr-[0.4rem] -outline-offset-2!">
         <ThreadPrimitive.Messages>
           {({ message }) => {
             const found = rows.get(message.id);
