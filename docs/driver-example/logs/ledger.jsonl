@@ -1,0 +1,2 @@
+{"issue": 5, "title": "Sell green doors", "pr": 15, "started": "2030-01-07T10:00:00+00:00", "ended": "2030-01-07T10:40:00+00:00", "result": "merged", "ai": "Demo AI", "usage": {"cost_usd": 4.2}, "quota_before": {"five_hour": 0.1, "seven_day": 0.2}, "quota_after": {"five_hour": 0.2, "seven_day": 0.21}}
+{"issue": 6, "started": "2030-01-07T11:00:00+00:00", "ended": "2030-01-07T11:30:00+00:00", "result": "stopped: a doubt"}

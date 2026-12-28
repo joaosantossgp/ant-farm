@@ -1,0 +1,27 @@
+{
+  "issue": 7,
+  "title": "Paint the door of the shop",
+  "stage": 4,
+  "worktree": "C:/work/paint-shop/.trees/7-paint-the-door",
+  "pr": null,
+  "stopped": "the author asks which color",
+  "stopped_machine": false,
+  "held": false,
+  "owner_asked": true,
+  "question": {
+    "text": "Which color for the door?",
+    "options": [
+      {
+        "name": "Blue",
+        "meaning": "As the rest of the shop"
+      },
+      {
+        "name": "Red",
+        "meaning": "It stands out"
+      }
+    ],
+    "recommended": "Blue",
+    "why": "Customers know the shop by it"
+  },
+  "conversation": "b1946ac9-0000-4000-8000-000000000007"
+}

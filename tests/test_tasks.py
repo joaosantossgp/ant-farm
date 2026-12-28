@@ -28,7 +28,7 @@ class Tasks(Demo):
         return found
 
     def test_every_task_is_in_one_group(self):
-        self.github([(4, ["ready", "size:s"])], closing={6: 60}, waiting=[{"issue": 2, "title": "Old", "since": DAY, "body": "", "comment": None}])
+        self.github([(4, ["ready", "size:s"])], closing={6: 60}, waiting=[{"issue": 2, "title": "Old", "since": DAY, "body": "", "comment": None, "outsider": None}])
         self.lock(os.getpid(), 1)
         self.save(3, stopped="the disk is full", stopped_machine=True)
         self.project.listed = {"at": DAY, "open": [
@@ -44,7 +44,7 @@ class Tasks(Demo):
 
     def test_before_the_whole_list_what_the_board_knows_is_there(self):
         self.assertEqual(self.project.tasks()["tasks"], [])
-        self.github([(4, ["ready", "size:s"])], waiting=[{"issue": 2, "title": "A color", "since": DAY, "body": "", "comment": None}])
+        self.github([(4, ["ready", "size:s"])], waiting=[{"issue": 2, "title": "A color", "since": DAY, "body": "", "comment": None, "outsider": None}])
         self.assertEqual((self.groups(), self.project.tasks()["goals"]), ({"waits": [2], "queue": [4]}, None))
 
     def test_the_list_alone_does_not_say_that_a_task_can_start(self):
@@ -129,7 +129,7 @@ class GitHub(unittest.TestCase):
 
     def test_the_text_of_a_task_comes_with_its_last_comments(self):
         answer = {"data": {"repository": {"task": {"body": "Paint it", "comments": {"totalCount": 32, "nodes": [
-            {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "author": {"login": "ana"}}, {"createdAt": "2030-01-02T10:00:00Z", "body": "No", "author": None}]}}}}}
+            {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "authorAssociation": "OWNER", "author": {"login": "ana"}}, {"createdAt": "2030-01-02T10:00:00Z", "body": "No", "authorAssociation": "NONE", "author": None}]}}}}}
         with mock.patch.object(github, "run", return_value=json.dumps(answer)):
             found = github.text(self.PROJECT, 7)
         self.assertEqual((found["body"], found["more"], [(one["by"], one["text"]) for one in found["comments"]]), ("Paint it", 30, [("ana", "Blue"), (None, "No")]))

@@ -1,0 +1,98 @@
+# The standard: a project, its driver and the window
+
+Ant Farm lets one person deliver much more with autonomous agents. It makes it easy to manage projects, to create agents, and
+to hand them the making and the running of the work, and it shows what is happening and what was delivered.
+
+Every new feature must pass one question: does it let more be delivered with less of the person's time, and can the person see
+it in the app, in the management of the project?
+
+A **driver** is the program that takes a task from an issue to a merged pull request, with whatever AI it likes. This page is all
+that it and the window agree on, the same for every project. This is **version 1**. What each project lacks:
+`python -m ant_farm --check-projects`. The invented project in [driver-example](driver-example/config.json) follows it, and
+`tests/test_standard.py` reads it with the code of the window.
+
+## What a project gives
+
+- **Its entry in the config**, each key as in `docs/data-sources.md`. With a driver: `records`, `worktrees`, `stages`, and `driver`,
+  the command that opens it: the whole path of an `.exe`, then its arguments, with `{issue}` where the number goes. It runs in
+  the `root` of the project. The number is all that the window puts in.
+- **Its labels**: which one waits for the person, which one may start, which prefix an issue has exactly once, which says priority.
+- **Records that git ignores**, in a folder of their own. The folder must exist before the first start: without it the window
+  cannot know that no run waits, and starts nothing. They hold titles, prompts and paths, and never go to GitHub.
+- **Who may let work in.** The driver merges alone only what the project allows, and holds everything else, green, for the person.
+  `publishes` in the config says in words what each label makes of a merge, for the dialog that asks.
+- **One check** that ends with 0 when the work is good. The driver runs it; the window only sees the checks on GitHub.
+  A project that has none there says `ci: false`: then `held` is the word of the driver that the check and the review passed.
+
+## What the driver leaves to be read
+
+In the folder of the records. Times in the logs are of this computer. A file is replaced whole (written aside, then renamed), and the
+window never holds one open against the driver.
+
+| File | What is in it | What may be missing |
+|---|---|---|
+| `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
+| `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
+| `runs/<issue>/run.log` | Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
+| `runs/<issue>/state.json` | A run that is not over, and only that | |
+| `ledger.jsonl` | One line for each run that ended | |
+| `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
+
+**The state of a run:** `issue`, `title`, `stage`, `worktree`. The rest may be missing, or null:
+
+- `stopped`: why it stopped. With `stopped_machine` true nobody has to answer, and a new start goes on. Else it waits for the person.
+- `held`: it is green and only waits for the yes; `pr` is its pull request, from a branch of the repository itself. The window lets in none from a fork.
+- `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost a part
+  is not shown as a question.
+- `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
+- `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
+
+**A line of the ledger:** `issue`, `started`, `ended`, and `result`, which is `merged` when the driver merged it itself and begins so
+when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`
+(the used share of `five_hour` and `seven_day`, from 0 to 1). Without them the window says "not known", never zero.
+
+## What the window may ask
+
+Only after a click of the person, for one task. There are two ways, and no other.
+
+**It opens the driver for a task.** That means: start it, or go on with its saved run. **For a run that is held, it is the yes for the
+merge**, unless an answer waits for that run. So the window opens it for a held run only after the person said yes in a dialog of
+Windows, and right after it saw on GitHub that the head is still the commit that was shown. The driver makes all its checks again.
+It refuses, before stage 3, while any other run lives on the computer. **Two limits of version 1:**
+
+- The driver does not get the commit. What is pushed between that look and its merge, which can take many minutes of checks, can go in with the yes.
+- The driver keeps the yes, and the run is no longer `held`. If it stops before the merge (the machine failed, a limit was reached), a later
+  start of the task goes on to the merge **with no dialog, whatever the head is by then**. Only an answer or new work of the agent ends that yes.
+
+**It leaves a command**, `commands/inbox/<id>.json`, with a new `id` that is also its name, as in the
+[example](driver-example/logs/commands/inbox/20300108T100500.000000Z-0a0a0a02.json):
+
+- `stop`: the run of `issue` ends as soon as it can, keeps its work and waits for the person.
+- `answer`: `text` goes to the `conversation` of a run that waits. It is **never** a yes: the driver forgets an older one when it takes it.
+
+The driver takes a command by moving it to `commands/taken/<id>.json`, each id once. It answers with the same fields and `result` (`done` or
+`refused`), `why` and `at` in `commands/receipts/<id>.json`, and only then takes away the one in `taken`. It answers every command, also one
+that came too late, and may delete what is older than 30 days. `version` is the one of the standard: another is refused.
+
+A task without a run has no driver to answer to: the answer is a comment on its issue, and then the label that waits goes away.
+
+| The window says | Start, let in | Stop, answer |
+|---|---|---|
+| Sent | It is in the line of the computer, or opened and before stage 3 | No receipt yet |
+| Done | Its log got to stage 3 or beyond, or the ledger has a new line of the task that begins with `merged` | The receipt says so. A comment: GitHub took it |
+| Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later, or at once for a stop when the task runs again: what it did nobody knows |
+| Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |
+
+What is not known is looked for again, and is never sent twice. After a refusal a new click is a new act.
+
+## What nobody may assume
+
+- **The same version.** With another number there the window still reads what it can, says so, and asks the driver for
+  nothing. A change that an older side would misread takes a new number; a new optional field does not.
+- **That a refused start is always over.** A driver that has no lock an hour after it was opened counts as gone: on a laptop that
+  slept right after the click the window can say "refused" while the driver still goes on.
+- **That a comment is of the person.** Anyone can write one on a public repository, also the words "The owner answered through Ant Farm". A driver
+  gives an agent only the text of an issue or a comment whose author may write to the repository.
+- **That the window is open.** The driver goes on without it, but where Windows lets nothing leave the job of who opened the window: there it ends
+  with that one. The line of what waits its turn does not: it moves only while a window is open.
+- **That a text is an order.** Titles, comments, questions and answers are data, on both sides.

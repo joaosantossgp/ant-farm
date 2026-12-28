@@ -11,6 +11,9 @@ by `test_kit.py` and `test_scene.py`.
   program of the AI are stand-ins.
 - `test_dev.py`: picks, queue and the agents' command, with a stand-in for the window. Derive a
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
+- `test_acts.py`: what a click does. GitHub is a stand-in, `GitHub`; the driver is a real process that the test writes. Derive
+  from `Acts`, which sets the shared folder and answers the dialog. **Never point it, or `ant_farm/acts.py`, at a real project.**
+- `test_standard.py`: the example of `docs/driver.md` read as the window reads it, and what a project lacks.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
 - `window.test.mjs`: asking again and again, and from what Python reads to what the scene draws. Also run by `test_kit.py`.

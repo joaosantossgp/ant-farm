@@ -21,12 +21,14 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
 TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
+    "can_start": bool,
     "problem": MAYBE_TEXT, "cut": [TEXT],
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
                "pr": MAYBE_COUNT, "question": ({"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
-                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}, None)}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}, None),
+               "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
     "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
@@ -60,7 +62,7 @@ class WithoutDriver(Demo):
         self.project = Project({key: value for key, value in self.full.items() if key not in DRIVER})
 
     def test_project_without_driver_shows_github(self):
-        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         board = self.project.board(opened=1)
         self.assertEqual((board["error"], board["lock"], board["running"], board["delivered"], board["last_run"]),
                          (None, "none", None, [], None))
@@ -71,7 +73,7 @@ class WithoutDriver(Demo):
     def test_github_is_read_without_a_folder(self):
         with mock.patch("ant_farm.github.fetch", return_value={}) as fetch:
             self.project._fetch()
-        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set()), None))
+        self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set(), set()), None))
 
     def problem(self, **project) -> str | None:
         config = self.root / "demo.json"
@@ -153,7 +155,7 @@ class Land(Demo):
 
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
-        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         self.assertEqual((self.land(project=project)["week"], project.board()["delivered"]), ([None] * 7, None))  # GitHub was not read
         project.github = self.project.github | {"merged": [
             {"issue": pr, "title": f"Door {pr}", "pr": pr, "at": NOW - timedelta(days=days)} for pr, days in ((5, 9), (6, 1), (7, 1))]}
@@ -258,7 +260,7 @@ class Land(Demo):
         away, broken = Project(config | {"name": "Away", "records": "gone"}), Project(config | {"name": "Broken"})
         self.ledger(*(self.delivery(n, NOW, usage={"cost_usd": 10}, quota_before={"five_hour": 0}, quota_after={"five_hour": 0.1})
                       for n in range(5)))
-        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None}])
+        self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         away.github = self.project.github
         broken.folder = self.root / "logs" / "other"
         broken.folder.mkdir()

@@ -157,6 +157,7 @@ def main() -> None:
             return window
 
         webview.create_window, github.fetch, github.opened, github.finished, app.shared = hidden, fetch, tasks, lambda _: [], lambda: Path(folder) / "shared"
+        os.environ["ANT_FARM_SHARED"] = str(Path(folder) / "shared")  # else its line of acts would be the real one
         app.Usage.look = lambda self: None  # the AI is real
         threading.Thread(target=watch_memory, daemon=True).start()
         sys.argv = ["ant_farm", "--config", str(config)]

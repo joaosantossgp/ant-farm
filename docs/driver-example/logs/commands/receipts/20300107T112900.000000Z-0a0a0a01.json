@@ -1,0 +1,11 @@
+{
+  "id": "20300107T112900.000000Z-0a0a0a01",
+  "issue": 6,
+  "kind": "stop",
+  "text": "",
+  "conversation": "",
+  "version": 1,
+  "result": "refused",
+  "why": "the task had already ended",
+  "at": "2030-01-07T11:30:05+00:00"
+}
