@@ -6,7 +6,7 @@ import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
 import { callBridge, type Board, type Estimate, type Land, type Running } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, minutesOf, titleOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, minutesOf, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -46,7 +46,7 @@ function Asked({ land, board, issue }: { land: Land; board: Board | null; issue:
   return (
     <>
       <h3 className="text-[1.5rem]/[1.25] font-semibold">{{ question: "Pergunta sem texto", green: "Pronta para entrar", stopped: "Parou e espera você", label: "Marcada para você" }[wait.kind]}</h3>
-      {need?.why ? <Said>{need.why}</Said> : null}
+      {need?.why ? <Said>{whyOf(need.why)}</Said> : null}
       {need && wait.kind === "label" ? <Said>{need.body || "A tarefa não tem texto."}</Said> : null}
       {need?.comment ? <div><p className="text-note text-soft">Último comentário, {formatDateTime(need.comment.at)}</p><Said>{need.comment.text}</Said></div> : null}
     </>
@@ -116,7 +116,7 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Said>{failure.why}</Said><p className="text-soft">O executor tenta de novo sozinho.</p></> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
-        {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{queued.why === "?" ? "O GitHub não foi lido, e só ele diz por quê." : queued.why}</Said></> : <p className="text-soft">Na fila, espera a vez.</p> : null}
+        {state === "queued" && next ? queued?.why ? <><p>Não pode começar ainda.</p><Said>{whyOf(queued.why)}</Said></> : <p className="text-soft">Na fila, espera a vez.</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         <div className="grid justify-items-start gap-[0.5rem]">
           <OpenOnGitHub path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />

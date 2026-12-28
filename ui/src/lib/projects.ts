@@ -60,6 +60,31 @@ export function nowOf(land: Land): string {
   return queued ? "Parado, com fila" : last ? "Tudo em dia" : "Nada plantado";
 }
 
+/** What the driver writes in English about a task that cannot start or that stopped, in ant_farm/board.py. */
+const REASONS: [RegExp, string][] = [
+  [/^waits for you$/, "Espera você"],
+  [/^blocked by #(\d+)$/, "Espera a tarefa $1"],
+  [/^blocked by (#.+)$/, "Espera as tarefas $1"],
+  [/^its start never finished: discard it first$/, "O começo dela não terminou: descarte primeiro"],
+  [/^its work folder is gone: discard it first$/, "A pasta de trabalho dela sumiu: descarte primeiro"],
+  [/^its pull request is merged$/, "A entrega dela já entrou"],
+  [/^its pull request is closed$/, "A entrega dela foi fechada"],
+  [/^it is closed$/, "Já está fechada"],
+  [/^it is a goal, not a task$/, "É um objetivo, não uma tarefa"],
+  [/^needs one (\S+) label, has (\d+)$/, "Precisa de uma etiqueta $1 e tem $2"],
+  [/^pull request #(\d+) already closes it$/, "A entrega $1 já resolve isto"],
+  [/^already started by someone: branch (.+)$/s, "Alguém já começou, na versão $1"],
+  [/^already started by someone: work folder (.+)$/s, "Alguém já começou, na pasta $1"],
+  [/^at stage (\d+): no reason was saved$/, "Na etapa $1, sem motivo guardado"],
+  [/^at stage (\d+): (.+)$/s, "Na etapa $1: $2"],
+  [/^\?$/, "O GitHub não foi lido, e só ele diz"],
+];
+/** What cannot be taken apart stays as it came. */
+export function whyOf(why: string): string {
+  const [form, words] = REASONS.find(([form]) => form.test(why)) ?? [/^$/, ""];
+  return why.replace(form, words);
+}
+
 /** How many run, or null when the records were not read. */
 export const runningOf = (land: Land) => (land.driver === "unreadable" ? null : land.running.length);
 export const nextOf = (land: Land) => land.next?.title ?? (land.queued === null ? "não lida" : land.queued ? "sem nome" : "nada");
@@ -119,6 +144,7 @@ export type Order = keyof typeof ORDERS;
 
 export const FILTERS = {
   waits: (land: Land) => stateOf(land) === "waits",
+  failed: (land: Land) => stateOf(land) === "failed",
   runs: (land: Land) => land.running.length > 0 || stateOf(land) === "runs", // one that waits can run too
   quiet: (land: Land) => stateOf(land) === "quiet",
 };

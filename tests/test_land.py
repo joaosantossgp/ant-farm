@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import board, land
+from ant_farm import board, land, records
 from ant_farm.board import Project
 from test_records import LOG, Demo, ledger_line
 
@@ -294,6 +294,13 @@ class Land(Demo):
             self.assertEqual(land.every([ação, blog], NOW)["limit"]["five_hour"]["fits"], (1, 1))
         after = land.every([ação, blog], NOW + timedelta(hours=6))["limit"]["five_hour"]
         self.assertEqual((after["over"], after["fits"]), (True, None))  # that window ended: what is left now is not known
+
+    def test_no_share_of_a_week_that_turned_after_the_reading(self):
+        self.ledger(self.delivery(1, NOW, usage={"cost_usd": 10}, quota_before={"seven_day": 0.4}, quota_after={"seven_day": 0.5}))
+        share = lambda now: land.every([self.project], now)["projects"][0]["spent"]["week_share"]  # noqa: E731
+        self.assertAlmostEqual(share(NOW), 0.1)
+        with mock.patch.dict(records.WINDOWS, {"seven_day": timedelta(hours=1)}):
+            self.assertIsNone(share(NOW + timedelta(hours=2)))
 
     def test_land_same_stamp_is_short(self):
         self.save(1, stopped="a decision is missing", question=QUESTION)

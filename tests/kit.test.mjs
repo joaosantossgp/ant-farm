@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -83,6 +83,14 @@ test("a choice changes only itself", async () => {
   two.change({ motion: "little" }); // it still shows the dark mode
   await settle();
   assert.deepEqual(file.has, { letter: 17.6, mode: "light", motion: "little", stars: { "a/b": true, "c/d": true }, soils: {} });
+});
+
+test("why a task cannot start is in Portuguese, and what nobody knows stays as it came", () => {
+  assert.equal(whyOf("blocked by #42"), "Espera a tarefa 42");
+  assert.equal(whyOf("blocked by #42, #43"), "Espera as tarefas #42, #43");
+  assert.equal(whyOf("at stage 4: Two repairs were not enough.\nSee #7."), "Na etapa 4: Two repairs were not enough.\nSee #7.");
+  assert.equal(whyOf("needs one ships:* label, has 0"), "Precisa de uma etiqueta ships:* e tem 0");
+  assert.equal(whyOf("the disk is full"), "the disk is full");
 });
 
 test("what was never chosen is not sent", async () => {

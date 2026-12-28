@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/Icon";
 import { Bar, BarButton } from "@/components/OutlineButton";
 import type { Board, Fit, Land, Lands } from "@/lib/bridge";
-import { agoOf } from "@/lib/projects";
+import { agoOf, whyOf } from "@/lib/projects";
 
 export type PanelName = "queue" | "delivered" | "limit";
 
@@ -41,7 +41,7 @@ function Queue({ land, board, onTask }: { land: Land; board: Board | null; onTas
       {can.map((task, place) => <Item key={task.issue} icon="leaf" title={task.title} beside={place ? "" : "é a próxima"} onOpen={() => onTask(task.issue)} />)}
       {can.length ? null : <Empty>Nada na fila</Empty>}
       {cannot.length ? <h3 className="mt-[0.6rem] text-note text-soft">Não podem começar ainda</h3> : null}
-      {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={task.why === "?" ? "o GitHub não foi lido" : task.why!} onOpen={() => onTask(task.issue)} />)}
+      {cannot.map((task) => <Item key={task.issue} icon="minus" title={task.title} beside="" note={whyOf(task.why!)} onOpen={() => onTask(task.issue)} />)}
     </Panel>
   );
 }

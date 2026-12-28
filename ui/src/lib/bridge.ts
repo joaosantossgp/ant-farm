@@ -117,7 +117,8 @@ export type Land = {
   /** Deliveries of the last 7 days of this computer, today last. */
   week: (number | null)[];
   /** Of the same 7 days. `week`: nominal cost. `week_share`: about how much of the plan limit of 7 days that is, 1 being
-   * all of it; more than 1 is possible when the limit was renewed in between. `tasks`: how many tasks say their cost. */
+   * all of it; more than 1 is possible when the limit was renewed in between. It is null when the window
+   * turned after the last reading. `tasks`: how many tasks say their cost. */
   spent: { week: number | null; week_share: number | null; tasks: number };
   github: { at: string | null; failed: string | null; reading: boolean };
 };

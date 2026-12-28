@@ -11,6 +11,7 @@ import { useFocusBack } from "./useFocusBack";
 
 const CHIPS: { id: Filter; one: string; many: string; look: string }[] = [
   { id: "waits", one: "espera você", many: "esperam você", look: "text-need" },
+  { id: "failed", one: "falhou", many: "falharam", look: "text-bad" },
   { id: "runs", one: "rodando", many: "rodando", look: "text-hot" },
   { id: "quiet", one: "quieto", many: "quietos", look: "" },
 ];
@@ -165,7 +166,7 @@ export function ProjectList({ projects, now, stars = [], onStar, onEnter, onNear
           />
         </label>
         <div className="flex gap-[0.45rem]">
-          {CHIPS.map((chip) => ({ ...chip, count: projects.filter(FILTERS[chip.id]).length })).map((chip) => (
+          {CHIPS.map((chip) => ({ ...chip, count: projects.filter(FILTERS[chip.id]).length })).filter(({ id, count }) => count || id !== "failed" || filter === id).map((chip) => (
             <button key={chip.id} type="button" aria-pressed={filter === chip.id} onClick={() => { setFilter(filter === chip.id ? null : chip.id); back(); }} className="flex h-[2.6rem] items-center gap-[0.5rem] whitespace-nowrap rounded-full border border-frame px-[0.9rem] transition-colors hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
               <b className={`font-semibold tabular-nums ${chip.look}`}>{chip.count}</b>{chip.count === 1 ? chip.one : chip.many}
             </button>

@@ -5,7 +5,7 @@ import { Bar, BarButton, OutlineButton } from "@/components/OutlineButton";
 import { ProjectList } from "@/components/ProjectList";
 import { Search, type PageFunction } from "@/components/Search";
 import { Segments } from "@/components/Segments";
-import { Settings } from "@/components/Settings";
+import { Setting, Settings } from "@/components/Settings";
 import { SmallMap } from "@/components/SmallMap";
 import { WhoIsWho } from "@/components/WhoIsWho";
 import { callBridge, type Land, type Work } from "@/lib/bridge";
@@ -51,7 +51,7 @@ function Middle({ title, raw, children }: { title: string; raw?: string | null; 
 function offline(lands: Land[], now: Date): string | null {
   const silent = lands.filter(({ github }) => github.failed);
   if (!silent.length) return null;
-  const oldest = silent.map(({ github }) => github.at).sort((a, b) => (a ?? "").localeCompare(b ?? ""))[0];
+  const oldest = silent.flatMap(({ github }) => github.at ?? []).sort()[0];
   return `GitHub não respondeu${silent.length < lands.length ? ` em ${silent.length} de ${lands.length} projetos` : ""}, ${oldest ? `visto ${agoOf(oldest, now)}` : "nada foi lido dele"}`;
 }
 
@@ -109,7 +109,7 @@ export function Home() {
       if (event.ctrlKey && event.altKey && event.code === "KeyD") { event.preventDefault(); return dev ? leaveDev() : setDev(true); }
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (event.target instanceof HTMLElement && event.target.matches("input, select"))) return;
       const act = {
-        l: () => { if (!here) toggle("list"); }, m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": () => toggle("search"), "0": () => { if (!here) scene.current?.land.whole(); },
+        l: () => toggle("list"), m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": () => toggle("search"), "0": () => { if (!here) scene.current?.land.whole(); },
         Escape: () => (open ? setOpen(null) : map ? setMap(null) : picked !== null ? setPicked(null) : leave()),
       }[event.key.toLowerCase() === "escape" ? "Escape" : event.key.toLowerCase()];
       if (!act) return;
@@ -119,6 +119,11 @@ export function Home() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  const went = useRef(inside);
+  useEffect(() => { // the keys go on from the way in or out, when what had them went away
+    if (went.current !== inside && document.activeElement === document.body) page.current?.querySelector<HTMLElement>("header button")?.focus({ preventScroll: true });
+    went.current = inside;
+  }, [inside]);
   useEffect(() => {
     const onWheel = () => setUsed(true);
     window.addEventListener("wheel", onWheel, { once: true, passive: true });
@@ -141,7 +146,8 @@ export function Home() {
     ...(here ? [
       { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") },
       { name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe", run: () => setOpen("limit") }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
-    ] : [{ name: "Lista de projetos", icon: "list" as const, run: () => setOpen("list") }]),
+    ] : []),
+    { name: "Lista de projetos", icon: "list", run: () => setOpen("list") },
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
     { name: "Do seu jeito", icon: "gear", words: "ajustes cores letra modo claro escuro espaço terra estrela", run: () => setOpen("settings") },
     { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho("carrier") },
@@ -161,8 +167,8 @@ export function Home() {
         />
 
         <header className="pointer-events-none absolute inset-x-screen top-[14px] z-20 flex items-start gap-[0.6rem] *:pointer-events-auto">
-          {/* One button in one place, so that the focus stays on it on the way in and out. */}
-          <OutlineButton icon={here ? "arrow-left" : "list"} hotkey={here ? "Esc" : "L"} aria-expanded={here ? undefined : open === "list"} onClick={here ? leave : () => toggle("list")}>{here ? "Terreno" : "Lista"}</OutlineButton>
+          {here ? <OutlineButton icon="arrow-left" hotkey="Esc" onClick={leave}>Terreno</OutlineButton> : null}
+          {places.length ? <OutlineButton icon="list" hotkey="L" aria-expanded={open === "list"} onClick={() => toggle("list")}>Lista</OutlineButton> : null}
           {here && state ? (
             <div className="flex h-control min-w-0 items-center gap-[0.5rem] whitespace-nowrap">
               <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
@@ -178,11 +184,12 @@ export function Home() {
             {problem ? <Said bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null}
             {here ? (stale ? <Said icon="history">{stale}</Said> : null) : silent ? <Said icon="history">{silent}</Said> : null}
           </div>
-          {here ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
+          {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
+          <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho("carrier")} />
           <OutlineButton icon="gear" aria-label="Do seu jeito" title="Do seu jeito" aria-expanded={open === "settings"} onClick={() => toggle("settings")} />
-          <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} waits={waits}>
+          {places.length ? <SmallMap open={map !== null} held={map === "held"} onOpen={(wants) => { if (wants) setUsed(true); setMap(wants ? map ?? "over" : null); }} waits={waits}>
             <canvas ref={drawMap} />
-          </SmallMap>
+          </SmallMap> : null}
         </header>
 
         {here ? (
@@ -214,17 +221,17 @@ export function Home() {
                   : <><span><i className="h-[6px] w-[7px] rounded-[50%] bg-hot" /><i className="h-[9px] w-[12px] rounded-[50%] bg-hot" /><i className="h-[14px] w-[18px] rounded-[50%] bg-hot" />mais tarefas rodando, maior</span><span><i className="h-[10px] w-[13px] rounded-[50%] bg-need" />espera você</span></>}
               </p>
             )}
-            {used || open ? null : <p className="pointer-events-none absolute bottom-[12px] left-1/2 z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap max-[1250px]:bottom-[calc(24px+2.7rem)]">Roda do mouse aproxima, um clique entra, L abre a lista, M abre o mapa</p>}
+            {used || open ? null : <p className={`pointer-events-none absolute left-1/2 z-10 flex h-[max(32px,2.7rem)] -translate-x-1/2 items-center rounded-control border border-hot bg-cave px-[1.2rem] whitespace-nowrap ${size < 98 * look.letter ? "bottom-[calc(24px+2.9rem)]" : "bottom-[12px]"}`}>Roda do mouse aproxima, um clique entra, L abre a lista, M abre o mapa</p>}
             <Bar label="Tamanho do terreno" className="absolute! bottom-[12px] right-screen z-10">
               <BarButton icon="minus" aria-label="Afastar" onClick={() => scene.current?.land.zoom(1 / 1.5)} /><BarButton icon="plus" aria-label="Aproximar" onClick={() => scene.current?.land.zoom(1.5)} /><BarButton hotkey="0" onClick={() => scene.current?.land.whole()}>Ver tudo</BarButton>
             </Bar>
           </>
         ) : null}
 
-        {open === "list" && !here ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
+        {open === "list" ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
-            {here ? <Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /> : null}
+            {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}
           </Settings>
         ) : null}
         {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}
@@ -232,7 +239,8 @@ export function Home() {
 
         {lands?.error ? <Middle title="Não consegui ler os seus projetos" raw={lands.error}><p>Corrija o arquivo e abra o app de novo.</p></Middle>
           : !lands && failed ? <Middle title="A leitura falhou" raw={failed}><OutlineButton onClick={again}>Tentar de novo</OutlineButton></Middle>
-          : !lands || !chosen ? <Middle title="Formigueiro"><p className="text-soft">Abrindo os seus projetos</p></Middle> : null}
+          : !lands || !chosen ? <Middle title="Formigueiro"><p className="text-soft">Abrindo os seus projetos</p></Middle>
+          : !places.length ? <Middle title="Nenhum projeto ainda"><p className="text-soft">Escreva o primeiro no arquivo de configuração e abra o app de novo.</p></Middle> : null}
       </main>
     </div>
   );

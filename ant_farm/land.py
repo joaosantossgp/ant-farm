@@ -24,9 +24,10 @@ def every(projects: list[Project], now: datetime) -> dict:
             rows += [row | {"issue": (number, row["issue"])} for row in project._ledger()[0]]  # each has its own issue 1
         with suppress(Exception):  # the other readings of the limit count then
             logs += project._logs(LOGS_EVERY_S)
-    rates = {window: records.share_per_cost(rows, window) for window in records.WINDOWS}
-    return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)],
-            "limit": limit(rows, logs, now)}
+    left = limit(rows, logs, now)
+    # The window turned after the last reading: nobody knows how much of the new one is used, by all or by one project.
+    rates = {window: None if left[window] and left[window]["over"] else records.share_per_cost(rows, window) for window in records.WINDOWS}
+    return {"projects": [land(project, index, now, rates) for index, project in enumerate(projects)], "limit": left}
 
 
 def land(project: Project, index: int, now: datetime, rates: dict[str, float | None]) -> dict:
