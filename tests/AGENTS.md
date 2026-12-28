@@ -13,6 +13,8 @@ by `test_kit.py` and `test_scene.py`.
   the two the same. Its name does not end as a document, because the paths it names are invented.
 - `test_tasks.py`: every task of a project in its group, its text, and what the AI says of its own limit. GitHub and the
   program of the AI are stand-ins.
+- `test_github.py`: what `fetch` and `look` make of an answer of GitHub: published, the checks, the branches, a list that is cut, a part that is
+  missing. The answers are written in the test. A skipped test there is a fault that was found and not mended yet.
 - `test_dev.py`: picks, queue and the agents' command, with a stand-in for the window. Derive a
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `test_acts.py`: what a click does. GitHub is a stand-in, `GitHub`; the driver is a real process that the test writes. Derive
