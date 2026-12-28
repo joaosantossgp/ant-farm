@@ -251,6 +251,10 @@ test("a nest says which of its tasks did not start and why, and only what is sti
   assert.deepEqual(unsaidOf(acts, { ...EMPTY, next: { issue: 5, title: "Paint" } }, { next: [{ issue: 6, title: "Ring" }], delivered: null }).map(({ issue, tone, text }) => [issue, tone, text]), [
     [5, "bad", "Não começou: “Paint”. Ficou um dia na vez e saiu dela"], [6, "bad", "Não começou: “Ring”. Não pode começar: depende de outra"], [7, "soft", "Não começou: “Tarefa 7”. Já entrou"]]);
   assert.deepEqual(unsaidOf([], EMPTY, null), []);
+  const old = [no(5, { code: "too_old" }, { at: "2030-01-08T10:00:00-03:00" })], told = (land, board = null) => unsaidOf(old, { ...EMPTY, ...land }, board).length;
+  const delivered = (hour) => ({ issue: 5, title: "Paint", at: `2030-01-08T${hour}:00:00-03:00` });
+  assert.deepEqual([told({ running: [{ issue: 5 }] }), told({ last: delivered("11") }), told({}, { next: [], delivered: [delivered("11")] })], [0, 0, 0]); // it went on by another way
+  assert.deepEqual([told({ running: [{ issue: 6 }] }), told({ last: delivered("09") })], [1, 1]); // another task, and a delivery of before the click
 });
 
 test("the task that waits and shows stays, whatever comes before it", () => {

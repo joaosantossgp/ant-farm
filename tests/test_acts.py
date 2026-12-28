@@ -529,6 +529,18 @@ class Line(Acts):
         self.lock(os.getpid(), 7)
         self.assertEqual((self.act("start", 1), self.unsaid()), (("sent", "in_line"), []))
 
+    def test_a_start_refused_in_the_line_is_not_unsaid_once_the_driver_took_the_task_all_the_same(self):
+        self.refused_in_line()
+        log = self.records / "runs/1/run.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(time.strftime("%H:%M:%S --- %Y-%m-%d, issue #1\n%H:%M:%S stage 1 started: Check\n"))
+        self.assertEqual(self.unsaid(), [1])  # the driver refused it too
+        with open(log, "a") as file:
+            file.write(time.strftime("%H:%M:%S stage 4 started: Author session\n"))
+        self.assertEqual(self.unsaid(), [])
+        log.unlink()
+        self.assertEqual(self.unsaid(), [])  # it is kept, so it does not come back when that run stops
+
 
 class Limit(Acts):
     """A start with no plan limit left. The driver is only the log that it would leave, and the clock is invented too."""

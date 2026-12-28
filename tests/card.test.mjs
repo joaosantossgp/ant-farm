@@ -55,6 +55,16 @@ test("how a task ended stays said after it left the screen, until it waits again
   assert.match(card(gone, { acts: [no("merged")] }), /Já entrou/); // it waited in the line, and no card was open when its turn came
 });
 
+test("why a start was refused is on the card whatever the task is by now, until it is delivered", { skip }, () => {
+  const no = (code) => ({ acts: [act({ project: 12, state: "refused", why: { code } })] }), at = land(12);
+  const delivered = (at) => board({ delivered: [{ issue: 5, title: "Paint", pr: 9, at, how: null, minutes: 1, published: { state: "unknown" } }] });
+  assert.match(card(at, no("not_ready")), /Ainda não está marcada como pronta para começar/); // in no list
+  assert.match(card(at, { ...no("too_old"), board: board({ next: [{ issue: 5, title: "Paint", kept: false, why: "blocked by #2" }] }) }), /Ficou um dia na vez e saiu dela/);
+  assert.doesNotMatch(card(at, no("taken_back")), /Você tirou da vez/);
+  assert.match(card(at, { ...no("too_old"), board: delivered("2030-01-08T13:00:00Z") }), /Ficou um dia/); // before the click
+  assert.doesNotMatch(card(at, { ...no("too_old"), board: delivered("2030-01-08T14:30:00Z") }), /Ficou um dia/);
+});
+
 test("what was written for one question is not sent to the next without a word", { skip }, () => {
   const question = { text: "Another?", options: [], recommended: null, why: null };
   const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z`, questions: [question] })), at = land(5, { waits: [wait({ ...two, kind: "question" })] });

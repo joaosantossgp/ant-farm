@@ -277,7 +277,7 @@ export function Home() {
                     <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
                       <h2 className="line-clamp-3 font-semibold wrap-anywhere">{titleOf(asked)}</h2>
                       <p className="text-soft">Não espera mais você.</p>
-                      <Ended land={here.land} lands={projects} issue={asked.issue} acts={requests} now={now} />
+                      <Ended land={here.land} lands={projects} board={board} issue={asked.issue} acts={requests} now={now} />
                       <p className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
                         <OutlineButton onClick={oneClick(() => setAsked(null))}>{here.land.waits.length ? "Ver a próxima que espera" : "Fechar"}</OutlineButton>
                         <button type="button" onClick={oneClick(() => setPicked(asked.issue))} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">Ver esta tarefa</button>

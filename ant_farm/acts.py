@@ -8,7 +8,8 @@ writes, one at a time: so nothing is sent twice, and an act goes on being looked
   told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took. `because` in the `why`
             of that answer: what kept the last try
   sending   its comment is on the way to GitHub; `label`: that one is there, and the label is on its way off
-  None      it ended, as `state` and `why` say. `known`: the person saw that this start was refused, or asked for the task again
+  None      it ended, as `state` and `why` say. `known`: the person saw that this start was refused, or asked for the task again,
+            or the driver took it since
 A command is `commands/inbox/<id>.json` in the records of the project. The driver moves it to `taken` and answers in `receipts`.
 The states and the codes of `why` are in ui/src/lib/bridge.ts.
 """
@@ -153,6 +154,8 @@ def _book() -> Iterator[list[dict]]:
         for entry in entries:
             if entry["state"] in OPEN:
                 _settle(entry)
+            if _unsaid(entry) and _went_on(entry):  # the driver was opened from elsewhere since then
+                entry["known"] = True
         entries[:] = [entry for entry in entries if _age(entry["moved"]) < (7 * DAY if entry["state"] in OPEN or _unsaid(entry) else DAY)]
         yield entries
         if json.dumps(entries) != before:

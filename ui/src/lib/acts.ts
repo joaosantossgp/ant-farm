@@ -87,10 +87,15 @@ export function lastOfTask(acts: Act[], project: number, issue: number, mine: Ac
   return known.find((act) => isOpen(act) && act.id !== over) ?? mine ?? (newest && newest.id !== over && (newest.state === "refused" ? newest.why.code !== "taken_back" && newest.why.code !== "said_no" : newest.why) ? newest : null);
 }
 
+/** Whether the task of a refused start went on all the same, by another way: it runs, or was delivered since the click. */
+export function wentOn({ issue, at }: Act, land: Land, board: Board | null): boolean {
+  return land.running.some((task) => task.issue === issue) || [land.last, ...(board?.delivered ?? [])].some((task) => task?.issue === issue && Date.parse(task.at) > Date.parse(at));
+}
+
 /** What the nest of a project says of the starts that were refused while nobody looked, the newest first. */
 export function unsaidOf(acts: Act[], land: Land, board: Board | null): (Told & { id: string; issue: number })[] {
   const named = [...land.running, ...land.waits, ...land.failed, land.next, land.last, ...(board?.next ?? []), ...(board?.delivered ?? [])];
-  return acts.filter(({ project, unsaid }) => unsaid && project === land.index).map((act) => {
+  return acts.filter((act) => act.unsaid && act.project === land.index && !wentOn(act, land, board)).map((act) => {
     const { issue, id } = act, { tone, text } = actOf(act, [land], land.index);
     return { id, issue, tone, text: `Não começou: “${titleOf({ issue, title: named.find((task) => task?.issue === issue && task.title)?.title ?? null })}”. ${text}` };
   });
