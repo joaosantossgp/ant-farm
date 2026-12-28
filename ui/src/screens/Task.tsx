@@ -179,13 +179,14 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
     </>
   );
   return (
-    <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={title} className={`part flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border bg-cave p-panel shadow-panel outline-none! ${edge}`}>
+    <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={title} className={`part scroll-thin flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto rounded-panel border bg-cave p-panel shadow-panel outline-none! ${edge}`}>
       <header className={`flex shrink-0 items-start gap-[0.55rem] ${color}`}>
         <Icon name={live?.work ? WORKS[live.work].icon : icon} />
         <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={title}>{title}</h2>
         {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
       </header>
-      <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${stages.length ? "max-h-[45%] shrink-0" : "min-h-0"}`} tabIndex={whole ? 0 : undefined}>
+      {/* In a low window these words give their room to the steps, but not a question nor the whole text: then the card scrolls. */}
+      <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : undefined}>
         {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} now={now} writing={writing} /> : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}

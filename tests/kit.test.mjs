@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick } from "../ui/src/lib/acts.ts";
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -94,6 +94,28 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
   assert.equal(whyOf("needs one size:* label, has 0"), "Precisa de uma etiqueta size:* e tem 0");
   assert.equal(whyOf("its process is gone"), "O executor parou no meio dela");
   assert.equal(whyOf("the disk is full"), "the disk is full");
+});
+
+test("the lines of the driver itself are in Portuguese, and one with no rule stays as it came", () => {
+  for (const [line, words] of Object.entries({
+    "Session 1 ended (first): 5 min, 51 turns": "A tentativa 1 do agente terminou: 5 min, 51 rodadas",
+    "Session 2 ended (continue): 1 min, 1 turns, high effort": "A tentativa 2 do agente, que continuou a anterior, terminou: 1 min, 1 rodada, esforço alto",
+    "Session 3 ended (should fix): 7 min, odd effort": "A tentativa 3 do agente, para corrigir, terminou: 7 min, esforço odd",
+    "Session 4 ended (first): ": "A tentativa 4 do agente terminou",
+    "green: PR #71 is ready and waits for the owner: it changes more than documents and tests": "A entrega 71 está pronta e espera você. Muda mais que textos e testes",
+    "green: PR #71 is ready and waits for the owner: it changes a screen: look at it; touches the oven": "A entrega 71 está pronta e espera você. Muda uma tela. touches the oven",
+    "green: PR #18 is ready and waits for the owner": "A entrega 18 está pronta e espera você",
+    "stopped at stage 8: still red after two rounds": "Parou na etapa 8. As verificações falharam",
+    "stopped at stage 4: the author asks which color": "Parou na etapa 4: the author asks which color",
+    "refused: 84% of the 5-hour Claude quota is used (cap 80%)": "Não começou: 84% do limite de 5 horas já foi usado",
+    "refused: 91% of the 7-day Claude quota is used": "Não começou: 91% do limite da semana já foi usado",
+    "212 tests": "212 tests", "refused: Oven it is hot": "refused: Oven it is hot",
+  })) assert.equal(whyOf(line), words);
+});
+
+test("the AI is told by its name, and an id nobody knows stays as it came", () => {
+  assert.deepEqual(["claude-opus-5-6", "claude-haiku-4-5-20251001", "claude-sonnet-4-20250514", "claude-fable-5", "claude-3-5-sonnet-20241022", "claude-opus-5-6-preview", "demo-1", null].map(aiOf),
+    ["Opus 5.6", "Haiku 4.5", "Sonnet 4", "Fable 5", "claude-3-5-sonnet-20241022", "claude-opus-5-6-preview", "demo-1", "IA não informada"]);
 });
 
 test("why a run stopped is one short sentence, and what is not known is not guessed", () => {
