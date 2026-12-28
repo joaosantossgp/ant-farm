@@ -194,7 +194,7 @@ class Api:
         index = asked.get("project") or 0
         folder = self._projects[index].folder
         if folder is None:
-            raise ValueError("this project has no driver here")
+            raise failures.Foreseen("this project has no driver here")
         self.replay_stop({})
         self._replayed = index
         issue = int(asked["issue"])

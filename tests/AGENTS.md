@@ -25,6 +25,8 @@ by `test_kit.py` and `test_scene.py`.
 - `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
 - `test_stumbles.py`: each kind of finding over and under its threshold, from kept rows, and what is said when nobody can tell.
 - `test_triage.py`: the place of each open issue, the order between the places, and the notes. GitHub and git are stand-ins.
+- `test_replay.py`: a past run played again by the real `Replay`: stage, clock, the wait between two starts, and what stays after `close`. A skipped
+  test there is a fault that was found and not mended yet.
 - `test_standard.py`: the example of `docs/driver.md` read as the window reads it, and what a project lacks.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).

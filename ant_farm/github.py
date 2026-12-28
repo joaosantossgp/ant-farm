@@ -6,8 +6,11 @@ import contextlib
 import json
 import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
+from pathlib import Path
+
+from ant_farm import failures
 
 LIMIT = 100  # what one page of the query holds
 LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
@@ -77,6 +80,19 @@ def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **
     return answer
 
 
+@contextlib.contextmanager
+def git_in(root: str) -> Iterator[None]:
+    """Around a git that reads the project at `root`: that there is no such folder, or no git in it, is told to the person as `Foreseen`."""
+    try:
+        yield
+    except RuntimeError as exc:
+        if not Path(root).is_dir():
+            raise failures.Foreseen("The folder of the project does not exist") from exc
+        if "not a git repository" in str(exc):
+            raise failures.Foreseen("The folder of the project is not a git repository") from exc
+        raise
+
+
 def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = frozenset()) -> dict:
     """What GitHub knows of the project now, with the state of these issues and pull requests, and what those that are `held` for the
     person say. Raises when a call fails."""
@@ -93,7 +109,8 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     unreleased = None if release is None else set(run([
         "gh", "api", "--paginate", f"repos/{project['repo']}/compare/{release['tagName']}...{base}?per_page=100",
         "--jq", ".commits[].sha"]).split())
-    local = run(["git", "-C", project["root"], "for-each-ref", "--format=%(refname:short)", "refs/heads"]).split()
+    with git_in(project["root"]):
+        local = run(["git", "-C", project["root"], "for-each-ref", "--format=%(refname:short)", "refs/heads"]).split()
     task = lambda node: _issue(node) | {"names": named(node["body"], project.get("file_sections", SECTIONS))}
     ours = [pr for pr in raw["open"]["nodes"] if not pr["isCrossRepository"]]  # a fork could block any task
     return {
