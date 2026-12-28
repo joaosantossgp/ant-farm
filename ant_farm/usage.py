@@ -23,8 +23,8 @@ KINDS = {"session": "five_hour", "weekly_all": "seven_day"}
 ANSWERS_S = 60  # it takes 4 to 10 s
 EVERY_S = 10 * 60
 OLD_S = 5 * 60  # a window that opens asks when the last answer is older than this
-# In a folder without git it starts no `git`, and it neither updates itself nor sends more than the question: 232 to 245 MB instead of 241 to 264.
-QUIET = {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1"}
+# Never CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: with it the program does not fetch the figures, and only repeats those of a minute ago.
+QUIET = {"DISABLE_AUTOUPDATER": "1"}
 
 
 class Usage:
