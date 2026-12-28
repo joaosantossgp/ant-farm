@@ -119,6 +119,8 @@ export class Road extends Sheet {
   readonly side: 1 | -1;
   /** Where the side tunnel of the chamber begins. */
   readonly fork: number;
+  /** In a tree they walk on the walls and the dome of a chamber too. */
+  readonly domes: boolean;
   /** For each rib: 0 with the floor at `a`, 1 at `b`; and how steep it is. */
   #floors: number[]; #steep: number[]; #caves: number[];
   #far: number; #middle: number;
@@ -152,7 +154,7 @@ export class Road extends Sheet {
     }
     const pick = (of: (rib: Rib) => number) => even(ribs.map(of), 2), ax = pick((r) => r.a[0]), ay = pick((r) => r.a[1]), bx = pick((r) => r.b[0]), by = pick((r) => r.b[1]), deep = pick((r) => r.deep), cave = pick((r) => r.cave);
     super(ribs.map((_, i): Rib => ({ a: [ax[i], ay[i]], b: [bx[i], by[i]], deep: deep[i], cave: cave[i] })), hand);
-    this.bed = bed;
+    this.bed = bed; this.domes = plan.tree === true;
     this.#floors = even(floors, 9); this.#steep = even(steep, 5); this.#caves = cave;
     this.#far = out?.far ?? 0; this.side = side; this.fork = 0; this.#middle = this.door = this.length; this.floor = [this.length, this.length];
     if (!room) return;
@@ -170,9 +172,9 @@ export class Road extends Sheet {
   onFloor(off: number): number { return this.#middle + off * this.side; }
   /** `up`: how far from the floor at the glass, 0, round by the back to the ceiling, 1. */
   lane(d: number, up: number): number { return lerp(up, 1 - up, mixAt(this.#floors, d)); }
-  /** Between which `v` one walks there: never under a ceiling, but everywhere in a tunnel that goes down. */
+  /** Between which `v` one walks there: never under a ceiling, but everywhere in a tunnel that goes down, and in the dome of a tree. */
   reach(d: number): Stretch {
-    const s = mixAt(this.#floors, d), hangs = 0.36 * (1 - soft(mixAt(this.#steep, d), 0.45, 0.8)), cave = mixAt(this.#caves, d);
+    const s = mixAt(this.#floors, d), hangs = 0.36 * (1 - soft(mixAt(this.#steep, d), 0.45, 0.8)) * (this.domes && d > this.inside ? 1 - soft(d, this.inside, this.inside + 24) : 1), cave = mixAt(this.#caves, d);
     return [0.05 + s * hangs, lerp(0.43, 0.95 - (1 - s) * hangs, cave)];
   }
   /** The last `v` a foot finds there: the ground ends where it goes back from the glass. */

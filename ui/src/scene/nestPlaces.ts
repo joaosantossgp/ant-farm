@@ -1,12 +1,12 @@
 /** Where the tunnels and the chambers of a nest go. Pure: no drawing, no clock, chance with a seed. */
 import { chance, clamp, lerp, type Point } from "./math.ts";
 
-/** A tunnel along `line`, `from` thick at its start and `to` at its end. `back`: how far behind the glass it is, 0 to 1, only in a tree
- * (`nestTree.ts`). */
-export type Tunnel = { line: Point[]; from: number; to: number; back?: number };
-/** A chamber: half its width, half its height, its floor, and the side tunnel that leads to it. Of a tree: `back` as in a tunnel, and `limb`,
- * the long branch it hangs on. */
-export type Room = { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel; back?: number; limb?: number };
+/** Only in a tree (`nestTree.ts`), of a long branch and of the chambers that hang on it: which one, and how far behind the glass it is, 0 to 1. */
+type Hangs = { limb?: number; back?: number };
+/** A tunnel along `line`, `from` thick at its start and `to` at its end. */
+export type Tunnel = Hangs & { line: Point[]; from: number; to: number };
+/** A chamber: half its width, half its height, its floor, and the side tunnel that leads to it. */
+export type Room = Hangs & { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel };
 type Spot = Omit<Room, "id" | "seat"> & { flat: number; thick: number };
 export type NestPlan = {
   /** Where its width starts in the window: what is at its left is covered. */

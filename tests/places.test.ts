@@ -129,11 +129,11 @@ const NAMES: [name: string, share: number][] = [
 /** The part of each of nine tasks, as they come. */
 const BUSY = [0, 0, 1, 2, -1, 1, 3, 2, 4];
 /** The words of a nest with `count` parts and `tasks` at work, in a window as the page gives it, with the size of the letters `letter`. */
-function worded(count: number, tasks: number, width: number, height: number, letter: number, busy = BUSY) {
-  const bottom = height - Math.round(letter * 4.2), plan = placeNest(chambers(count + 1), width, bottom, 140), chip = Math.max(28, letter * 1.9), here = Array(count + 1).fill(0);
+function worded(count: number, tasks: number, width: number, height: number, letter: number, busy = BUSY, tree = false) {
+  const bottom = height - Math.round(letter * 4.2), plan = tree ? placeTree(hung(count), width, bottom, 140) : placeNest(chambers(count + 1), width, bottom, 140), chip = Math.max(28, letter * 1.9), here = Array(count + 1).fill(0);
   for (const part of busy.slice(0, tasks)) here[part < 0 ? count : part % count]++;
   const words = plan.rooms.map((room, i) => ({
-    room: smaller(room, NAMES[i]?.[1] ?? 0.66), name: { width: i < count ? NAMES[i][0].length * 0.6 * letter + 4.2 * letter : 9.5 * letter, height: Math.max(24, letter * 1.75) },
+    room: smaller(room, NAMES[i]?.[1] ?? 0.66), name: { width: i < count ? NAMES[i % NAMES.length][0].length * 0.6 * letter + 4.2 * letter : 9.5 * letter, height: Math.max(24, letter * 1.75) },
     tasks: here[i] ? [{ width: 15 * letter, height: here[i] * (chip + 3) }, { width: 15 * letter, height: chip }, { width: Math.min(4, here[i]) * (chip + 3), height: Math.ceil(here[i] / 4) * (chip + 3) }] : null,
     calls: busy.slice(0, tasks).indexOf(i < count ? i : -1) % 2 === 0, // of some of them somebody waits for the person
   }));
@@ -154,6 +154,16 @@ for (const [width, height] of [[1920, 1000], [1366, 768], [938, 768], [900, 600]
       });
       // in the smallest ones a name may lie over a part of a chamber
       if (width > 900) for (const { name } of spots) assert.ok(!bodies.some((body) => meet(name!, body)), `${tasks} tasks: a name covers a chamber`);
+    }
+  });
+
+for (const [width, height] of [[1920, 1000], [1366, 768], [1053, 768]]) for (const count of [1, 8, 20])
+  test(`words of a tree: ${count} parts at ${width} x ${height}: every name is there, and covers no other word and no chamber`, () => {
+    for (const tasks of [0, 4, 9]) for (const letter of [12.8, 14.5]) {
+      const { spots, ground, bodies } = worded(count, tasks, width, height, letter, BUSY, true), all = boxes(spots);
+      assert.ok(spots.every(({ name }) => name), `a name is lost with ${tasks} tasks`);
+      all.forEach((box, i) => assert.ok(!all.slice(0, i).some((other) => meet(box, other)) && !meet(box, ground), `${tasks} tasks: a word covers another`));
+      for (const { name } of spots) assert.ok(!bodies.some((body) => meet(name!, body)), `${tasks} tasks: a name covers a chamber`);
     }
   });
 

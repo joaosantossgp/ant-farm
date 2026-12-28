@@ -150,20 +150,21 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
 // ---------------------------------------------------------------- who lives in a nest
 (globalThis as { Path2D: unknown }).Path2D = class {}; // the bodies are made of them, and nothing is drawn here
 const { placeNest, shift } = await import("../ui/src/scene/nestPlaces.ts");
-const { Colony, FIRST, PITCH, sizeIn } = await import("../ui/src/scene/colony.ts");
+const { placeTree } = await import("../ui/src/scene/nestTree.ts");
+const { Colony, FIRST, largerIn, PITCH, sizeIn } = await import("../ui/src/scene/colony.ts");
 const { waysOf } = await import("../ui/src/scene/road.ts");
 const { long, RIB, seen, sub } = await import("../ui/src/scene/cave.ts");
 const { BALL, Parts } = await import("../ui/src/scene/body.ts");
 const { grownBy, moundOf, pile } = await import("../ui/src/scene/garden.ts");
 const { apart } = await import("../ui/src/scene/walk.ts");
-const dug = (count: number, width = 1366, height = 718) => {
-  const plan = placeNest(Array.from({ length: count }, (_, id) => ({ id })), width, height, 140), dir = plan.mouth < width / 2 ? 1 : -1, beds = plan.rooms.map((room) => ({ mound: moundOf(room, grownBy(3)) }));
+const dug = (count: number, width = 1366, height = 718, tree = false) => {
+  const plan = (tree ? placeTree : placeNest)(Array.from({ length: count }, (_, id) => ({ id })), width, height, 140), dir = plan.mouth < width / 2 ? 1 : -1, beds = plan.rooms.map((room) => ({ mound: moundOf(room, grownBy(3)) }));
   return { plan, beds, ways: plan.rooms.map((room, i) => waysOf(plan, room, { dir, far: FIRST + 800 }, beds[i])) };
 };
 
-for (const [width, height] of [[1920, 940], [1366, 718], [900, 546], [473, 546]]) for (const count of [1, 4, 8, 15])
-  test(`nest: with ${count} parts at ${width} by ${height} every way is whole, from the ground to its chamber`, () => {
-    const { plan, ways } = dug(count, width, height), middle = ({ a, b }: { a: number[]; b: number[] }) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+for (const tree of [false, true]) for (const [width, height] of [[1920, 940], [1366, 718], [900, 546], [473, 546]]) for (const count of tree ? [1, 8, 20] : [1, 4, 8, 15])
+  test(`${tree ? "tree" : "nest"}: with ${count} parts at ${width} by ${height} every way is whole, from the ground to its chamber`, () => {
+    const { plan, ways } = dug(count, width, height, tree), middle = ({ a, b }: { a: number[]; b: number[] }) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     plan.rooms.forEach((room, i) => {
       const { ground, deep, under } = ways[i], [x, y] = room.branch.line[0], from = middle(ground.ribs[Math.round(ground.fork / RIB)]);
       // a side tunnel begins inside of the one it comes from, and is dug from there
@@ -178,10 +179,10 @@ for (const [width, height] of [[1920, 940], [1366, 718], [900, 546], [473, 546]]
 
 type Told = import("../ui/src/scene/types.ts").Leaf;
 /** An invented project of `count` parts, and a minute of its life in a second. */
-const colony = (count: number) => {
-  const { plan, ways, beds } = dug(count);
+const colony = (count: number, tree = false) => {
+  const { plan, ways, beds } = dug(count, 1366, 718, tree);
   const homes = plan.rooms.map((room, i) => ({ part: `p${room.id}`, room, seed: room.seat, ways: ways[i], bed: beds[i] }));
-  const c = Object.assign(new Colony(), { whole: sizeIn(plan) }), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
+  const c = Object.assign(new Colony(), { whole: sizeIn(plan), larger: largerIn(plan) }), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
   const tell = (leaves: Partial<Told>[], seen = true, moves = true) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves);
   /** Steps on, and holds that nobody comes, goes or jumps in sight, and that no piece of a leaf is made or lost. */
   const live = (seconds: number, each?: () => void) => {
@@ -455,6 +456,50 @@ test("ants: they go out, cut, carry the piece down to the pile, meet and clean t
   assert.ok(through / pairs < 0.002, `${through} of ${pairs} pairs lie one in the other`);
 });
 
+test("tree: larger ants bring pieces to near and far chambers, the smallest walk under the domes too, and nobody jumps",() => {
+  const { c, tell, live } = colony(20, true), went = new Map<number, number>(), had = new Map<object, string | null>(), of = [0, 1, 4, 5, 14], { rooms } = dug(20, 1366, 718, true).plan;
+  let dome = 0;
+  const tasks = (cut: number) => of.map((part) => ({ part: `p${part}`, work: "carrier" as const, cut }));
+  assert.ok(new Set(of.map((part) => rooms[part].back)).size > 2, "some of them hang far behind the glass");
+  tell(tasks(0.2), false);
+  assert.ok(c.ants.find((a) => a.duty === "carrier")!.size > sizeIn(dug(20).plan) * 0.82 * 1.1, "larger than in the other nest with as many parts");
+  for (let t = 0; t < 40; t++) {
+    tell(tasks(Math.min(0.9, 0.2 + t * 0.02)));
+    live(5, () => { for (const a of c.ants) {
+      if (a.duty === "carrier") { if (had.get(a) === "leaf" && !a.load) went.set(a.job!.leaf.id, (went.get(a.job!.leaf.id) ?? 0) + 1); had.set(a, a.load); }
+      if (a.duty === "tender" && a.inRoom && Math.abs(a.v - a.road.lane(a.d, 0)) > 0.6) dome++;
+    } });
+  }
+  assert.ok(went.size === of.length && [...went.values()].every((n) => n >= 2), `pieces brought: ${[...went.values()]}`);
+  assert.ok(dome > 1000, `steps under the dome: ${dome}`);
+});
+
+test("tree: the plates of the names stand out from soil and forest as today, and the forest is darker than a chamber with its lamp", async () => {
+  const { colorsOf, contrast, forestOf, MATTER, rgb, RUST, soilAt, SOILS, tones } = await import("../ui/src/scene/soils.ts"), { LAYERS } = await import("../ui/src/scene/matter.ts");
+  const hexOf = (v: number[]) => "#" + v.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join(""), light = (hex: string) => contrast(hex, "#000000");
+  const least: Record<string, number[]> = {};
+  for (const mode of ["dark", "light"] as const) {
+    const pale = mode === "light", { plate, line } = tones(mode), { heap, moss, litter, floor, ...rest } = forestOf(pale), forest = [...Object.values(rest), ...moss, ...litter, ...floor, hexOf(heap.split(",").map(Number))];
+    /** A plate has a ground and an edge: it is seen by the one that differs more from what is under it. */
+    const seenOn = (ground: string) => Math.max(contrast(plate, ground), contrast(line, ground));
+    const now: number[] = [], then: number[] = [];
+    for (const soil of Object.keys(SOILS)) for (let depth = 0; depth <= 1; depth += 0.02) {
+      const bare = soilAt(soil, pale, depth);
+      now.push(seenOn(bare));
+      const dark = MATTER.dark.split(",").map(Number), much = LAYERS.findLast(([from]) => from <= depth)?.[1] ?? 0.3;
+      then.push(seenOn(hexOf(rgb(bare).map((v, i) => v + (dark[i] - v) * much))));
+    }
+    least[mode] = [contrast(line, plate), Math.min(...now), Math.min(...then), Math.min(...forest.map(seenOn)), Math.min(...floor.map((ground) => contrast(RUST, ground)))].map((v) => Math.round(v * 100) / 100);
+    const [, before, soil, over, ant] = least[mode];
+    assert.ok(soil >= before && soil >= 3 && over >= before && ant >= 3, JSON.stringify(least));
+    const strip = forest.reduce((sum, hex) => sum + light(hex), 0) / forest.length;
+    for (const [name, { wet }] of Object.entries(SOILS)) {
+      const { day, runs } = colorsOf(pale), wall = hexOf(rgb(wet).map((v, i) => (v * 1.06 + 14) * (0.3 * day[i] + 0.5 * runs[i])));
+      assert.ok(strip < light(wall), `${mode}, ${name}: ${strip} and ${light(wall)}`);
+    }
+  }
+});
+
 test("ants: who waits for the scout stands in no way of who carries", () => {
   const { c, tell, live } = colony(5), had = new Map<object, string | null>(), pieces = new Map<object, number>();
   tell([{ work: "scout" }, { work: "carrier", cut: 0.5 }, { part: "p1", work: "carrier", cut: 0.3 }], false);
@@ -474,6 +519,27 @@ test("ants: two that are pushed into one another come apart", () => {
   const near = long(sub(a.at, b.at));
   for (let i = 0; i < 60; i++) { apart([a, b], 1 / 30); a.settle(); b.settle(); }
   assert.ok(long(sub(a.at, b.at)) > near + 8 * a.size);
+});
+
+test("tree: all of it is painted from afar and from near, by day and by night, and no number and no color is missing", async () => {
+  const { paintNest } = await import("../ui/src/scene/nestPicture.ts"), before = { canvas: globalThis.OffscreenCanvas, image: globalThis.ImageData, path: globalThis.Path2D };
+  let drawn = 0, veils = 0;
+  const holds = (what: PropertyKey, values: unknown[]) => { drawn++; for (const v of values) assert.ok(typeof v === "number" ? Number.isFinite(v) : typeof v !== "string" || !/NaN|undefined/.test(v), `${String(what)}: ${values}`); };
+  const points = (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) });
+  const brush: object = new Proxy({}, {
+    get: (_, key) => key === "getImageData" ? (_x: number, _y: number, w: number, h: number) => points(w, h) : key === "createImageData" ? points : (...values: unknown[]) => { holds(key, values); return { addColorStop: (at: number, color: string) => { holds(key, [at, color]); assert.ok(at >= 0 && at <= 1); } }; },
+    set: (_, key, value) => { holds(key, [value]); if (key === "globalAlpha" && value > 0 && value <= 0.36) veils++; return true; },
+  });
+  Object.assign(globalThis, { ImageData: class {}, Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} closePath() {} }, OffscreenCanvas: class { width: number; height: number; constructor(w: number, h: number) { this.width = w; this.height = h; } getContext() { return brush; } transferToImageBitmap() { return {}; } } });
+  try {
+    for (const count of [1, 20]) for (const light of [false, true]) for (const view of [{ k: 1, x: 0, y: 0 }, { k: 4, x: -900, y: -1200 }]) {
+      const plan = shift(placeTree([...Array.from({ length: count }, (_, id) => ({ id })), { id: 99, lost: true }], 1053, 664, 140), 313);
+      drawn = veils = 0;
+      paintNest({ plan, width: 1366, height: 720, scale: 0.5, view, soil: "massape", light }, new Map(plan.rooms.map(({ id }) => [id, id === 99 ? null : 0.5])));
+      assert.ok(drawn > 10000, `${drawn}`);
+      assert.ok(count === 1 || veils >= 3, "the three far branches have their haze");
+    }
+  } finally { Object.assign(globalThis, { OffscreenCanvas: before.canvas, ImageData: before.image, Path2D: before.path }); }
 });
 
 // ---------------------------------------------------------------- a nest without a page: what it tells, and never what it draws

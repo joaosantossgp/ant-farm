@@ -1,4 +1,5 @@
-/** The scene with invented projects, for `scene.html`. In the address: ?projects=40&parts=7&tasks=6&mode=light&motion=little&letter=16&spacing=normal&soil=areia */
+/** The scene with invented projects, for `scene.html`. In the address: ?projects=40&parts=7&tasks=6&mode=light&motion=little&letter=16&spacing=normal&soil=areia
+ * The nest of #248: ?nest=tree, with up to 20 parts, and &kin=1 gives parts that belong together one branch. */
 import "../index.css";
 import "./demo.css";
 
@@ -21,7 +22,10 @@ const STARS = [0, 1, 5], WORKS: Body[] = ["carrier", "scout", "gardener", "soldi
 const PARTS: [name: string, size: number, delivered: number, recent: number][] = [
   ["Telas", 90, 31, 5], ["Dados", 60, 12, 2], ["Testes", 34, 5, 1], ["Documentos", 18, 9, 3], ["Relatórios", 40, 64, 6], ["Site", 22, 3, 0], ["Entrada", 12, 1, 1],
   ["Cadastro", 30, 18, 0], ["Avisos", 9, 2, 0], ["Busca", 16, 7, 2], ["Pagamentos", 44, 27, 3], ["Tradução", 6, 0, 0], ["Impressão", 8, 4, 0], ["Ajuda", 5, 11, 1],
+  ["Estoque", 26, 14, 1], ["Entregas", 20, 8, 0], ["Preços", 14, 6, 2], ["Cópias", 7, 3, 0], ["Senhas", 10, 5, 0], ["Agenda", 17, 10, 1],
 ];
+/** Which of them belong together, in their order. */
+const KIN = "tela,dado,dado,tela,dado,tela,tela,loja,loja,tela,loja,texto,texto,texto,loja,loja,texto,casa,casa,casa".split(",");
 const TASKS = ["Filtro por data", "Gráfico de vendas", "Tabela de preços", "Busca por nome", "Tela de entrada", "Conferir totais", "Menu do lado", "Aviso de atraso"];
 
 export const plots: Plot[] = Array.from({ length: Number(asked.get("projects") ?? 40) }, (_, i) => ({
@@ -31,7 +35,7 @@ export const plots: Plot[] = Array.from({ length: Number(asked.get("projects") ?
 }));
 /** A nest with `count` parts, `busy` tasks at work, of every state, and `queued` leaves. The fifth task belongs nowhere. */
 export const insideOf = (count: number, busy: number, queued = 4): Inside => ({
-  parts: PARTS.slice(0, count).map(([name, size, delivered, recent]) => ({ id: name, name, size, delivered, recent })), lost: { delivered: 0, recent: 0 },
+  parts: PARTS.slice(0, count).map(([name, size, delivered, recent], i) => ({ id: name, name, size, delivered, recent, kin: asked.has("kin") ? KIN[i] : undefined })), lost: { delivered: 0, recent: 0 },
   leaves: Array.from({ length: busy + queued }, (_, i) => {
     const state = i >= busy ? "queued" : (["runs", "runs", "waits", "runs", "runs", "failed"] as const)[i % 6], work = state === "runs" ? WORKS[i % 5] : null;
     return { id: 100 + i, title: TASKS[i % 8] + (i > 7 ? ` ${Math.floor(i / 8) + 1}` : ""), part: i === 4 ? null : PARTS[[0, 0, 1, 2, 0, 1, 3, 2, 4][i % 9] % count][0], state, work, ai: AIS[i % 6], cut: state === "queued" || work === "scout" ? 0 : work === "carrier" ? 0.5 : 1 };
@@ -52,18 +56,20 @@ const write = () => {
   }
   scene.nest.fit();
 };
+/** The chamber the person is near. */
+let near: string | null | undefined;
 export const told: string[] = [];
 export const scene = new Scene(document.querySelector("#stage")!, {
   land: {
     onPick: (id) => { if (id) scene.nest.show(plotOf(id), inside, look); },
-    onEnter: (id) => { openMap(false); scene.nest.show(plotOf(id), inside, look); scene.enter(id); },
+    onEnter: (id) => { near = undefined; openMap(false); scene.nest.show(plotOf(id), inside, look); scene.enter(id); },
     onNear: (cards) => { for (const [id, box] of cards) fill(box, "demo-card", `O cartão de ${plotOf(id).name}`); },
     onStar: (id) => { const p = plotOf(id); p.star = p.star === null ? plots.filter((q) => q.star !== null).length : null; scene.show(plots, look, null); },
     onFail: (message) => told.push(message),
   },
   nest: {
     onPick: (id) => told.push(`task ${id}`),
-    onPart: (id) => told.push(`part ${id}`),
+    onPart: (id) => { told.push(`part ${id}`); near = near === id ? undefined : id; scene.nest.near(near); },
     onTags: (boxes) => { tags = boxes; write(); },
     onLeave: () => scene.leave(),
     onFail: (message) => told.push(message),
@@ -71,6 +77,7 @@ export const scene = new Scene(document.querySelector("#stage")!, {
 });
 scene.land.margin = { left: 18, top: 64, right: 18, bottom: 50 };
 scene.nest.margin = { left: 0, top: 64, right: 0, bottom: Math.round(look.letter * (3.3 + 0.7 * { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing])) };
+scene.nest.tree = asked.get("nest") === "tree";
 scene.show(plots, look, null);
 let map: HTMLCanvasElement | null = null;
 const openMap = (open: boolean) => {

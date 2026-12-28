@@ -63,7 +63,7 @@ export function placeTree(chambers: Hung[], width: number, height: number, below
       const [X, Y] = nearest(line, 0, door - side * (size * 0.07 + neck + 5)), y = over ? Y - t - gap - size * FLOOR : Y + t + gap + tall, sill = y + size * 0.12;
       // along the wall of the chamber, and in by its side, near the floor
       const way = Array.from({ length: 13 }, (_, k): Point => { const v = k / 12, w = 1 - v, bend = (a: number, b: number, c: number, d: number) => w * w * w * a + 3 * w * w * v * b + 3 * w * v * v * c + v * v * v * d; return [bend(X, X, lerp(door, X, 0.9), door), bend(Y, lerp(Y, sill, 0.6), sill, sill)]; });
-      return { x, y, half: size, tall, flat: size - tall, thick: neck, floor: y + size * FLOOR, back, limb, branch: { line: way, from: neck * 1.05, to: neck * 0.9, back } };
+      return { x, y, half: size, tall, flat: size - tall, thick: neck, floor: y + size * FLOOR, back, limb, branch: { line: way, from: neck * 1.05, to: neck * 0.9 } };
     });
     return { line, t, back, spots, reach: (last: number) => line.filter(([x]) => side * (x - at((last + 0.5) / 2 + 0.12)) <= 0) };
   });
@@ -71,7 +71,7 @@ export function placeTree(chambers: Hung[], width: number, height: number, below
   // a branch is dug as far as its last chamber
   const tunnels = limbs.flatMap(({ reach, t, back }, limb): Tunnel[] => {
     const held = rooms.filter((room) => room.limb === limb).map(({ seat }) => seats[seat].at);
-    return held.length ? [{ line: reach(Math.max(...held)), from: t, to: t * 0.72, back }] : [];
+    return held.length ? [{ line: reach(Math.max(...held)), from: t, to: t * 0.72, back, limb }] : [];
   });
   return { left: 0, width, height, base, mouth: main.line[0][0], tunnels: [main, ...tunnels], spots: seats.map(({ limb, at }) => limbs[limb].spots[at]), rooms, tree: true };
 }

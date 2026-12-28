@@ -33,6 +33,8 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 |---|---|---|---|---|
 | From the side | The nest is a cut through the ground, seen from the side | | 2026-12-27 | #3 |
 | Depth | Newer: painted, with depth and light, seen through a glass, and ants that move as real ones | A flat cut: in two dimensions it looked strange, and the ants stayed in the chambers | 2026-12-28 | #151 |
+| Next look | The ants, lines, lights and domes of the line above, with real matter round them: a low strip of forest at dusk with ants on it, soil in layers with stones and roots, the same dome in every chamber, larger orange-brown ants on walls, floors and domes. Picked from pictures; it goes into the app after they saw it move | | 2026-12-28 | #248 |
+| A tree | One main tunnel, a few long branches to both sides, and the chambers along each by a short neck. As spaced as before; what is farther back is smaller, darker and softer. In the app with the line above | One line from chamber to chamber: "esse caminho é muito linear" | 2026-12-28 | #248 |
 | Contour lines | Contour lines around the tunnels, their color by depth | | 2026-12-27 | #3 |
 | Fine lines | Fine lines, few things, the colors of soil and of a lamp | Cartoon | 2026-12-27 | #3 |
 | Chamber | Newer: a chamber is a part of the project, with its name, there also when nothing runs. A larger part has a larger chamber | One tunnel for each task, with nine agents grouped by stage in larger chambers (2026-12-27, #3): empty when nothing ran, and it never said what the project is made of | 2026-12-28 | #65 |
