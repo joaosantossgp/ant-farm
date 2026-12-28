@@ -150,7 +150,7 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
 // ---------------------------------------------------------------- who lives in a nest
 (globalThis as { Path2D: unknown }).Path2D = class {}; // the bodies are made of them, and nothing is drawn here
 const { placeNest } = await import("../ui/src/scene/nestPlaces.ts");
-const { Colony, FIRST, PITCH } = await import("../ui/src/scene/colony.ts");
+const { Colony, FIRST, PITCH, sizeIn } = await import("../ui/src/scene/colony.ts");
 const { waysOf } = await import("../ui/src/scene/road.ts");
 const { long, RIB, seen, sub } = await import("../ui/src/scene/cave.ts");
 const { grownBy, moundOf } = await import("../ui/src/scene/garden.ts");
@@ -180,7 +180,7 @@ type Told = import("../ui/src/scene/types.ts").Leaf;
 const colony = (count: number) => {
   const { plan, ways, beds } = dug(count);
   const homes = plan.rooms.map((room, i) => ({ part: `p${room.id}`, room, seed: room.seat, ways: ways[i], bed: beds[i] }));
-  const c = new Colony(), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
+  const c = Object.assign(new Colony(), { whole: sizeIn(plan) }), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
   const tell = (leaves: Partial<Told>[], seen = true, moves = true) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves);
   /** Steps on, and holds that nobody comes, goes or jumps in sight, and that no piece of a leaf is made or lost. */
   const live = (seconds: number, each?: () => void) => {
@@ -454,6 +454,17 @@ test("ants: they go out, cut, carry the piece down to the pile, meet and clean t
   assert.ok(through / pairs < 0.002, `${through} of ${pairs} pairs lie one in the other`);
 });
 
+test("ants: who waits for the scout stands in no way of who carries", () => {
+  const { c, tell, live } = colony(5), had = new Map<object, string | null>(), pieces = new Map<object, number>();
+  tell([{ work: "scout" }, { work: "carrier", cut: 0.5 }, { part: "p1", work: "carrier", cut: 0.3 }], false);
+  const wait = () => c.ants.filter((a) => a.duty === "carrier" && a.job!.leaf.id === 1);
+  live(240, () => {
+    assert.ok(wait().length && wait().every((a) => a.inRoom), "they wait in their chamber");
+    for (const a of c.ants) if (a.duty === "carrier" && a.job!.leaf.id !== 1) { if (had.get(a) === "leaf" && !a.load) pieces.set(a, (pieces.get(a) ?? 0) + 1); had.set(a, a.load); }
+  });
+  assert.ok(pieces.size === 6 && [...pieces.values()].every((n) => n >= 3), `pieces brought in four minutes: ${[...pieces.values()]}`);
+});
+
 test("ants: two that are pushed into one another come apart", () => {
   const { c, tell } = colony(3);
   tell([{ work: "carrier", cut: 0.5 }], false);
@@ -514,6 +525,18 @@ test("parts: what was delivered and is not known is not zero", () => {
   told.set("p1", 0);
   tell([{ state: "queued" }], false);
   assert.deepEqual([c.shown("p0"), c.shown("p1")], [null, 0]);
+});
+
+test("nest: a carrier that opens with the nest has its leaf drawn, though the first frame has no time in it", async () => {
+  const { Ant } = await import("../ui/src/scene/colony.ts"), pose = Ant.prototype.pose, poses: ReturnType<typeof pose>[] = [];
+  Ant.prototype.pose = function (...how) { const one = pose.apply(this, how); poses.push(one); return one; };
+  const { nest, show } = await nested("normal");
+  show([{ state: "runs", work: "carrier", cut: 0.5 }]);
+  nest.open();
+  for (let i = 0; i < 4; i++) nest.paint(1 / 30);
+  Ant.prototype.pose = pose;
+  nest.close();
+  assert.ok(poses.some(({ load }) => load === "leaf") && poses.every(({ sway, at }) => Number.isFinite(sway + at[0])), "a number that is none draws nothing");
 });
 
 test("nest: a first picture with few points, then the whole one, and none before one is asked", async () => {

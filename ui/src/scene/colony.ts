@@ -72,7 +72,7 @@ export class Job {
   met = false;
   /** Something of it still lies outside, though the building is over: it is brought in, for nothing appears in a chamber. */
   get leftover(): boolean { return this.left > 0 && !this.untold && !this.builds && this.leaf.work !== "scout" && (this.leaf.state === "runs" || this.leaf.state === "done"); }
-  /** Whether an ant of this kind has something to do. The carriers come up while the scout looks, and wait under the mouth. */
+  /** Whether an ant of this kind has something to do. The carriers come up while the scout looks, and wait in the chamber. */
   needs(duty: Duty): boolean {
     const { state, work } = this.leaf, runs = state === "runs";
     if (this.laid || this.untold) return false;
@@ -107,7 +107,7 @@ export class Ant extends Walker {
     this.#colony = colony; this.#wait = wait;
     this.size = colony.whole * SIZE[this.kind] * (0.94 + this.random() * 0.12);
     // who has its place in the chamber goes straight up to it, the others by the mouth
-    this.way = duty === "scout" || duty === "carrier" || duty === "lookout" ? "deep" : "under";
+    this.way = duty === "scout" || (duty === "carrier" && job?.leaf.work !== "scout") || duty === "lookout" ? "deep" : "under";
     if (this.way === "deep") { this.d = this.road.length; this.yaw = OUTWARD; }
     this.v = this.#lane; this.settle();
   }
@@ -184,7 +184,10 @@ export class Ant extends Walker {
     if (duty === "scout") return { ...spot(road.onGround(job.at - 30 + next() * 44), 0.1 + next() * 0.3), near: 14, pace: first ? CLIMBS : 90, rest: 1.1 + next() * 1.2, bow: 1 };
     if (duty === "carrier") {
       if (this.way === "under") this.#onto("ground");
-      if (job.leaf.work === "scout" && !job.returns && !this.load) { this.#onto("deep"); const d = this.road.onGround(-56 - this.index * 40); return { d, v: this.road.lane(d, 0.4), near: 24, pace: CLIMBS, rest: 1.5 + next() * 2, bow: 0.2 }; }
+      if (job.leaf.work === "scout" && !job.returns && !this.load) { // inside of the door, where nobody has to go round it
+        const d = this.way === "deep" && !this.#onto("ground") ? this.road.onGround(-60) : this.road.onFloor(0) - (0.62 - this.index * 0.3) * home.room.half;
+        return { d, v: this.road.lane(d, 0.3), near: 14, pace: first ? CLIMBS : 50, rest: 2 + next() * 4, bow: 0.2 };
+      }
       if (!this.load || job.returns) return { ...this.#atLeaf(job), near: 24, pace: this.way === "deep" ? CLIMBS : WORKS, rest: 1.3 + next() * 0.8, bow: 0.8, done: () => (job.returns ? this.#giveBack(job) : this.#bite(job)) };
       if (this.way === "deep") this.#onto("ground");
       const pile = this.#pile() - this.#arm;
@@ -266,6 +269,9 @@ export class Ant extends Walker {
   }
 }
 
+/** Of everybody in a nest, before SIZE: by its largest chamber. */
+export const sizeIn = ({ rooms }: { rooms: { half: number }[] }) => clamp(rooms[0].half * 0.006, 0.32, 0.6);
+
 export class Colony {
   jobs = new Map<number, Job>();
   ants: Ant[] = [];
@@ -301,7 +307,7 @@ export class Colony {
         this.jobs.set(leaf.id, had);
         continue;
       }
-      const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 1 ? 4 : running <= 3 ? 3 : running <= 7 ? 2 : 1), was = job.leaf;
+      const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 1 ? 4 : running <= 5 ? 3 : running <= 8 ? 2 : 1), was = job.leaf;
       // one in the queue takes no place in its chamber, so it looks for one when it goes in
       if (!had || (was.state === "queued" && leaf.state !== "queued" && !job.pile)) this.#spot(job, [...this.jobs.values(), ...old.values()]);
       if (was.state === "called" && leaf.state === "queued") job.behind = BEHIND;

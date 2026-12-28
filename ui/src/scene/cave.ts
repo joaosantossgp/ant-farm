@@ -1,7 +1,7 @@
 /** The inside of a nest in depth. A way through it is one sheet to walk on: `d` goes along it, over the ground, down a tunnel and into a
  * chamber, and `v` goes round it, from the glass over one wall, along the back and to the glass again at the other wall. The painted
  * picture and the ants use the same sheet, the same eye and the same light. x right, y down, z towards who looks. Pure: no drawing. */
-import { chance, clamp, lerp, type Point } from "./math.ts";
+import { chance, clamp, lerp, soft, type Point } from "./math.ts";
 
 export type V3 = [x: number, y: number, z: number];
 export const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -21,7 +21,7 @@ export const TO_EYE = unit([0, -RISE, 1]);
 // ---------------------------------------------------------------- the light
 /** From the upper left, as over the land. In the nest it comes in by the mouth, and is soon gone. */
 export const SUN = unit([-0.6, -0.8, 0.45]);
-/** The light of a chamber that works. `far`: where half of it is gone. */
+/** The light of a chamber that works. `far`: where half of it is gone; twice as far there is nothing of it. */
 export type Lamp = { at: V3; far: number };
 export type Sky = { base: number; mouth: number };
 export function dayAt({ base, mouth }: Sky, p: V3, up: V3): number {
@@ -30,7 +30,7 @@ export function dayAt({ base, mouth }: Sky, p: V3, up: V3): number {
 }
 export function lampAt({ at, far }: Lamp, p: V3, up: V3): number {
   const l = sub(at, p), d = long(l);
-  return Math.min(0.92, (0.2 + 1.05 * Math.max(0, dot(up, l) / (d || 1))) / (1 + (d / far) ** 3));
+  return Math.min(0.92, (0.2 + 1.05 * Math.max(0, dot(up, l) / (d || 1))) / (1 + (d / far) ** 3)) * (1 - soft(d, far * 1.2, far * 2));
 }
 
 // ---------------------------------------------------------------- the garden, a cushion with lumps on the floor of a chamber

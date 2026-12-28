@@ -2,7 +2,7 @@
  * and carry there. The helper digs the picture; here is what lives over it. */
 import { build, Parts } from "./body.ts";
 import { add, dayAt, dot, lampAt, RIB, RISE, seen, sub, SUN, TO_EYE, unit, type Lamp, type V3 } from "./cave.ts";
-import { Colony, FIRST, GLOWS, PITCH, SPOTS, type Ant, type Home, type Job } from "./colony.ts";
+import { Colony, FIRST, GLOWS, PITCH, sizeIn, SPOTS, type Ant, type Home, type Job } from "./colony.ts";
 import { drawBody, drawParts } from "./draw.ts";
 import { drawLeaf, grain, grainAt, grains, greenOf, grownBy, moundOf, pile } from "./garden.ts";
 import type { Helper } from "./helper.ts";
@@ -250,7 +250,7 @@ export class Nest implements NestView {
     const { halls, plan, dir, inside: { parts, lost, leaves }, look } = this.#dug!, colony = this.#colony, moves = look.motion === "normal";
     const room = (dir > 0 ? this.#free[0] - plan.mouth : plan.mouth) - FIRST - 44, lies = leaves.filter(({ state, cut }) => state === "called" || (state !== "queued" && state !== "done" && cut < 1)).length;
     let waiting = Math.min(LEAVES, Math.floor(room / PITCH) + 1 - lies);
-    colony.whole = clamp(plan.rooms[0].half * 0.006, 0.32, 0.6);
+    colony.whole = sizeIn(plan);
     colony.pitch = clamp(room / Math.max(1, lies - 1), 22, PITCH);
     colony.set(leaves.filter(({ state }) => state !== "queued" || waiting-- > 0), halls.map(({ home }) => home), new Map([...parts, { id: null, ...lost }].map(({ id, delivered }) => [id, delivered])), seen, moves);
     if (!seen || !moves) for (const hall of halls) hall.lights = this.#lightsOf(hall);
@@ -346,7 +346,7 @@ export class Nest implements NestView {
     if (!dug || !this.#open) return;
     if (dug.look.motion === "normal") {
       this.#t += dt;
-      colony.step(dt);
+      if (dt) colony.step(dt); // the first frame has no time in it
       for (const hall of dug.halls) {
         const to = this.#lightsOf(hall);
         for (const key of ["runs", "waits", "failed"] as const) hall.lights[key] += (to[key] - hall.lights[key]) * nearing(dt, 2.4);
@@ -471,7 +471,7 @@ export class Nest implements NestView {
   #light(halls: Hall[]): (p: V3, up: V3) => number[] {
     const { plan } = this.#dug!, hues = this.#hues, on = halls.filter(({ lights: { runs, waits, failed } }) => runs + waits + failed > 0.04).map((hall) => ({ ...hall, lights: this.#steps(hall) }));
     return (p, up) => {
-      const day = dayAt(plan, p, up) * 1.1, out = [0.3 + day * hues.day[0], 0.3 + day * hues.day[1], 0.3 + day * hues.day[2]];
+      const day = dayAt(plan, p, up) * 1.1, out = [0.42 + day * hues.day[0], 0.42 + day * hues.day[1], 0.42 + day * hues.day[2]];
       for (const { home: { room }, lamp, lights } of on) {
         if (Math.abs(p[0] - room.x) > room.half * 1.9 || Math.abs(p[1] - room.y) > room.half * 1.3) continue;
         const l = lampAt(lamp, p, up) * 1.05;
