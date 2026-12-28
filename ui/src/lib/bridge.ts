@@ -257,7 +257,7 @@ type Refusal =
  * `done` for a `start` and a `let_in`: the driver has the task; the rest is in `Board` and `Land`. `unknown`: nobody can say yet
  * whether it happened. The window goes on looking, and the same act again never sends it twice.
  * `unsaid`, in the list: a `start` refused after its click, not taken back, that the person did not see nor ask for again, and
- * whose task the driver did not take since. */
+ * whose task the driver did not take since the click. */
 export type Act = { id: string; project: number; issue: number; kind: Kind; at: string; unsaid: boolean } & (
   /** `label_stays`: the comment is on GitHub and the label is still on; the same answer again only tries the label. */
   | { state: "done"; why: { code: "label_stays" } | null }

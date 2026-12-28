@@ -541,6 +541,20 @@ class Line(Acts):
         log.unlink()
         self.assertEqual(self.unsaid(), [])  # it is kept, so it does not come back when that run stops
 
+    def test_a_start_refused_in_the_line_is_not_unsaid_when_the_driver_took_the_task_before_its_turn(self):
+        self.lock(os.getpid(), 7)
+        self.gh.issue(1, "ready", "size:s")
+        self.act("start", 1)
+        ran = datetime.now().astimezone() - timedelta(minutes=30)
+        self.older(3600, at=(ran - timedelta(minutes=30)).isoformat())
+        log = self.records / "runs/1/run.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(ran.strftime("%H:%M:%S --- %Y-%m-%d, issue #1\n%H:%M:%S stage 4 started: Author session\n"))
+        (self.records / "run.lock").unlink()
+        self.gh.issue(1, "size:s")
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), self.unsaid()), ([("start", 1, "refused", "not_ready")], []))
+
 
 class Limit(Acts):
     """A start with no plan limit left. The driver is only the log that it would leave, and the clock is invented too."""
