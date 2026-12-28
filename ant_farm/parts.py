@@ -14,7 +14,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ant_farm import github, records
+from ant_farm import failures, github, records
 
 MOST_PARTS, LEAST = 12, 0.03  # of the parts that the folders make: how many, and the share of the work that makes a folder one of them
 JUST = timedelta(minutes=10)  # one that nobody saw being merged is known at the next look at GitHub, up to 5 minutes later
@@ -157,6 +157,7 @@ class Parts:
                 step()
             except Exception as exc:  # whatever failed, the page says so and keeps what it had
                 why = why or str(exc) or type(exc).__name__
+                failures.caught(exc)
         self._placed |= gh is not None
         self.why, self.reading = why, False
 

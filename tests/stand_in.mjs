@@ -30,7 +30,7 @@ export function standIn(land, parts, hour) {
       quota: { five_hour: null, seven_day: null }, opened: null, replay: null, parts: { ...parts, tasks, done: [] },
     };
   };
-  const answers = { settings: () => ({}), land: () => land, read, acts: () => [] };
+  const answers = { settings: () => ({}), land: () => land, read, acts: () => [], note_failure: () => null };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(answers, name)) return answers[name](asked);
     console.error(`tests/stand_in.mjs has no answer for "${String(name)}"`); // the page would say it only on the screen

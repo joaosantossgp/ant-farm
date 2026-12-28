@@ -38,7 +38,13 @@ export class Helper {
   #start(): Worker {
     const worker = new Worker(new URL("./helper.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data }) => { const job = this.#busy; this.#busy = null; this.#next(); (job?.done as ((answer: unknown) => void) | undefined)?.(data); };
-    worker.onerror = (e) => { e.preventDefault(); this.#broke(e.message || "the helper did not start"); };
+    worker.onerror = (e) => {
+      e.preventDefault();
+      const message = e.message || "the helper did not start";
+      // The page hears it as any error that nobody caught: ui/src/main.tsx. Node, in the tests, has no page.
+      globalThis.dispatchEvent?.(new ErrorEvent("error", { message, filename: e.filename || "ui/src/scene/helper.ts", lineno: e.lineno, colno: e.colno }));
+      this.#broke(message);
+    };
     return worker;
   }
   /** A new worker, and the job once more; the second time it is given up, and said. */

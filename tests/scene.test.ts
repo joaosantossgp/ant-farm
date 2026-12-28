@@ -130,6 +130,15 @@ test("helper: whatever breaks, a new worker is given the land before anything el
   assert.equal(FakeWorker.all.length, 3);
 });
 
+test("helper: the page hears each time it breaks, as an error that nobody caught", () => {
+  const { ask, last } = helper(), heard: unknown[] = [], page = globalThis as { dispatchEvent?: unknown; ErrorEvent?: unknown }, before = page.ErrorEvent;
+  page.dispatchEvent = (event: unknown) => heard.push(event);
+  page.ErrorEvent = class { constructor(type: string, { message, filename }: ErrorEventInit) { Object.assign(this, { type, message, filename }); } };
+  ask("raise", "raise"); last().break(); last().break();
+  delete page.dispatchEvent; page.ErrorEvent = before;
+  assert.deepEqual(heard.map((event) => ({ ...event as object })), Array(2).fill({ type: "error", message: "broken", filename: "ui/src/scene/helper.ts" }));
+});
+
 test("helper: a land that cannot be raised is tried twice and said once", () => {
   const { said, ask, last } = helper();
   ask("raise", "raise"); last().break(); last().break();

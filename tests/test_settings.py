@@ -38,7 +38,7 @@ class Settings(Shared):
         before = self.path.read_bytes()
         for wrong in ({"color": "blue"}, {"mode": "blue"}, {"mode": None}, {"mode": ["dark"]}, {"letter": 40}, {"letter": "12.8"},
                       {"spacing": "none"}, {"stars": []}, {"stars": {"example-org/shop": 1}}, {"stars": {"example-org/shop": None}},
-                      {"stars": {"": True}}, {"soils": {"example-org/shop": "moon"}}, {"soils": {"x" * 201: "areia"}}, [], None):
+                      {"stars": {"": True}}, {"soils": {"example-org/shop": "moon"}}, {"soils": {"x" * 201: "areia"}}, {"failures": 1}, {"failures": None}, [], None):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 self.api.save_settings(wrong)
         self.assertEqual(self.path.read_bytes(), before)

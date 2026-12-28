@@ -22,6 +22,7 @@ import { drawFigure } from "@/scene/whoIsWho";
 import { AllTasks } from "./AllTasks";
 import { Ended } from "./Deeds";
 import { Farm } from "./Farm";
+import { KeptFailures } from "./KeptFailures";
 import { LimitLines, LimitPanel, plansOf } from "./Limits";
 import { Management } from "./Management";
 import { NestBar, type PanelName } from "./NestBar";
@@ -319,6 +320,7 @@ export function Home() {
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
             {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}
+            <KeptFailures keeps={chosen?.failures !== false} onChange={(failures) => change({ failures })} />
           </Settings>
         ) : null}
         {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}

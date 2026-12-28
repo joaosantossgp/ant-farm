@@ -21,7 +21,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ant_farm import shared
+from ant_farm import failures, shared
 from ant_farm.github import run
 from ant_farm.kept import alone, load, patiently, read, surely, write
 from ant_farm.records import pid_alive
@@ -232,6 +232,8 @@ def take(folder: Path, window) -> None:
             continue
         except Exception as exc:  # a wrong command, or a window that is closing
             _asked.pop(name, None)
+            if not isinstance(exc, ValueError):  # what a wrong command raises
+                failures.caught(exc)
             write(answers, {"ok": False, "error": str(exc)})
 
 

@@ -30,7 +30,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ant_farm import github, kept, records, settings, shared, usage
+from ant_farm import failures, github, kept, records, settings, shared, usage
 from ant_farm.board import Project, _running, _saved, _split, _waits
 
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
@@ -84,6 +84,7 @@ def act(projects: list[Project], config: Path, asked: dict) -> dict:
         why = no.why
     except (OSError, ValueError) as exc:
         print(f"An act could not be kept: {exc!r}", file=sys.stderr)
+        failures.caught(exc)
         why = {"code": "disk"}
     return _view(projects, entry | {"step": None, "state": "refused", "why": why}, [])
 
@@ -118,6 +119,7 @@ def tend(projects: list[Project], closed: threading.Event) -> None:
                 look_after(projects)
         except Exception as exc:  # the next look must still come
             print(f"The line of acts failed: {exc!r}", file=sys.stderr)
+            failures.caught(exc)
 
 
 def look_after(projects: list[Project]) -> None:
@@ -283,6 +285,7 @@ def _look(project: Project, entry: dict) -> dict:
         facts = github.look(project.config, entry["issue"], entry["pr"])
     except Exception as exc:
         if not re.search("Could not resolve to an? (Issue|PullRequest)", str(exc)):
+            failures.caught(exc)
             raise Refused("github") from None
         facts = None
     state = facts and facts["pr"] and facts["pr"]["state"]
@@ -415,6 +418,7 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
                         _tell(entry, text or "")
                     except OSError as exc:
                         print(f"A command could not be written: {exc!r}", file=sys.stderr)
+                        failures.caught(exc)
                         _put(entry, "refused", "disk")
         entry, new = twin or entry, not twin
     try:
@@ -429,6 +433,7 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
             return _view(projects, next(found for found in entries if found["id"] == entry["id"]), entries)
     except (OSError, ValueError) as exc:
         print(f"An act may have been sent: {exc!r}", file=sys.stderr)
+        failures.caught(exc)
         return _view(projects, entry | {"step": None, "state": "unknown", "why": {"code": "no_sign"}}, [])
 
 
@@ -518,6 +523,7 @@ def _turn(projects: list[Project]) -> None:
                     found["pid"] = _open_driver(project, found["issue"])
                 except OSError as exc:
                     print(f"The driver could not be opened: {exc!r}", file=sys.stderr)
+                    failures.caught(exc)
                     if found["kind"] == "answer":
                         _keep(found, "no_driver")
                     else:
