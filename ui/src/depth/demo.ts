@@ -20,7 +20,7 @@ import { Swarm, type State } from "./swarm.ts";
 
 const asked = new URLSearchParams(location.search), one = <T>(selector: string) => document.querySelector(selector) as T, SOIL: Soil = "terra-roxa";
 const set = { version: (asked.get("version") ?? "painted") as "today" | "painted" | "solid", state: (asked.get("state") ?? "runs") as State, ants: Number(asked.get("ants") ?? 8), mode: (asked.get("mode") ?? "dark") as Look["mode"], motion: (asked.get("motion") ?? "normal") as Look["motion"] };
-const told: string[] = [], root = document.documentElement, host = one<HTMLElement>("#stage");
+const told: string[] = [], took: number[] = [], root = document.documentElement, host = one<HTMLElement>("#stage");
 const COLORS = [rgb(coatOf("Claude").color), rgb(coatOf("Codex").color)], SAYS: Record<State, string> = { runs: "construindo", waits: "espera por você", idle: "nada em andamento" };
 
 let swarm = new Swarm(set.ants, COLORS), delivered = 31;
@@ -63,8 +63,9 @@ function deep(kind: "painted" | "solid"): void {
   let stage: Stage | null = null, helper: Worker | null = null, gone = false;
   const fail = (message: string) => { told.push(message); words.append(Object.assign(document.createElement("div"), { className: "depth-fail", textContent: message })); };
   try { stage = kind === "painted" ? new PaintedStage(canvas) : new SolidStage(canvas, () => fail("O desenho em 3D parou: o Windows tirou a placa desta janela. Troque de versão e volte.")); } catch (error) { fail(error instanceof Error ? error.message : String(error)); }
-  let ready = false;
+  let ready = false; const asking = performance.now(), wait = Object.assign(document.createElement("div"), { className: "depth-wait", textContent: "Preparando o desenho…" });
   if (stage) {
+    words.append(wait);
     // it paints once and goes: its memory goes with it
     helper = new Worker(new URL("./paint.worker.ts", import.meta.url), { type: "module" });
     helper.onmessage = ({ data }: MessageEvent<Painted>) => { helper?.terminate(); helper = null; if (gone) return; stage!.show(view, data, ask.light); ready = true; loop.wake(); };
@@ -82,6 +83,7 @@ function deep(kind: "painted" | "solid"): void {
     mood.need += (to - mood.need) * go; mood.edge += (+(set.state !== "idle") - mood.edge) * go;
     mood.lamp = swarm.lamp; mood.light = ask.light;
     stage.frame(swarm, mood);
+    if (wait.isConnected) { wait.remove(); canvas.dataset.ready = ""; took.push(Math.round(performance.now() - asking)); }
   };
   stop = () => { gone = true; helper?.terminate(); stage?.stop(); canvas.width = canvas.height = 0; };
   changed();
@@ -128,5 +130,8 @@ let first = true;
 new ResizeObserver(() => { if (!host.clientWidth) return; if (first) { first = false; return open(); } clearTimeout(waiting); waiting = window.setTimeout(open, 180); }).observe(host);
 let waiting = 0;
 loop.start();
+// as in main.tsx: every ant drawn leaves something behind
+const { gc } = window as { gc?: () => void };
+if (gc) setInterval(gc, 3000);
 /** For a script that drives the page. */
-Object.assign(window, { demo: { set, told, choose, aim, swarm: () => swarm } });
+Object.assign(window, { demo: { set, told, took, choose, aim, swarm: () => swarm } });

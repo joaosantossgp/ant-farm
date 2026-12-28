@@ -21,17 +21,18 @@ export const REST = { x: 0, y: 0 };
 export function paintSkin(soil: Soil, light: boolean): OffscreenCanvas {
   const [W, H, G] = SKIN, [out, c] = sheet(W, H + G), next = chance(19), sx = W / (END - LIP), sy = H / 575, wet = rgb(SOILS[soil].wet), wide = END - LIP, tall = 575;
   const tone = (k: number, a = 1) => `rgba(${wet.map((x) => Math.round(clamp(x * k + 14, 0, 255)))},${a})`;
-  c.fillStyle = tone(1.02); c.fillRect(0, 0, W, H);
-  c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip(); c.scale(sx, sy); c.lineCap = "round";
-  c.filter = "blur(9px)";
-  for (let i = 0; i < 170; i++) { c.fillStyle = next() < 0.5 ? tone(0.62, 0.3) : tone(1.5, 0.2); c.beginPath(); c.ellipse(next() * wide, next() * tall, 10 + next() * 46, 6 + next() * 20, next() * 3, 0, TAU); c.fill(); }
-  // it is damp at the bottom of the chamber
-  c.fillStyle = "rgba(24,10,4,.5)"; c.beginPath(); c.ellipse(wide * 0.93, tall * 0.2, 120, 170, 0, 0, TAU); c.fill();
-  // no light gets into the corners, nor under the garden
-  c.strokeStyle = "rgba(14,6,2,.42)"; c.lineWidth = 24; c.beginPath(); for (let x = -20; x <= wide + 20; x += 20) c.lineTo(x, tall * (0.285 + 0.012 * Math.sin(x * 0.03))); c.stroke();
   const gx = GARDEN_AT.d - LIP, gy = GARDEN_AT.v * tall, gw = GARDEN_AT.half, gh = GARDEN_AT.across * tall;
-  c.fillStyle = "rgba(12,5,2,.75)"; c.beginPath(); c.ellipse(gx + 8, gy, gw + 15, gh + 17, 0, 0, TAU); c.fill();
-  c.filter = "none";
+  // what is soft is painted small and drawn large: a blur takes seconds here
+  const [low, q] = sheet(W / 12, H / 12); q.setTransform(low.width / wide, 0, 0, low.height / tall, 0, 0);
+  q.fillStyle = tone(1.02); q.fillRect(0, 0, wide, tall);
+  for (let i = 0; i < 170; i++) { q.fillStyle = next() < 0.5 ? tone(0.62, 0.3) : tone(1.5, 0.2); q.beginPath(); q.ellipse(next() * wide, next() * tall, 10 + next() * 46, 6 + next() * 20, next() * 3, 0, TAU); q.fill(); }
+  // it is damp at the bottom of the chamber
+  q.fillStyle = "rgba(24,10,4,.5)"; q.beginPath(); q.ellipse(wide * 0.93, tall * 0.2, 120, 170, 0, 0, TAU); q.fill();
+  // no light gets into the corners, nor under the garden
+  q.strokeStyle = "rgba(14,6,2,.42)"; q.lineWidth = 24; q.beginPath(); for (let x = -20; x <= wide + 20; x += 20) q.lineTo(x, tall * (0.285 + 0.012 * Math.sin(x * 0.03))); q.stroke();
+  q.fillStyle = "rgba(12,5,2,.8)"; q.beginPath(); q.ellipse(gx + 8, gy, gw + 17, gh + 19, 0, 0, TAU); q.fill();
+  c.imageSmoothingQuality = "high"; c.drawImage(low, 0, 0, W, H); low.width = low.height = 0;
+  c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip(); c.scale(sx, sy); c.lineCap = "round";
   // fine lines that go along, so that one sees it is round
   for (let i = 1; i < 15; i++) { c.strokeStyle = `rgba(${INSIDE.line},${i % 4 ? 0.19 : 0.32})`; c.lineWidth = 0.9; c.beginPath(); for (let x = 0; x <= wide; x += 7) c.lineTo(x, (tall * i) / 15 + Math.sin(x * 0.017 + i * 1.9) * 7 + Math.sin(x * 0.043 + i) * 2.4); c.stroke(); }
   for (let i = 0; i < 230; i++) { const r = 0.8 + next() * 1.4; c.fillStyle = next() < 0.5 ? "rgba(255,236,205,.3)" : "rgba(16,7,2,.5)"; c.beginPath(); c.ellipse(next() * wide, next() * tall, r * 1.5, r, next() * 3, 0, TAU); c.fill(); }
@@ -41,9 +42,7 @@ export function paintSkin(soil: Soil, light: boolean): OffscreenCanvas {
   c.fillStyle = flesh; c.beginPath();
   c.ellipse(gx, gy, gw * 1.03, gh * 1.04, 0, 0, TAU); c.fill(); c.strokeStyle = INSIDE.cut; c.lineWidth = 1.6; c.stroke();
   // where the leaf is fresh it is greener; the holes are not painted here but lie on it, in `props`
-  c.filter = "blur(3px)";
-  for (let i = 0; i < 60; i++) { const a = next() * TAU, k = Math.sqrt(next()) * 0.9; c.fillStyle = `rgba(${GARDEN.deep[Math.floor(next() * 5)]},.4)`; c.beginPath(); c.ellipse(gx + Math.cos(a) * gw * k, gy + Math.sin(a) * gh * k, 3 + next() * 9, 2 + next() * 4, next() * 3, 0, TAU); c.fill(); }
-  c.filter = "none";
+  for (let i = 0; i < 60; i++) { const a = next() * TAU, k = Math.sqrt(next()) * 0.9; c.fillStyle = `rgba(${GARDEN.deep[Math.floor(next() * 5)]},.22)`; c.beginPath(); c.ellipse(gx + Math.cos(a) * gw * k, gy + Math.sin(a) * gh * k, 3 + next() * 9, 2 + next() * 4, next() * 3, 0, TAU); c.fill(); }
   c.restore();
   // the ground outside, from above
   c.save(); c.translate(0, H); c.beginPath(); c.rect(0, 0, W, G); c.clip();
@@ -148,7 +147,7 @@ export function paintFront({ view: { width: W, height: H, k, x, y }, soil, light
 // ---------------------------------------------------------------- the cave with its light, point by point, once
 function paintCave({ view: { width: W, height: H, k, x, y }, soil, light }: Ask, box: Painted["box"]): [ImageBitmap, ImageBitmap, ImageBitmap] {
   const { points, faces } = mesh(4), skin = paintSkin(soil, light), sw = skin.width, sh = skin.height, tex = skin.getContext("2d")!.getImageData(0, 0, sw, sh).data, n = points.length / 8, P = new Float32Array(n * 5);
-  skin.width = skin.height = 0;
+  skin.width = skin.height = 0; tidy();
   // twice as fine as the picture, in bands so that it takes little memory
   const N = 2, W2 = W * N, ROWS = 64;
   for (let i = 0; i < n; i++) { const o = i * 8, p: V3 = [points[o], points[o + 1], points[o + 2]], [X, Y] = seen(p, REST), [day, lamp] = lightAt(p, [points[o + 3], points[o + 4], points[o + 5]]); P.set([(X * k + x) * N, (Y * k + y) * N, p[2], Math.min(1.02, day), lamp], i * 5); }
@@ -181,7 +180,7 @@ function paintCave({ view: { width: W, height: H, k, x, y }, soil, light }: Ask,
       byDay[o + 3] = (255 * count) / (N * N); if (inside) byLamp[l + 3] = byDay[o + 3];
     }
   }
-  props(parts);
+  props(parts); tidy();
   const layer = (which: "day" | "warm" | "red"): ImageBitmap => {
     const [bx, by, bw, bh] = which === "day" ? [0, 0, W, H] : box, [out, c] = sheet(bw, bh), image = c.createImageData(bw, bh), to = image.data, hue = colors[which], l = which === "day" ? 0 : 1;
     if (which === "day") to.set(byDay); else for (let i = 0; i < to.length; i += 4) { for (let e = 0; e < 3; e++) to[i + e] = byLamp[i + e] * hue[e]; to[i + 3] = byLamp[i + 3]; }
@@ -192,17 +191,20 @@ function paintCave({ view: { width: W, height: H, k, x, y }, soil, light }: Ask,
       grass(c, -BACK, 60, triple(edge), 0.4, 3); grass(c, -BACK * 0.55, 13, triple(edge), 0.4, 21);
     }
     drawParts(c, parts, REST, (p, up) => { const q = lightAt(p, up)[l] * 1.1, dim = l ? 0 : 0.24; return [q * hue[0] + dim, q * hue[1] + dim, q * hue[2] + dim]; }, 1, true);
-    return pictureOf(out);
+    const picture = pictureOf(out); tidy(); return picture;
   };
   return [layer("day"), layer("warm"), layer("red")];
 }
 
 /** Where the light of the chamber falls. */
 const boxOf = ({ width, height, k, x, y }: View): Painted["box"] => { const a = Math.max(0, Math.floor(120 * k + x)), b = Math.max(0, Math.floor(178 * k + y)), c = Math.min(width, Math.ceil(1060 * k + x)), d = Math.min(height, Math.ceil((HIGH - 110) * k + y)); return [a, b, c - a, d - b]; };
+/** Pictures no longer used go at once: they are most of the memory of the painting. The window asks for `gc` in `ant_farm/__main__.py`. */
+const tidy = () => (globalThis as { gc?: () => void }).gc?.();
 /** The cave is painted a little larger than the window, for it moves behind the glass. */
 export const PAD = 16;
 export function paint(ask: Ask): Painted {
   const { width, height, k, x, y } = ask.view, behind = { ...ask, view: { width: width + PAD * 2, height: height + PAD * 2, k, x: x + PAD, y: y + PAD } }, box = boxOf(behind.view), front = pictureOf(paintFront(ask));
+  tidy();
   if (!ask.whole) return { front, box, skin: pictureOf(paintSkin(ask.soil, ask.light)) };
   const [back, warm, red] = paintCave(behind, box);
   return { front, box, back, warm, red };
