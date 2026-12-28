@@ -42,6 +42,8 @@ by `test_kit.py` and `test_scene.py`.
   heard with a canvas that draws nothing.
 - `measure_window.py`: the same for the whole app, with 40 invented projects, or as many as it is told, and an invented GitHub. By hand too.
 - `measure_scene.py`: memory and time of the drawing in the real window, hidden. Not one of the checks; run it by hand.
+- `test_look.py`: the page takes its colors, letters, sizes and radii from `ui/src/tokens.css`, and has no word of English. What was
+  outside before it is in its list `KNOWN`, which only shrinks.
 - `test_repository.py`: nothing private in what git could publish, the policy of the page,
   and that these context files name paths that exist.
 - `check.py`: every check in one command, with the limit of what the page loads at start and the names of
