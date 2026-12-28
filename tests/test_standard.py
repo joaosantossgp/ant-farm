@@ -61,7 +61,7 @@ class Example(Demo):
         self.assertEqual((board["error"], short["problem"], [notice["title"] for notice in board["notices"]]), (None, None, []))
         self.assertEqual((board["running"]["issue"], short["driver"], board["queue_end"]["why"]), (9, "running", "nothing can start: 2 issues wait for the owner"))
         asks, green = short["waits"]
-        self.assertEqual((asks["issue"], asks["kind"], asks["question"]["recommended"], asks["conversation"][-1]), (7, "question", "Blue", "7"))
+        self.assertEqual((asks["issue"], asks["kind"], asks["questions"][0]["recommended"], asks["conversation"][-1]), (7, "question", "Blue", "7"))
         self.assertEqual((green["issue"], green["kind"], green["pr"]), (8, "green", 18))
         self.assertEqual([(item["issue"], item["pr"], item["minutes"]) for item in board["delivered"]], [(5, 15, 40)])
         self.assertEqual((short["last"]["title"], short["spent"]["tasks"], board["quota"]["five_hour"]["share"]), ("Sell green doors", 1, 0.1))
