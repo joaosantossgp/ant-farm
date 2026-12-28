@@ -84,13 +84,25 @@ class Stumbles(unittest.TestCase):
         found = self.look(rows(*[{"starts": 2, "missing": ["log", "green_minutes"]}] * 4))  # nobody knows whether it was held
         self.assertEqual((found["findings"], found["looked"]["started_again"]), ([], {"tasks": 6, "missing": 4, "enough": True}))
 
+    def test_three_starts_without_a_whole_log_are_one_too_many(self):
+        for gone in ("log", "part of the log"):
+            found = self.only(*[{"starts": 3, "missing": [gone, "green_minutes"]}] * 2)  # only one can be the merge after the yes
+            self.assertEqual((found["kind"], found["tasks"], found["of"], found["minutes"]), ("started_again", 2, 10, 67))
+        outside = {"starts": 3, "missing": ["log", "green_minutes"], "how": "merged by somebody else"}  # none of them merged it
+        self.assertEqual(self.only(outside, outside)["minutes"], 133)
+
     def test_three_refused_tools_a_task(self):
         found = self.only({"refused": 20}, {"refused": 10, "turns": None})
         self.assertIn("not known", found.pop("tool"))
-        self.assertEqual(found, {"kind": "refused", "figure": 3, "tasks": 2, "of": 10, "minutes": 40, "minutes_from": 1, "where": [1, 2]})
+        self.assertEqual(found, {"kind": "refused", "figure": 3, "tasks": 2, "of": 10, "minutes": 40, "minutes_from": 1, "where": [1, 2],
+                                 "tool_calls": None, "tool_from": 0})
         self.none({"refused": 29})
         self.assertIsNone(self.only({"refused": 30, "turns": None})["minutes"])
         self.assertEqual(self.only({"refused": 30})["minutes"], 40)  # in 20 turns: never more than all the time of the AI
+
+    def test_the_tool_that_is_refused_most_is_named(self):
+        found = self.only({"refused": 12, "refused_by_tool": {"Bash": 5, "Read": 7}}, {"refused": 8, "refused_by_tool": {"Bash": 8}}, {"refused": 10})
+        self.assertEqual((found["tool"], found["tool_calls"], found["tool_from"], found["tasks"]), ("Bash", 13, 2, 3))
 
     def test_an_hour_between_green_and_merged(self):
         self.assertEqual(self.only({"green_minutes": 500, "missing": []}, {"green_minutes": 100, "missing": []}),
