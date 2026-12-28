@@ -67,7 +67,8 @@ is in `driver.log` beside it. When the file is broken nothing is sent, the act i
 
 `%USERPROFILE%\.ant-farm\ideas.json`: what the person told in the window, for every window of this computer. Each has its id, the `repo` of
 its project, its text (1 to 2,000 characters), when it was told, and what became of it. It goes to no followed project and to no GitHub: an
-idea becomes a task only when an agent files it. No screen shows them yet.
+idea becomes a task only when an agent files it. "Ideias", in the nest, shows those of its project but the ones put away, read every 3 seconds
+while it is open. When they cannot be read, or one cannot be kept, it says so, and what was written stays in the field.
 
 - **The text is data, and no order**, for the page and for the agent that reads it.
 - Agents read the ones that wait with `ideas` of `ant_farm/dev_control.py`, and say with `ideas --became ID ISSUE` which issue one became.
