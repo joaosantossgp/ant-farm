@@ -24,7 +24,11 @@ export const WORKS: Record<Work, { ant: string; does: string; icon: "flask" | "w
 
 /** `issue` 0: the driver is still picking one. */
 export const titleOf = (task: { issue: number; title: string | null }) => task.title ?? (task.issue ? `Tarefa ${task.issue}` : "Escolhendo uma tarefa");
-export const aiOf = (ai: string | null) => ai ?? "IA não informada";
+/** "Opus 5.6" for `claude-opus-5-6`, with or without the date that some ids end in. An id of another form stays as it came. */
+export function aiOf(ai: string | null): string {
+  const [, family, major, minor] = ai?.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/) ?? [];
+  return family ? `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}` : ai ?? "IA não informada";
+}
 export const minutesOf = (minutes: number | null) => (minutes === null ? "tempo não lido" : minutes < 1 ? "agora" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)} h ${String(Math.round(minutes) % 60).padStart(2, "0")}`);
 
 export function waitOf(wait: Land["waits"][number]): string {
@@ -97,9 +101,22 @@ export function leadOf(markdown: string): string {
   return found.join(" ") || first;
 }
 
+const EFFORTS = new Map([["low", "baixo"], ["medium", "médio"], ["high", "alto"], ["xhigh", "muito alto"], ["max", "máximo"]]);
+/** `run_view` in ant_farm/records.py writes this line, and counts as a repair every kind but these two. */
+function sessionOf(_: string, number: string, kind: string, facts: string): string {
+  const said = facts.replace(/\b1 turns/, "1 rodada").replace("turns", "rodadas").replace(/(\w+) effort/, (_, effort) => `esforço ${EFFORTS.get(effort) ?? effort}`);
+  return `A tentativa ${number} do agente${kind === "first" ? "" : kind === "continue" ? ", que continuou a anterior," : ", para corrigir,"} terminou${said && `: ${said}`}`;
+}
+
 /** What Python writes in English about a task that cannot start or that stopped, and about what it could not read, in
- * ant_farm/board.py and ant_farm/land.py. */
-const REASONS: [RegExp, string][] = [
+ * ant_farm/board.py and ant_farm/land.py, and what the driver itself writes in the log of a run. */
+const REASONS: [RegExp, string | ((...found: string[]) => string)][] = [
+  [/^Session (\d+) ended \((.+?)\): (.*)$/, sessionOf],
+  [/^green: PR #(\d+) is ready and waits for the owner$/, "A entrega $1 está pronta e espera você"],
+  [/^green: PR #(\d+) is ready and waits for the owner: (.+)$/s, (_, pr, why) => `A entrega ${pr} está pronta e espera você. ${stopsOf(why, true)}`],
+  [/^stopped at stage (\d+): (.+)$/s, (_, stage, why) => `Parou na etapa ${stage}${stopOf(why) ? `. ${stopOf(why)}` : `: ${why}`}`],
+  [/^refused: (\d+)% of the 5-hour Claude quota is used.*$/, "Não começou: $1% do limite de 5 horas já foi usado"],
+  [/^refused: (\d+)% of the 7-day Claude quota is used.*$/, "Não começou: $1% do limite da semana já foi usado"],
   [/^waits for you$/, "Espera você"],
   [/^blocked by #(\d+)$/, "Espera a tarefa $1"],
   [/^blocked by (#.+)$/, "Espera as tarefas $1"],
@@ -130,7 +147,7 @@ const REASONS: [RegExp, string][] = [
 /** What cannot be taken apart stays as it came. */
 export function whyOf(why: string): string {
   const [form, words] = REASONS.find(([form]) => form.test(why)) ?? [/^$/, ""];
-  return why.replace(form, words);
+  return why.replace(form, words as string); // or the function: the types want one of the two
 }
 
 /** Why a run stopped or was held, in one short sentence, by how the words of the driver begin. The words themselves are of the agent or
