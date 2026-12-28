@@ -241,6 +241,9 @@ class Demo(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        patch = mock.patch.dict(os.environ, {"ANT_FARM_SHARED": str(self.root / "shared")})
+        patch.start()
+        self.addCleanup(patch.stop)
         self.records = self.root / "logs"
         (self.records / "runs").mkdir(parents=True)
         self.project = Project({"name": "Demo", "repo": "demo/demo", "root": str(self.root), "records": "logs",

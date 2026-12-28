@@ -167,9 +167,14 @@ export type Land = {
    * all of it, and never more than all used by the last reading. It is null when the window turned after that reading,
    * or was renewed inside the 7 days. `tasks`: how many tasks say their cost. */
   spent: { week: number | null; week_share: number | null; tasks: number };
+  /** What a past task of this project took, and never a promise about the next. `week_share`: of the plan limit of 7 days, 1 being all
+   * of it. null: under 5 tasks, or not measured. */
+  usual: { minutes: Usual | null; week_share: Usual | null };
   /** `why`: what `gh` said when it failed, as it came. */
   github: { at: string | null; failed: string | null; why: string | null; reading: boolean };
 };
+/** The 25th and the 75th percentile, and how many past tasks they rest on. */
+export type Usual = { low: number; high: number; tasks: number };
 /** How many more tasks fit in what is left, if they are dear and if they are cheap. null: not enough is known, or the
  * reading is older than its window (`over`). `tasks`: how many past ones it rests on. `resets`: when the window renews, which
  * only the AI itself says; null: it did not say it of this window. */

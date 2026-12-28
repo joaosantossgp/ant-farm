@@ -8,12 +8,13 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import datetime, timedelta
 
-from ant_farm import records
+from ant_farm import records, shared
 from ant_farm.records import DAYS
 from ant_farm.board import Project, _running, _split, _titles, _waits
 
 LOGS_EVERY_S = 30
 WORKS = {"carrier", "gardener", "soldier", "scout"}
+_kept = records.Files()  # one table for all the projects
 
 
 def every(projects: list[Project], now: datetime, said: dict | None = None) -> dict:
@@ -33,7 +34,26 @@ def every(projects: list[Project], now: datetime, said: dict | None = None) -> d
         with suppress(Exception):  # the project says so itself
             one["limited"] = _limited(records.caps(project._logs(LOGS_EVERY_S, records.log_caps)), left)
         one["spent"]["week_share"] = _within(one["spent"]["week_share"], left["seven_day"])
+        one["usual"] = _usual(project, rates["seven_day"])
     return {"projects": found, "limit": left}
+
+
+def _minutes(text: str) -> dict[str, dict]:
+    from ant_farm import measures  # its memory is paid only where there are kept rows
+    return measures.usual_minutes(text)
+
+
+def _usual(project: Project, rate: float | None) -> dict:
+    """What a past task of the project took: the 25th and the 75th percentile, and how many tasks each rests on."""
+    found = {"minutes": None, "week_share": None}
+    with suppress(Exception):  # no kept rows, or too few of this project
+        minutes = _kept.get(shared() / "measures.jsonl", _minutes)[project.config["repo"]]
+        found["minutes"] = {"low": minutes["p25"], "high": minutes["p75"], "tasks": minutes["tasks"]}
+    with suppress(Exception):  # the project says itself that its ledger was not read
+        if rate is not None and (usual := records.usual_cost(project._ledger()[0])):
+            cheap, dear, tasks = usual
+            found["week_share"] = {"low": rate * cheap, "high": rate * dear, "tasks": tasks}
+    return found
 
 
 def _limited(caps: dict[str, float], left: dict) -> dict | None:
@@ -56,7 +76,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
         "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "limited": None, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
         "queued": None, "next": None, "last": None, "week": [None] * DAYS,
-        "spent": {"week": None, "week_share": None, "tasks": 0}, "github": project.github_look()}
+        "spent": {"week": None, "week_share": None, "tasks": 0}, "usual": {"minutes": None, "week_share": None}, "github": project.github_look()}
     try:
         return unknown | _read(project, now, rates)
     except Exception as exc:

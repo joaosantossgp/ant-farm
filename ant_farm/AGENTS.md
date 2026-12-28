@@ -25,7 +25,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
-- **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window does not load it.
+- **What each finished task took:** `measures.py`, a command of its own that keeps one row for each. The window only reads the kept rows,
+  in `land.py`, for what a task usually takes.
 - **Where each open issue stands, and why:** `triage.py`, a command of its own that only reads. The window does not load it.
 - **Replay:** `replay.py` writes a past log little by little in a temporary folder and
   lends its clock. The rest of the code reads it as a live run.
@@ -74,7 +75,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   pull request from a fork never counts.
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
-  imported only by `Api.replay_start`, `standard.py` by its command, and `dev.py` by the `dev_*` methods and by `listen` at
+  imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command.
 - **A broken file of ours:** it is reported and left as it is. Never write over it.
 - **The page's types:** nothing compares a field here with `ui/src/lib/bridge.ts`.
