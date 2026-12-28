@@ -44,7 +44,10 @@ class Api:
         self._usage = Usage()
         self._asks = False  # whether the window asks by itself how much of the plan is used. The tests never do
         try:
-            projects = json.loads(config.read_text(encoding="utf-8"))["projects"]
+            found = json.loads(config.read_text(encoding="utf-8"))
+            projects = found["projects"]
+            if any(type(most := one.get("at_once", 1)) is not int or most < 1 for one in (found, *projects)):
+                raise ValueError("at_once must be a whole number, 1 or more")
             for project in projects:
                 if missing := (KEYS | (DRIVER_KEYS if DRIVER_KEYS & project.keys() else set())) - project.keys():
                     raise ValueError(f"a project has no {', '.join(sorted(missing))}")
@@ -54,7 +57,7 @@ class Api:
                     raise ValueError(f"works has the stage {', '.join(other)}, and a stage is a number")
                 if why := _wrong_driver(project) or wrong(project):
                     raise ValueError(why)
-            self._projects = [Project(project) for project in projects]
+            self._projects = [Project(project, found.get("at_once", 1)) for project in projects]
         except FileNotFoundError:
             self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
