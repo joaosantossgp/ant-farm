@@ -1,6 +1,6 @@
 /** A: depth that is painted. The cave, its light and the soil at the glass are pictures made once; only the ants are drawn, with a pen. */
 import { drawLeaf } from "../scene/garden.ts";
-import { sheet } from "../scene/math.ts";
+import { sheet, type Pen } from "../scene/math.ts";
 import { glow, shine } from "../scene/nestGround.ts";
 import { INSIDE } from "../scene/soils.ts";
 import { build, Parts } from "./body.ts";
@@ -20,7 +20,7 @@ export class PaintedStage implements Stage {
   #parts = new Parts();
   #shade: OffscreenCanvas; #lamps = { hot: glow(INSIDE.hot), need: glow(INSIDE.need) };
   #edge = new Path2D();
-  #over = new OffscreenCanvas(1, 1); #under = new OffscreenCanvas(1, 1); #behind = ""; #glass = ""; #still = ""; #were = new Uint8Array(0);
+  #ground = document.createElement("canvas"); #over = new OffscreenCanvas(1, 1); #under = new OffscreenCanvas(1, 1); #behind = ""; #glass = ""; #still = ""; #were = new Uint8Array(0);
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas; this.#c = canvas.getContext("2d", { alpha: false })!;
     EDGE.forEach(([x, y], i) => (i ? this.#edge.lineTo(x, y) : this.#edge.moveTo(x, y)));
@@ -30,17 +30,20 @@ export class PaintedStage implements Stage {
   }
   show(view: View, painted: Painted, pale: boolean): void {
     this.stop(); this.#glass = this.#still = this.#behind = ""; this.#view = view; this.#made = painted; this.#colors = colorsOf(pale);
-    this.canvas.width = this.#under.width = view.width; this.canvas.height = this.#under.height = view.height;
+    // no ant comes below the chamber: what is there lies on a canvas of its own, and the window does not put it together again at every frame
+    const low = Math.min(view.height, Math.ceil(500 * view.k + view.y));
+    this.canvas.width = this.#under.width = this.#ground.width = view.width; this.canvas.height = this.#under.height = low; this.#ground.height = view.height;
+    this.canvas.style.height = `${(low / view.height) * 100}%`; this.#ground.dataset.ready = ""; this.canvas.before(this.#ground);
   }
-  stop(): void { for (const picture of [this.#made?.front, this.#made?.back, this.#made?.warm, this.#made?.red]) picture?.close(); this.#made = null; this.#over.width = this.#over.height = this.#under.width = this.#under.height = 0; }
+  stop(): void { for (const picture of [this.#made?.front, this.#made?.back, this.#made?.warm, this.#made?.red]) picture?.close(); this.#made = null; this.#over.width = this.#over.height = this.#under.width = this.#under.height = this.#ground.width = this.#ground.height = 0; }
 
   frame(swarm: Swarm, { lean, lamp, need, edge, light: pale }: Mood): void {
     const c = this.#c, made = this.#made, view = this.#view;
     if (!made || !view) return;
-    const { k, x, y, width: W, height: H } = view, [bx, by] = made.box, { day, warm, red } = this.#colors, px = 1.05 / Math.min(1.4, k), { left, falls, pile: heaped, laid } = swarm.things, step = (v: number) => Math.round(v * 50) / 50;
+    const { k, x, y, width: W } = view, H = this.canvas.height, [bx, by] = made.box, { day, warm, red } = this.#colors, px = 1.05 / Math.min(1.4, k), { left, falls, pile: heaped, laid } = swarm.things, step = (v: number) => Math.round(v * 50) / 50;
     // all that lies behind the glass moves together, so that no foot slides on the floor, and never more than the rim hides
     const dx = Math.round(lean.x * 0.5 * k), dy = Math.round((lean.y + 14) * 0.25 * k), px0 = dx - PAD, py0 = dy - PAD, lights = [step(lamp * (1 - need)), step(lamp * need)], glass = [step(edge), need > 0.5].join();
-    if (glass !== this.#glass) { this.#glass = glass; this.#front(step(edge), need > 0.5, pale); }
+    if (glass !== this.#glass) { this.#glass = glass; for (const to of [this.#over, this.#ground]) this.#front(to, step(edge), need > 0.5, pale); }
 
     // only where an ant is, or was, is anything drawn again
     const still = [dx, dy, lights, glass, left, falls, heaped, laid.length].join(), columns = Math.ceil(W / TILE), rows = Math.ceil(H / TILE), now = new Uint8Array(columns * rows);
@@ -86,9 +89,9 @@ export class PaintedStage implements Stage {
     for (const [X, Y, w, h] of runs) c.drawImage(this.#over, X, Y, w, h, X, Y, w, h);
   }
   /** The glass: the soil, and the light and the line of the chamber on it. */
-  #front(edge: number, calls: boolean, pale: boolean): void {
-    const { width, height, k, x, y } = this.#view!, over = this.#over, c = over.getContext("2d")!;
-    over.width = width; over.height = height;
+  #front(to: OffscreenCanvas | HTMLCanvasElement, edge: number, calls: boolean, pale: boolean): void {
+    const { width, k, x, y } = this.#view!, c = to.getContext("2d") as Pen;
+    to.width = width; to.height = to === this.#over ? this.canvas.height : this.#view!.height;
     c.drawImage(this.#made!.front, 0, 0);
     if (!edge) return;
     c.setTransform(k, 0, 0, k, x, y); c.lineCap = c.lineJoin = "round";

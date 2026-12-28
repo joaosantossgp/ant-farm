@@ -74,6 +74,9 @@ Not in the app. `python tests/look_at_depth.py` shows one chamber as today, with
   who meet stop and touch feelers. The smallest live on the garden, and few carry the waste out. They stop, hesitate and clean themselves.
 - **The task still comes first:** the edge of the chamber, its light, the name and the sign over the pile are brighter than any ant.
 - **With little movement** all of it stands still.
+- **What 3D costs, measured on 2026-12-28 in a window of 1366 by 768.** The app opens without the graphics card, to save memory. Like that
+  3D is drawn by the processor: 12 to 15 frames a second and six or seven cores. With the card it is smooth, but the window alone goes from
+  270 to 460 MB, over the limit of the app before anything is drawn. Painted depth takes 270 to 300 MB, 60 frames a second with 8 ants and 36 to 56 with 30.
 
 ## Everywhere
 
