@@ -19,8 +19,10 @@ const work: { [K in keyof Jobs]: (ask: Jobs[K][0]) => Jobs[K][1] } = {
   },
 };
 
-const port = self as unknown as { onmessage: (e: MessageEvent<[keyof Jobs, never]>) => void; postMessage(message: unknown, move: Transferable[]): void };
+/** `gc` is there because `BROWSER` in ant_farm/__main__.py asks for it. The answer goes first. */
+const port = self as unknown as { onmessage: (e: MessageEvent<[keyof Jobs, never]>) => void; postMessage(message: unknown, move: Transferable[]): void; gc?: () => void };
 port.onmessage = ({ data: [kind, ask] }) => {
   const done = work[kind](ask);
   port.postMessage(done, done instanceof ImageBitmap ? [done] : "picture" in done ? [done.picture] : []);
+  port.gc?.();
 };
