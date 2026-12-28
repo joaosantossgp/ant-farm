@@ -90,6 +90,9 @@ for a program, and changes nothing. The fields: the top of `ant_farm/failures.py
   looked at and let go. Of a text that was expected or came, only how long it was.
 - Noted while a window is open: what reaches the page as an error of Python, what ends a thread or is hidden by an `except` for any error, what is
   printed as a failure, and in the page an error that nobody caught, a refused promise, a part that broke and the worker of the drawing. A test and a command keep nothing.
+- **Noted too: two readings of the app that deny each other**, once, when that lasts for some minutes. The limit is said to be over and there is room;
+  nothing can start and a task is free; a run is shown and its program is gone; a merged task waits for the person; the numbers of "Gestão" do not add
+  up. The list, with the time of each, is `CHECKS` in `ant_farm/doubts.py`. Only what the page asked for anyway is compared, and a reading that is missing or old counts for nothing.
 - **Not noted, because no defect of ours is behind it:** no network, a slow one, the hourly limit of GitHub, GitHub itself failing (`HTTP 5xx`), a file
   that another program has open. The list, with each reason, is `EXPECTED` in the same file. Nor is a refusal that the code raises on purpose, with
   a sentence for the person, as an idea that is too long or a project that was never fetched: its type is `Foreseen`, whatever its words.

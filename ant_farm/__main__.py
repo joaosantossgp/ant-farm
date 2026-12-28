@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from ant_farm import acts, failures, github, ideas, land, reports, settings, shared
 from ant_farm.board import Project
+from ant_farm.doubts import Doubts
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
 
@@ -59,6 +60,7 @@ class Api:
             self._problem = f"There is no {config.name}. Copy config.example.json to it and fill it in: {config}"
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             self._problem = f"{config} cannot be read: {exc!r}"
+        self._doubts = Doubts(self._projects)
 
     def read(self, asked: dict) -> dict:
         """The board of `project`, with the steps of the issue `opened`. Only {"stamp"} when it is what `stamp` had."""
@@ -73,6 +75,8 @@ class Api:
         board = project.board(asked.get("opened"), replay) | {
             "projects": [each.config["name"] for each in self._projects], "repo": project.config["repo"],
             "replay": replay and {"issue": replay.issue, "speed": replay.speed, "done": replay.done}}
+        if not replay and not board["error"]:
+            self._doubts.look("board", board | {"index": index})
         return _stamped(board, asked)
 
     def land(self, asked: dict) -> dict:
@@ -84,6 +88,7 @@ class Api:
         for project in self._projects:
             project.look_at_github()
         found = land.every(self._projects, datetime.now().astimezone(), self._usage.last)
+        self._doubts.look("land", found)
         if self._asks and not self._replay:
             self._usage.look(found["limit"])  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
         return _stamped({"error": None} | found | {"usage": self._usage.state()}, asked)
@@ -113,7 +118,9 @@ class Api:
         from ant_farm import measures  # its memory is paid only by who opens the panel, or has kept rows
 
         projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
-        return measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        found = measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        self._doubts.look("management", found)
+        return found
 
     def refresh_limit(self, _: dict) -> None:
         """Ask the AI again how much of the plan is used."""
@@ -134,7 +141,9 @@ class Api:
 
     def acts(self, _: dict) -> list[dict]:
         """The acts on their way, ended in the last day or still to be said. Raises when their file is broken."""
-        return acts.every(self._projects)
+        found = acts.every(self._projects)
+        self._doubts.look("acts", found)
+        return found
 
     def saw_act(self, asked: dict) -> None:
         """The person saw that the start `id` was refused. Raises when that could not be kept."""

@@ -37,6 +37,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What failed in the app itself:** `failures.py` keeps it, only while a window is open, and as a command lists it. An `except` that hides what
   nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason, and a refusal with a sentence for the person
   is raised as `failures.Foreseen`. **Never give it a text that was read.**
+- **When two readings of the app deny each other:** `doubts.py`, a list of checks over what `Api` has just read. **A new rule that decides something brings its check here, or says why it needs none.**
 - **What the person used, and where the window let them down:** `habits.py` counts it, and as a command prints it. Only a name of `NOTES` can be
   noted: a new panel, method of the page or code of a refusal goes in its list. Nothing calls it yet.
 - **A file of ours:** `kept.py` reads and writes it: whole or not at all, one writer at a time. Use it for a new one.
@@ -91,5 +92,5 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## Check
 
 `tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
-`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_failures.py`, `tests/test_doubts.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.
