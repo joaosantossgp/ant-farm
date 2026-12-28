@@ -5,7 +5,7 @@ import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
 import { changeOf, isOpen, oneClick } from "@/lib/acts";
-import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Question, type Running, type TaskText } from "@/lib/bridge";
+import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type ResearchQuestion, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
 import { move, pick, placeOf, saidOf } from "@/lib/interview";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
@@ -60,7 +60,7 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
 }
 
 /** The options of a question. `onPick` hears each click, also on the one that is picked. `whole`, `tight` and `held`: as in `Asked`. */
-export function Options({ question, picked, whole, tight = 0, held, onPick }: { question: Question; picked: string | null; whole: boolean; tight?: number; held?: boolean; onPick: (name: string) => void }) {
+export function Options({ question, picked, whole, tight = 0, held, onPick }: { question: ResearchQuestion; picked: string | null; whole: boolean; tight?: number; held?: boolean; onPick: (name: string) => void }) {
   return (
     <ul aria-label="Opções" className="grid gap-[0.5rem]">
       {question.options.map(({ name, meaning }) => (

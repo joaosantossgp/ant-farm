@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, failures, github, ideas, land, reports, settings, shared
+from ant_farm import acts, failures, github, ideas, land, records, reports, settings, shared
 from ant_farm.board import Project
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
@@ -101,6 +101,11 @@ class Api:
     def task_text(self, asked: dict) -> dict:
         """What the task `issue` says and its last comments, read from GitHub now. Raises when it does not answer."""
         return github.text(self._projects[asked.get("project") or 0].config, asked["issue"])
+
+    def request_picture(self, asked: dict) -> dict:
+        """A picture of what the task `issue` asks, as `data:`. None: it cannot be shown."""
+        folder = self._projects[asked["project"]].folder
+        return {"picture": folder and records.picture(folder, asked["issue"], asked["name"])}
 
     def researches(self, asked: dict) -> dict:
         """The researches of `project`, as `every` in ant_farm/reports.py says them. The page asks when the person opens them."""

@@ -384,7 +384,8 @@ class Folder(Demo):
         kept, bad = records.kept_runs(self.records, records.Files(), [])
         found = {run["issue"]: run["question"] for run in kept}
         self.assertEqual((bad, len(kept)), ([], 13))
-        self.assertEqual(found.pop(1), {key: good[key] for key in ("text", "options", "recommended", "why")})
+        self.assertEqual({key: found[1][key] for key in ("text", "recommended", "why")}, {key: good[key] for key in ("text", "recommended", "why")})
+        self.assertEqual(found.pop(1)["options"], [option | {"picture": None} for option in good["options"]])
         self.assertEqual((found[2]["recommended"], found.pop(2)["why"]), (None, None))
         self.assertEqual(set(found.values()), {None})
 

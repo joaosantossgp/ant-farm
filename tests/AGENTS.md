@@ -5,6 +5,7 @@ by `test_kit.py` and `test_scene.py`.
 
 - `test_records.py`: reading, estimate, limit, what waits and what is next, and the lock
   of the window on its page. Fixtures are written in the test and every value is invented.
+- `test_asking.py`: each rule of what a request to the person must say, and its command.
 - `test_land.py`: projects without a driver, every project at once, and that the invented example of
   the page has the same shape as the real answer. `Demo` in `test_records.py` gives it a project folder.
 - `test_parts.py`: the parts of a project, what was delivered in each and the part of a task, and that the invented example of the page has the
