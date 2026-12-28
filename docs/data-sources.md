@@ -391,4 +391,25 @@ reading stays. That reading is kept in `%USERPROFILE%\.ant-farm`: shares, renewa
 | When each renews | Only this reading has it: "renovação não lida" without it |
 | What each project used | The estimate above. The rest of the week is "Fora destes projetos", or only "O resto" while the share of a project is not known |
 
-An AI shows when its program is on this computer, or when some run wrote its limit.
+Claude shows when its program is on this computer, or when some run wrote its limit. Google shows only when its program is.
+
+### The plan of Google
+
+`agy usage --json`, Google's own program, asked as above, with these differences:
+
+- **Never by itself twice in 10 minutes**, also when a window opens, and no driver says it: no run writes how much of this plan it used.
+- **Three times in a row**, up to 20 seconds each, because its service answers from copies of different age. Of each window the answer with the least left counts;
+  one of before a renewal that has passed, only when there is no other. In one window the program of Claude waits meanwhile, and this one for it. Two open windows can have one of each open.
+- **Two accounts, each with 5 hours and a week:** Gemini (`gemini-5h`, `gemini-weekly`) and the other models of the plan (`3p-5h`, `3p-weekly`). The share used is 1 minus
+  `remaining_fraction`. The header shows the account that is nearer its end, as "Google, outros" when that is the second.
+- **Kept in a file of its own, in the same folder:** shares, renewals and times. The rest of the answer, and what the program says when it fails, may name the account: neither
+  is kept or shown.
+
+**How the program lays out its answer was not seen when this was written**, only the names above. So a window is found by its name wherever it is, and its renewal in a field with
+`reset` in its name, when that is a date with hour and zone. How long it takes and its memory were not measured either, so nobody
+knows yet whether it keeps to the 5 seconds of hard rule 5: the three answers together may take up to a minute, also while a driver works.
+
+| On screen | When it is not known |
+|---|---|
+| Share of a window, and when it renews | "não lido" for a window that is missing or has a figure outside 0 to 1; "renovação não lida". When all three answers fail, the last reading stays with its age, and the sheet says "O Google não respondeu" |
+| How many tasks fit, and who used the week | Never known yet, and the sheet says so |

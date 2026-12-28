@@ -240,6 +240,9 @@ a hidden window does not say that it was minimized.
   there is plenty of memory. It was taken as a yes, told to them as such, and written in hard rule 5.
 - **While a driver writes how much is used, that program is not opened** (2026-12-28, #147): the memory is needed then, to start tasks.
   The price: a run does not say when the limit renews, so after a renewal that hour can be missing for a while. "Ler agora" brings it.
+- **The plan of Google beside it** (2026-12-28, #239), asked by the owner: Google already writes tasks. It has two accounts and the header one line for each AI, so
+  the line is of the account nearer its end. It is one more program, open three times in a row every 10 minutes; its memory and time were not
+  measured, so one window never opens it beside the one of Claude (two windows can). Whether it keeps to the 5 seconds of hard rule 5 is still to be measured.
 - **"Fora destes projetos", and not "by you":** the app cannot know who used the rest of the limit.
 - **A project where no agent works alone says nothing about the limit.** It is not a missing figure: there is none.
 - **Inside a nest too**, in the header. In a narrow window only the number stays, with a clock when it is old.

@@ -43,8 +43,9 @@ LAND = {
     "usual": {"minutes": USUAL, "week_share": USUAL},
     "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
 FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT, "resets": MAYBE_TEXT}, None)
-ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT},
-          "usage": {"can": bool, "reading": bool, "failed": MAYBE_TEXT}}
+LIMIT, USAGE = {"five_hour": FIT, "seven_day": FIT}, {"can": bool, "reading": bool, "failed": MAYBE_TEXT}
+ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": LIMIT, "usage": USAGE,
+          "google": {"gemini": LIMIT, "others": LIMIT, "usage": USAGE}}
 
 
 def misfits(value, shape, where: str = "answer") -> list[str]:

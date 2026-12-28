@@ -1,7 +1,7 @@
 /** Takes pictures of the built page in the Edge that Windows has, with no window: node tests/pictures.mjs
  *
  * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures; and each of the STATES of tests/stand_in.mjs, in both
- * modes and the smallest size: one that does not show its words fails it. When time runs out, light ones are left out, and after a fault the dark ones too, and it says which. Python is a stand-in
+ * modes and the smallest size, or in both when it says so: one that does not show its words fails it. When time runs out, light ones are left out, and after a fault the dark ones too, and it says which. Python is a stand-in
  * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Beside
  * each picture, a file of the same name has what tests/eye.mjs found in that view, which fails nothing. Build the page before.
  * GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
@@ -162,7 +162,7 @@ const edge = await openEdge(folder);
 try {
   await tryTheNet(edge);
   const address = `http://127.0.0.1:${server.httpServer.address().port}/`, left = [];
-  for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.map((state) => [SIZES[0], state])]) { // every dark one before the first light one
+  for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.flatMap((state) => (state.everySize ? SIZES : SIZES.slice(0, 1)).map((size) => [size, state]))]) { // every dark one before the first light one
     if (performance.now() > LATE_MS && (mode === "light" || edge.faults.length)) left.push(`${mode} ${state?.name ?? size.join("x")}`);
     else await photograph(edge, address, mode, size, state);
   }

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from ant_farm import failures, records, shared
 from ant_farm.records import DAYS
 from ant_farm.board import ONE_UNREAD, Project, _active, _closed, _died, _one_unread, _split, _state, _titles, _waits
+from ant_farm.usage import GOOGLE
 
 LOGS_EVERY_S = 30
 WORKS = {"carrier", "gardener", "soldier", "scout"}
@@ -214,3 +215,12 @@ def limit(all_rows: list[dict], all_logs: list[list[tuple[datetime, dict]]], now
             reading |= {"resets": resets, "tasks": tasks,
                         "fits": None if reading["over"] else records.fits(all_rows, window, 1 - reading["share"])}
     return found
+
+
+def google(said: dict | None, now: datetime) -> dict:
+    """The `limit` of each account of the Google plan. `said`: as `Google.last` in usage.py has it. How many tasks fit is not known: no run says yet
+    how much of this plan it used."""
+    def account(buckets: dict[str, str]) -> dict:
+        return limit([], [], now, said and said | {"windows": {window: said["windows"][name] for window, name in buckets.items() if name in said["windows"]}})
+
+    return {name: account(buckets) for name, buckets in GOOGLE.items()}

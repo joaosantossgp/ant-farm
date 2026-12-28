@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from ant_farm import acts, failures, github, ideas, land, records, reports, settings, shared
 from ant_farm.board import Project
 from ant_farm.parts import wrong
-from ant_farm.usage import Usage
+from ant_farm.usage import Google, Usage
 
 HOME = Path(__file__).resolve().parents[1]
 PAGE = HOME / "ui/dist/index.html"
@@ -41,7 +41,7 @@ class Api:
         self._problem = None
         self._replay = None
         self._replayed = 0  # the project of the replay
-        self._usage = Usage()
+        self._usage, self._google = Usage(), Google()
         self._asks = False  # whether the window asks by itself how much of the plan is used. The tests never do
         try:
             found = json.loads(config.read_text(encoding="utf-8"))
@@ -80,15 +80,18 @@ class Api:
 
     def land(self, asked: dict) -> dict:
         """Every project in a short form, and what still fits in the plan limit. Only {"stamp"} when it is what `stamp` had."""
+        now = datetime.now().astimezone()
         if self._problem or not self._projects:
             return {"stamp": "", "error": self._problem or "The config names no project.", "projects": [],
-                    "limit": {"five_hour": None, "seven_day": None}, "usage": self._usage.state()}
+                    "limit": {"five_hour": None, "seven_day": None}, "usage": self._usage.state(), "google": land.google(None, now) | {"usage": self._google.state()}}
         self._put_in_order()
         for project in self._projects:
             project.look_at_github()
-        found = land.every(self._projects, datetime.now().astimezone(), self._usage.last)
-        if self._asks and not self._replay:
-            self._usage.look(found["limit"])  # the page asks for the land only while it is seen, so a minimized window asks the AI for nothing
+        found = land.every(self._projects, now, self._usage.last) | {"google": land.google(self._google.last, now)}
+        if self._asks and not self._replay:  # the page asks for the land only while it is seen, so a minimized window asks no AI for anything
+            self._usage.look(found["limit"])
+            self._google.look()
+        found["google"] |= {"usage": self._google.state()}
         return _stamped({"error": None} | found | {"usage": self._usage.state()}, asked)
 
     def tasks(self, asked: dict) -> dict:
@@ -123,9 +126,9 @@ class Api:
         projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
         return measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
 
-    def refresh_limit(self, _: dict) -> None:
-        """Ask the AI again how much of the plan is used."""
-        self._usage.ask()
+    def refresh_limit(self, asked: dict) -> None:
+        """Ask `ai`, "claude" or "google", again how much of its plan is used."""
+        {"claude": self._usage, "google": self._google}[asked["ai"]].ask()
 
     def _put_in_order(self) -> None:
         order = settings.order(self._config)  # read each time: another window may have changed it

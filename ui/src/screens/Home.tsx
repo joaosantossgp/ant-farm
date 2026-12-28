@@ -269,7 +269,7 @@ export function Home() {
   const bodies = (view: View, at: number): ReactNode => {
     if (view.name === "more") return <More inside={here?.land ?? null} onOpen={(name) => sheets.into({ name })} />;
     if (view.name === "list") return <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} />;
-    if (view.name === "limit") return <LimitPanel plans={plans} projects={projects} inside={here?.land ?? null} now={now} onAsk={() => void callBridge("refresh_limit", {}).then(again, () => {})} />;
+    if (view.name === "limit") return <LimitPanel plans={plans} projects={projects} inside={here?.land ?? null} now={now} onAsk={(ai) => void callBridge("refresh_limit", { ai }).then(again, () => {})} />;
     if (view.name === "who") return <WhoIsWho draw={drawFigure(look.mode)} still={look.motion === "little"} />;
     if (view.name === "settings") return (
       <Settings look={look} onChange={change} problem={problem}>

@@ -171,7 +171,7 @@ def main() -> None:
         webview.create_window, github.fetch, github.opened, github.finished, app.shared = hidden, fetch, tasks, lambda _: [], lambda: Path(folder) / "shared"
         parts.Parts.answer = chambers
         os.environ["ANT_FARM_SHARED"] = str(Path(folder) / "shared")  # else its line of acts would be the real one
-        app.Usage.look = lambda self, limit: None  # the AI is real
+        app.Usage.look = lambda self, limit=None: None  # the AIs are real, and `Google` takes this from `Usage`
         threading.Thread(target=watch_memory, daemon=True).start()
         sys.argv = ["ant_farm", "--config", str(config)]
         app.main()
