@@ -8,6 +8,9 @@ out. Nothing here calls Python, uses React or knows a real project.
 - The land: `land.ts`, with `camera.ts`, `crowd.ts` (trails and ants), `landWords.ts` (names, lines, boxes of
   the cards) and `arrows.ts` (who needs the person and is out of sight).
 - The nest: `nest.ts`, with `nestTags.ts` (places of the tags). The way in and out: `cut.ts`.
+- For the owner to choose (#68), the land in four ways, by `look.land`: `earth.ts` (the earth of the nest from above, and with
+  `look.lights` its light, shadows and grain), `mouths.ts` (what moves there) and `hills.ts` (the land from the side). Without
+  `look.land` it is today's. Those not chosen go away, with both settings.
 - The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts`, `nestGround.ts`
   and `contours.ts`.
@@ -52,6 +55,6 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 ## Check
 
 `node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the ground and the helper. To look: `npm --prefix ui run dev`, then `/scene.html`, with
-`?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
+`?projects=40&tasks=6&mode=light&motion=little&letter=16&spacing=normal&land=hills&lights=relief,cast`; `demo` in its console holds the scene.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.

@@ -137,3 +137,24 @@ test("helper: a land that cannot be raised is tried twice and said once", () => 
   ask("nest", "nest"); last().answer();
   assert.deepEqual(said, ["raise failed", "nest done"]);
 });
+
+const { crest, placeHills, riseOf, roadOf, rowsFor } = await import("../ui/src/scene/hills.ts");
+for (const count of [1, 3, 7, 40, 90])
+  test(`hills: ${count} projects: each has room for its nest, stands on its hill, and who has a star is nearest`, () => {
+    const plots = Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: i === count - 1 ? 0 : null })), seats = placeHills(plots, () => 45), rows = rowsFor(count), all = [...seats.values()];
+    assert.equal(seats.size, count);
+    assert.equal(seats.get(plots.at(-1)!.id)!.row, 0);
+    all.forEach(({ at: [x, y], row, s }, i) => {
+      assert.ok(Math.abs(crest(x, row, rows[row]) - riseOf(45, s) - y) < 1e-9);
+      for (const o of all.slice(0, i)) if (o.row === row) assert.ok(Math.abs(o.at[0] - x) > 150, `${o.at[0]} and ${x}`);
+      // the chambers go down to about 100 under a mouth, and the next hill comes in front of them
+      if (row) assert.ok(crest(x, row - 1, rows[row - 1]) - y > 105 * s, `${crest(x, row - 1, rows[row - 1]) - y} at row ${row}`);
+      for (const p of roadOf([x, y], row, s, count, 45, 1)) assert.ok(Math.abs(p[1] - y) < 60 * s);
+    });
+  });
+
+test("earth: far from what was dug nothing is asked, and it grows with the distance", async () => {
+  const { around } = await import("../ui/src/scene/earth.ts"), grid = { x: 0, y: 0, step: 5, nx: 60, ny: 60 }, f = around([{ x: 150, y: 150, X: 150, Y: 150, r: 10, k: 1 }], grid, 80, 0), at = (x: number) => f[30 * 60 + x / 5];
+  assert.ok(at(150) < 0 && Math.abs(at(180) - 20) < 1e-3 && at(200) > at(180));
+  assert.equal(at(280), 80);
+});
