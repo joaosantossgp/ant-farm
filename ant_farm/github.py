@@ -1,5 +1,5 @@
 """A look at a project's GitHub, which changes nothing: `fetch` for the board, `opened` and `finished` for the whole list, `text` and `look` for
-one task. What does change something there is in `ant_farm/acts.py`, through `run`."""
+one task, `filed` for the one that a step of a research became. What does change something there is in `ant_farm/acts.py`, through `run`."""
 from __future__ import annotations
 
 import contextlib
@@ -136,23 +136,36 @@ _LIST = """query($owner: String!, $name: String!, $since: DateTime, $endCursor: 
 }"""
 
 
-def _pages(project: dict, state: str, *more: str) -> list[dict]:
-    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_LIST % state}", *_names(project), *more], LIST_S)
+_BODIES = """query($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    list: issues(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { number body authorAssociation } }
+  }
+}"""
+
+
+def _pages(project: dict, query: str, *more: str) -> list[dict]:
+    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={query}", *_names(project), *more], LIST_S)
     return [node for page in json.loads(said) for node in page["data"]["repository"]["list"]["nodes"]]
 
 
 def opened(project: dict) -> list[dict]:
     """Every open issue, the newest first. Raises when the call fails."""
     return [_issue(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone(), "parent": _parent(node)}
-            for node in _pages(project, "OPEN")]
+            for node in _pages(project, _LIST % "OPEN")]
 
 
 def finished(project: dict) -> list[dict]:
     """The issues that got ready in the last days, the last first. Raises when the call fails."""
     since = datetime.now().astimezone() - timedelta(days=DONE_DAYS)
     closed = [_issue(node) | {"at": datetime.fromisoformat(node["closedAt"]).astimezone()}
-              for node in _pages(project, "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
+              for node in _pages(project, _LIST % "CLOSED", "-f", f"since={since.isoformat()}") if node["stateReason"] == "COMPLETED" and not _parent(node)]
     return sorted((issue for issue in closed if issue["at"] >= since), key=lambda issue: issue["at"], reverse=True)
+
+
+def filed(project: dict, mark: str) -> int | None:
+    """The issue, open or closed, with this mark in its text, by somebody of the repository. Raises when the call fails. It reads them all:
+    the search of GitHub learns of a new one only later, and does not say so."""
+    return next((node["number"] for node in _pages(project, _BODIES) if mark in node["body"] and node["authorAssociation"] in WRITERS), None)
 
 
 _TEXT = """query($owner: String!, $name: String!, $number: Int!) {

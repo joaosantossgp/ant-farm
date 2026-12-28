@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import acts, github, kept, records, settings
+from ant_farm import acts, github, kept, records, reports, settings
 from ant_farm.board import Project
 from test_land import COUNT, TEXT, misfits
 from test_records import Demo
@@ -71,6 +71,7 @@ class GitHub:
 
     def __init__(self) -> None:
         self.issues, self.prs, self.comments, self.sent, self.broken = {}, {}, [], [], set()
+        self.filed = []  # each issue that was made, as `filed` in ant_farm/github.py reads it
 
     def issue(self, number: int, *labels: str, **more) -> None:
         self.issues[number] = {"number": number, "title": f"Paint door {number}", "state": "OPEN", "labels": list(labels), "blocked": [],
@@ -83,6 +84,14 @@ class GitHub:
         what = command[2]
         if what in self.broken:
             raise RuntimeError("gh timed out after 20 s")
+        if what == "create":
+            self.sent.append(tuple(command[2:]))
+            self.filed.append({"number": 50 + len(self.filed), "body": said, "authorAssociation": "OWNER"})
+            if "create after" in self.broken:
+                raise RuntimeError("gh timed out after 20 s")
+            return f"https://github.com/demo/demo/issues/{self.filed[-1]['number']}\n"
+        if "--slurp" in command:
+            return json.dumps([{"data": {"repository": {"list": {"nodes": [one]}}}} for one in self.filed])
         if what == "graphql":
             return json.dumps({"data": {"repository": self.look(command[4])}})
         assert command[4:6] == ["--repo", "demo/demo"], command
@@ -1093,6 +1102,134 @@ class Answer(Acts):
         self.assertEqual((self.answer("Blue", None), self.gh.sent), (("refused", "run_unreadable"), []))
 
 
+class File(Acts):
+    """A next step of a research becomes an issue. The research is invented, and read as if git had it."""
+    NAME = "2030-01-08-doors.md"
+
+    def setUp(self):
+        super().setUp()
+        self.steps("- Paint `$(x)` the door: it is seen from the street\n- --web")
+        patch = mock.patch.object(reports, "whole", lambda root, name: self.found if name == self.NAME else {"why": "no_such", "said": None, "research": None})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.first, self.second = (step["mark"] for step in self.found["research"]["steps"])
+
+    def steps(self, words: str) -> None:
+        text = f"# Doors\n\n## Em português, para decidir\n\n### Próximos passos\n\n{words}\n"
+        self.found = {"why": None, "said": None, "research": reports._research(self.NAME, text)}
+
+    def file(self, mark: str | None = None, api=None, research: str = NAME) -> tuple:
+        return self.act("file", 0, api=api, research=research, mark=mark or self.first)
+
+    def test_it_is_filed_once_in_the_words_of_the_research(self):
+        self.assertEqual((self.file(), self.last["issue"], self.last["mark"]), (("done", None), 50, self.first))
+        self.assertEqual((self.file(), self.last["issue"]), (("done", None), 50))
+        self.assertEqual(self.gh.sent, [("create", "--repo", "demo/demo", "--title=Paint `$(x)` the door", "--body-file", "-")])
+        self.assertEqual(self.gh.filed[0]["body"], f"<!-- ant-farm-step:{self.first} -->\n\nit is seen from the street\n\n{self.NAME}\n")
+        self.assertEqual((self.file(self.second), self.last["issue"]), (("done", None), 51))  # beside the other, and with a title like an option
+        self.assertEqual((self.gh.sent[1][3], self.gh.filed[1]["body"]), ("--title=--web", f"<!-- ant-farm-step:{self.second} -->\n\n{self.NAME}\n"))
+        self.assertEqual(self.opened(), [])
+
+    def test_its_label_is_the_one_of_what_nobody_looked_at_and_never_the_one_that_starts(self):
+        labels = self.api._projects[0].config["labels"]
+        for name, mark, last in (("unseen", self.first, "--label=unseen"), (labels["ready"], self.second, "-")):
+            with mock.patch.dict(labels, new=name):
+                self.file(mark)
+            self.assertEqual(self.gh.sent[-1][-1], last)
+
+    def test_two_windows_at_the_same_moment_file_it_once(self):
+        together, run, found = threading.Barrier(2, timeout=10), self.gh.run, []
+
+        def slowly(command, *args, **more):
+            if "--slurp" in command:
+                together.wait()  # both saw that it is no task yet
+            return run(command, *args, **more)
+
+        with mock.patch.object(github, "run", slowly):
+            asked = {"project": 0, "issue": 0, "kind": "file", "research": self.NAME, "mark": self.first}
+            threads = [threading.Thread(target=lambda api=window.Api(self.config): found.append(api.act(asked))) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual((len(self.gh.filed), len({one["id"] for one in found}), self.states()), (1, 1, [("file", 50, "done", None)]))
+
+    def test_one_with_no_answer_is_found_later_and_not_filed_again(self):
+        self.gh.broken = {"create after"}
+        self.assertEqual((self.file(), self.file()), (("unknown", "no_sign"),) * 2)
+        self.older(acts.LOST_S + 1)
+        self.gh.broken = {"graphql"}
+        acts.look_after(self.api._projects)  # GitHub does not answer that either
+        self.assertEqual(self.states(), [("file", 0, "unknown", "no_sign")])
+        self.gh.broken.clear()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.gh.filed)), ([("file", 50, "done", None)], 1))
+
+    def test_a_window_that_dies_as_it_sends_leaves_a_trace(self):
+        run = self.gh.run
+
+        def dies(command, *args, **more):
+            said = run(command, *args, **more)
+            return sys.exit() if command[2] == "create" else said
+
+        with mock.patch.object(github, "run", dies), self.assertRaises(SystemExit):
+            self.file()
+        self.assertEqual(self.file(), ("sent", "sending"))
+        self.older(acts.OLD_S["sending"] + 1)
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.gh.filed)), ([("file", 50, "done", None)], 1))
+
+    def test_one_that_never_arrived_can_be_filed_again(self):
+        self.gh.broken = {"create"}
+        self.file()
+        self.older(acts.LOST_S + 1)
+        self.gh.broken.clear()
+        acts.look_after(self.api._projects)
+        self.assertEqual(self.states(), [("file", 0, "refused", "not_sent")])
+        self.assertEqual((self.file(), len(self.gh.filed)), (("done", None), 1))
+
+    def test_its_task_is_remembered_and_without_the_book_it_is_found_on_github(self):
+        self.file()
+        self.older(30 * acts.DAY)
+        self.assertEqual(self.states(), [("file", 50, "done", None)])
+        self.file(self.second)
+        with mock.patch.object(acts, "FILED", 1):
+            self.older(30 * acts.DAY)
+            self.assertEqual(self.states(), [("file", 51, "done", None)])
+        (self.shared / "acts.json").unlink()
+        self.assertEqual((self.file(), self.last["issue"], len(self.gh.filed)), (("done", None), 50, 2))
+
+    def test_the_mark_in_an_issue_from_outside_is_not_believed(self):
+        self.gh.filed.append({"number": 50, "body": f"<!-- ant-farm-step:{self.first} -->", "authorAssociation": "NONE"})
+        self.assertEqual((self.file(), self.last["issue"]), (("done", None), 51))
+
+    def test_a_step_that_is_not_there_word_for_word_is_refused(self):
+        self.assertEqual(self.file(research="2030-01-09-other.md"), ("refused", "changed"))
+        self.steps("- Paint `$(x)` the door: it is seen from the Street")
+        self.assertEqual(self.file(), ("refused", "changed"))
+        self.found = {"why": "failed", "said": "no git", "research": None}
+        self.assertEqual(self.file(), ("refused", "no_git"))
+        for words, limit in (("x" * 257, 256), (f"Paint: {'x' * 10_001}", 10_000)):
+            self.steps(f"- {words}")
+            self.assertEqual((self.file(self.found["research"]["steps"][0]["mark"]), self.last["why"]["limit"]), (("refused", "too_long"), limit))
+        self.assertEqual((self.gh.filed, self.api.acts({})), ([], []))
+
+    def test_nothing_is_filed_when_github_cannot_say_whether_it_is_there(self):
+        self.gh.broken = {"graphql"}
+        self.assertEqual((self.file(), self.gh.filed, self.api.acts({})), (("refused", "github"), [], []))
+
+    def test_a_replay_files_nothing(self):
+        self.api._replay = mock.Mock()
+        self.assertEqual((self.file(), self.last["mark"], self.gh.sent), (("refused", "replay"), self.first, []))
+
+    def test_it_needs_no_driver_and_waits_for_none(self):
+        self.lock(os.getpid(), 0)  # it is picking a task
+        self.assertEqual(self.file(), ("done", None))
+        config = {key: value for key, value in self.with_driver(self.root / "blog").items() if key not in ("driver", "records", "worktrees", "stages")}
+        self.config.write_text(json.dumps({"projects": [config]}))
+        self.assertEqual(self.file(self.second, api=window.Api(self.config)), ("done", None))
+
+
 class Stop(Acts):
     def test_the_run_that_works_is_stopped_and_says_so(self):
         self.gh.issue(1, "ready", "size:s")
@@ -1232,6 +1369,8 @@ class Asked(Acts):
                       {"kind": "answer", "text": "Blue"}, {"kind": "answer", "text": "Blue", "conversation": None}, {"kind": "answer", "text": None, "conversation": None, "since": None},
                       {"kind": "answer", "text": "Blue", "conversation": 1, "since": None}, {"kind": "answer", "text": "\ud800", "conversation": None, "since": None},
                       {"kind": "answer", "text": "Blue", "conversation": None, "since": 1}, {"kind": "answer", "text": "Blue", "conversation": None, "since": "today"},
+                      {"kind": "file", "research": "a.md", "mark": "a" * 64}, {"kind": "file", "issue": 0, "research": 1, "mark": "a" * 64},
+                      {"kind": "file", "issue": 0, "research": "a.md", "mark": "x"}, {"kind": "file", "issue": 0, "research": "a.md", "mark": "a" * 64, "title": "Paint"},
                       {"kind": "again"}, {"kind": "again", "act": 1}, {"kind": "again", "act": "x", "text": "Blue"},
                       {"kind": "let_in", "pr": 1, "commit": "main"}, {"kind": "let_in", "pr": "1", "commit": HEAD}, {"kind": "let_in", "pr": 1, "commit": HEAD + "\n"}):
             with self.subTest(wrong), self.assertRaises(ValueError):
@@ -1310,7 +1449,7 @@ class Asked(Acts):
         front = ({"project": (COUNT, None), "issue": (COUNT, None)}, None)
         bridge = (ROOT / "ui/src/lib/bridge.ts").read_text(encoding="utf-8")
         codes = set(re.findall(r'"(\w+)"', "".join(re.findall(r"\bcode: ([^;}]+)", bridge))))
-        shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "unsaid": {True, False}, "state": {"sent", "done", "refused", "unknown"},
+        shape = [{"id": TEXT, "project": COUNT, "issue": COUNT, "kind": set(acts.KINDS), "at": TEXT, "unsaid": {True, False}, "mark": (TEXT, None), "state": {"sent", "done", "refused", "unknown"},
                   "why": ({"code": codes}, {"code": {"in_line"}, "front": front, "ahead": COUNT}, {"code": {"waits_limit"}, "until": (TEXT, None)}, {"code": {"waits_driver"}, "because": (codes, None)}, {"code": {"cannot_start"}, "reason": TEXT}, None)}]
         example = json.loads((ROOT / "ui/src/lib/acts.example.json").read_text(encoding="utf-8"))
         self.assertEqual(misfits(example, shape), [])

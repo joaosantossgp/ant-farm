@@ -281,7 +281,7 @@ test("the panel of the work of a project: six lines closed, the bars in the line
 
 const question = { text: "Which door?",options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };
 const research = (more) => ({ name: "2030-01-06-door.md", date: "2030-01-06", title: "Doors", question, steps: [], why: null, ...more }), noted = (variant, by = "owner") => ({ "research/2030-01-06-door.md": { variant, comment: "", picked_at: "2030-01-08T14:00:00Z", by, branch: null } });
-const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false };
+const kept = (all, failed = null) => ({ all, failed }), here = { land: land(0), now, onClose: none, behind: false, acts: [], unread: null, onAct: none, onTask: none };
 
 test("the researches of a project: which one waits for the person, and why there is none", { skip }, () => {
   const list = (heard, picks = kept({}), more) => renderToStaticMarkup(createElement(List, { ...here, kept: picks, onOpen: none, heard: heard && { why: null, said: null, list: null, ...heard }, ...more })), says = (...of) => said(list(...of)).replace("Pesquisas Esc ", "");
@@ -315,6 +315,23 @@ test("a research shows first what is needed to decide, as text, and its answer c
   assert.match(said(one({ part: "", question: null, next: "" })), /não tem a parte em português, para decidir\. Sources/);
   for (const [why, words] of [["large", "Grande demais para ler aqui, passa de 256 KB"], ["no_such", "Esta pesquisa não está mais no projeto"], ["failed", "A pesquisa não foi lida no git"]])
     assert.equal(said(one({}, kept({}), { why, said: why === "failed" ? "no git" : null, research: null })), `Pesquisas Esc ${words}`);
+});
+
+test("each next step of a research can become a task, and says which one it became", { skip }, () => {
+  const steps = [{ title: "Paint it", changes: "it is seen", mark: "m1" }, { title: "Look", changes: null, mark: "m2" }], next = "- Paint it: it is seen\n- Look";
+  const see = (acts = [], more) => { const html = renderToStaticMarkup(createElement(One, { ...here, acts, ...more, kept: kept({}), onBack: none, onAnswer: none, heard: { why: null, said: null, research: research({ part: "", question: null, rest: "", steps, next, ...more }) } })); return [said(html).split("Próximos passos ")[1], html]; };
+  const file = (more) => act({ kind: "file", issue: 0, mark: "m1", at: now.toISOString(), ...more });
+  assert.equal(see()[0], "Paint it : it is seen Virar tarefa Look Virar tarefa");
+  assert.deepEqual(labels(see()[1]).slice(-2), ["Virar tarefa: Paint it", "Virar tarefa: Look"]);
+  const became = see([file({ issue: 12, state: "done", why: null })]);
+  assert.equal(became[0], "Paint it : it is seen Virou a tarefa 12 Look Virar tarefa");
+  assert.ok(buttons(became[1]).includes("Virou a tarefa 12"));
+  assert.equal(see([file({ project: 1, issue: 12, state: "done", why: null })])[0], see()[0]); // of another project
+  assert.match(see([file({ why: { code: "sending" } })])[0], /^Paint it : it is seen Criando a tarefa no GitHub Look/);
+  assert.match(see([file({ state: "unknown", why: { code: "no_sign" } })])[0], /seen Não deu para confirmar se chegou O app continua olhando e não manda duas vezes\. Look/);
+  assert.match(see([file({ state: "refused", why: { code: "not_sent" } })])[0], /seen A tarefa não chegou ao GitHub Virar tarefa Look/);
+  assert.match(see([], { unread: "broken" })[0], /O que você já pediu não pôde ser lido broken$/);
+  assert.match(see([], { next: `First this.\n\n${next}` })[0], /^First this\. • Paint it: it is seen • Look Paint it : it is seen Virar tarefa/); // no word of it is lost
 });
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {

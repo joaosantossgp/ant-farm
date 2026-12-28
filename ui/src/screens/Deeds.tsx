@@ -62,13 +62,13 @@ type Props = {
   children: ReactNode;
 };
 
-/** What became of an act, in one line. */
-function Came({ act, told, now }: { act: Act; told: Told; now: Date }) {
+/** What became of an act, in one line. `onOpen`: a click on it opens the task that a step became. */
+export function Came({ act, told, now, onOpen }: { act: Act; told: Told; now: Date; onOpen?: () => void }) {
   return (
     <div className={`flex items-start gap-[0.5rem] ${told.tone === "bad" ? "text-bad" : ""}`}>
       <Icon name={told.tone === "bad" ? "alert" : isOpen(act) ? "history" : act.state === "refused" ? "minus" : "check"} className="mt-[0.05em] shrink-0" />
       <div className="min-w-0 wrap-anywhere">
-        <p><span role="status">{told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
+        <p><span role="status">{onOpen ? <Quiet onClick={onOpen}>{told.text}</Quiet> : told.text}</span>{agoOf(act.at, now) === "agora" || act.why?.code === "waits_limit" ? "" : <span className="text-soft">, {agoOf(act.at, now)}</span>}</p>
         {told.line ? <p className="text-note text-soft">Com a janela fechada, a vez não anda. O que já roda continua.</p> : act.state === "unknown" ? <p className="text-note text-soft">O app continua olhando e não manda duas vezes.</p> : null}
       </div>
     </div>

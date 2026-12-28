@@ -80,6 +80,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Anyone can comment and open a pull request on a public repository.** Only `WRITERS` in `github.py` speak for the project, and a
   pull request from a fork never counts.
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
+- **A step of a research is filed by its mark**, a hash of its words and of the name of the file (`_steps` in `reports.py`). Change how it is made, and every step already filed can be filed again.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
   imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.
