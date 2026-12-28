@@ -213,6 +213,25 @@ class Fetch(Answers):
         self.ask(github.look, {"nameWithOwner": "demo/doors", "issue": answered | {"closers": {"nodes": []}}}, 5)
         self.assertIn("lastEditedAt", " ".join(self.asked[0]))
 
+    def test_an_edit_that_asks_nothing_new_neither_hides_a_question_nor_brings_one_back(self):
+        def comment(at: str, text: str, edited: str | None = None) -> dict:
+            day = lambda when: when and f"2030-01-0{when}:00Z"
+            return {"createdAt": day(at), "lastEditedAt": day(edited), "authorAssociation": "OWNER", "author": None, "body": text}
+
+        blue, wall, roof = f"{github.OURS}a -->\nBlue", "Which wall?", "Which roof?"
+        better = f"{github.OURS}b -->\n{github.asking.EXPLAIN}"
+        for name, label, shown, *comments in (
+                ("the answer edited after a new question", "1T13:00", roof, ("1T10:00", wall), ("1T11:00", blue, "1T12:30"), ("1T12:00", roof)),
+                ("the answer edited after the label came back", "2T10:00", None, ("1T10:00", wall), ("1T11:00", blue, "3T10:00")),
+                ("an older comment edited while the question waits", "1T09:00", wall, ("1T10:00", "Half done", "1T12:00"), ("1T11:00", wall)),
+                ("the same, after the wish for a better request", "1T09:00", wall, ("1T10:00", "Half done", "1T13:00"), ("1T11:00", wall), ("1T12:00", better)),
+                ("an older comment edited after the answer", "2T10:00", roof, ("1T09:00", roof, "1T12:00"), ("1T10:00", wall), ("1T11:00", blue)),
+                ("edited and answered again, with the label still on", "2T10:00", wall, ("1T10:00", wall, "2T09:00"), ("1T11:00", blue), ("2T11:00", blue))):
+            with self.subTest(name):
+                found = github._comments({"comments": {"nodes": [comment(*one) for one in comments]}}, datetime.fromisoformat(f"2030-01-0{label}:00Z"))
+                self.assertEqual(found["comment"] and found["comment"]["text"], shown)
+                self.assertEqual(found["explained"] is not None, comments[-1][1] == better)
+
 
 if __name__ == "__main__":
     unittest.main()

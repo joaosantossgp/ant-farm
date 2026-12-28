@@ -282,21 +282,28 @@ def _comments(node: dict, since: datetime | None = None) -> dict:
     """The last comment by somebody of the repository, but the answers of this window, which ask nothing, and who wrote a newer one from outside, if anyone did: its text is not what
     the task asks. `explained`: when the person asked after it for a better request, which is no question and hides none. `version`: the mark
     of its text, for an answer to say which one it is for. `since`: when the label that waits came. One that was answered before that asks nothing.
-    A comment counts at its last edit, when it has one."""
-    def when(found: dict) -> datetime:
-        created, edited = found["createdAt"], found["lastEditedAt"]
-        return datetime.fromisoformat(edited or created).astimezone()
+    An edit brings a comment forward only after such an answer: until then the newest one written is what the task asks."""
+    def written(found: dict) -> datetime:
+        return datetime.fromisoformat(found["createdAt"]).astimezone()
 
-    def short(found: dict) -> dict:
-        return {"at": when(found), "by": found["author"] and found["author"]["login"]}
+    def edited(found: dict) -> datetime:
+        return datetime.fromisoformat(found["lastEditedAt"] or found["createdAt"]).astimezone()
 
-    newest = sorted(node["comments"]["nodes"][::-1], key=when, reverse=True)
+    def short(found: dict, at: datetime) -> dict:
+        return {"at": at, "by": found["author"] and found["author"]["login"]}
+
+    newest = node["comments"]["nodes"][::-1]
     inside = [found for found in newest if found["authorAssociation"] in WRITERS]
-    ours = next((found for found in inside if not found["body"].startswith(OURS)), None)
-    answers = inside[:inside.index(ours)] if ours and since else []
-    if any(asking.EXPLAIN not in found["body"] and when(found) < since for found in answers):
-        ours = None  # the label came back, and nobody wrote what it asks now
-    return {"comment": ours and short(ours) | {"text": ours["body"]},
+    asks = [found for found in inside if not found["body"].startswith(OURS)]
+    ours = asks[0] if asks else None
+    answers = [written(found) for found in inside[:inside.index(ours)] if asking.EXPLAIN not in found["body"]] if ours else []
+    if answers:
+        before = [at for at in answers if since and at < since]
+        again = [found for found in asks if edited(found) > max(before or answers)]
+        ours = max(again, key=edited) if again else None if before else ours  # None: the label came back, and nobody wrote what it asks now
+    last = newest[0] if newest and (not ours or written(newest[0]) > edited(ours)) else None
+    explains = inside[0] if inside and (not ours or written(inside[0]) > edited(ours)) else None
+    return {"comment": ours and short(ours, edited(ours)) | {"text": ours["body"]},
             "version": ours and hashlib.sha256(ours["body"].encode()).hexdigest()[:16],
-            "explained": short(inside[0])["at"] if inside and inside[0]["body"].startswith(OURS) and asking.EXPLAIN in inside[0]["body"] else None,
-            "outsider": short(newest[0]) if newest and newest[0]["authorAssociation"] not in WRITERS else None}
+            "explained": written(explains) if explains and explains["body"].startswith(OURS) and asking.EXPLAIN in explains["body"] else None,
+            "outsider": short(last, written(last)) if last and last["authorAssociation"] not in WRITERS else None}
