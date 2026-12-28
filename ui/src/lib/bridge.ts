@@ -189,7 +189,7 @@ export type Land = {
   })[];
   /** Stopped by the machine: nobody has to answer. The driver takes it up again, so it is counted in `queued` too. */
   failed: (MaybeTitled & { issue: number; why: string })[];
-  /** How many can start, and the first of them. `queued` null: GitHub or the records were not read. */
+  /** How many can start, and the first of them. `queued` null: GitHub or the records were not read, or not what says whether the only ones left can start. */
   queued: number | null;
   next: (Titled & { issue: number }) | null;
   last: (Titled & { issue: number; at: string }) | null;

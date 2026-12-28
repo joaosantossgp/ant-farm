@@ -1708,8 +1708,9 @@ class FromOutside(unittest.TestCase):
                           for one in found["waiting"]],
                          [(None, None), (("ana", "Which color?"), None), (("ana", "Which color?"), ("zed", 2)), (("bia", "Which door?"), None), (None, (None, 4))])
         self.assertEqual((found["closing"], found["heads"], found["waiting"][0]["names"]), ({7: 20}, {7: "c20"}, []))
+        pr = lambda number, **more: {"number": number, "state": "OPEN", "mergedAt": None, "baseRefName": "main", "headRefOid": "c1", "mergeCommit": None} | more
         with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
-                json.dumps({"data": {"repository": page | {"p5": {}, "p6": {}}}}) if command[0] == "gh" else "")):
+                json.dumps({"data": {"repository": page | {"p5": pr(5), "p6": pr(6, title="Doors", body="Blue", isCrossRepository=False)}}}) if command[0] == "gh" else "")):
             found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}, "file_sections": ["Files"]}, set(), {5, 6}, {6})
         self.assertEqual(found["waiting"][0]["names"], ["doors/blue.py"])
         self.assertRegex(asked[-2], r"p5: pullRequest\(number: 5\) \{ [^}]+ \} \}")

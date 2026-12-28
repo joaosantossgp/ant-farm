@@ -26,6 +26,10 @@ def listed(*nodes: dict, total: int | None = None) -> dict:
     return {"totalCount": len(nodes) if total is None else total, "nodes": list(nodes)}
 
 
+def pr(number: int, state: str = "OPEN", **more) -> dict:
+    return {"number": number, "state": state, "mergedAt": None, "baseRefName": "main", "headRefOid": HEAD, "mergeCommit": None} | more
+
+
 def page(**more) -> dict:
     return {"defaultBranchRef": {"name": "main", "target": {"oid": HEAD}}, "waiting": listed(), "ready": listed(), "open": listed(),
             "refs": listed(), "releases": {"nodes": []}, "merged": {"nodes": []}} | more
@@ -144,8 +148,8 @@ class Fetch(Answers):
 
     def test_the_name_of_a_delivery_comes_from_the_issue_that_its_pull_request_closes(self):
         body = "### Em português\n\nPorta azul"
-        closes = lambda *numbers: {"number": 101, "closingIssuesReferences": {"nodes": [{"number": number, "body": body} for number in numbers]}}
-        found = self.ask(github.fetch, page(p101=closes(3, 5), p102=closes(9), p103={}, ready=listed(issue(7) | {"body": body})), set(), {101, 102, 103}, set(), {101: 5, 102: 6})
+        closes = lambda number, *numbers: pr(number, closingIssuesReferences={"nodes": [{"number": one, "body": body} for one in numbers]})
+        found = self.ask(github.fetch, page(p101=closes(101, 3, 5), p102=closes(102, 9), p103=pr(103), ready=listed(issue(7) | {"body": body})), set(), {101, 102, 103}, set(), {101: 5, 102: 6})
         self.assertEqual(found["names"], {5: "Porta azul", 6: None, 7: "Porta azul"})  # 9 is not the one that the driver noted
         self.assertEqual(" ".join(self.asked[0]).count(github._CLOSES), 2)  # and only of the two that were asked for
 
@@ -153,28 +157,28 @@ class Fetch(Answers):
         """What `fetch` does not miss, in an answer with one of each thing it asks for."""
         said = {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "authorAssociation": "OWNER", "author": {"login": "ana"}}
         closes = {"number": 101, "isCrossRepository": False, "headRefOid": HEAD, "closingIssuesReferences": {"nodes": [{"number": 5}]}}
-        pr = {"number": 101, "state": "MERGED", "mergedAt": "2030-01-01T10:00:00Z", "baseRefName": "main", "headRefOid": HEAD, "mergeCommit": {"oid": OLD}}
+        pull = pr(101, "MERGED", mergedAt="2030-01-01T10:00:00Z", mergeCommit={"oid": OLD}, title="Blue doors", body="All blue", isCrossRepository=False)
         merged = {"number": 90, "title": "Red doors", "mergedAt": "2030-01-01T10:00:00Z", "headRefOid": OLD}
         task = issue(5, n4="OPEN")
         whole = page(waiting=listed(task | SINCE | {"comments": {"nodes": [said]}}), ready=listed(task), open=listed(closes),
-                     refs=listed({"name": "feat/5-door"}), releases={"nodes": [release("v1")]}, merged={"nodes": [merged]}, i5=task, p101=pr)
-        return self.silent(github.fetch, whole, {5}, {101})
+                     refs=listed({"name": "feat/5-door"}), releases={"nodes": [release("v1")]}, merged={"nodes": [merged]}, i5=task, p101=pull)
+        return self.silent(github.fetch, whole, {5}, {101}, {101})
 
     def test_an_answer_that_lacks_a_part_raises(self):
         first = "waiting.nodes.0."
         not_known = {f"{first}comments.nodes.0.author.login", f"{first}timelineItems.nodes.0.label", f"{first}timelineItems.nodes.0.label.name",
                      "releases.nodes.0.tagCommit.oid"}  # who wrote, since when, which version: said as not known
-        faults = {name for name in self.unnoticed() if name == "merged" or name.startswith("p101.")}  # the two tests below
-        self.assertLessEqual(self.unnoticed() - faults, not_known)
+        self.assertLessEqual(self.unnoticed(), not_known)
         for nothing in (None, {}):
             with self.subTest(nothing), self.assertRaises((KeyError, TypeError)):
                 self.fetch(nothing)
 
-    @unittest.skip("A fault of `fetch`: without a driver, an answer that lacks `merged` passes for a project that delivered nothing")
     def test_an_answer_that_lacks_what_was_merged_raises(self):
         self.assertNotIn("merged", self.unnoticed())
+        less = {key: value for key, value in page().items() if key != "merged"}
+        with mock.patch.object(github, "run", lambda command: "" if command[0] == "git" else json.dumps({"data": {"repository": less}})):
+            self.assertEqual(github.fetch(PROJECT | {"records": "logs"}, set(), set())["merged"], [])  # with a driver, its ledger says it
 
-    @unittest.skip("A fault of `fetch`: a pull request goes on as it came, and the board takes one that lacks its `state` for open")
     def test_a_pull_request_that_lacks_a_part_raises(self):
         self.assertEqual({name for name in self.unnoticed() if name.startswith("p101.")}, set())
 

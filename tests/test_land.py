@@ -148,7 +148,8 @@ class Land(Demo):
         self.save(5, stopped="the disk is full", stopped_machine=True)
         self.lock(os.getpid(), 7)
         body = "### Em português\n\nCor da porta\nVocê escolhe a cor.\n"
-        self.github([(4, ["size:s"])], {5: ["size:s"], 7: []}, waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": body, "comment": None, "outsider": None}])
+        self.github([(4, ["size:s"])], {5: ["size:s"], 7: []}, prs={105: {"state": "OPEN"}},
+                    waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": body, "comment": None, "outsider": None}])
         said, asked = self.project.github | {"names": {1: None, 2: "Porta 2", 4: "Porta 4", 5: "Porta 5", 7: "Porta 7", 8: "Cor da porta"}}, []
         with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or said):
             self.project._fetch()
@@ -374,7 +375,7 @@ class Land(Demo):
         self.save(1, stopped="the disk is full", stopped_machine=True)
         answer = self.land()
         self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "why": None, "reading": False}))
-        self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]})
+        self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]}, prs={101: {"state": "OPEN"}})
         self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1", "original": None}))
 
     def test_machine_stop_is_failed_and_not_waits(self):

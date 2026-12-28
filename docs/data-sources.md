@@ -263,7 +263,7 @@ worst, and waits for what is read before it. When a look fails, the one before s
 | The name of a task, wherever one is named | The section "Em português" of its issue (`docs/driver.md`). The title of the issue is then under the pointer and in "Ver o texto todo", and a search finds both. With no section, an empty one, or an issue that was not read: the title, as GitHub, the ledger or the saved run has it. The dialog of Windows always says the title |
 | What a task with only the label changes for the person | The sentence of the same section. Without it, the first words of the issue |
 | The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
-| Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
+| Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts. A saved run whose issue or pull request was not in the last look is shown as not known until the next one, and its pull request is never taken for open. When nothing else can start, the whole queue then says that it was not read, and not 0 |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 
 Up to 100 issues of each label are read. Past that, a warning says the list was cut.
