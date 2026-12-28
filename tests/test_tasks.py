@@ -224,6 +224,17 @@ class Plan(Shared):
                 one.look({"five_hour": read, "seven_day": read})  # not at each look
         self.assertFalse(ask.called or kept.called)
 
+    def test_an_old_failure_goes_away_when_a_driver_says_it_but_not_before_it_is_time(self):
+        self.keep(30, 30)
+        one = usage.Usage()
+        self.times(one, 1, side_effect=RuntimeError("gone"))
+        read = {"at": datetime.now().astimezone(), "over": False}
+        one.look({"five_hour": read, "seven_day": read})
+        self.assertEqual(one.failed, "gone")  # it is still seen for 10 minutes
+        one._due = float("-inf")
+        one.look({"five_hour": read, "seven_day": read})
+        self.assertEqual((one.failed, one.reading), (None, False))
+
     def test_after_a_failure_nobody_asks_again_for_a_while_but_a_click_does(self):
         self.times(usage.Usage(), 1, side_effect=RuntimeError("gone"))
         self.times(usage.Usage(), 0)
