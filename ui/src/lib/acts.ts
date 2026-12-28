@@ -53,13 +53,18 @@ export function actOf(act: Act, lands: Land[], here: number): Told {
 export const isOpen = ({ state }: Act) => state === "sent" || state === "unknown";
 
 /** What the last click on a task got. `listed`: it was in what Python keeps. `moment`: how the task was when a card first said the end of
- * it; null: no card did yet. */
-export type Mine = { act: Act; listed: boolean; moment: string | null };
-/** The same, as it is now. null: it has nothing more to say, for the task moved on since it ended (`moment`), or Python keeps it no longer. */
-export function follow({ act: before, listed, moment }: Mine, acts: Act[], now: string): Mine | null {
+ * it; null: no card did yet. `since`: of an answer, since when the task waited that it answers. */
+export type Mine = { act: Act; listed: boolean; moment: string | null; since?: string | null };
+/** The same, as it is now. null: it has nothing more to say, for the task moved on since it ended (`now`: its state, then the rest), or
+ * Python keeps it no longer. `waits`: since when the task waits now. */
+export function follow(mine: Mine, acts: Act[], now: string, waits?: string | null): Mine | null {
+  const { act: before, listed, moment } = mine;
   const found = acts.find(({ id }) => id === before.id), act = found && (isOpen(before) || !isOpen(found)) ? found : before; // a list read before the end came
-  if (isOpen(act)) return listed && !found ? null : { act, listed: listed || Boolean(found), moment: null };
-  return moment !== null && moment !== now ? null : { act, listed: listed || Boolean(found), moment: now };
+  if (isOpen(act)) return listed && !found ? null : { ...mine, act, listed: listed || Boolean(found), moment: null };
+  if (act.kind === "answer" && act.state === "done" && !act.why && waits !== undefined && waits !== mine.since) return null; // it would stand over a new question
+  // What was refused because the task changed has to be said just when the new one shows. Of an answer, its text says it: see `Deeds.tsx`.
+  const stays = act.state === "refused" && act.why.code === "changed" && act.kind !== "answer", of = (words: string) => (stays ? words.split(" ")[0] : words);
+  return moment !== null && of(moment) !== of(now) ? null : { ...mine, act, listed: listed || Boolean(found), moment: now };
 }
 
 /** The act of a task that its card tells: what is on its way, then what the last click got (`mine`), then the newest one, when it did not

@@ -165,6 +165,11 @@ test("the end of an act is said, and only until the task moves on", () => {
   assert.deepEqual(follow(mine(done, true, "waits 1"), [], "waits 1"), mine(done, true, "waits 1")); // a day later it leaves the list
   assert.equal(follow(mine(done, true, "waits 1"), [done], "waits 2"), null);
   assert.equal(follow(mine(sent, true), [], "waits 1"), null); // it was there, so it is over, and how is not known
+  const changed = { ...act("b", "refused", "changed"), kind: "let_in" }, answer = { ...done, kind: "answer" };
+  assert.ok(follow(mine(changed, false, "waits 1"), [], "waits 2")); // it is about the new one that shows
+  assert.equal(follow(mine(changed, false, "waits 1"), [], "runs"), null);
+  assert.equal(follow({ ...mine(answer), since: "1" }, [], "waits 2", "2"), null); // "it arrived" is not said over another question
+  assert.ok(follow({ ...mine(answer), since: "1" }, [], "waits 1", "1") && follow({ ...mine(answer), since: "1" }, [], "runs"));
   assert.deepEqual(follow(mine(no), [], "runs"), mine(no, false, "runs")); // no card was open when it came: it is still said
 });
 
