@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { formatNext } from "../ui/src/lib/format.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -97,8 +97,16 @@ test("why a task cannot start is in Portuguese, and what nobody knows stays as i
 
 test("why a run stopped is one short sentence, and what is not known is not guessed", () => {
   assert.deepEqual(["at stage 4: the author is blocked: Which door?\nThe blue one", "at stage 8: review limit reached: the owner decides", "at stage 8: still red after two rounds",
-    "author session cap reached (3)", "91% of the 5-hour Claude quota is used (cap 90%)", "it changes a screen: look at it", "at stage 2: the door fell: conflict"].map(stopOf),
-    ["O agente parou e precisa de algo", "A revisão chegou ao limite", "As verificações falharam", "O agente já tentou o máximo de vezes", "O limite da IA acabou por agora", "Muda uma tela", ""]);
+    "author session cap reached (3)", "91% of the 5-hour Claude quota is used (cap 90%)", "You've hit your session limit",
+    "the branch is behind main again after 3 merges", "a text for GitHub still holds a private name", "it changes a screen: look at it", "at stage 2: the door fell: conflict"].map(stopOf),
+    ["O agente parou e precisa de algo", "A revisão chegou ao limite", "As verificações falharam", "O agente já tentou o máximo de vezes", "O executor chegou ao teto de uso dele", "O limite da IA acabou por agora",
+      "O projeto mudou de novo enquanto ela esperava", "Um texto para o GitHub tem um nome privado", "Muda uma tela", ""]);
+});
+
+test("a reason that is not known never disappears, and what waits to go in shows it as it came", () => {
+  assert.deepEqual(["the disk is full", "at stage 8: still red after two rounds"].map((why) => stopsOf(why)), ["O motivo está no texto todo", "As verificações falharam"]);
+  assert.equal(stopsOf("it changes a screen: look at it; touches the oven", true), "Muda uma tela. touches the oven");
+  assert.equal(stopsOf("it changes the rules or the checks of the project (oven.txt)", true), "Muda as regras ou as verificações do projeto");
 });
 
 test("in the list the same fits in a few words", () => {

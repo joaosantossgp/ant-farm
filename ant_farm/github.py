@@ -140,17 +140,17 @@ _TEXT = """query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     task: issueOrPullRequest(number: $number) { ... on Issue { %s } ... on PullRequest { %s } }
   }
-}""" % (("body comments(last: 30) { totalCount nodes { createdAt body author { login } } }",) * 2)
+}""" % (("body authorAssociation author { login } comments(last: 30) { totalCount nodes { createdAt body authorAssociation author { login } } }",) * 2)
 
 
 def text(project: dict, number: int) -> dict:
-    """What a task says, and its last comments, the newest last. `more`: how many older ones there are. In a project without a driver what
-    got ready is a pull request, and its number is of that."""
+    """What a task says and who opened it, and its last comments, the newest last. `more`: how many older ones there are. `outside`: by
+    somebody who cannot write in the repository. In a project without a driver what got ready is a pull request, and its number is of that."""
     issue = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TEXT}", *_names(project), "-F", f"number={int(number)}"])
                        )["data"]["repository"]["task"]
-    said = issue["comments"]["nodes"]
-    return {"body": issue["body"], "more": issue["comments"]["totalCount"] - len(said),
-            "comments": [{"by": (node["author"] or {}).get("login"), "at": datetime.fromisoformat(node["createdAt"]).astimezone().isoformat(),
+    said, by = issue["comments"]["nodes"], lambda node: {"by": (node["author"] or {}).get("login"), "outside": node["authorAssociation"] not in WRITERS}
+    return by(issue) | {"body": issue["body"], "more": issue["comments"]["totalCount"] - len(said),
+            "comments": [by(node) | {"at": datetime.fromisoformat(node["createdAt"]).astimezone().isoformat(),
                           "text": node["body"]} for node in said]}
 
 

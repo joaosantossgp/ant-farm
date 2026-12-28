@@ -34,7 +34,7 @@ class Tasks(Demo):
         self.project.listed = {"at": DAY, "open": [
             listed(1, "ready"), listed(2, "mine", "ready"), listed(3, "ready", "size:s"), listed(4, "ready", "size:s", blocked=[9]),
             listed(5, "ready", "size:s"), listed(6, "ready", "size:s"), listed(7), listed(8, "epic"), listed(9, parent=True), listed(10, "epic", "mine")],
-            "done": [listed(20), listed(21, "epic")]}
+            "done": [listed(20), listed(21, "epic")], "done_at": DAY}
         self.assertEqual(self.groups(), {
             "runs": [1], "waits": [2, 10], "queue": [5, (3, "?"), (4, "blocked by #9"), (6, "pull request #60 already closes it")], "unplanned": [7], "done": [20]})
         answer = self.project.tasks()
@@ -48,16 +48,24 @@ class Tasks(Demo):
         self.assertEqual((self.groups(), self.project.tasks()["goals"]), ({"waits": [2], "queue": [4]}, None))
 
     def test_the_list_alone_does_not_say_that_a_task_can_start(self):
-        self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s")], "done": []}
+        self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s")], "done": [], "done_at": DAY}
         self.assertEqual(self.groups(), {"queue": [(4, "?")]})
 
     def test_without_the_records_no_task_is_said_to_be_able_to_start(self):
         self.github([(4, ["ready", "size:s"])])
-        self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s"), listed(5, "mine")], "done": []}
+        self.project.listed = {"at": DAY, "open": [listed(4, "ready", "size:s"), listed(5, "mine")], "done": [], "done_at": DAY}
         self.assertEqual(self.groups(), {"waits": [5], "queue": [4]})
         self.assertIsNone(next(task for task in self.project.tasks()["tasks"] if task["issue"] == 5)["at"])  # since when is not known
         self.project.folder = self.root / "gone"
         self.assertEqual(self.groups(), {"waits": [5], "queue": [(4, "the records were not read")]})
+
+    def test_a_task_with_a_plan_is_never_said_to_have_none(self):
+        self.save(3)
+        self.save(4)
+        (self.records / "runs/4/state.json").write_text("{", encoding="utf-8")
+        self.github([], prs={103: {"state": "MERGED"}})
+        self.project.listed = {"at": DAY, "open": [listed(3, "ready"), listed(4, "ready"), listed(5, "ready"), listed(7)], "done": [], "done_at": DAY}
+        self.assertEqual(self.groups(), {"queue": [(5, "needs one size:* label, has 0"), (4, "the records were not read")], "unplanned": [7]})  # 3 just got in
 
     def look(self, opened, finished=lambda config: []) -> None:
         with mock.patch.object(board.github, "opened", opened), mock.patch.object(board.github, "finished", finished):
@@ -72,8 +80,8 @@ class Tasks(Demo):
     def test_the_last_list_stays_when_github_does_not_answer(self):
         asked = []
         self.look(lambda config: asked.append(1) or [listed(7)])
-        self.assertEqual((len(asked), self.groups(), self.project.tasks()["done"]), (1, {"unplanned": [7]}, True))
         at = self.project.listed["at"]
+        self.assertEqual((len(asked), self.groups(), self.project.tasks()["done"]), (1, {"unplanned": [7]}, at))
         self.project.look_at_tasks()  # it is new
         self.assertFalse(self.project.listing)
         self.project._list_asked = float("-inf")
@@ -85,10 +93,11 @@ class Tasks(Demo):
     def test_the_open_ones_show_while_what_got_ready_is_read(self):
         seen = []
         self.look(lambda config: [listed(7)], lambda config: seen.append((self.groups(), self.project.tasks()["done"])) or [listed(20)])
-        self.assertEqual((seen, self.groups()), ([({"unplanned": [7]}, False)], {"unplanned": [7], "done": [20]}))
-        self.project._list_asked = float("-inf")
+        self.assertEqual((seen, self.groups()), ([({"unplanned": [7]}, None)], {"unplanned": [7], "done": [20]}))
+        self.project._list_asked, at = float("-inf"), self.project.listed["at"]
         self.look(lambda config: [listed(8)], mock.Mock(side_effect=RuntimeError("no such host")))
         self.assertEqual((self.groups(), self.project.tasks()["why"]), ({"unplanned": [8], "done": [20]}, "no such host"))
+        self.assertEqual((self.project.tasks()["done"], self.project.tasks()["at"] > at), (at, True))  # those are still of before
 
     def test_the_page_gets_the_list_and_then_only_its_stamp(self):
         config = self.root / "demo.json"
@@ -127,12 +136,13 @@ class GitHub(unittest.TestCase):
         self.assertEqual([issue["issue"] for issue in done], [7, 5])
         self.assertEqual([(issue["issue"], issue["blocked"], issue["parent"]) for issue in opened], [(2, [3], False), (1, [3], True)])
 
-    def test_the_text_of_a_task_comes_with_its_last_comments(self):
-        answer = {"data": {"repository": {"task": {"body": "Paint it", "comments": {"totalCount": 32, "nodes": [
-            {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "author": {"login": "ana"}}, {"createdAt": "2030-01-02T10:00:00Z", "body": "No", "author": None}]}}}}}
+    def test_the_text_of_a_task_says_who_wrote_and_who_is_from_outside(self):
+        answer = {"data": {"repository": {"task": {"body": "Paint it", "authorAssociation": "NONE", "author": {"login": "rui"}, "comments": {"totalCount": 32, "nodes": [
+            {"createdAt": "2030-01-01T10:00:00Z", "body": "Blue", "authorAssociation": "OWNER", "author": {"login": "ana"}}, {"createdAt": "2030-01-02T10:00:00Z", "body": "No", "authorAssociation": "CONTRIBUTOR", "author": None}]}}}}}
         with mock.patch.object(github, "run", return_value=json.dumps(answer)):
             found = github.text(self.PROJECT, 7)
-        self.assertEqual((found["body"], found["more"], [(one["by"], one["text"]) for one in found["comments"]]), ("Paint it", 30, [("ana", "Blue"), (None, "No")]))
+        self.assertEqual((found["body"], found["by"], found["outside"], found["more"]), ("Paint it", "rui", True, 30))
+        self.assertEqual([(one["by"], one["outside"], one["text"]) for one in found["comments"]], [("ana", False, "Blue"), (None, True, "No")])
 
 
 REPORT = {"type": "assistant", "usage_report": {"session": {}, "rate_limits": {"limits": [

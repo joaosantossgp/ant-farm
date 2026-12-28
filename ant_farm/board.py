@@ -75,8 +75,8 @@ class Project:
     def _list(self) -> None:
         try:
             at, found = datetime.now().astimezone(), github.opened(self.config)
-            self.listed = {"at": at, "open": found, "done": self.listed and self.listed["done"]}  # shown while the longer one is read
-            self.listed, self.unlisted = self.listed | {"done": github.finished(self.config)}, None
+            self.listed = {"at": at, "open": found, "done": self.listed and self.listed["done"], "done_at": self.listed and self.listed["done_at"]}  # shown while the longer one is read
+            self.listed, self.unlisted = self.listed | {"done": github.finished(self.config), "done_at": at}, None
         except Exception as exc:
             self.unlisted = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
         finally:
@@ -86,9 +86,10 @@ class Project:
         """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the
         ones that can start in front, `unplanned` and `done`. Before GitHub gave the whole list, only what the board knows."""
         gh, listed, labels = self.github, self.listed, self.config["labels"]
-        lock, kept, _, unlisted = self._saved_runs()
+        lock, kept, bad, unlisted = self._saved_runs()
         unread = unlisted or self.folder and not self.folder.is_dir()
-        kept, active = _split(kept, gh)[0], _running(lock)
+        (kept, over), active = _split(kept, gh), _running(lock)
+        over = {run["issue"] for run in over}
         rows: dict[int, dict] = {}
         opened = {issue["issue"]: issue for issue in listed["open"]} if listed else {}
 
@@ -116,13 +117,15 @@ class Project:
             if item["issue"] not in goals:
                 add("queue", item, why=item["why"])
         for issue in opened.values():
-            if issue["issue"] not in goals:
-                add("unplanned", issue)
+            if issue["issue"] in bad:
+                add("queue", issue, why="the records were not read")
+            elif issue["issue"] not in goals | over and labels["ready"] not in issue["labels"]:
+                add("unplanned", issue)  # one with a plan that is in no group got ready after the list was read
         for issue in listed and listed["done"] or ():
             if labels["goal"] not in issue["labels"]:
                 add("done", issue)
         return {"at": listed and listed["at"], "failed": self.unlisted and self.unlisted["at"],
-                "why": self.unlisted and self.unlisted["why"], "reading": self.listing, "goals": len(goals) if listed else None, "done": bool(listed) and listed["done"] is not None,
+                "why": self.unlisted and self.unlisted["why"], "reading": self.listing, "goals": len(goals) if listed else None, "done": listed and listed["done_at"],
                 "tasks": list(rows.values())}
 
     def _ledger(self) -> tuple[list[dict], list[int]]:
