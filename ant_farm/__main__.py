@@ -128,12 +128,16 @@ class Api:
         if self._replay:  # what is on screen is not what is there
             index = self._projects.index(self._projects[asked["project"]])
             return {"id": "", "project": index, "issue": asked["issue"], "kind": asked["kind"], "at": datetime.now().astimezone().isoformat(),
-                    "state": "refused", "why": {"code": "replay"}}
+                    "state": "refused", "why": {"code": "replay"}, "unsaid": False}
         return acts.act(self._projects, self._config, asked)
 
     def acts(self, _: dict) -> list[dict]:
-        """The acts on their way, or ended in the last day. Raises when their file is broken."""
+        """The acts on their way, ended in the last day or still to be said. Raises when their file is broken."""
         return acts.every(self._projects)
+
+    def saw_act(self, asked: dict) -> None:
+        """The person saw that the start `id` was refused. Raises when that could not be kept."""
+        acts.saw(asked["id"])
 
     def refresh(self, asked: dict) -> None:
         """Read GitHub again now."""
