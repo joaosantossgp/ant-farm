@@ -43,7 +43,7 @@ _FACTS = """fragment facts on Issue {
 }"""
 _LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
 _TASK = """query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { issue(number: %d) { ...facts """ + _LABELLED + """
+  repository(owner: $owner, name: $name) { nameWithOwner issue(number: %d) { ...facts """ + _LABELLED + """
     closers: closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state repository { nameWithOwner } } } } %s }
 }
 """
@@ -188,7 +188,7 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", *_names(project)]))["data"]["repository"]
     found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "pr": None}
     found["merged"] = not found["open"] and any(
-        (one["state"], one["repository"]["nameWithOwner"]) == ("MERGED", project["repo"]) for one in raw["issue"]["closers"]["nodes"])
+        (one["state"], one["repository"]["nameWithOwner"]) == ("MERGED", raw["nameWithOwner"]) for one in raw["issue"]["closers"]["nodes"])
     if pr:
         last = raw["pr"]["commits"]["nodes"][0]["commit"]
         checks = _CHECKS.get(last["statusCheckRollup"] and last["statusCheckRollup"]["state"], "pending")

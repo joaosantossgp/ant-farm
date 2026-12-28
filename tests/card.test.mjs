@@ -41,6 +41,19 @@ test("what Python said after the card closed is there when it opens again", { sk
   assert.match(card(at), /O GitHub não respondeu, nada foi feito/);
 });
 
+test("how a task ended stays said after it left the screen, until it waits again", { skip }, () => {
+  const no = (code, more) => act({ project: 11, kind: "let_in", state: "refused", why: { code }, ...more }), gone = land(11), id = idOf(gone, 5), moment = "waits 2030-01-08T10:00:00Z ";
+  for (const [code, words] of [["merged", /Já entrou, não precisa mais do seu sim/], ["not_open", /A tarefa já foi fechada, sem entrega/], ["pr_closed", /A entrega dela já foi fechada/]]) {
+    keep(id, { mine: { act: no(code), listed: false, moment } });
+    assert.match(card(gone), words);
+  }
+  assert.doesNotMatch(card(land(11, { can_start: false, waits: [wait()] })), /já foi fechada/); // it asks something again
+  keep(id, { mine: { act: no("changed"), listed: false, moment } });
+  assert.doesNotMatch(card(gone), /Mudou desde/);
+  keep(id, { mine: { act: act({ project: 11, kind: "let_in", why: { code: "in_line", front: null, ahead: 0 } }), listed: true, moment: null } });
+  assert.match(card(gone, { acts: [no("merged")] }), /Já entrou/); // it waited in the line, and no card was open when its turn came
+});
+
 test("what was written for one question is not sent to the next without a word", { skip }, () => {
   const [one, two] = ["10", "11"].map((hour) => ({ conversation: "c1", since: `2030-01-08T${hour}:00:00Z` })), at = land(5, { waits: [wait({ ...two, kind: "question", question: { text: "Another?", options: [], recommended: null, why: null } })] });
   const no = act({ project: 5, kind: "answer", state: "refused", why: { code: "changed" } }), lit = (html) => !/disabled=""[^>]*>(<svg.*?<\/svg>)?Responder/s.test(html);

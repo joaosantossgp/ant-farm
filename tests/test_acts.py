@@ -102,7 +102,7 @@ class GitHub:
         issue = self.issues.get(int(re.search(r"issue\(number: (\d+)\)", query)[1]))
         if not issue:
             raise RuntimeError("gh exited with 1: gh: Could not resolve to an Issue with the number of 9.")
-        found = {"issue": issue | {
+        found = {"nameWithOwner": "Demo/demo", "issue": issue | {  # the config writes it in small letters, and GitHub takes both
             "labels": {"nodes": [{"name": name} for name in issue["labels"]]},
             "blockedBy": {"nodes": [{"number": other, "state": "OPEN"} for other in issue["blocked"]]},
             "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]},
@@ -646,8 +646,8 @@ class LetIn(Acts):
 
     def test_a_closed_task_says_how_it_ended_and_github_is_read_again(self):
         look = Project.look_at_github  # the stand-in of `setUp`
-        for pr, closer, why in (("MERGED", ("MERGED", "demo/demo"), "merged"), ("CLOSED", ("CLOSED", "demo/demo"), "not_open"),
-                                ("CLOSED", ("MERGED", "demo/demo"), "merged"), ("CLOSED", ("MERGED", "other/other"), "not_open")):
+        for pr, closer, why in (("MERGED", ("MERGED", "Demo/demo"), "merged"), ("CLOSED", ("CLOSED", "Demo/demo"), "not_open"),
+                                ("CLOSED", ("MERGED", "Demo/demo"), "merged"), ("CLOSED", ("MERGED", "other/other"), "not_open")):
             self.gh.issue(1, "mine", "size:s", state="CLOSED", closers=[closer])
             self.gh.pr(101, state=pr)
             look.reset_mock()
