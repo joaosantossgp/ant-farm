@@ -146,6 +146,23 @@ needed a correction, a second start, or either. The **weight** of a task is its 
 also have `per_task`, their sum over the number of those tasks: a limit is read in whole points, so the median of small tasks can be 0, and they are not free. Each figure says how many tasks are behind it. Under 5 tasks there is only
 their number, and a figure with fewer than 5 is null.
 
+### Where the agents lose time
+
+`python -m ant_farm.stumbles --config FILE` reads the kept rows of the tasks merged in the last 30 days and prints, as JSON, at most five
+findings for each project, the one that costs the most minutes first. It does not bring the table up to date: run
+`ant_farm.measures` before, and `newest` says when the last measured task was merged. The thresholds, each with its reason, are `KINDS` in `ant_farm/stumbles.py`.
+
+| Field | What it says |
+|---|---|
+| `error`, `note` | Why nobody could look: the table or the rows cannot be read, no task is measured yet, or under 5 of them. `findings` is then null, or there is no project at all. An empty list means that nothing stood out |
+| `kind`, `figure`, `means` | What stands out, how much, and what the figure is. `stage` is the number of the stage that takes the most time |
+| `tasks`, `of`, `where` | In how many tasks it shows, of how many that say it, and the numbers of up to three where it shows most |
+| `minutes`, `minutes_from` | What it cost in all, and from how many of those tasks. The rows have no minutes of a correction, of a start or of a refused tool, so each is **an even part**: of the time of the AI by its sessions or its turns, or of the time of the task by its starts. The same minute can be in two findings: never add them up |
+| `looked` | For each kind, how many tasks say it, how many do not (`missing`), and whether they are enough. A kind without enough gives no finding, and that is not "nothing found" |
+
+A start that only merges what the driver held for the person is not counted as started again. The wait of a task that somebody else merged is
+missing, because its hour is not of the merge. The rows count the refused tools and do not name them, so `tool` says that it is not known.
+
 ## GitHub
 
 For what is shown: two `gh` calls, read-only, and one local `git` for branches, in the background: on
