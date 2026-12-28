@@ -116,14 +116,16 @@ function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: D
 }
 
 type Props = {
+  /** The panel of a part goes to the left, for its chamber is seen from near beside it. */
+  aside: boolean;
+  /** What the card takes at the right. */
+  right: number;
   land: Land;
   board: Board | null;
   limit: Lands["limit"];
   now: Date;
   /** Whose panel is open, with `open` at "part". */
   part: ReturnType<typeof partOf> | null;
-  /** What the card takes at the right. */
-  right: number;
   open: PanelName | null;
   onOpen: (name: PanelName | null) => void;
   onTask: OnTask;
@@ -134,16 +136,16 @@ type Props = {
 
 /** What there is to see in a project, at the foot of its nest, and the panel that each button opens over it. The one of all the
  * tasks is `AllTasks`: it is larger, and stays beside the nest. */
-export function NestBar({ land, board, limit, now, part, right, open, onOpen, onTask, onFirst, onSearch }: Props) {
+export function NestBar({ aside, right, land, board, limit, now, part, open, onOpen, onTask, onFirst, onSearch }: Props) {
   const holder = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   useFocusKept(holder);
-  useLayoutEffect(() => { // over its button, and that of a part beside its name, under it if there is room
+  useLayoutEffect(() => { // over its button, and that of a part beside its name, under it if there is room, or at the left
     const button = holder.current?.querySelector<HTMLElement>('[aria-expanded="true"]'), name = document.querySelector(".scene-name [aria-expanded=true]")?.getBoundingClientRect(), el = panel.current;
     if (button && el) el.style.left = `${button.offsetLeft + button.offsetWidth / 2}px`;
-    if (!name || !el || !part) return;
-    const at = holder.current!.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = el, x = Math.max(w / 2 + 12, Math.min(innerWidth - right - w / 2 - 12, (name.left + name.right) / 2));
-    const foot = name.bottom + 8 + h < at.top - 8 ? name.bottom + 8 + h : name.top - 8 - h > 64 ? name.top - 8 : at.top - 8;
-    Object.assign(el.style, { left: `${x - at.left}px`, bottom: `${at.bottom - foot}px` });
+    if (!el || !part) return;
+    const at = holder.current!.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = el, put = (x: number, foot: number) => Object.assign(el.style, { left: `${x - at.left}px`, bottom: `${at.bottom - foot}px` });
+    if (aside) return void put(18 + w / 2, Math.min(76 + h, at.top - 8));
+    if (name) put(Math.max(w / 2 + 12, Math.min(innerWidth - right - w / 2 - 12, (name.left + name.right) / 2)), name.bottom + 8 + h < at.top - 8 ? name.bottom + 8 + h : name.top - 8 - h > 64 ? name.top - 8 : at.top - 8);
   });
   return (
     <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">

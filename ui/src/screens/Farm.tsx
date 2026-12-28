@@ -73,6 +73,7 @@ export function Farm(props: Props) {
     else if (ready) scene.current!.enter(inside);
   }, [scene, inside, ready]);
   useLayoutEffect(() => { scene.current!.nest.focus(picked); }, [scene, picked]);
+  useLayoutEffect(() => { scene.current!.nest.near(beside.left ? props.part : undefined); }, [scene, props.part, beside.left]);
 
   useLayoutEffect(() => { scene.current!.nest.fit(); }, [scene, tags, nest, look]);
 

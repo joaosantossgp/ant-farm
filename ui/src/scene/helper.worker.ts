@@ -7,6 +7,8 @@ import type { NestOrder } from "./nestGround.ts";
 export type NestAsk = Omit<NestOrder, "plan"> & { planWidth: number; planHeight: number; before?: NestPlan;
   /** `share`: of the largest chamber. 0 keeps its place and digs nothing. `grown`: how large its garden is; null when nobody knows. */
   rooms: { id: number; share: number; grown: number | null }[];
+  /** Dug before, and only another view of it is asked. */
+  plan?: NestPlan;
 };
 /** What can be asked, and what comes back. */
 export type Jobs = {
@@ -17,9 +19,9 @@ export type Jobs = {
 const work: { [K in keyof Jobs]: (ask: Jobs[K][0]) => Jobs[K][1] } = {
   raise,
   view: paintView,
-  nest: ({ rooms, planWidth, planHeight, before, ...order }) => {
-    const plan = placeNest(rooms, planWidth, planHeight, order.height - planHeight + 90, before), shares = new Map(rooms.map(({ id, share }) => [id, share]));
-    plan.rooms = plan.rooms.filter(({ id }) => shares.get(id)).map((room) => (shares.get(room.id) === 1 ? room : smaller(room, shares.get(room.id)!)));
+  nest: ({ rooms, planWidth, planHeight, before, plan: dug, ...order }) => {
+    const plan = dug ?? placeNest(rooms, planWidth, planHeight, order.height - planHeight + 90, before), shares = new Map(rooms.map(({ id, share }) => [id, share]));
+    if (!dug) plan.rooms = plan.rooms.filter(({ id }) => shares.get(id)).map((room) => (shares.get(room.id) === 1 ? room : smaller(room, shares.get(room.id)!)));
     return { plan, ...paintNest({ ...order, plan }, new Map(rooms.map(({ id, grown }) => [id, grown]))) };
   },
 };

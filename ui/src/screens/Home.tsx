@@ -179,14 +179,15 @@ export function Home() {
   }, []);
 
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
-  const { asked, wait } = here ? askedOf(chose, here.id, here.land.waits) : { asked: null, wait: null };
+  // What it will cover is known before the person goes in, so the nest is dug only once.
+  const coming = ahead ? askedOf(chose, ahead.id, ahead.land.waits) : { asked: null, wait: null }, { asked, wait } = here ? coming : { asked: null, wait: null };
   useEffect(() => { if (picked === null && asked && (asked.land !== chose?.land || asked.issue !== chose.issue || asked.title !== chose.title)) setAsked(asked); });
   // A start refused in the line is said until its card shows, which tells it too. Of several, one at a time.
   const refused = here && !replay ? unsaidOf(requests, here.land, board) : [], shows = picked ?? wait?.issue, saw = refused.find(({ issue }) => issue === shows)?.id, [untoldStart, ...others] = refused.filter(({ issue }) => issue !== shows);
   useEffect(() => { if (saw) void callBridge("saw_act", { id: saw }).then(readActs, () => {}); }, [saw, readActs]); // not kept: it is said again
   const unread = here ? unreadOf(here.land) : null;
-  const beside = here && (picked !== null ? 32 : asked || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
-  if (here) widest.current = { id: here.id, rem: Math.max(beside ?? 0, widest.current.id === here.id ? widest.current.rem : 0) };
+  const beside = ahead && (here && picked !== null ? 32 : coming.asked || unreadOf(ahead.land) || ahead.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
+  if (ahead) widest.current = { id: ahead.id, rem: Math.max(beside ?? 0, widest.current.id === ahead.id ? widest.current.rem : 0) };
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
@@ -195,8 +196,11 @@ export function Home() {
   const hint = !used && !open && !here, tight = hint && size < 98 * look.letter, raised = hint && size < 67 * look.letter; // no room beside the legend, nor beside the buttons
   const margins = {
     land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
-    nest: { left: 0, top: 64, right: here && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
+    nest: { left: 0, top: 64, right: ahead && widest.current.rem ? Math.min(widest.current.rem * look.letter + 18, size - 340) : 0, bottom: Math.round(look.letter * (3.3 + 0.7 * air)) },
   };
+
+  // A chamber is seen from near, with its panel at the left, where there is room for both.
+  if (here && open === "part" && size - margins.nest.right > 41 * look.letter) margins.nest.left = 22 * look.letter + 18;
 
   const plans = lands && places.length ? plansOf(lands) : [];
   const functions: PageFunction[] = [
@@ -297,7 +301,7 @@ export function Home() {
             {open === "reports" ? <Reports key={here.id} land={here.land} name={report} behind={board?.parts.behind ?? null} now={now} style={{ width: wide }} acts={requests} unread={unasked} onAct={act} onTask={(issue) => { setPicked(issue); if (!both) setOpen(null); }} onOpen={setReport} onBack={() => setReport(null)} onClose={() => setOpen(null)} /> : null}
             {open === "management" && here.land.driver !== "none" ? <Management key={here.id} land={here.land} now={now} style={{ width: wide }} onClose={() => setOpen(null)} /> : null}
             {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: wide }} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
-            <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "delivered" || open === "ideas" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
+            <NestBar aside={margins.nest.left > 0} right={margins.nest.right} land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} open={open === "tasks" || open === "queue" || open === "delivered" || open === "ideas" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
           </>
         ) : places.length ? (
           <>

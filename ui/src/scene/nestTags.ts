@@ -15,13 +15,14 @@ const GAP = 6, APART = 3;
 const shared = (a: Rect, b: Rect) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 const wider = ([l, t, r, b]: Rect, by = APART): Rect => [l - by, t - by, r + by, b + by];
 
-/** `free`: where words may be. `taken`: what else is there. `words`: who chooses first comes first. */
-export function placeWords(words: Words[], free: Rect, taken: Rect[]): Spot[] {
-  const spots = settle(words, free, taken);
+/** `free`: where words may be. `taken`: what else is there. `ways`: the tunnels, that words cover only when there is no other place.
+ * `words`: who chooses first comes first. */
+export function placeWords(words: Words[], free: Rect, taken: Rect[], ways: Rect[] = []): Spot[] {
+  const spots = settle(words, free, taken, ways);
   // no part goes without its name for it
-  return spots.every(({ name }) => name) || !words.some(({ calls }) => calls) ? spots : settle(words.map((one) => ({ ...one, calls: false })), free, taken);
+  return spots.every(({ name }) => name) || !words.some(({ calls }) => calls) ? spots : settle(words.map((one) => ({ ...one, calls: false })), free, taken, ways);
 }
-function settle(words: Words[], free: Rect, taken: Rect[]): Spot[] {
+function settle(words: Words[], free: Rect, taken: Rect[], ways: Rect[]): Spot[] {
   const bodies = words.map(({ room: r }): Rect => [r.x - r.half * 0.88, r.y - r.tall * 0.8, r.x + r.half * 0.88, r.floor]);
   /** The best of these places for a box: its middle and its top. null: each would cover something. `own`: whose chamber it is. */
   const best = ({ width: w, height: h }: Size, places: [x: number, y: number][], hard: Rect[], own: number): Rect | null => {
@@ -29,7 +30,7 @@ function settle(words: Words[], free: Rect, taken: Rect[]): Spot[] {
     places.forEach(([wantX, wantY], order) => {
       const x = clamp(wantX, free[0] + w / 2, Math.max(free[0] + w / 2, free[2] - w / 2)), y = clamp(wantY, free[1], Math.max(free[1], free[3] - h)), at: Rect = [x - w / 2, y, x + w / 2, y + h], around = wider(at);
       if (hard.some((one) => shared(one, around) > 0)) return;
-      const cost = order * 4 + Math.abs(x - wantX) + bodies.reduce((sum, body, i) => sum + shared(body, at) * (i === own ? 0.06 : 0.12), 0);
+      const cost = order * 4 + Math.abs(x - wantX) + bodies.reduce((sum, body, i) => sum + shared(body, at) * (i === own ? 0.06 : 0.12), 0) + ways.reduce((sum, way) => sum + shared(way, at) * 0.12, 0);
       if (cost < least) [least, found] = [cost, at];
     });
     return found;

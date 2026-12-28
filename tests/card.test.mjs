@@ -272,7 +272,7 @@ test("the ideas of a project: what became of each, and what was written stays wh
   keepIdea("example-org/p0", { text: "Sell rain", failed: "the disk is full" });
   assert.match(panel({}), /<textarea[^>]*>Sell rain<\/textarea>.*title="the disk is full".*Não deu para guardar/s);
   assert.doesNotMatch(panel({}, land(1)), /Sell rain|Não deu/);
-  for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));
+  for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, aside: false, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));
 });
 
 test("what waits in all the projects: a row each, and an empty list never stands for one that was not read", { skip }, async () => {
@@ -355,7 +355,7 @@ test("each next step of a research can become a task, and says which one it beca
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {
   const past = (issue) => ({ issue, title: `Door ${issue}`, pr: issue, at: "2030-01-07T15:00:00Z" });
-  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
+  const panel = ({ land: of = land(0), ...more }) => said(renderToStaticMarkup(createElement(NestBar, { land: of, board: board(), limit: {}, now, right: 0, aside: false, open: "part", onOpen: none, onTask: none, onFirst: null, onSearch: none, part: { name: "Screens", delivered: 2, here: [], done: [past(1), past(2)], ...more } }))).replace(/ Tarefas Fila.*/, "");
   assert.equal(panel({ here: [leaf({ state: "waits" })] }), "Screens 2 entregas Paint espera você Door 1 ontem Door 2 ontem");
   // a delivery is a pull request and a row is a task, so no share of one in the other; and the list of a driver has not the newest, only its own
   assert.equal(panel({ delivered: 40 }), "Screens 40 entregas Door 1 ontem Door 2 ontem Das entregas, só as que o executor registrou");

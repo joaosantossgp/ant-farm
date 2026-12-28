@@ -41,7 +41,7 @@ function skinOf(soil: Soil, fine: number): { points: Uint8ClampedArray; w: numbe
 const EACH = 8;
 type Net = { corners: Float32Array; faces: Uint32Array; nf: number; top: number; bottom: number };
 function netOf({ sheet: s, from, room, mound, lamp }: Tube, { view: { k, x: X0, y: Y0 }, plan }: NestOrder, scale: number): Net {
-  const fine = k > 1.6 ? 0.5 : 1, step = (room ? 3 : RIB) * fine, across = Math.round((room ? 44 : 30) / fine), rows = Math.max(2, Math.ceil((s.length - from) / step)), W = across + 1, at = new Float32Array((rows + 1) * W * 3);
+  const fine = k > 1.6 ? 0.5 : k * scale < 0.8 ? 2 : 1, step = (room ? 3 : RIB) * fine, across = Math.round((room ? 44 : 30) / fine), rows = Math.max(2, Math.ceil((s.length - from) / step)), W = across + 1, at = new Float32Array((rows + 1) * W * 3);
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= across; j++) at.set(s.point(Math.min(s.length, from + i * step), j / across), (i * W + j) * 3);
   const corners = new Float32Array((rows + 1) * W * EACH), get = (i: number, j: number): V3 => { const o = (clamp(i, 0, rows) * W + clamp(j, 0, across)) * 3; return [at[o], at[o + 1], at[o + 2]]; };
   let top = 1e9, bottom = -1e9;
@@ -52,8 +52,9 @@ function netOf({ sheet: s, from, room, mound, lamp }: Tube, { view: { k, x: X0, 
     const v = j / across, m = mound && p[1] > mound.floor - mound.tall * 1.6 && p[1] <= mound.floor + 3 && room && Math.abs(p[0] - room.x) < room.half ? insideOf(mound, p[0], p[2]) : -9;
     // no light gets into the corners, nor under the garden
     const corner = 1 - 0.5 * (Math.exp(-(((v - 0.3) / 0.05) ** 2)) + Math.exp(-(((v - 0.7) / 0.05) ** 2))), dim = m > 0 ? lerp(0.6, 1, soft(m, 0, 0.35)) : corner * (1 - 0.6 * soft(m, -0.7, 0));
+    const lit = lamp ? lampAt(lamp, p, up) * dim * soft(i * step, 0, 50) : 0; // nothing of it in the tunnel, so it ends before
     const x = (p[0] * k + X0) * scale * FINE, y = ((p[1] + p[2] * RISE) * k + Y0) * scale * FINE;
-    corners.set([x, y, p[2], dayAt(plan, p, up) * dim, lamp ? lampAt(lamp, p, up) * dim : 0, (from + i * step) / WIDE, v, m], (i * W + j) * EACH);
+    corners.set([x, y, p[2], dayAt(plan, p, up) * dim, lit, (from + i * step) / WIDE, v, m], (i * W + j) * EACH);
     top = Math.min(top, y); bottom = Math.max(bottom, y);
   }
   const faces = new Uint32Array(rows * across * 6);
@@ -68,6 +69,9 @@ function netOf({ sheet: s, from, room, mound, lamp }: Tube, { view: { k, x: X0, 
   return { corners, faces, nf, top, bottom };
 }
 
+/** Of a tunnel out of the window. */
+const NOTHING: Net = { corners: new Float32Array(0), faces: new Uint32Array(0), nf: 0, top: 1e9, bottom: -1e9 };
+
 // ---------------------------------------------------------------- point by point
 /** Twice as fine as the picture, in bands so that it takes little memory. */
 const FINE = 2, ROWS = 48;
@@ -79,7 +83,8 @@ export function paintCave(order: NestOrder, tubes: Tube[]): { back: ImageBitmap;
   const day = new Uint8ClampedArray(W * H * 4);
   // of the tube at hand, and of all of them
   const near = new Float32Array(size), mine = new Float32Array(size * 2), skins = new Uint8Array(size * 3), far = new Float32Array(size), lights = new Float32Array(size * 2), colors = new Uint8Array(size * 3), whose = new Uint8Array(size);
-  const nets = tubes.map((tube) => netOf(tube, order, scale));
+  const inside = ({ sheet: { ribs }, from }: Tube) => { const at = ribs.slice(Math.floor(from / RIB)).flatMap(({ a, b }) => [a, b]), xs = at.map(([x]) => x * k + X0), ys = at.map(([, y]) => y * k + Y0); return Math.max(...xs) > -9 && Math.min(...xs) < width + 9 && Math.max(...ys) > -9 && Math.min(...ys) < height + 40 * k; };
+  const nets = tubes.map((tube) => (inside(tube) ? netOf(tube, order, scale) : NOTHING));
   for (let top = 0; top < H; top += ROWS) {
     const y0 = top * FINE, y1 = Math.min(H, top + ROWS) * FINE;
     far.fill(1);
@@ -94,8 +99,9 @@ export function paintCave(order: NestOrder, tubes: Tube[]): { back: ImageBitmap;
         const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, cx))), x1 = Math.min(W2 - 1, Math.floor(Math.max(ax, bx, cx))), area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
         if (x1 < x0) continue;
         if (x0 < left) left = x0; if (x1 > right) right = x1;
-        for (let y = from; y <= to; y++) for (let x = x0; x <= x1; x++) {
-          const u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area, v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area, w = 1 - u - v;
+        const du = (by - cy) / area, dv = (cy - ay) / area;
+        for (let y = from; y <= to; y++) for (let x = x0, u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area, v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area; x <= x1; x++, u += du, v += dv) {
+          const w = 1 - u - v;
           if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
           const i = (y - y0) * W2 + x, z = P[a + 2] * u + P[b + 2] * v + P[c + 2] * w;
           if (z <= near[i]) continue;

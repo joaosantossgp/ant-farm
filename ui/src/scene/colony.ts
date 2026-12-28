@@ -301,7 +301,7 @@ export class Colony {
         this.jobs.set(leaf.id, had);
         continue;
       }
-      const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 1 ? 5 : running <= 2 ? 4 : running <= 4 ? 3 : running <= 7 ? 2 : 1), was = job.leaf;
+      const job = had ?? new Job(leaf, home, at.get(leaf.id) ?? FIRST, running <= 1 ? 4 : running <= 3 ? 3 : running <= 7 ? 2 : 1), was = job.leaf;
       // one in the queue takes no place in its chamber, so it looks for one when it goes in
       if (!had || (was.state === "queued" && leaf.state !== "queued" && !job.pile)) this.#spot(job, [...this.jobs.values(), ...old.values()]);
       if (was.state === "called" && leaf.state === "queued") job.behind = BEHIND;

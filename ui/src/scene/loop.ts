@@ -9,6 +9,7 @@ export class Loop {
   #draw: (dt: number) => void;
   #on = false;
   constructor(pace: () => Pace, draw: (dt: number) => void) { this.#pace = pace; this.#draw = draw; }
+  get on(): boolean { return this.#on; }
   start(): void { this.#on = true; this.wake(); }
   stop(): void { this.#on = false; cancelAnimationFrame(this.#frame); this.#frame = 0; }
   /** Something changed: at least one frame more. */
