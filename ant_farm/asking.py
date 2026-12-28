@@ -40,12 +40,14 @@ def _language(text: str) -> str | None:
     return "does not read as Portuguese" if theirs > ours or len(words) > 7 and not ours else None
 
 
-def _text(value: object) -> list[str]:
+def _text(value: object, asks: bool = False) -> list[str]:
     if not isinstance(value, str) or not value.strip():
         return ["is missing"]
     wrong = ["is more than one line"] if "\n" in value.strip() else []
     if len(value.strip()) > LIMIT:
         wrong.append(f"has {len(value.strip())} characters, and {LIMIT} is the most")
+    if not asks and "?" in value:  # or an example reads as one more thing to answer
+        wrong.append("asks something, and only `text` does")
     wrong += [f"has {name}: {found[0].strip()}" for name, form in _NOT_FOR_A_PERSON if (found := form.search(value))]
     return wrong + [why for why in (_language(value),) if why]
 
@@ -68,7 +70,7 @@ def wrong(asked: object) -> list[tuple[str, str]]:
     if not isinstance(asked, dict):
         return [("text", "is not an object")]
     own = "text" not in asked and "options" not in asked
-    found = [(part, why) for part in (*(() if own else ("text",)), *PARTS) for why in _text(asked.get(part))]
+    found = [(part, why) for part in (*(() if own else ("text",)), *PARTS) for why in _text(asked.get(part), part == "text")]
     names: list = list(OWN)
     if not own:
         options = asked.get("options") if isinstance(asked.get("options"), list) else []

@@ -71,6 +71,10 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 - **What the agent says comes before what it does.** The newest sentence is the largest, a thought is lighter, in italics and with its sign, and
   the commands between two of them are one folded line that still shows a refusal.
 - **Nothing that does nothing:** no disabled button for a feature to come.
+- **A request to the person has the same parts in the same places:** the kind, the title, the picture, what it is, why it came, what changes, what
+  happens with no choice, and the choices. One click answers. Only the title asks: an example is stated, and a picture says "Só uma foto".
+  A part that nobody wrote is said by its name in one box, with "Pedir para explicar melhor", never an empty field.
+- **A request does not scroll at 1366x720**, in the three sizes of letter: first the picture gets smaller, then the lines are cut, whole under the pointer.
 - **From 900 px up**, the page never scrolls; the list, the panels and the steps scroll by
   themselves.
 - **Keyboard:** every row is a button, the focus shows, Esc closes and gives it back.

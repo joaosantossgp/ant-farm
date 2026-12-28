@@ -7,6 +7,8 @@ The one screen: the land with every project, and the nest of the one the person 
 - `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of parts, tasks and leaves in the boxes it gives.
 - `AllTasks.tsx`: every task of a project, over the nest. `Limits.tsx`: the limit of each AI, always in the header, and the frame of a panel under it (`Corner`).
 - `Waiting.tsx`: what waits for the person in all the projects. Only the search opens it; its order and minutes are in `ui/src/lib/waiting.ts`.
+  With "Mesa" chosen (`desk` in the settings) it is `Desk.tsx` in its place: the list, the one that is open, and the keys 1 to 9, Enter and the arrows.
+- `Request.tsx`: how a request to the person looks, one pattern for each kind, in the card and in the "Mesa". What it says is in `ui/src/lib/request.ts`.
 - `Ideas.tsx`: the panel of `NestBar.tsx` where the person writes an idea and sees the ones told before. What is written is kept by project.
 - `Reports.tsx`: the researches of a project, over the nest, opened by the search. One that is open is `report` in `Home.tsx`, for Esc to go back first. Each next step has "Virar tarefa" there, and says which task it became.
 - `KeptFailures.tsx`: in the settings, whether the app keeps its own failures, and the way to delete them.

@@ -62,12 +62,12 @@ const CAN = { start: true, letIn: true, answer: true }, ALL = ["what", "changes"
 const whole = { what: "A porta da loja.", changes: "Ela fica azul.", otherwise: null, seen: false, pictures: [], kind: null, why: "Deu certo." };
 const names = ({ choices }) => choices.map(({ name, recommended }) => (recommended ? `*${name}` : name));
 
-test("one that explains nothing says what lacks, and the first thing to do is to ask for it", () => {
+test("one that explains nothing says what lacks, and can be asked for a better one", () => {
   for (const kind of ["green", "stopped", "label"]) {
     const ask = requestOf({ ...wait(1, kind), title: "Paint the door", lacks: ALL }, { can: CAN });
-    assert.deepEqual([names(ask)[0], ask.gaps, ask.time], ["*Pedir para explicar melhor", ["o que é isto", "o que muda para você", "o que recomenda"], "menos de 1 min"], kind);
-    assert.equal(names(ask).filter((name) => name.startsWith("*")).length, 1);
-    assert.ok(ask.reason && ask.otherwise && ask.why && !JSON.stringify(ask).includes("Paint the door"), kind); // a title in English is only in the details
+    assert.deepEqual([Boolean(ask.explain), ask.gaps, ask.time], [true, ["o que é isto", "o que muda para você", "o que recomenda"], "menos de 1 min"], kind);
+    assert.ok(!names(ask).some((name) => name.startsWith("*"))); // nobody recommended anything
+    assert.ok(ask.reason && ask.otherwise && !JSON.stringify(ask).includes("Paint the door"), kind); // a title in English is only in the details
   }
   assert.deepEqual([gapsOf(["a"]), gapsOf(["a", "b"]), gapsOf(["a", "b", "c"])], ["a", "a, nem b", "a, b, nem c"]);
 });
@@ -87,7 +87,10 @@ test("a question has its options, and one in English is not its own title", () =
   const one = { ...wait(1, "question", null, asked, { ...asked, text: "Onde?" }), title: "Paint" }, ask = requestOf(one, { can: CAN, place: 1 });
   assert.deepEqual([ask.title, ask.kind, names(ask), ask.choices[0].picture], ["Onde?", "look", ["*Azul", "Verde"], "a.png"]);
   const foreign = requestOf({ ...one, lacks: ["text"] }, { can: CAN });
-  assert.deepEqual([foreign.title, foreign.gaps, names(foreign)], ["Um agente fez uma pergunta", ["a pergunta em português"], ["*Pedir para explicar melhor", "*Azul", "Verde"]]);
+  assert.deepEqual([foreign.title, foreign.gaps, names(foreign)], ["Um agente fez uma pergunta", ["a pergunta em português"], ["*Azul", "Verde"]]);
+  assert.equal(foreign.reason, null);
+  const back = requestOf({ ...one, lacks: ["what"], returns: true }, { can: CAN });
+  assert.deepEqual([back.returned, back.explain, foreign.returned, Boolean(foreign.explain)], [true, null, false, true]);
   assert.deepEqual([waitOf(one), waitOf({ ...one, lacks: ["text"] }), waitOf({ ...one, title: "Pintar", original: "Paint" })], ["Qual cor?", "A porta da loja.", "Pintar"]);
 });
 

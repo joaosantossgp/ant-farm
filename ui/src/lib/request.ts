@@ -6,17 +6,21 @@ import { minutesFor } from "./waiting.ts";
 type Wait = Land["waits"][number];
 export type Kind = "question" | "look" | "research" | "final" | "green" | "stopped" | "label";
 /** What a click does. `option`: the place of an option of the question. */
-export type Does = "let_in" | "change" | "go_on" | "answer" | "explain" | "option";
+export type Does = "let_in" | "change" | "go_on" | "answer" | "option";
 export type Choice = { does: Does; name: string; then: string; picture: string | null; recommended: boolean };
 export type Ask = {
   kind: Kind;
   title: string;
-  what: string | null; reason: string; changes: string | null; otherwise: string;
+  what: string | null; /** Why it needs the person. null: it is a question, and says so. */ reason: string | null; changes: string | null; otherwise: string;
   choices: Choice[];
   /** Of the recommended choice. null: nobody said it. */
   why: string | null;
   /** What the agent did not explain, in words that go after "não explicou". Empty: it is ready to decide. */
   gaps: string[];
+  /** It went back to its agent for that, so there is nothing to do. */
+  returned: boolean;
+  /** What happens when the person asks for a better one. null: they cannot, or need not. */
+  explain: string | null;
   pictures: Picture[];
   time: string;
 };
@@ -36,10 +40,8 @@ const HELD: [RegExp, string][] = [
   [/^it changes the rules or the checks/, "Ela mexe nas regras do projeto, e essas só mudam com o seu sim."],
   [/^it changes more than documents and tests/, "Ela muda como o programa funciona. Sem você, só entram textos e testes."],
 ];
-function reasonOf(wait: Wait): string {
-  const { kind, why, questions } = wait;
-  if (sentBack(wait)) return "O pedido veio incompleto e voltou para o agente. Você não precisa fazer nada.";
-  if (questions.length) return "O agente ficou em dúvida, e a escolha é sua.";
+function reasonOf({ kind, why, questions }: Wait): string | null {
+  if (questions.length) return null;
   if (kind === "label") return "Alguém marcou esta tarefa para você, sem escrever a pergunta.";
   if (kind === "green") {
     const parts = (why ?? "").split("; ").map((one) => HELD.find(([form]) => form.test(one))?.[1] ?? (stopOf(one) && `${stopOf(one)}.`)).filter(Boolean);
@@ -60,24 +62,27 @@ export function requestOf(wait: Wait, { name = null, says = null, place = 0, can
   const lacks = new Set<string>(wait.lacks);
   if (says) lacks.delete("what");
   if (lacks.has("recommended")) lacks.delete("why"); // one gap for both
+  // shortcut: of several, Python says what they lack together, so one that is there here is taken for good. When a driver writes `requests: 1` it never comes to this.
+  if (question && wait.questions.length > 1) for (const part of ["what", "changes", "recommended", "why"] as const) if (question[part]) lacks.delete(part);
+  if (question?.pictures?.length && wait.questions.length > 1) lacks.delete("pictures");
   const gaps = Object.entries(GAPS).filter(([part]) => lacks.has(part)).map(([, words]) => words), ready = !wait.lacks.length;
   const foreign = question && lacks.has("text"), advised = ready || question ? from?.recommended ?? null : null;
   const own = (does: Exclude<Does, "option">, name: string, then: string): Choice => ({ does, name, then, picture: null, recommended: advised === does });
   const choices: Choice[] = question ? question.options.map(({ name, meaning, picture }) => ({ does: "option", name, then: meaning, picture, recommended: name === advised })) : [
     ...(wait.kind === "green" ? [
-      ...(can.letIn ? [own("let_in", "Pode entrar", "Entra no projeto agora. O Windows pede para você confirmar.")] : []),
-      ...(can.start ? [own("change", "Pedir mudança", "Você escreve o que mudar, e o agente refaz.")] : []),
+      ...(can.letIn ? [own("let_in", "Pode entrar", "Entra agora, com um OK no Windows.")] : []),
+      ...(can.start ? [own("change", "Pedir mudança", "Você escreve, e o agente refaz.")] : []),
     ] : [
       ...(can.start && wait.kind === "stopped" ? [own("go_on", "Tentar de novo", "O agente continua de onde parou. Se faltar a mesma coisa, ele para outra vez.")] : []),
       ...(can.answer ? [own("answer", "Responder", wait.conversation === null ? "Você escreve, e a tarefa deixa de esperar você." : "Você escreve o que falta, e o agente continua.")] : []),
     ]),
   ];
-  if (!ready && can.answer) choices.unshift({ does: "explain", name: "Pedir para explicar melhor", then: wait.conversation === null ? "O pedido fica escrito na tarefa, e ela continua nesta lista." : "O agente escreve em português o que falta, e pergunta de novo.", picture: null, recommended: true });
   const title = question && !foreign ? question.text : name ?? WAITS[question ? "question" : wait.kind];
   return {
     kind: question ? question.kind ?? "question" : wait.kind, title,
     what: from?.what ?? says, reason: reasonOf(wait), changes: from?.changes ?? null, otherwise: from?.otherwise ?? STAYS[base],
-    choices, why: ready || question ? from?.why ?? null : "Sem isso, não dá para saber o que a sua resposta faz.", gaps: ready ? [] : gaps.length ? gaps : ["tudo o que você precisa saber"],
+    choices, why: advised === null ? null : from?.why ?? null, gaps: ready ? [] : gaps.length || wait.questions.length > 1 ? gaps : ["tudo o que você precisa saber"],
+    returned: sentBack(wait), explain: ready || sentBack(wait) || !can.answer ? null : wait.conversation === null ? "O pedido fica escrito na tarefa, e ela continua nesta lista." : "O agente escreve em português o que falta, e pergunta de novo.",
     pictures: from?.pictures ?? [], time: ready ? timeOf(minutesFor(wait)) : "menos de 1 min",
   };
 }

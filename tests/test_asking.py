@@ -64,6 +64,10 @@ class Asking(unittest.TestCase):
         for text in ("The door of the shop is blue.", "Paint the door and tell customers", "Turn on package prices, start test, Settings row, docs, and the rest"):
             self.assertEqual(self.wrong(text=text), [("text", "does not read as Portuguese")], text)
 
+    def test_only_the_question_asks(self):
+        for part in ("what", "changes", "otherwise", "why"):
+            self.assertEqual(self.wrong(**{part: "Por exemplo: qual cor fica na porta?"}), [(part, "asks something, and only `text` does")])
+
     def test_what_is_seen_has_a_picture_and_its_name_leads_nowhere(self):
         self.assertEqual(self.wrong(seen=True), [("pictures", "are missing, and it is about something that is seen")])
         for file in ("../porta.png", "a/b.png", "C:porta.png", "porta.svg", ".png", None):

@@ -1,7 +1,10 @@
 /** What tests/pictures.mjs puts in the place of Python, and what it counts as an error of the page. Apart from it, so that a test needs no browser. */
 
+/** The land with a question that has every part: of something seen, with its pictures. */
+const whole = (land) => ({ ...land, projects: land.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, lacks: [], questions: [wait.questions[0]] })) })) });
+
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -10,8 +13,11 @@ export const STATES = [
     name: "github-silent-and-old", words: ["GitHub não respondeu: sem internet, visto há 3 h"], // with only some of them silent, it says how many
     change: (land) => { const { github } = land.projects.find((one) => one.github.failed); return { ...land, projects: land.projects.map((one) => ({ ...one, github })) }; },
   },
-  { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Qual cor fica no botão de comprar?", "recomendada", "Laranja"] },
-  { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A capa mostra o prato do dia.", "Pode entrar"] },
+  { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
+  { name: "stopped-with-no-words", find: "Juntar as duas agendas", at: "nest", words: ["Falta explicação.", "Pedir para explicar melhor", "Tentar de novo"] },
+  { name: "question-whole", change: whole, find: "Escolher a cor do botão de comprar", at: "nest", words: ["O que muda para você", "Recomendada.", "Um clique chega perto"] },
+  { name: "question-on-the-desk", change: whole, chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir", "Falta explicação", "Recomendada.", "Um clique chega perto"] },
+  { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "Pode entrar"] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
   { name: "list", find: "Lista de projetos", words: ["Entregou", "Trocar xícaras por gramas"] },
   { name: "search-found", typed: "foto", words: ["Projetos", "Tarefas", "Entregas", "Girar a foto deitada", "Fotos maiores na página do produto"] },
@@ -22,8 +28,8 @@ export const STATES = [
 ];
 
 /** Runs in the page, before it, sent as text: it can use nothing of this file. Python, the hour of the examples, and `resting()`, true
- * when the drawing has nothing left to do since `stir()`. `fails`: as in STATES. */
-export function standIn(land, parts, hour, fails = {}) {
+ * when the drawing has nothing left to do since `stir()`. `fails`, `chosen`: as in STATES. */
+export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   const shift = Date.parse(hour) - Date.now(), { Date: RealDate, Worker: RealWorker } = window;
   window.Date = class extends RealDate {
     constructor(...given) { super(...(given.length ? given : [RealDate.now() + shift])); }
@@ -54,7 +60,13 @@ export function standIn(land, parts, hour, fails = {}) {
       quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: null, problem: null } : null, replay: null, parts: { ...parts, tasks, done: [] },
     };
   };
-  const answers = { settings: () => ({}), land: () => land, read, acts: () => [], note_failure: () => null };
+  const picture = ({ name }) => { // a page of a shop: its bar, a door and a button, where the `spot` of the examples is
+    const canvas = document.createElement("canvas"), c = canvas.getContext("2d");
+    Object.assign(canvas, { width: 1280, height: 800 });
+    for (const [color, ...box] of [["#efe6d8", 0, 0, 1280, 800], ["#6b4a34", 0, 0, 1280, 90], [name.includes("antes") ? "#a9b4bd" : "#3d6f9e", 320, 150, 330, 560], ["#8d8d8d", 768, 560, 384, 96]]) { c.fillStyle = color; c.fillRect(...box); }
+    return { picture: canvas.toDataURL() };
+  };
+  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, acts: () => [], note_failure: () => null };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);

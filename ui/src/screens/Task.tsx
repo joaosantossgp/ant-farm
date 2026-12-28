@@ -4,15 +4,15 @@ import { Failure } from "@/components/Failure";
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
-import { changeOf, isOpen, oneClick } from "@/lib/acts";
-import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Need, type ResearchQuestion, type Running, type TaskText } from "@/lib/bridge";
+import { changeOf, isOpen } from "@/lib/acts";
+import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Need, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { move, placeOf, saidOf } from "@/lib/interview";
+import { decideRest, move, placeOf, saidOf } from "@/lib/interview";
 import { EXPLAIN, requestOf } from "@/lib/request";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
-import { Explained, KindLine } from "./Request";
+import { Explained, KindLine, TIGHTEST } from "./Request";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -58,23 +58,6 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
       {text.more > 0 ? <p className="text-note text-soft">{text.more === 1 ? "Há 1 comentário mais antigo" : `Há ${text.more} comentários mais antigos`} no GitHub</p> : null}
       {text.comments.map((comment) => <div key={comment.at + comment.by} className="border-t border-rule pt-[0.5rem]"><p className="text-note text-soft">{byOf(comment)}, {formatDateTime(comment.at)}</p><Whole text={comment.text} /></div>)}
     </>
-  );
-}
-
-/** The options of the question of a research. `onPick` hears each click, also on the one that is picked. */
-export function Options({ question, picked, onPick }: { question: ResearchQuestion; picked: string | null; onPick: (name: string) => void }) {
-  return (
-    <ul aria-label="Opções" className="grid gap-[0.5rem]">
-      {question.options.map(({ name, meaning }) => (
-        <li key={name}>
-          <button type="button" aria-pressed={name === picked} onClick={oneClick(() => onPick(name))} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors enabled:hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
-            <i aria-hidden="true" className={`mt-[0.3em] grid h-[0.95rem] w-[0.95rem] shrink-0 place-items-center rounded-full border ${name === picked ? "border-hot" : "border-edge"}`}>{name === picked ? <i className="h-[0.45rem] w-[0.45rem] rounded-full bg-hot" /> : null}</i>
-            <span className="min-w-0"><b className="font-semibold">{name}</b>{name === question.recommended ? <span className="text-hot"> · recomendada</span> : null}
-              {meaning ? <span className="block text-soft">{meaning}</span> : null}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -149,10 +132,14 @@ type Props = {
   big?: boolean;
   /** Leave it for later: the next one that waits comes in its place. */
   onLater?: () => void;
+  /** See it on the "Mesa", and from then on the others too. */
+  onDesk?: () => void;
+  /** How many more wait in this project. */
+  others?: number;
 };
 
 /** The card beside the nest: one task, whole. */
-export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, onClose, onAway, big = false, onLater }: Props) {
+export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, onClose, onAway, big = false, onLater, onDesk, others = 0 }: Props) {
   const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
@@ -162,30 +149,31 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title), last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current?.title ?? null }), original = last.current?.original;
-  const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), words = useRef<HTMLDivElement>(null);
-  const writing = useDraft(idOf(land, issue)), place = wait ? placeOf(writing.draft, wait) : 0, [less, setLess] = useState({ place, by: 0 }), tight = less.place === place ? less.by : 0; // each question has its own room
+  const [whole, setWhole] = useState(false), stages = wait && !whole ? [] : opened?.view?.stages ?? [], [read, setRead] = useState(false), words = useRef<HTMLDivElement>(null);
+  const writing = useDraft(idOf(land, issue)), place = wait ? placeOf(writing.draft, wait) : 0, [less, setLess] = useState({ place, by: 0 }), tight = !whole && less.place === place ? less.by : 0; // each question has its own room
   const can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
   const going = acts.some((act) => act.project === land.index && act.issue === issue && isOpen(act)); // and then it can be taken out of the line, whatever the task is by now
   const acting = !board?.replay && issue > 0 && (going || (wait ? land.can_start || wait.conversation === null : state === "queued" ? can : land.can_start && (state === "runs" || state === "failed")));
   useLayoutEffect(() => { // at a glance nothing scrolls: in a low window, or with large letters, less of it shows
-    if (wait && !whole && tight < 2 && words.current!.scrollHeight > words.current!.clientHeight + 1) setLess({ place, by: tight + 1 });
+    if (wait && !whole && tight < TIGHTEST && words.current!.scrollHeight > words.current!.clientHeight + 1) setLess({ place, by: tight + 1 });
   });
   useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
   useFocusKept(words); // the option that was clicked goes away with its question
   const need = needOf(board, issue), held = going || writing.sending;
   const ask = wait ? requestOf(wait, { name: wait.original ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
-  const asked = need?.comment?.text.includes(EXPLAIN) ? need.comment.at : null, many = wait?.questions.length ?? 0, taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
+  const asked = need?.comment?.text.includes(EXPLAIN) ? need.comment.at : null, many = wait?.questions.length ?? 0, rest = wait && decideRest(writing.draft, wait), taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
   const see = (
     <>
-      {onLater ? <Quiet onClick={onLater}>Deixar para depois</Quiet> : null}
+      {wait && onLater ? <Quiet onClick={onLater}>Deixar para depois</Quiet> : null}
       {ask && acting && !whole ? null : <OpenOnGitHub quiet={acting} onAway={onAway} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />}
-      {issue ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{ask ? whole ? "Fechar os detalhes" : "Ver os detalhes" : whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
+      {issue ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{ask ? whole ? "Fechar os detalhes" : "Detalhes" : whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
+      {wait && onDesk ? <Quiet onClick={onDesk}>Na mesa</Quiet> : null}
     </>
   );
   return (
     <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={ask?.title ?? title} className={`part scroll-thin flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto bg-cave outline-none! ${big ? "h-full px-[2rem] py-[1.2rem]" : `rounded-panel border p-panel shadow-panel ${edge}`}`}>
       <header className={`flex shrink-0 items-start gap-[0.55rem] ${color}`}>
-        {ask ? <KindLine ask={ask} project={land.name} since={wait!.since ? agoOf(wait!.since, now) : ""} /> : <><Icon name={live?.work ? WORKS[live.work].icon : icon} />
+        {ask ? <KindLine ask={ask} beside={[big ? land.name : "", wait!.since ? agoOf(wait!.since, now) : "", others > 0 ? `mais ${others} aqui` : ""]} /> : <><Icon name={live?.work ? WORKS[live.work].icon : icon} />
         <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={underOf(title, original)}>{title}</h2></>}
         {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
       </header>
@@ -193,9 +181,8 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : wait && wait.questions.length > 1 ? -1 : undefined}>
         {wait && ask ? (
           <>
-            {many > 1 ? <div className="flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {many}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => writing.write(move(writing.draft, wait, -1))}>Anterior</Quiet> : null}</div> : null}
+            {many > 1 ? <div className="-my-[0.5rem] flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {many}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => writing.write(move(writing.draft, wait, -1))}>Anterior</Quiet> : null}{rest && acting && !held ? <Quiet onClick={() => writing.write(rest)}>Decidir o resto</Quiet> : null}</div> : null}
             <Explained ask={ask} of={{ project: land.index, issue }} big={big} tight={tight} />
-            {asked ? <p className="flex items-start gap-[0.5rem] text-soft"><Icon name="check" className="mt-[0.05em] shrink-0" />Você pediu para explicar melhor {agoOf(asked, now)}. Ninguém explicou ainda.</p> : null}
             {wait.kind === "green" && land.can_start && !need?.change ? <p className="text-soft">Ainda não dá para deixar entrar: {board ? "o que mudou não foi lido, ou veio de fora do projeto." : "lendo o que mudou."}</p> : null}
             {whole ? <Behind wait={wait} need={need} title={wait.original ?? wait.title} foreign={wait.lacks.includes("text") ? wait.questions[place]?.text ?? null : null} read={read} now={now} /> : null}
           </>
@@ -214,10 +201,10 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
-        {acting ? <Deeds land={land} lands={lands} issue={issue} state={state} wait={wait} ask={ask} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
+        {acting ? <Deeds land={land} lands={lands} issue={issue} state={state} wait={wait} ask={ask} askedAt={asked} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
           : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
       </div>
-      {!onClose ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
+      {!onClose || wait && !whole ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>
         : stages.length ? <Failure key={issue}><Suspense fallback={<p role="status" className="text-note text-soft">Lendo os passos</p>}><Steps stages={stages} /></Suspense></Failure>
         : state === "gone" || state === "unplanned" || (state === "queued" && acting) ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : state === "queued" ? "Nenhum agente começou esta tarefa ainda." : "Os passos dela não estão guardados."}</p>}

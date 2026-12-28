@@ -14,7 +14,7 @@ import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
 import { keyOf, type Waiting } from "@/lib/waiting";
-import { agoOf, shareWords, silentOf, staleOf, stateOf, titleOf, underOf, unreadOf, unreadWhy } from "@/lib/projects";
+import { agoOf, sentBack, shareWords, silentOf, staleOf, stateOf, titleOf, underOf, unreadOf, unreadWhy } from "@/lib/projects";
 import { useActs, useBoard, useLand, useTasks } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
 import { SOILS } from "@/scene/soils";
@@ -84,6 +84,7 @@ export function Home() {
   const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
   const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | "waiting" | "reports" | "management" | PanelName | null>(null);
   const [later, setLater] = useState<ReadonlySet<string>>(new Set()); // shortcut: until the window closes. To keep it is for when somebody misses it
+  const [first, setFirst] = useState<{ project: number; issue: number } | null>(null); // what the "Mesa" opens on. null: the first of its list
   const [report, setReport] = useState<string | null>(null); // the research that is open, with `open` at "reports". null: the list of them
   const [part, setPart] = useState<string | null>(null); // whose panel is open, with `open` at "part"
   const [last, setLast] = useState<Click | null>(null);
@@ -115,7 +116,15 @@ export function Home() {
 
   const [unsorted, setUnsorted] = useState<string | null>(null); // why the last task was not put first
   const enter = useCallback((id: string, task: number | null = null) => { setUsed(true); setOpen(null); setMap(null); setInside(id); setPicked(task); setAsked(null); setUnsorted(null); }, []);
-  const enterAt = (index: number, task: number | null = null) => { const place = places.find(({ land }) => land.index === index); if (place) enter(place.id, task); };
+  const desk = chosen?.desk === true, waitsIn = (land: Land) => land.waits.filter((wait) => !later.has(keyOf({ land, wait })));
+  const toDesk = (project: number, issue: number) => { setFirst({ project, issue }); setMap(null); setOpen("waiting"); };
+  /** Into a nest. With the "Mesa" chosen, what waits there opens on it, over the nest. */
+  const goIn = (id: string, task: number | null = null) => {
+    const land = places.find((place) => place.id === id)?.land, wait = desk && land && (task === null ? waitsIn(land).find((one) => !sentBack(one)) : land.waits.find(({ issue }) => issue === task));
+    enter(id, wait ? null : task);
+    if (wait) toDesk(land.index, wait.issue);
+  };
+  const enterAt = (index: number, task: number | null = null) => { const place = places.find(({ land }) => land.index === index); if (place) goIn(place.id, task); };
   const leave = useCallback(() => { setOpen(null); setMap(null); setPicked(null); setInside(null); setUnsorted(null); }, []);
   const onNear = useCallback((id: string | null) => {
     window.clearTimeout(waiting.current);
@@ -183,15 +192,16 @@ export function Home() {
   }, []);
 
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
-  const desk = chosen?.desk === true, leaveIt = (one: Pick<Waiting, "land" | "wait">) => { setLater(new Set(later).add(keyOf(one))); setAsked(null); };
-  const waitsHere = here && !desk ? here.land.waits.filter((wait) => !later.has(keyOf({ land: here.land, wait }))) : [];
+  const leaveIt = (one: Pick<Waiting, "land" | "wait">) => { setLater(new Set(later).add(keyOf(one))); setAsked(null); setPicked(null); };
+  const seeOnDesk = (issue: number) => { change({ desk: true }); setPicked(null); toDesk(here!.land.index, issue); };
+  const waitsHere = here && !desk ? waitsIn(here.land) : [], pickedWait = here?.land.waits.find(({ issue }) => issue === picked);
   const { asked, wait } = here && !desk ? askedOf(chose, here.id, waitsHere) : { asked: null, wait: null };
   useEffect(() => { if (picked === null && asked && (asked.land !== chose?.land || asked.issue !== chose.issue || asked.title !== chose.title)) setAsked(asked); });
   // A start refused in the line is said until its card shows, which tells it too. Of several, one at a time.
   const refused = here && !replay ? unsaidOf(requests, here.land, board) : [], shows = picked ?? wait?.issue, saw = refused.find(({ issue }) => issue === shows)?.id, [untoldStart, ...others] = refused.filter(({ issue }) => issue !== shows);
   useEffect(() => { if (saw) void callBridge("saw_act", { id: saw }).then(readActs, () => {}); }, [saw, readActs]); // not kept: it is said again
   const unread = here ? unreadOf(here.land) : null;
-  const beside = here && (picked !== null ? 32 : asked || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
+  const beside = here && (pickedWait ?? wait ? 29 : picked !== null ? 32 : asked || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
   if (here) widest.current = { id: here.id, rem: Math.max(beside ?? 0, widest.current.id === here.id ? widest.current.rem : 0) };
   const air = { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing], [size, setSize] = useState(window.innerWidth);
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
@@ -206,7 +216,7 @@ export function Home() {
 
   const plans = lands && places.length ? plansOf(lands) : [];
   const functions: PageFunction[] = [
-    { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => setOpen("waiting") },
+    { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => { setFirst(null); setOpen("waiting"); } },
     ...(here ? [
       { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") }, { name: "Ideias", icon: "thought" as const, words: "ideia nova", run: () => setOpen("ideas") },
       { name: "Pesquisas", icon: "search" as const, words: "estudos perguntas responder", run: () => { setReport(null); setOpen("reports"); } },
@@ -220,7 +230,7 @@ export function Home() {
     { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho(true) },
     { name: "Ler o GitHub de novo", icon: "history", words: "atualizar agora", run: () => refresh(projects.map(({ index }) => index)) },
   ];
-  const waits = projects.filter((land) => land.waits.length).length, silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
+  const waits = projects.filter((land) => stateOf(land) === "waits").length, silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
   const onAway = () => { if (here) away.current = { project: here.land.index, at: Date.now() }; };
   const facts = here ? [here.land.running.length && !replay ? `${here.land.running.length} rodando` : "", here.land.queued ? `${here.land.queued} na fila` : "", here.land.spent.week_share ? shareWords(here.land) : ""].filter(Boolean) : [];
   const deaf = failed && lands ? { why: failed, at } : here && unheard ? { why: unheard, at: readAt ?? at } : null;
@@ -243,7 +253,7 @@ export function Home() {
       <main ref={page} className="part relative min-h-0 flex-1 overflow-hidden bg-sky">
         <Farm
           scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} part={open === "part" ? part : undefined} margins={margins}
-          onNear={onNear} onClose={setClose} onEnter={enter} onLeave={leave} onPick={(issue) => { leaf(issue); setPicked(issue === picked ? null : issue); }}
+          onNear={onNear} onClose={setClose} onEnter={goIn} onLeave={leave} onPick={(issue) => { if (desk && here?.land.waits.some((wait) => wait.issue === issue)) return toDesk(here.land.index, issue); leaf(issue); setPicked(issue === picked ? null : issue); }}
           onPart={(id) => { setPart(id); setMap(null); setOpen(open === "part" && part === id ? null : "part"); }}
           onStar={(id) => { const place = places.find((one) => one.id === id); if (place) star(place); }} onFail={setBroken}
         />
@@ -274,10 +284,10 @@ export function Home() {
         {here ? (
           <>
             {picked !== null || asked || unread || here.land.driver === "none" ? (
-              <aside ref={aside} tabIndex={-1} aria-live="polite" className={`pointer-events-none outline-none! absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+clamp(12px,100%-36rem,4.5rem))] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
-                {picked !== null ? <Task key={`${here.id} ${picked}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} />
+              <aside ref={aside} tabIndex={-1} aria-live="polite" className={`pointer-events-none outline-none! absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen ${pickedWait ?? wait ? "top-[calc(26px+var(--spacing-control))]" : "top-[calc(14px+var(--spacing-control)+clamp(12px,100%-36rem,4.5rem))]"} z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${pickedWait ?? wait ? 29 : picked !== null ? 32 : 27}rem` }}>
+                {picked !== null ? <Task key={`${here.id} ${picked}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={picked} listed={tasks?.tasks.find(({ issue }) => issue === picked)} listedAt={tasks?.at ?? null} now={now} onClose={() => setPicked(null)} onLater={pickedWait && (() => leaveIt({ land: here.land, wait: pickedWait }))} onDesk={pickedWait && (() => seeOnDesk(pickedWait.issue))} />
                   : wait ? (
-                    <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now} onLater={() => leaveIt({ land: here.land, wait })} />
+                    <Task key={`${here.id} w${wait.issue}`} onAway={onAway} onAct={act} acts={requests} unread={unasked} lands={projects} land={here.land} board={board} issue={wait.issue} now={now} others={waitsHere.length - 1} onLater={() => leaveIt({ land: here.land, wait })} onDesk={() => seeOnDesk(wait.issue)} />
                   ) : asked ? (
                     <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
                       <h2 className="line-clamp-3 font-semibold wrap-anywhere" title={underOf(titleOf(asked), asked.original)}>{titleOf(asked)}</h2>
@@ -320,7 +330,7 @@ export function Home() {
 
         {open === "list" ? <ProjectList projects={projects} now={now} stars={places.filter(({ starred }) => starred).map(({ land }) => land.index)} onStar={(index) => { const place = places.find(({ land }) => land.index === index); if (place) star(place); }} onEnter={enterAt} onNear={(index) => lit(places.find(({ land }) => land.index === index)?.id ?? null)} onClose={() => setOpen(null)} /> : null}
         {open === "plans" && plans.length ? <LimitPanel plans={plans} projects={projects} now={now} onAsk={() => void callBridge("refresh_limit", {}).then(again, () => {})} onClose={() => setOpen(null)} /> : null}
-        {open === "waiting" ? <WaitingPanel projects={projects} now={now} onTask={enterAt} onClose={() => setOpen(null)} desk={desk} onDesk={(desk) => change({ desk })} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
+        {open === "waiting" ? <WaitingPanel projects={projects} now={now} onTask={enterAt} onClose={() => setOpen(null)} desk={desk} first={first} onDesk={() => { setFirst(null); change({ desk: true }); }} onPlace={(one) => { const place = one && places.find(({ land }) => land.index === one.land.index); change({ desk: false }); if (place) enter(place.id, one.wait.issue); }} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
         {open === "settings" ? (
           <Settings look={look} onChange={change} onClose={() => setOpen(null)} problem={problem}>
             {here ? <Setting name={`Terra de ${here.land.name}`}><Segments label={`Terra de ${here.land.name}`} value={here.soil} onChange={(soil) => change({ soils: { [here.id]: soil } })} options={Object.entries(SOILS).map(([value, { name, wet, dry }]) => ({ value, name, label: <i className="h-[1.5rem] w-[1.5rem] rounded-full border border-edge" style={{ background: look.mode === "light" ? dry : wet }} /> }))} /></Setting> : null}

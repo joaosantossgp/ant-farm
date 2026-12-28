@@ -111,7 +111,8 @@ line of at most 200 characters:
 **The driver checks it before it asks**, with no AI: `python -m ant_farm.asking FILE`, from the root of Ant Farm, on a file with the question, a list
 of them, or the `request`. It ends with 0 when it is whole, else with a line for each thing that is wrong: a part that is missing or too long, a number
 of a task, a commit, a path, an address, code, a word of the trade (`commit`, `branch`, `merge`, `pull request`, `driver`, `issue`, `label`,
-`checks`), a text that does not read as Portuguese. **It gives these lines back to the agent that wrote the request, and asks the person nothing**
+`checks`), a text that does not read as Portuguese, a
+"?" outside `text`: an example must not read as one more question. **It gives these lines back to the agent that wrote the request, and asks the person nothing**
 until it is whole. The window makes the same check. One that lacks a part never counts as ready to decide: its card says what nobody explained, still opens
 and still takes an answer, and offers first to ask for a better one.
 

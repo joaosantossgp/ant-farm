@@ -25,7 +25,7 @@ const PATIENCE_MS = 20_000;
 const LATE_MS = 150_000;
 const read = (name) => JSON.parse(readFileSync(join(UI, "src/lib", name), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
 const LAND = read("land.example.json"), PARTS = read("parts.example.json").read;
-const standInOf = ({ change, fails = {} } = {}) => `(${standIn})(${JSON.stringify(change ? change(LAND) : LAND)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails)})`;
+const standInOf = ({ change, fails = {}, chosen = {} } = {}) => `(${standIn})(${JSON.stringify(change ? change(LAND) : LAND)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails)}, ${JSON.stringify(chosen)})`;
 
 /** The browser, by its own protocol: `send` asks, and `faults` has every error that a page or a worker had. */
 async function openEdge(folder) {

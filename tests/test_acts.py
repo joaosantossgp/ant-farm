@@ -1186,6 +1186,12 @@ class Answer(Acts):
         self.gh.issue(1, "mine", since="2030-01-02T10:00:00Z")  # it waits again, for something else
         self.assertEqual((self.answer(text, None), len(self.gh.comments)), (("done", None), 2))
 
+    def test_without_a_run_the_wish_for_a_better_request_leaves_it_waiting(self):
+        self.gh.issue(1, "mine", "ready")
+        self.assertEqual(self.answer(acts.EXPLAIN, None), ("done", None))
+        self.assertEqual(self.gh.sent, [("comment", 1, "--body-file", "-")])
+        self.assertIn(acts.EXPLAIN, self.gh.comments[0])
+
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
         script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, github, shared\n"
                   "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
