@@ -3,7 +3,8 @@ docs/driver.md.
 
 The records folder of a project holds:
   ledger.jsonl            one JSON object per run that ended: issue, title, pr, started, ended, result, quota_before,
-                          quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone; ai
+                          quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone; ai.
+                          Not there until the first run ends
   runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
   runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree,
                           question {"text", "options": [{"name", "meaning"}], "recommended", "why"}, conversation: the id of
@@ -51,6 +52,11 @@ def read_text(path: Path | str) -> str:
         raise ctypes.WinError(ctypes.get_last_error())
     with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), "rb") as file:
         return file.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+
+
+def reason(exc: OSError) -> str:
+    """Why a file could not be read, without its path."""
+    return exc.strerror or str(exc)
 
 
 class Files:

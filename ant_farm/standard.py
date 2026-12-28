@@ -54,8 +54,8 @@ def _records(project: Project) -> list[str]:
     try:
         if bad := project._ledger()[1]:
             found.append(f"its ledger has lines that cannot be read: {', '.join(map(str, bad))}")
-    except FileNotFoundError:
-        found.append("it has no ledger yet: no run ended")
+        elif not (project.folder / "ledger.jsonl").exists():
+            found.append("it has no ledger yet: no run ended")
     except OSError as exc:
         found.append(f"its ledger cannot be read: {exc}")
     _, runs, unread, unlisted = project._saved_runs()
