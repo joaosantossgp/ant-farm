@@ -29,7 +29,11 @@ export function aiOf(ai: string | null): string {
   const [, family, major, minor] = ai?.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/) ?? [];
   return family ? `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}` : ai ?? "IA não informada";
 }
-export const minutesOf = (minutes: number | null) => (minutes === null ? "tempo não lido" : minutes < 1 ? "agora" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)} h ${String(Math.round(minutes) % 60).padStart(2, "0")}`);
+export function minutesOf(minutes: number | null): string {
+  if (minutes === null) return "tempo não lido";
+  const whole = Math.round(minutes);
+  return minutes < 1 ? "agora" : whole < 60 ? `${whole} min` : `${Math.floor(whole / 60)} h ${String(whole % 60).padStart(2, "0")}`;
+}
 
 export function waitOf(wait: Land["waits"][number]): string {
   if (wait.question) return wait.question.text;
@@ -210,14 +214,14 @@ function endOf(why: string): string {
   return words ? words[0].toLowerCase() + words.slice(1) : why;
 }
 /** How the last queue of the driver ended, and the last run: a sentence each. None in a project without a driver. */
-export function endsOf(land: Land, { queue_end: queue, last_run: last, delivered }: Board, now: Date): string[] {
+export function endsOf(land: Land, { queue_end: queue, last_run: last, delivered, notices }: Board, now: Date): string[] {
   if (land.driver === "none") return [];
   // Not in REASONS: in the log of a run a line that begins with "merged" can be about something else.
   const result = last && (last.result === "merged" ? "foi entregue" : /^merged\b/.test(last.result) ? "foi entregue, mas não pelo executor" : endOf(last.result));
   return [
     queue ? `A última fila terminou ${agoOf(queue.at, now)}${queue.why ? `: ${endOf(queue.why)}` : ", sem dizer por quê"}` : "Não se sabe como a última fila terminou",
     last ? `A última tarefa, “${titleOf({ issue: last.issue, title: last.title || null })}”, rodou ${last.minutes < 1 ? "menos de 1 min" : minutesOf(last.minutes)}${result ? `: ${result}` : ", sem dizer como terminou"}`
-      : delivered ? "Nenhuma tarefa terminada no histórico ainda" : "Não se sabe o que rodou por último: o histórico não foi lido",
+      : delivered && !notices.some(({ title }) => title === "The ledger has lines that cannot be read") ? "Nenhuma tarefa terminada no histórico ainda" : "Não se sabe o que rodou por último: não deu para ler o histórico",
   ];
 }
 

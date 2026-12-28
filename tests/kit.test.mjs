@@ -115,7 +115,7 @@ test("the lines of the driver itself are in Portuguese, and one with no rule sta
 
 test("how the last queue ended, and what ran last", () => {
   const at = "2030-01-08T12:00:00-03:00", run = { issue: 5, title: "Sell green doors", result: "merged", ended: at, minutes: 40 };
-  const ends = (more, driver = "idle") => endsOf({ ...EMPTY, driver }, { queue_end: null, last_run: null, delivered: [], ...more }, NOW);
+  const ends = (more, driver = "idle") => endsOf({ ...EMPTY, driver }, { queue_end: null, last_run: null, delivered: [], notices: [], ...more }, NOW);
   for (const [why, words] of Object.entries({
     "nothing can start": ": nada podia começar",
     "nothing can start: 1 issue waits for the owner": ": nada podia começar, 1 tarefa esperava você",
@@ -129,8 +129,12 @@ test("how the last queue ended, and what ran last", () => {
     "stopped: still red after two rounds": ": as verificações falharam", "The oven is hot": ": The oven is hot", "": ", sem dizer como terminou",
   })) assert.equal(ends({ last_run: { ...run, result } })[1], `A última tarefa, “Sell green doors”, rodou 40 min${words}`);
   assert.equal(ends({ last_run: { ...run, title: "", minutes: 0.2 } })[1], "A última tarefa, “Tarefa 5”, rodou menos de 1 min: foi entregue");
+  for (const [minutes, words] of [[59.4, "59 min"], [59.7, "1 h 00"], [119.7, "2 h 00"], [125, "2 h 05"]])
+    assert.equal(ends({ last_run: { ...run, minutes } })[1], `A última tarefa, “Sell green doors”, rodou ${words}: foi entregue`);
   assert.deepEqual(ends({}), ["Não se sabe como a última fila terminou", "Nenhuma tarefa terminada no histórico ainda"]);
-  assert.equal(ends({ delivered: null })[1], "Não se sabe o que rodou por último: o histórico não foi lido");
+  const title = "The ledger has lines that cannot be read", unread = "Não se sabe o que rodou por último: não deu para ler o histórico";
+  assert.ok(read("../ant_farm/board.py").includes(`"${title}"`)); // the page knows of the bad lines only by this title
+  assert.deepEqual([ends({ delivered: null })[1], ends({ notices: [{ title }] })[1]], [unread, unread]);
   assert.deepEqual(ends({ last_run: run }, "none"), []);
 });
 
