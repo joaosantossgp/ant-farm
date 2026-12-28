@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -137,9 +138,21 @@ class Acts(Demo):
     def act(self, kind: str, issue: int = 1, project: int = 0, api=None, **more) -> tuple:
         """The state, and the code of `why`. An answer brings the `since` of now, unless it is said."""
         if kind == "answer":
-            more = {"since": self.gh.issues.get(issue, {}).get("since")} | more
+            more = {"since": self.since(issue)} | more
         self.last = (api or self.api).act({"project": project, "issue": issue, "kind": kind} | more)
         return self.last["state"], self.last["why"] and self.last["why"]["code"]
+
+    def since(self, issue: int = 1) -> str | None:
+        """As the page gets it: of the saved run, or of the label."""
+        try:
+            return datetime.fromtimestamp((self.records / f"runs/{issue}/state.json").stat().st_mtime).astimezone().isoformat()
+        except FileNotFoundError:
+            return self.gh.issues.get(issue, {}).get("since")
+
+    def save_again(self, issue: int = 1, **state) -> None:
+        file = self.records / f"runs/{issue}/state.json"
+        file.write_text(json.dumps(json.loads(file.read_text()) | state))
+        os.utime(file, (file.stat().st_mtime + 5,) * 2)
 
     def states(self) -> list[tuple]:
         """Of every act that is kept, the oldest first."""
@@ -446,9 +459,7 @@ class Line(Acts):
         self.act("start", 2)
         self.act("start", 3)
         self.save(1, stopped="the review never ends")
-        state = self.records / "runs/2/state.json"
-        state.write_text(state.read_text().replace("a doubt", "another doubt"))
-        os.utime(state, (time.time() + 5,) * 2)
+        self.save_again(2, stopped="another doubt")
         (self.records / "run.lock").unlink()
         with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
             for _ in range(3):
@@ -657,6 +668,37 @@ class Answer(Acts):
             self.assertEqual(self.states(), [("answer", 1, "refused", "driver_died")])
             self.assertEqual((self.answer(), len(self.commands())), (("sent", "starting"), 1))
 
+    def test_the_same_answer_again_does_not_put_off_the_end_of_one_that_was_taken(self):
+        self.waiting()
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            self.answer()
+            with mock.patch.object(records, "pid_alive", return_value=False):
+                self.assertEqual(self.states(), [("answer", 1, "sent", "waits_driver")])
+                inbox = self.records / "commands/inbox"
+                inbox.rename(inbox.with_name("taken"))
+                self.older(acts.DIED_S - 60)
+                self.assertEqual(self.answer(), ("unknown", "no_sign"))
+                entry, = json.loads((self.shared / "acts.json").read_text())
+                self.assertGreater(acts._age(entry["moved"]), acts.DIED_S - 61)
+
+    def test_an_answer_to_a_run_that_asks_something_else_by_now_is_refused(self):
+        self.waiting()
+        api = window.Api(self.config)
+        shown = next(one for one in api.land({})["projects"][0]["waits"] if one["issue"] == 1)["since"]
+        self.assertEqual(datetime.fromisoformat(shown), datetime.fromisoformat(self.since()))
+        for state in ({"question": QUESTION | {"text": "Which door?"}}, {"question": None, "held": True}):
+            self.save_again(**state)
+            with self.subTest(state):
+                self.assertEqual(self.act("answer", text="Blue", conversation="abc", since=shown), ("refused", "changed"))
+        self.assertEqual((self.commands(), self.opened()), ([], []))
+        self.lock(os.getpid(), 7)
+        self.assertEqual(self.answer(), ("sent", "in_line"))
+        self.save_again(owner_asked=False)  # the driver saved it again while the answer waited: it goes all the same
+        (self.records / "run.lock").unlink()
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()):
+            acts.look_after(self.api._projects)
+        self.assertEqual(self.states(), [("answer", 1, "sent", "starting")])
+
     def test_an_answer_to_a_question_that_is_no_longer_the_one_on_screen_is_refused(self):
         self.gh.issue(1, "mine", since="2030-01-05T10:00:00Z")
         for old in ("2030-01-01T10:00:00Z", "2030-01-05T10:00:00", None, ""):
@@ -715,6 +757,43 @@ class Answer(Acts):
         self.gh.broken.clear()
         acts.look_after(self.api._projects)
         self.assertEqual((self.states(), len(self.gh.comments), self.gh.issues[1]["labels"]), ([("answer", 1, "done", None)], 1, []))
+
+    def test_a_label_that_is_on_for_something_else_by_now_stays(self):
+        """A held run that loses its label counts as let in: a comment that is found late must not do that."""
+        def held() -> None:
+            self.save(1, held=True, stopped="look at it", conversation="abc")
+
+        for after in (held, lambda: self.gh.issue(1, "mine", since="2030-01-02T10:00:00Z")):
+            with self.subTest(after):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                shutil.rmtree(self.records / "runs/1", ignore_errors=True)
+                self.gh.issue(1, "mine")
+                self.gh.broken = {"comment after"}
+                self.assertEqual(self.answer("Blue", None), ("unknown", "no_sign"))
+                self.gh.broken = {"graphql"} if after is not held else set()
+                after()
+                self.older(3600)
+                if self.gh.broken:  # whether it still waits for this cannot be asked: neither one nor the other
+                    acts.look_after(self.api._projects)
+                    self.assertEqual(self.states(), [("answer", 1, "unknown", "no_sign")])
+                    self.gh.broken.clear()
+                acts.look_after(self.api._projects)
+                self.assertEqual((self.states(), self.gh.issues[1]["labels"]), ([("answer", 1, "done", None)], ["mine"]))
+
+    def test_a_lost_comment_is_looked_for_after_the_turn_of_the_others(self):
+        self.gh.issue(1, "mine")
+        self.gh.issue(2, "ready", "size:s")
+        self.gh.broken = {"comment"}
+        self.answer("Blue", None)
+        self.older(acts.LOST_S + 1)
+        self.lock(os.getpid(), 7)
+        self.act("start", 2)
+        (self.records / "run.lock").unlink()
+        done, run = [], self.gh.run
+        with mock.patch.object(github, "run", lambda command, **more: (done.append(command[2]), run(command, **more))[1]), \
+                mock.patch.object(acts, "_open_driver", side_effect=lambda *_: done.append("opened") or os.getpid()):
+            acts.look_after(self.api._projects)
+        self.assertEqual(done, ["graphql", "opened", "view"])
 
     def test_a_comment_that_never_arrived_can_be_sent_again(self):
         self.gh.issue(1, "mine")
@@ -777,6 +856,7 @@ class Stop(Acts):
         self.assertEqual(self.states(), [("stop", 1, "sent", "waits_receipt")])
         self.older(acts.DIED_S + 1)
         self.assertEqual(self.states(), [("stop", 1, "sent", "waits_receipt")])  # the same driver still works
+        self.older(1)  # and the next one does not wait for the minutes of the one that is gone
         self.lock(os.getppid(), 1)
         self.assertEqual((self.act("stop"), len(self.commands())), (("sent", "waits_receipt"), 1))
         self.assertEqual(self.states(), [("stop", 1, "refused", "driver_died"), ("stop", 1, "sent", "waits_receipt")])

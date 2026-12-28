@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ant_farm import github, kept, records, settings, shared
-from ant_farm.board import Project, _running, _split, _waits
+from ant_farm.board import Project, _running, _saved, _split, _waits
 
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
 DAY = 24 * 3600
@@ -98,12 +98,12 @@ def tend(projects: list[Project], closed: threading.Event) -> None:
 
 
 def look_after(projects: list[Project]) -> None:
+    _turn(projects)  # first: a GitHub that hangs in what follows holds nobody's turn
     with _book() as entries:
         lost = [entry for entry in entries if (entry["step"], entry["state"]) == ("sending", "unknown") and _age(entry["moved"]) > LOST_S]
     for entry in lost:
         if project := _project(projects, entry):
             _find_comment(project, entry)
-    _turn(projects)
 
 
 # The book of the acts.
@@ -280,13 +280,14 @@ def _check(project: Project, entry: dict) -> dict | None:
         if run:
             if not _waits(run):
                 raise Refused("not_waiting")
+            if not entry["round"]:  # at the click. At its turn it is with the driver already, which may have saved the run again meanwhile
+                _same_question(entry, _saved(run))
             entry["round"] = str(run["saved"])
             return None
         facts = _look(project, entry)
         if labels["waits"] not in facts["labels"]:
             raise Refused("not_waiting")
-        if (entry["since"] and datetime.fromisoformat(entry["since"])) != facts["since"]:  # it was answered, and waits for something else
-            raise Refused("changed")
+        _same_question(entry, facts["since"])
         entry["round"] = str(facts["since"])
         return facts
     if kind == "let_in":
@@ -320,6 +321,12 @@ def _check(project: Project, entry: dict) -> dict | None:
             facts, project.github or {"closing": {}, "branches": {}}, None if run else project._trees()):
         raise Refused("cannot_start", reason=reason)
     return facts
+
+
+def _same_question(entry: dict, since: datetime | None) -> None:
+    """The task waits since the instant that was on screen. If not, it was answered, and waits for something else."""
+    if (entry["since"] and datetime.fromisoformat(entry["since"])) != since:
+        raise Refused("changed")
 
 
 def _unchanged(entry: dict, seen: str) -> None:
@@ -377,7 +384,7 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
             _comment(project, entry, text)
         elif entry["state"] == "done" and entry["why"]:
             _unlabel(project, entry)
-        elif entry["step"] == "told" and entry["kind"] == "answer":
+        elif entry["step"] == "told" and entry["kind"] == "answer" and _command(entry) == "inbox":
             _mark(entry, "sent", None, "line")
         _turn(projects)
         with _book() as entries:
@@ -496,10 +503,11 @@ def _settle(entry: dict) -> None:
     opening = _opening(entry)  # before the lock and the log: when it is over by now, both are written
     lock = records.read_lock(Path(entry["folder"]))
     works = _running(lock) == entry["issue"]
-    if place == "taken" and (not works or kind == "stop" and lock["pid"] != entry["pid"]):  # who took it is gone
+    another = works and kind == "stop" and lock["pid"] != entry["pid"]  # a later run of the task
+    if place == "taken" and (another or not works):  # who took it is gone
         if _command(entry) == "receipts":  # it answered as it ended
             _receive(entry, "receipts")
-        elif _age(entry["moved"]) > DIED_S and lock["state"] != "unreadable":
+        elif another or _age(entry["moved"]) > DIED_S and lock["state"] != "unreadable":
             _put(entry, "refused", "driver_died")
         else:
             _put(entry, "unknown", "no_sign", step)
@@ -579,12 +587,18 @@ def _unlabel(project: Project, entry: dict) -> None:
 
 
 def _find_comment(project: Project, entry: dict) -> None:
-    """Whether a comment nobody heard of again is on GitHub."""
+    """Whether a comment nobody heard of again is on GitHub. Its label goes only if the task still waits for this answer: by now it can
+    be on for something else, and to take it off a run that is held would be the yes for its merge."""
     try:
         said = github.run(["gh", "issue", "view", str(entry["issue"]), "--repo", project.config["repo"], "--json", "comments", "--jq", ".comments[].body"])
     except (RuntimeError, OSError):
         return  # the next look asks again
-    if f"<!-- ant-farm:{entry['id']} -->" in said:
-        _unlabel(project, entry)
+    if f"<!-- ant-farm:{entry['id']} -->" not in said:
+        return _mark(entry, "refused", "not_sent")
+    try:
+        _check(project, entry)
+    except Refused as no:
+        if no.why["code"] != "github":  # else the next look asks again
+            _mark(entry, "done", None)
     else:
-        _mark(entry, "refused", "not_sent")
+        _unlabel(project, entry)

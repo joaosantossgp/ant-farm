@@ -54,8 +54,8 @@ is in `driver.log` beside it. When the file is broken nothing is sent, the act i
 |---|---|---|
 | In the line, and who is in front | The locks of the followed projects and of the acts of the last day. **The line moves only while a window is open**, every 5 seconds. It goes on at the next opening, but a click older than a day starts nothing. A project whose GitHub does not answer keeps its place and lets the next one go | A lock that cannot be read is waited for |
 | A start, or work let in | Done when the log of the task passed stage 2 since the driver was opened, or the ledger got a line that says it was merged. Refused when the driver ended before that, or an hour after it was opened without the lock: by then its process number may be of another program | The driver is open for 2 minutes and says nothing |
-| A stop, an answer to a run | The receipt of the driver | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), and a new click can go |
-| An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers |
+| A stop, an answer to a run | The receipt of the driver. An answer is refused before it is sent when the run was saved again since it was on screen: it may ask something else | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), or at once for a stop when the task runs again, and a new click can go |
+| An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
 | What the dialog says | GitHub, asked at that moment, and again right before the driver is opened: another commit, or labels that say something else of what is published, and it is refused | Refused |
 
 ## Records on disk

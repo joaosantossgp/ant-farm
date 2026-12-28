@@ -80,7 +80,7 @@ A task without a run has no driver to answer to: the answer is a comment on its 
 |---|---|---|
 | Sent | It is in the line of the computer, or opened and before stage 3 | No receipt yet |
 | Done | Its log got to stage 3 or beyond, or the ledger has a new line of the task that begins with `merged` | The receipt says so. A comment: GitHub took it |
-| Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later: what it did nobody knows |
+| Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later, or at once for a stop when the task runs again: what it did nobody knows |
 | Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |
 
 What is not known is looked for again, and is never sent twice. After a refusal a new click is a new act.
@@ -89,6 +89,8 @@ What is not known is looked for again, and is never sent twice. After a refusal 
 
 - **The same version.** With another number there the window still reads what it can, says so, and asks the driver for
   nothing. A change that an older side would misread takes a new number; a new optional field does not.
+- **That a refused start is always over.** A driver that has no lock an hour after it was opened counts as gone: on a laptop that
+  slept right after the click the window can say "refused" while the driver still goes on.
 - **That a comment is of the person.** Anyone can write one on a public repository, also the words "The owner answered through Ant Farm". A driver
   gives an agent only the text of an issue or a comment whose author may write to the repository.
 - **That the window is open.** The driver goes on without it, but where Windows lets nothing leave the job of who opened the window: there it ends

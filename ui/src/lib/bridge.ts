@@ -144,7 +144,8 @@ export type Lands = { stamp: string; error: string | null; projects: Land[]; lim
  * `first`: in front of the others, in the window's own order. `start`: also takes up again a run that stopped. `stop`: the run
  * that works now, or takes back a `start` or a `let_in` that is still in the line. `let_in`: Windows asks in a dialog of its
  * own, outside the page, so the answer comes only after the person chose there.
- * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look. */
+ * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look.
+ * Another `since` means another question, for a saved run too, and is refused as `changed`. */
 export type Deed =
   | { kind: "first" | "start" | "stop" }
   | { kind: "answer"; text: string; conversation: string | null; since: string | null }
