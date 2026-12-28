@@ -64,7 +64,8 @@ def find_addresses(root: Path, refs: list[tuple[str, str]]) -> list[str]:
 
 def find_in_push(root: Path, terms: list[str], refs: list[tuple[str, str]]) -> list[str]:
     """In the names of the branches, and in the messages, file names and contents of every commit no remote has yet."""
-    # shortcut: the message of an annotated tag is not looked at; add it if tags are ever used.
+    # shortcut: the name of who wrote a commit, and the tagger and message of an annotated tag, are not looked at; add them
+    # if someone else commits here, or tags are ever used.
     # A branch cannot have a space in its name, so a dash in it is read as one too.
     found = [hit for _, name in refs for hit in find_terms(terms, "name of the branch", f"{name}\n{name.replace('-', ' ')}")]
     log = git(root, "-c", "log.showRoot=true", "log", *[sha for sha, _ in refs], "--not", "--remotes", "-c", "--raw",

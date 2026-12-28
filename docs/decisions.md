@@ -99,7 +99,7 @@ the push stay its only guard.
 ## 2026-12-27: public, and without a licence for now
 
 Public, because the checks are then free on GitHub and rules can hold `main`. Without a licence, by the owner's
-choice: anyone may read the code, and nobody may use it without asking. A licence can be added on any day; one
+choice: anyone may read the code, or fork it on GitHub, whose terms allow that; for more, they ask. A licence can be added on any day; one
 that was given cannot be taken back from what was already published.
 
 - `main` changes only by pull request, with `checks` passed; no forced push, no deletion.

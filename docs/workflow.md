@@ -22,8 +22,9 @@ The rules of the code are in `AGENTS.md`; this is the way from an idea to `main`
    in no other way.
 2. See that the hooks are on: `git config core.hooksPath` answers `.githooks`. If not: `README.md`, Set up.
    They live in the branch, so one older than them needs `main` merged in first.
-3. A commit runs the rules of the repository. A push runs them again, and looks for private names in each
-   commit it would publish; only this computer has the list, so nothing after it looks again. Never skip a hook.
+3. A commit runs the rules of the repository. A push runs them again, and looks for private names and
+   personal addresses in each commit it would publish; only this computer has the list, so nothing after it
+   looks again. Never skip a hook.
 4. Every check runs on GitHub, for each push of a pull request (`checks`). Run here the tests of what you
    change; all of them, when you want to know before the push: `.\.venv\Scripts\python.exe tests/check.py`,
    which in a new worktree needs `npm --prefix ui ci` first.

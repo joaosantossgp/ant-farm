@@ -2,7 +2,8 @@
 
     python tests/check.py            all: tests, types and build of the page, weight of the page at start
     python tests/check.py --commit   the rules of the repository only, private names included: about a second
-    python tests/check.py --push     those rules, and private names in the commits about to be published; for the hook.
+    python tests/check.py --push     those rules, and private names and personal addresses in the commits about to be
+                                     published; for the hook.
                                      The rest runs on GitHub (.github/workflows/checks.yml), which has no list of them.
 """
 import argparse
@@ -47,7 +48,8 @@ def main() -> None:
         if found := find_in_push(ROOT, read_terms(ROOT) or [], refs) + find_addresses(ROOT, refs):
             sys.exit("\n".join(found) + "\nThese are in commits no remote has yet, or in the name of the branch. Rewrite them (git commit\n"
                      "--amend --reset-author, or git reset --soft to before the first one and commit again), or rename\n"
-                     "the branch. A new commit on top would still publish the old one.")
+                     "the branch. A new commit on top would still publish the old one. For an address, first set the one GitHub\n"
+                     "gives you to hide yours (github.com/settings/emails): git config user.email ID+LOGIN@users.noreply.github.com")
     if not run_tests("test_repository.py" if args.commit or args.push else "test*.py"):
         sys.exit("The tests failed.")
     if args.commit or args.push:
