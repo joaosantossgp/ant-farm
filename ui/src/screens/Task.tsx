@@ -7,7 +7,7 @@ import { useFocusBack } from "@/components/useFocusBack";
 import { changeOf, isOpen } from "@/lib/acts";
 import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, idOf, useDraft, type Writing } from "./Deeds";
 
@@ -194,6 +194,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}
         {state === "unplanned" ? <p className="text-soft">Ainda sem plano. Ninguém começa esta tarefa antes disso.</p> : null}
         {state === "queued" ? why ? <><p>Não pode começar ainda.</p><Said>{whyOf(why)}</Said></> : <p className="text-soft">{land.driver === "none" ? "Está anotada. Aqui ninguém começa tarefas sozinho ainda." : `${first ? "É a próxima." : "Na fila."}${going ? "" : land.can_start ? " Só começa quando você mandar." : " Não começa por aqui: falta dizer ao app como abrir o executor deste projeto."}`}</p> : null}
+        {can && land.can_start ? <p className="text-note text-soft">{usualOf(land)}</p> : null}
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está mais entre as tarefas daqui: foi respondida, fechada ou é antiga. O GitHub diz como ficou.</p> : null}
         {listed && listedAt && stateOfTask(land, board, issue) === "gone" ? <p className="text-note text-soft">Pela lista lida {agoOf(listedAt, now)}</p> : null}

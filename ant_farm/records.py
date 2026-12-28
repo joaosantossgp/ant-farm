@@ -251,13 +251,19 @@ def task_costs(rows: list[dict]) -> list[float]:
     return sorted(cost for issue, cost in total.items() if issue in merged and cost > 0)
 
 
-def fits(rows: list[dict], window: str, left: float) -> tuple[int, int] | None:
-    """How many tasks fit in what is `left` of `window`: if they are dear (75th percentile), and if they are cheap (25th)."""
-    costs, rate = task_costs(rows), share_per_cost(rows, window)
-    if len(costs) < 5 or rate is None:
-        return None
+def usual_cost(rows: list[dict]) -> tuple[float, float, int] | None:
+    """The cost of a cheap task (25th percentile) and of a dear one (75th), and how many tasks that rests on. None when they are too few."""
+    costs = task_costs(rows)
     quarter = (len(costs) - 1) // 4
-    dear, cheap = costs[-1 - quarter], costs[quarter]
+    return (costs[quarter], costs[-1 - quarter], len(costs)) if len(costs) >= 5 else None
+
+
+def fits(rows: list[dict], window: str, left: float) -> tuple[int, int] | None:
+    """How many tasks fit in what is `left` of `window`: if they are dear, and if they are cheap."""
+    usual, rate = usual_cost(rows), share_per_cost(rows, window)
+    if usual is None or rate is None:
+        return None
+    cheap, dear, _ = usual
     return tuple(int(round(max(0.0, left) / (rate * cost), 6)) for cost in (dear, cheap))
 
 

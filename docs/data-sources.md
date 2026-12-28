@@ -94,7 +94,7 @@ change in the code:
 ## The measures of the finished tasks
 
 `python -m ant_farm.measures [--config FILE]` brings the table up to date and prints a summary; `--json` prints the rows, the
-summary and what could not be read. No screen shows them yet, and nothing runs it by itself: run it before a driver cleans its logs. It asks no AI and no GitHub, and
+summary and what could not be read. The window only reads the kept rows, for what a task usually takes ("Every project at once", below), and nothing runs the command by itself: run it before a driver cleans its logs. It asks no AI and no GitHub, and
 only reads in the followed projects.
 
 **Kept** in `%USERPROFILE%\.ant-farm\measures.jsonl`, one line of JSON for each task that was merged, all its runs together.
@@ -183,6 +183,7 @@ kept nowhere. Whoever wrote each is named, with "de fora do projeto" when they c
 | Cost of the same days | `usage.cost_usd` in the ledger. A line has the total of its issue so far, so it counts for what is above the line before it, and whole when it is below: that run was discarded and started again. **Still short:** one started again whose first line is already above the last line of the discarded one counts only for the difference, and a run that was killed counts with the next line of its issue | null when no line of those days has a cost. `tasks` says how many issues have one |
 | Share of the plan limit that is | That cost, times how much the used share rose for each unit of cost (`quota_before` and `quota_after`), over the past runs of all the projects. A fall is a reset and is left out. **An estimate, on the high side:** what the person or another project used during a run is in the rise too | null when the rises add up to less than 5% of the limit, or before the first run of the project ends |
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops. The page never says more for the 5 hours than for the week | null under 5 merged tasks with a cost, or when the reading is older than its window. The page says which, or that it was not read |
+| What a task usually takes, on the card of one that can start | The past tasks of the project, from the 25th to the 75th percentile, each range with its own number of tasks. Time: the minutes in the summary of the kept rows (above), as new as the last time that command ran; the file is read again only when it changed. Share of the week: their cost in the ledger, times the same rise for each unit of cost as above | null for that range under 5 tasks. Time: also without kept rows, or when they are broken. Share: also without a cost in the ledger, or when the rise is not known or the week turned after the last reading. The card says the other one, or "Ainda não dá para dizer quanto leva" |
 
 The logs of all the projects are looked at for the plan limit at most every 30 seconds.
 

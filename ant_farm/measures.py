@@ -206,10 +206,14 @@ def _newer(old: dict | None, new: dict) -> dict:
     return row
 
 
+def _parsed(text: str) -> dict[tuple[str, int], dict]:
+    rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+    return {(row["project"], row["number"]): row for row in rows if (row["ended"], row["missing"], row["overlapped"])}
+
+
 def _table(path: Path) -> dict[tuple[str, int], dict]:
     try:
-        rows = [json.loads(line) for line in kept.patiently(lambda: path.read_text(encoding="utf-8")).splitlines() if line.strip()]
-        return {(row["project"], row["number"]): row for row in rows if (row["ended"], row["missing"], row["overlapped"])}
+        return _parsed(kept.patiently(lambda: path.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {}
     except (ValueError, KeyError, TypeError) as exc:
@@ -272,6 +276,15 @@ def summary(rows: list[dict]) -> dict:
     rows = [row | {"weight": row[COST] / middle[row["project"]] if row.get(COST) is not None and middle[row["project"]] else None} for row in rows]
     return {name: {key: _group([row for row in rows if of(row) == key]) for key in sorted({of(row) for row in rows})}
             for name, of in (("projects", lambda row: row["project"]), ("months", lambda row: _day(row)[:7]))}
+
+
+def usual_minutes(text: str) -> dict[str, dict]:
+    """The minutes of the summary, by the `repo` of each project that has enough tasks. Empty for a broken table: the command says that it is."""
+    try:
+        groups = summary(list(_parsed(text).values()))["projects"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return {}
+    return {repo: group["minutes"] for repo, group in groups.items() if group["enough"] and group["minutes"]["p25"] is not None}
 
 
 def _short(value: float) -> str:
