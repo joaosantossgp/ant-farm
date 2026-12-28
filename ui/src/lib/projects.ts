@@ -116,7 +116,7 @@ const REASONS: [RegExp, string][] = [
   [/^at stage (\d+): no reason was saved$/, "Na etapa $1, sem motivo guardado"],
   [/^at stage (\d+): (.+)$/s, "Na etapa $1: $2"],
   [/^its process is gone$/, "O executor parou no meio dela"],
-  [/^The records folder does not exist: (.+)$/s, "A pasta dos registros não existe: $1"],
+  [/^The records folder does not exist$/, "A pasta dos registros não existe"],
   [/^The ledger has lines that cannot be read: line (.+)$/, "O histórico tem linhas que não dá para ler: $1"],
   [/^The ledger could not be read: (.+)$/s, "O histórico não foi lido: $1"],
   [/^The saved runs cannot be listed: (.+)$/s, "As tarefas guardadas não foram listadas: $1"],

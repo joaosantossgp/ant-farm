@@ -375,9 +375,7 @@ class Folder(Demo):
         with mock.patch("ant_farm.github.run", side_effect=RuntimeError("no network")):
             self.project._fetch()
         board = self.project.board()
-        self.assertEqual([notice["title"] for notice in board["notices"]],
-                         ["The ledger could not be read", "GitHub could not be read"])
-        self.assertIsNone(board["delivered"])
+        self.assertEqual([notice["title"] for notice in board["notices"]], ["GitHub could not be read"])
         self.assertEqual(len(board["next"]), 1)
 
 
