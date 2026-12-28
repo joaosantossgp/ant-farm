@@ -63,6 +63,11 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 ## Everywhere
 
 - **Order is priority.** Waits for the person, failed, running, next, delivered.
+- **The day is one list, always at the left** (`ui/src/screens/Day.tsx`): what waits for the person, what failed or runs and what is next, what came in today, and the field
+  for an idea. It is there on the land, for all projects, and in a nest, for that one, with one line for what waits in the others. A line opens what there is of it. Each section
+  has its words for nothing, for what nobody could read, for what is still being read and for what is from before.
+- **Something new goes in a place that exists, or takes the place of something.** The places are the land, the nest, the list of the day, the card at the right and the
+  thin bars. Before a new panel or button: which of them is its home, and what leaves.
 - **Color is for state**, with a sign and a word beside it. Weight and a weaker line do the rest.
 - **Say it plainly:** short words, sentence case, no icon that needs a guess. When a value
   is worked out, the line under it says how.
@@ -77,5 +82,7 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 - **A request does not scroll at 1366x720**, in the three sizes of letter: first the picture gets smaller, then the lines are cut, whole under the pointer.
 - **From 900 px up**, the page never scrolls; the list, the panels and the steps scroll by
   themselves.
-- **Keyboard:** every row is a button, the focus shows, Esc closes and gives it back.
+- **Keyboard:** every row is a button, the focus shows, Esc closes and gives it back. D goes to the first line of the list of the day, and the arrows walk it. L opens "Projetos".
+- **Where a nest and its card leave under 28 letters (440 px at least) beside the list**, only its counts show, beside the bar at the foot, and a click or D opens it over the nest. It depends on the window and on the letter,
+  never on a card, or the chambers would jump. At 1366 px that is so only with the largest letter.
 - **A replay is never taken for a live run:** a full-width strip says what it is.

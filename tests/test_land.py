@@ -37,7 +37,8 @@ LAND = {
                "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT, "version": MAYBE_TEXT, "explained": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
-    "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
+    "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None),
+    "today": ([{"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}], None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
     "usual": {"minutes": USUAL, "week_share": USUAL},
     "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
@@ -232,7 +233,7 @@ class Land(Demo):
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
         self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
-        self.assertEqual((self.land(project=project)["week"], project.board()["delivered"]), ([None] * 7, None))  # GitHub was not read
+        self.assertEqual((self.land(project=project)["week"], self.land(project=project)["today"], project.board()["delivered"]), ([None] * 7, None, None))  # GitHub was not read
         project.github = self.project.github | {"merged": [
             {"issue": pr, "title": f"Door {pr}", "pr": pr, "at": NOW - timedelta(days=days)} for pr, days in ((5, 9), (6, 1), (7, 1))]}
         answer = self.land(project=project)
@@ -355,7 +356,8 @@ class Land(Demo):
         answer = self.land()
         self.assertEqual(answer["week"], [1, 0, 0, 1, 2, 0, 1])
         self.assertEqual(answer["last"], {"issue": 7, "title": "Paint door 7", "original": None, "at": day(8, 0, 0)})
-        self.assertEqual(self.land(day(9, 0, 0))["week"], [0, 0, 1, 2, 0, 1, 0])
+        self.assertEqual(answer["today"], [answer["last"]])
+        self.assertEqual([self.land(day(9, 0, 0))[key] for key in ("week", "today")], [[0, 0, 1, 2, 0, 1, 0], []])
 
     def test_what_the_week_spent_is_unknown_when_no_run_says_it(self):
         def cost(value) -> dict:
@@ -706,6 +708,8 @@ class Example(unittest.TestCase):
         projects = example["projects"]
         self.assertEqual([project["index"] for project in projects], list(range(12)))
         self.assertEqual({len(project["week"]) for project in projects}, {7})
+        for project in projects:  # both are of today
+            self.assertEqual(project["week"][-1], None if project["today"] is None else len(project["today"]), project["name"])
         self.assertEqual({project["driver"] for project in projects}, LAND["driver"])
         running, waits = ([item for project in projects for item in project[key]] for key in ("running", "waits"))
         self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})

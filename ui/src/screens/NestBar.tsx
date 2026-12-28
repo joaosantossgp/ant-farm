@@ -8,13 +8,12 @@ import type { Board, Land, Lands } from "@/lib/bridge";
 import { saysOf, type partOf } from "@/lib/farm";
 import { agoOf, endsOf, percentOf, underOf, whyOf, WORKS } from "@/lib/projects";
 
-import { Ideas } from "./Ideas";
 import { renewsOf, Room } from "./Limits";
 
-export type PanelName = "tasks" | "queue" | "delivered" | "ideas" | "limit" | "part";
+export type PanelName = "tasks" | "queue" | "limit" | "part";
 
 const BUTTONS: { name: Exclude<PanelName, "part">; words: string; icon: IconName }[] = [
-  { name: "tasks", words: "Tarefas", icon: "rows" }, { name: "queue", words: "Fila", icon: "leaf" }, { name: "delivered", words: "Entregas", icon: "history" }, { name: "ideas", words: "Ideias", icon: "thought" }, { name: "limit", words: "Limite", icon: "coins" },
+  { name: "tasks", words: "Tarefas", icon: "rows" }, { name: "queue", words: "Fila", icon: "leaf" }, { name: "limit", words: "Limite", icon: "coins" },
 ];
 
 export function Panel({ title, beside = "", children }: { title: string; beside?: string; children: ReactNode }) {
@@ -78,16 +77,6 @@ function PartPanel({ part: { name, delivered, here, done, behind }, driver, now,
     </Panel>
   );
 }
-function Delivered({ board, now, onTask }: { board: Board | null; now: Date; onTask: OnTask }) {
-  const list = board?.delivered;
-  if (!list) return <Panel title="Entregas"><Empty>As entregas não foram lidas</Empty></Panel>;
-  return (
-    <Panel title="Entregas" beside={list.length > SHOWN ? `as últimas ${SHOWN} de ${list.length}` : ""}>
-      {list.slice(0, SHOWN).map((task) => <Item key={task.issue} icon="check" title={task.title} original={task.original}beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
-      {list.length ? null : <Empty>Nada entregue ainda</Empty>}
-    </Panel>
-  );
-}
 
 function Limit({ land, limit, now }: { land: Land; limit: Lands["limit"]; now: Date }) {
   const { five_hour: short, seven_day: week } = limit, own = land.spent.week_share;
@@ -122,8 +111,8 @@ type Props = {
   now: Date;
   /** Whose panel is open, with `open` at "part". */
   part: ReturnType<typeof partOf> | null;
-  /** What the card takes at the right. */
-  right: number;
+  /** What the list of the day, or its counts, take at the left, and the card at the right. */
+  left: number; right: number;
   open: PanelName | null;
   onOpen: (name: PanelName | null) => void;
   onTask: OnTask;
@@ -134,22 +123,22 @@ type Props = {
 
 /** What there is to see in a project, at the foot of its nest, and the panel that each button opens over it. The one of all the
  * tasks is `AllTasks`: it is larger, and stays beside the nest. */
-export function NestBar({ land, board, limit, now, part, right, open, onOpen, onTask, onFirst, onSearch }: Props) {
+export function NestBar({ land, board, limit, now, part, left, right, open, onOpen, onTask, onFirst, onSearch }: Props) {
   const holder = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null);
   useFocusKept(holder);
   useLayoutEffect(() => { // over its button, and that of a part beside its name, under it if there is room
     const button = holder.current?.querySelector<HTMLElement>('[aria-expanded="true"]'), name = document.querySelector(".scene-name [aria-expanded=true]")?.getBoundingClientRect(), el = panel.current;
     if (button && el) el.style.left = `${button.offsetLeft + button.offsetWidth / 2}px`;
     if (!name || !el || !part) return;
-    const at = holder.current!.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = el, x = Math.max(w / 2 + 12, Math.min(innerWidth - right - w / 2 - 12, (name.left + name.right) / 2));
+    const at = holder.current!.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = el, x = Math.max(left + w / 2 + 12, Math.min(innerWidth - right - w / 2 - 12, (name.left + name.right) / 2));
     const foot = name.bottom + 8 + h < at.top - 8 ? name.bottom + 8 + h : name.top - 8 - h > 64 ? name.top - 8 : at.top - 8;
     Object.assign(el.style, { left: `${x - at.left}px`, bottom: `${at.bottom - foot}px` });
   });
   return (
-    <div ref={holder} tabIndex={-1} className="outline-none! absolute bottom-[8px] left-1/2 z-10 -translate-x-1/2">
+    <div ref={holder} tabIndex={-1} style={{ left: `calc(50% + ${left / 2}px)` }} className="outline-none! absolute bottom-[8px] z-10 -translate-x-1/2">
       {open ? (
         <div key={open} ref={panel} className="absolute bottom-[calc(100%+8px)] -translate-x-1/2">
-          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} driver={land.driver} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : open === "delivered" ? <Delivered board={board} now={now} onTask={onTask} /> : open === "ideas" ? <Ideas land={land} now={now} onTask={onTask} onClose={() => onOpen(null)} /> : <Limit land={land} limit={limit} now={now} />}
+          {open === "tasks" ? null : open === "part" ? part && <PartPanel part={part} driver={land.driver} now={now} onTask={onTask} /> : open === "queue" ? <Queue land={land} board={board} now={now} onTask={onTask} onFirst={onFirst} /> : <Limit land={land} limit={limit} now={now} />}
         </div>
       ) : null}
       <Bar label="O que dá para ver aqui">

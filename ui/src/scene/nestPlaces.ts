@@ -7,6 +7,8 @@ export type Tunnel = { line: Point[]; from: number; to: number };
 export type Room = { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel };
 type Spot = Omit<Room, "id" | "seat"> & { flat: number; thick: number };
 export type NestPlan = {
+  /** Where its width starts in the window: what is at its left is covered. */
+  left: number;
   width: number;
   height: number;
   /** The height of the ground, and where the way in is. */
@@ -185,12 +187,12 @@ function dig(size: number, width: number, height: number, below: number): Omit<N
       const spots = settle({ ...net, width, height, base, size, seed: 5 + s, named, above: best?.spots[0].half ?? 0, kept: [] });
       if (spots) best = { ...net, spots };
     }
-    if (best) return { width, height, base, ...best };
+    if (best) return { left: 0, width, height, base, ...best };
   }
   // no room at this size: the plan of a larger window, made smaller
   const z = 1.4, large = dig(size, width * z, height * z, below * z), shrink = (t: Tunnel): Tunnel => ({ line: t.line.map(([x, y]) => [x / z, y / z]), from: t.from / z, to: t.to / z });
   const spots = large.spots.map((s) => ({ x: s.x / z, y: s.y / z, half: s.half / z, tall: s.tall / z, floor: s.floor / z, flat: s.flat / z, thick: s.thick / z, branch: shrink(s.branch) }));
-  return { width, height, base: large.base / z, mouth: large.mouth / z, tunnels: large.tunnels.map(shrink), spots };
+  return { left: 0, width, height, base: large.base / z, mouth: large.mouth / z, tunnels: large.tunnels.map(shrink), spots };
 }
 
 /** More places in a nest that is there already, none of the old ones moved. null: there is no soil left for them. */
@@ -228,6 +230,13 @@ export function placeNest(chambers: { id: number }[], width: number, height: num
     return { id, seat, x, y, half, tall, floor, branch };
   });
   return { ...plan, rooms };
+}
+
+/** The same nest, with its width starting at `left`. */
+export function shift(plan: NestPlan, left: number): NestPlan {
+  const by = left - plan.left, move = <T extends Tunnel>(tunnel: T): T => ({ ...tunnel, line: tunnel.line.map(([x, y]): Point => [x + by, y]) });
+  const all = <T extends Spot>(spots: T[]) => spots.map((spot) => ({ ...spot, x: spot.x + by, branch: move(spot.branch) }));
+  return by ? { ...plan, left, mouth: plan.mouth + by, tunnels: plan.tunnels.map(move), spots: all(plan.spots), rooms: all(plan.rooms as (Room & Spot)[]) } : plan;
 }
 
 /** The same chamber, smaller, at the end of the same tunnel. */
