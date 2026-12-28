@@ -3,13 +3,16 @@
 import { Arrows } from "./arrows.ts";
 import { Camera, NEAR, type Eye, type Rect } from "./camera.ts";
 import { trace } from "./contours.ts";
-import { crowdOf, drawCrowd, sizeOf, type Crowd, type Seen } from "./crowd.ts";
+import { crowdOf, drawCrowd, drawCrowdSide, sizeOf, type Crowd, type Seen } from "./crowd.ts";
 import type { View } from "./ground.ts";
 import type { Helper } from "./helper.ts";
+import { placeHills, roadOf, type Seat } from "./hills.ts";
 import { drawWords, noWords, type Words } from "./landWords.ts";
 import { Loop } from "./loop.ts";
 import { chance, clamp, lerp, nearing, seedOf, sheet, soft, TAU, type Point } from "./math.ts";
 import type { Lent } from "./map.ts";
+import { mouthOf } from "./earth.ts";
+import { drift, hollow, spill, type Mouth } from "./mouths.ts";
 import { LAND, placeLand } from "./places.ts";
 import { Plates, stateOf } from "./plates.ts";
 import { caveOf, flame, groundOf, INSIDE, LIT, soilAt, tones, triple } from "./soils.ts";
@@ -20,6 +23,8 @@ type Hill = {
   /** Its size grows to what goes on in it; `shown` goes from 0 to 1 when it is new. */
   size: number; shown: number; crowd: Crowd; rings: Path2D[]; words: Words;
   X: number; Y: number; mouth: number;
+  /** Its place on the hills seen from the side. */
+  seat?: Seat;
 };
 type Picture = Eye & { width: number; height: number; image: ImageBitmap; shown: number };
 type Drag = { X: number; Y: number; x: number; y: number; moved: boolean; trace: [t: number, x: number, y: number][] };
@@ -89,6 +94,8 @@ export class Land implements LandView {
     if (this.#reach && this.camera.seesPast(this.#reach)) this.#raise = true;
     this.loop.wake();
   }
+  /** Dust in the air: it alone keeps the clock going. */
+  get #drifts(): boolean { return this.#look.land === "light" && !!this.#look.lights?.includes("dust"); }
   get #light(): boolean { return this.#look.mode === "light"; }
 
   #fit(): void { this.canvas.width = Math.round(this.camera.width * this.#scale); this.canvas.height = Math.round(this.camera.height * this.#scale); }
@@ -105,7 +112,7 @@ export class Land implements LandView {
     this.again();
   }
   show(plots: Plot[], look: Look): void {
-    const again = JSON.stringify(look) !== JSON.stringify(this.#look), places = placeLand(plots), had = new Map(this.#hills.map((h) => [h.plot.id, h])), first = !had.size, whole = first || this.camera.isWhole;
+    const again = JSON.stringify(look) !== JSON.stringify(this.#look), seats = look.land === "hills" ? placeHills(plots, (i) => sizeOf(plots[i])) : null, places = seats ? new Map([...seats].map(([id, seat]) => [id, seat.at])) : placeLand(plots), had = new Map(this.#hills.map((h) => [h.plot.id, h])), first = !had.size, whole = first || this.camera.isWhole;
     const before = this.#hills.map(shape).join();
     this.#look = look;
     this.camera.still = look.motion === "little";
@@ -113,9 +120,9 @@ export class Land implements LandView {
     this.#hills = plots.map((plot): Hill => {
       const to = places.get(plot.id)!, h = had.get(plot.id);
       had.delete(plot.id);
-      if (!h) return { plot, x: to[0], y: to[1], from: to, to, size: first ? sizeOf(plot) : 4, shown: +first, crowd: { trails: [], ants: [] }, rings: [], words: noWords(), X: 0, Y: 0, mouth: 0 };
+      if (!h) return { plot, x: to[0], y: to[1], from: to, to, size: first ? sizeOf(plot) : 4, shown: +first, crowd: { trails: [], ants: [] }, rings: [], words: noWords(), X: 0, Y: 0, mouth: 0, seat: seats?.get(plot.id) };
       if (to[0] !== h.to[0] || to[1] !== h.to[1]) walks = true;
-      return Object.assign(h, { plot, from: [h.x, h.y] as Point, to });
+      return Object.assign(h, { plot, from: [h.x, h.y] as Point, to, seat: seats?.get(plot.id) });
     });
     for (const h of had.values()) h.words.box?.remove();
     if (this.#lit !== null && had.has(this.#lit)) this.pick(null);
@@ -165,23 +172,26 @@ export class Land implements LandView {
   where(id: string): Point | null { const h = this.#hills.find((q) => q.plot.id === id); return h ? this.camera.toWindow(h.x, h.y) : null; }
 
   zoom(factor: number): void { this.camera.zoom(factor); this.loop.wake(); }
+  /** The land is the nest seen from farther away: the way in is only to come closer. */
+  get isSide(): boolean { return this.#look.land === "hills"; }
   lend(): Lent { return { hills: this.#hills, camera: this.camera, look: this.#look, scale: this.#scale, plates: this.#plates, lit: this.#lit, ground: this.#far }; }
 
   // ---------------------------------------------------------------- the ground
   /** The heights, for the places and the sizes the hills are going to. */
   #raiseLand(): void {
     const hills = this.#hills, homes = hills.map((h) => ({ plot: h.plot, x: h.to[0], y: h.to[1] }));
-    hills.forEach((h, i) => { h.crowd = crowdOf(homes[i], homes); });
-    const heights = homes.map(({ plot, x, y }) => { const size = sizeOf(plot); return { x, y, size, turn: chance(seedOf(plot.id) + 5)() * TAU, height: 0.62 + 0.38 * soft(size, 34, 60), soil: plot.soil }; });
+    const kind = this.#look.land;
+    hills.forEach((h, i) => { const { seat, plot } = h; h.crowd = crowdOf(homes[i], homes, seat && ([1, -1] as const).map((way) => roadOf(seat.at, seat.row, seat.s, hills.length, sizeOf(plot), way).flat())); });
+    const heights = homes.map(({ plot, x, y }, i) => { const size = sizeOf(plot); return { x, y, size, turn: chance(seedOf(plot.id) + 5)() * TAU, height: 0.62 + 0.38 * soft(size, 34, 60), soil: plot.soil, row: hills[i].seat?.row, state: stateOf(plot), runs: plot.dim ? 0 : plot.running.length }; });
     const reach = (this.#reach = this.camera.reach);
-    this.#helper.ask("raise", "raise", { hills: heights, trails: hills.flatMap((h) => h.crowd.trails.map((t) => t.points)), reach }, (rings) => {
+    this.#helper.ask("raise", "raise", { hills: heights, trails: hills.flatMap((h) => h.crowd.trails.map((t) => t.points)), reach, kind, count: hills.length }, (rings) => {
       if (this.#hills.length === hills.length && this.#hills.every((h, i) => h === hills[i])) hills.forEach((h, i) => { h.rings = rings[i].map((ring) => { const path = new Path2D(); trace(path, ring); return path; }); });
       this.loop.wake();
     }, (message) => this.#events.onFail?.(message));
   }
   #ask(seat: "near" | "far", eye: Eye, width: number, height: number, done: (p: Picture) => void): void {
     const T = tones(this.#look.mode), light = this.#light, colors = Object.fromEntries([...new Set(this.#hills.map((h) => h.plot.soil))].map((s) => [s, groundOf(s, light)]));
-    const view: View = { x: eye.x, y: eye.y, zoom: eye.z, width, height, scale: this.#scale, light, sky: T.ground, ink: T.ink, colors };
+    const view: View = { x: eye.x, y: eye.y, zoom: eye.z, width, height, scale: this.#scale, light, sky: T.ground, ink: T.ink, colors, kind: this.#look.land, lights: this.#look.land === "light" ? this.#look.lights : [] };
     this.#helper.ask(seat, "view", view, (image) => { done({ ...eye, width, height, image, shown: 1 }); this.loop.wake(); }, (message) => this.#events.onFail?.(message));
   }
   #paintGround(dt: number): void {
@@ -225,6 +235,7 @@ export class Land implements LandView {
   // ---------------------------------------------------------------- one frame
   #pace(): 0 | 1 | 2 {
     if (this.camera.moving || this.#next || this.#moves || this.#walk < 1) return 2;
+    if (!this.camera.still && this.#drifts) return 1;
     return !this.camera.still && this.#hills.some((h) => stateOf(h.plot) === "need" || h.crowd.ants.length) ? 1 : 0;
   }
   /** Hills on their way to another place, and to another size. */
@@ -250,15 +261,17 @@ export class Land implements LandView {
     this.#speed = this.#drag?.moved && dt ? [lerp(this.#speed[0], (camera.eye.x - x) / dt, 0.3), lerp(this.#speed[1], (camera.eye.y - y) / dt, 0.3)] : [0, 0];
     this.#grow(dt);
     this.#paintGround(dt);
-    const c = this.#c, { width: W, height: H, eye, free } = camera, z = eye.z, T = tones(this.#look.mode), light = this.#light, seen: (Hill & Seen)[] = [];
+    const c = this.#c, { width: W, height: H, eye, free } = camera, z = eye.z, T = tones(this.#look.mode), light = this.#light, seen: (Hill & Seen)[] = [], kind = this.#look.land ?? "today", side = kind === "hills", deep = kind === "earth" || kind === "light";
     for (const h of this.#hills) {
       [h.X, h.Y] = camera.toWindow(h.x, h.y);
-      h.mouth = h.size * 0.155 * z ** 0.82;
+      h.mouth = side ? 7 * h.seat!.s * z ** 0.82 : deep ? Math.max(5.5, mouthOf(h.size) * z ** 0.9) : h.size * 0.155 * z ** 0.82;
       if (h.X > -330 && h.X < W + 330 && h.Y > -260 && h.Y < H + 260) seen.push(Object.assign(h, { state: stateOf(h.plot), lit: (px: number, py: number) => !!h.rings[2] && probe.isPointInPath(h.rings[2], px, py) }));
       else Object.assign(h.words, { name: 0, line: 0, nameAt: null, starAt: null, cardAt: null });
     }
     this.#handBoxes(seen);
-    for (const h of seen) {
+    const mouths = deep || side ? seen.map((h): Mouth => ({ X: h.X, Y: h.Y, m: h.mouth, turn: seedOf(h.plot.id) % 7, state: h.state, soil: h.plot.soil, light, ink: T.ink, beat: camera.still ? 0.5 : 0.5 + 0.5 * Math.sin(this.#t * 2.4 + (seedOf(h.plot.id) % 7)), shown: h.shown })) : [];
+    for (const m of mouths) spill(c, m);
+    if (!mouths.length) for (const h of seen) {
       if (h.state === "need") this.#shine(h, triple(T.need), (0.3 + 0.1 * Math.sin(this.#t * 2.4 + (seedOf(h.plot.id) % 7))) * h.shown);
       else if (h.state === "failed") this.#shine(h, INSIDE.failed, 0.2 * h.shown);
       else if (h.state === "runs") this.#shine(h, light ? LIT : triple(T.hot), (light ? 0.26 : 0.1) * h.shown);
@@ -266,15 +279,17 @@ export class Land implements LandView {
     const want = +(this.#lit !== null);
     if (this.#glow !== want) { this.#glow = camera.still || Math.abs(want - this.#glow) < 0.01 ? want : this.#glow + (want - this.#glow) * nearing(dt, 14); this.#moves = true; }
     const lit = this.#glow > 0.01 ? seen.find((h) => h.plot.id === this.#lastLit) : undefined;
-    if (lit) this.#shine(lit, T.ink, 0.09 * this.#glow);
-    for (const h of seen) this.#mouth(h);
+    if (lit && !side) this.#shine(lit, T.ink, 0.09 * this.#glow);
+    if (deep) for (const m of mouths) hollow(c, m); else if (!side) for (const h of seen) this.#mouth(h);
     if (lit) {
       const r = Math.max(lit.mouth, 6) + 8 + 3 * (1 - this.#glow);
       c.globalAlpha = this.#glow; c.strokeStyle = `rgb(${T.ink})`; c.lineWidth = 1.8; this.#ellipse(lit, r, r * 0.82); c.stroke(); c.globalAlpha = 1;
     }
-    drawCrowd(c, seen, { toWindow: (px, py) => camera.toWindow(px, py), z, width: W, height: H, light, t: this.#t });
+    const sight = { toWindow: (px: number, py: number) => camera.toWindow(px, py), z, width: W, height: H, light, t: this.#t };
+    if (side) drawCrowdSide(c, seen.map((h) => Object.assign(h, { s: h.seat!.s })), sight); else drawCrowd(c, seen, sight);
+    if (this.#drifts) drift(c, camera.still ? 3 : this.#t, W, H, light);
     const room = z * Math.sqrt((LAND.width * LAND.height) / Math.max(1, this.#hills.length)), { left, top, right, bottom } = camera.margin;
-    if (drawWords(c, seen, { plates: this.#plates, z, room, width: W, height: H, top: free.top, ink: T.ink, lit: this.#lit, stars: !!this.#events.onStar, still: camera.still, dt })) this.#moves = true;
+    if (drawWords(c, seen, { plates: this.#plates, z, room, width: W, height: H, top: free.top, ink: T.ink, lit: this.#lit, stars: !!this.#events.onStar, still: camera.still, dt, above: side })) this.#moves = true;
     const edge: Rect = [left - 4, top + 2, W - right + 4, H - bottom - 2];
     if (this.#arrows.place(edge, (id) => { const h = this.#hills.find((q) => q.plot.id === id)!; return [h.X, h.Y]; }, dt, camera.still)) this.#moves = true;
   }

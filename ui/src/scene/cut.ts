@@ -91,7 +91,7 @@ export class Cut {
     const at = this.#land.where(id);
     if (!at) return this.#rest(); // the project is not there any more
     this.#closing = id;
-    this.#way = { t: 1 - to, to, X: at[0], Y: at[1], lasts };
+    this.#way = { t: 1 - to, to, X: at[0], Y: at[1], lasts: this.#land.isSide ? lasts * 1.6 : lasts };
     clearTimeout(this.#ahead);
     this.#land.loop.stop();
     this.#nest.loop.stop();
@@ -139,6 +139,7 @@ export class Cut {
   #draw(e: number, X: number, Y: number): void {
     const { canvas, camera: { width: W, height: H } } = this.#land, c = canvas.getContext("2d", { alpha: false })!, ground = this.#nest.ground;
     if (!ground || !this.look) return;
+    if (this.#land.isSide) return this.#closer(c, e, X, Y, ground.at(ground.mouth), canvas.width / W);
     const k = canvas.width / W, my = ground.at(ground.mouth), line = triple(tones(this.look.mode).line);
     const edge = (dy: number) => { c.beginPath(); for (let x = -4; x <= W + 4; x += 8) c.lineTo(x, ground.at(clamp(x - X + ground.mouth, 0, W)) - my + Y + dy); };
     drawAside(c, this.#nest.canvas, (X - ground.mouth) * (1 - e) * k, ((Y - my) * (1 - e) + H * 0.32 * e * (1 - e)) * k);
@@ -153,6 +154,16 @@ export class Cut {
       c.restore();
       edge(dy); c.strokeStyle = `rgba(${line},${0.85 * Math.min(1, e * 6)})`; c.lineWidth = 1.2; c.stroke();
     }
+  }
+  /** From the hills into the nest of one of them: both are the same drawing, so it only comes closer. */
+  #closer(c: CanvasRenderingContext2D, e: number, X: number, Y: number, mouthY: number, k: number): void {
+    const { width: W, height: H } = this.#land.camera, mouth = this.#nest.ground!.mouth, x = X + (mouth - X) * e, y = Y + (mouthY - Y) * e, near = 5.5 ** e, inner = near / 5.5;
+    c.setTransform(k, 0, 0, k, 0, 0);
+    c.fillStyle = tones(this.look!.mode).sky; c.fillRect(0, 0, W, H);
+    c.drawImage(this.#photo, x - X * near, y - Y * near, W * near, H * near);
+    c.globalAlpha = clamp((e - 0.3) / 0.45, 0, 1);
+    c.drawImage(this.#nest.canvas, x - mouth * inner, y - mouthY * inner, W * inner, H * inner);
+    c.globalAlpha = 1;
   }
 }
 

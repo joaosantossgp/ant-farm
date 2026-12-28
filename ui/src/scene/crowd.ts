@@ -1,10 +1,11 @@
 /** The ants out on the land. Where each one is follows from the time alone, so nothing piles up while the page sleeps. */
 import { drawAntAbove } from "./antAbove.ts";
-import { SIZES } from "./antSide.ts";
+import { drawAntSide, SIZES } from "./antSide.ts";
 import { chance, clamp, lerp, seedOf, soft, TAU, type Pen, type Point } from "./math.ts";
 import { stateOf, type State } from "./plates.ts";
 import { coatOf, LEAF, readable } from "./soils.ts";
 import type { Body, Plot } from "./types.ts";
+import { CYCLE } from "./walk.ts";
 
 /** Who works in a project, as the land shows it: `dim` sends all of them home. */
 const workers = (plot: Plot) => (plot.dim ? [] : plot.running);
@@ -40,12 +41,16 @@ function trailsOf(home: Home, all: Home[]): Trail[] {
   return (used.length ? used : [ways[0]]).map(({ angle, length }) => winding(home, angle, length, (next() - 0.5) * 0.9, next() * 6));
 }
 function winding({ x, y }: Home, angle: number, length: number, bend: number, phase: number): Trail {
-  const p: number[] = [], sums = [0], N = 40;
+  const p: number[] = [], N = 40;
   for (let i = 0; i <= N; i++) {
     const u = i / N, r = length * u, off = Math.sin(u * Math.PI) * length * (Math.sin(u * 4.2 + phase) * 0.055 + bend * 0.16);
     p.push(x + Math.cos(angle) * r - Math.sin(angle) * off, y + Math.sin(angle) * r + Math.cos(angle) * off);
-    if (i) sums.push(sums[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]));
   }
+  return trailThrough(p);
+}
+export function trailThrough(p: number[]): Trail {
+  const sums = [0], N = p.length / 2 - 1;
+  for (let i = 1; i <= N; i++) sums.push(sums[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]));
   return {
     points: p, length: sums[N],
     at(s) {
@@ -57,8 +62,8 @@ function winding({ x, y }: Home, angle: number, length: number, bend: number, ph
   };
 }
 
-export function crowdOf(home: Home, all: Home[]): Crowd {
-  const trails = trailsOf(home, all), who = workers(home.plot).slice(0, MOST), next = chance(seedOf(home.plot.id) * 7 + 1), count = trails.length ? who.length * 3 : 0;
+export function crowdOf(home: Home, all: Home[], roads?: number[][]): Crowd {
+  const trails = roads ? (workers(home.plot).length ? roads.map(trailThrough) : []) : trailsOf(home, all), who = workers(home.plot).slice(0, MOST), next = chance(seedOf(home.plot.id) * 7 + 1), count = trails.length ? (roads ? Math.min(10, who.length * 2) : who.length * 3) : 0;
   const ants = Array.from({ length: count }, (_, i): Walking => ({
     ...who[i % who.length], trail: trails[i % trails.length], start: (Math.floor(i / trails.length) + 0.2 + next() * 0.55) / Math.ceil(count / trails.length), seed: i, side: 2.3 + next() * 0.7,
   }));
@@ -71,12 +76,32 @@ function whereIs({ trail, start, seed, side }: Walking, t: number) {
   const L = trail.length - 5, round = 2 * L + TURN, walked = (start * round + (t + Math.sin(t * 0.37 + seed * 2) * 0.5) * SPEED) % round;
   const out = walked < L, turning = !out && walked < L + TURN, d = out ? walked : turning ? L : round - walked, [x, y, g] = trail.at(d + 1);
   const k = turning ? (walked - L) / TURN : out ? 0 : 1, turn = k * k * (3 - 2 * k), off = lerp(side, -side, turn) * Math.min(1, d / 6), on = turning ? Math.sin(k * Math.PI) * 2.6 : 0;
-  return { x: x - Math.sin(g) * off + Math.cos(g) * on, y: y + Math.cos(g) * off + Math.sin(g) * on, angle: g - turn * Math.PI, loaded: turn > 0.5, alpha: clamp((d - 1) / 4, 0, 1), walked };
+  return { x: x - Math.sin(g) * off + Math.cos(g) * on, y: y + Math.cos(g) * off + Math.sin(g) * on, angle: g - turn * Math.PI, loaded: turn > 0.5, alpha: clamp((d - 1) / 4, 0, 1), walked, way: g, turn };
 }
 
 /** One hill as it stands in the window now. `mouth`: half of its width. `lit`: the ground around it is lit there. */
 export type Seen = Home & { X: number; Y: number; mouth: number; shown: number; state: State; crowd: Crowd; lit(x: number, y: number): boolean };
 type Sight = { toWindow(x: number, y: number): Point; z: number; width: number; height: number; light: boolean; t: number };
+
+/** The same ants on the grass of a hill, from the side: they go out to one side and come back with a leaf. `s`: how far away the hill is. */
+export function drawCrowdSide(c: Pen, seen: (Seen & { s: number })[], { toWindow, z, width, height, light, t }: Sight): void {
+  c.lineCap = "round";
+  for (const { plot, crowd, shown, s, state, X, Y } of seen) {
+    const size = 0.105 * z * s, ground = tonesOf(light);
+    for (const ant of crowd.ants) {
+      const o = whereIs({ ...ant, side: 0 }, t), [x, y] = toWindow(o.x, o.y), out = Math.sign(Math.cos(o.way)) || 1;
+      if (x < -30 || y < -30 || x > width + 30 || y > height + 30) continue;
+      const coat = coatOf(ant.ai), color = light ? readable(coat.color, plot.soil, light) : coat.color, turned = 1 - 2 * o.turn, way = out * (Math.abs(turned) < 0.15 ? 0.15 : turned), slope = Math.atan(Math.tan(o.way));
+      if (size * 100 < 9) {
+        c.globalAlpha = o.alpha * shown; c.strokeStyle = color; c.lineWidth = 2 + z * s * 0.5; c.beginPath(); c.moveTo(x - 1.8, y - 2); c.lineTo(x + 1.8, y - 2); c.stroke();
+        if (o.loaded) { c.fillStyle = light ? "#6f8f36" : "#a6c468"; c.beginPath(); c.arc(x + way * 2, y - 4.4, 1.5 + z * 0.25, 0, TAU); c.fill(); }
+        c.globalAlpha = 1;
+      } else drawAntSide(c, { caste: ant.work ?? "carrier", coat: { color }, x, y: y - 0.5, size, angle: slope, dir: way, phase: (o.walked * z) / (CYCLE * size), still: 0, t, seed: ant.seed, load: o.loaded ? 0.8 : 0, line: 0.8, alpha: o.alpha * shown, leaf: light ? "88,120,40" : undefined }, ground);
+    }
+    if (state === "need" && size * 100 >= 9) drawAntSide(c, { caste: "soldier", coat: coatOf(null), x: X + 12 * s * z, y: Y + 1.5 * s * z, size: size * 1.05, dir: -1, bow: -0.55, phase: 0.1, still: 1, t: t * 1.5, seed: 5, line: 1, alpha: shown }, ground);
+  }
+}
+const tonesOf = (light: boolean) => (light ? "#fff6e6" : "#1a100a");
 
 const UNIT = 0.104; // of the land for each unit of an ant: its body is about 9 long, the mouth of a busy hill about 20
 export function drawCrowd(c: Pen, seen: Seen[], { toWindow, z, width, height, light, t }: Sight): void {

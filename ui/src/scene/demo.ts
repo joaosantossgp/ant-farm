@@ -10,6 +10,7 @@ const asked = new URLSearchParams(location.search);
 export const look: Look = {
   mode: asked.get("mode") === "light" ? "light" : "dark", motion: asked.get("motion") === "little" ? "little" : "normal",
   letter: Number(asked.get("letter") ?? 12.8), spacing: (asked.get("spacing") ?? "wide") as Look["spacing"],
+  land: (asked.get("land") ?? "today") as Look["land"], lights: (asked.get("lights") ?? "relief,foot,cast,grain,grade,dust").split(",") as Look["lights"],
 };
 document.documentElement.style.fontSize = `${look.letter}px`;
 
