@@ -31,7 +31,7 @@ LAND = {
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT}, None),
     "last": ({"issue": COUNT, "title": TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
-    "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "reading": bool}}
+    "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
 FIT = ({"share": float, "at": TEXT, "over": bool, "fits": ([COUNT], None), "tasks": COUNT}, None)
 ANSWER = {"stamp": TEXT, "error": MAYBE_TEXT, "projects": [LAND], "limit": {"five_hour": FIT, "seven_day": FIT}}
 
@@ -198,7 +198,7 @@ class Land(Demo):
     def test_queue_is_unknown_before_github(self):
         self.save(1, stopped="the disk is full", stopped_machine=True)
         answer = self.land()
-        self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "reading": False}))
+        self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "why": None, "reading": False}))
         self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]})
         self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1"}))
 

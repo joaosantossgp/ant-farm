@@ -60,8 +60,8 @@ class Project:
         return ([], []) if self.folder is None else self.files.get(self.folder / "ledger.jsonl", records.parse_ledger)
 
     def github_look(self) -> dict:
-        """When the last look that worked was, when the last one failed if it did, and whether one is on its way."""
-        return {"at": self.github and self.github["at"], "failed": self.failed and self.failed["at"], "reading": self.reading}
+        """When the last look that worked was, when the last one failed and why if it did, and whether one is on its way."""
+        return {"at": self.github and self.github["at"], "failed": self.failed and self.failed["at"], "why": self.failed and self.failed["why"], "reading": self.reading}
 
     def _saved_runs(self) -> tuple[dict, list[dict], list[int], str | None]:
         """The lock, the runs that are not over, the issues whose saved state could not be read, and why there is no list

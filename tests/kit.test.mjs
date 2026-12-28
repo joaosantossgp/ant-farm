@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, staleOf, stateOf, tasksOf, unreadOf, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, arrange, best, FILTERS, lastOf, leadOf, linesOf, nextOf, nowOf, ORDERS, runningOf, shareBasis, shareOf, shareWords, silentOf, staleOf, stateOf, stateOfTask, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -101,6 +101,24 @@ test("the first paragraph of an issue that says something", () => {
   assert.equal(leadOf("Is `C#` enough for #12 to go on?"), "Is C# enough for #12 to go on?");
   for (const nothing of ["", "## Outcome", "#1088", "\n\n---\n"]) assert.equal(leadOf(nothing), "");
   assert.deepEqual(linesOf("## Outcome\n- [x] Done").map(({ text, head }) => [text, head]), [["Outcome", true], ["• Done", false]]);
+});
+
+test("a task that is in no list is not said to be ready", () => {
+  const land = { ...EMPTY, waits: [{ issue: 1 }], failed: [{ issue: 2 }], running: [{ issue: 3 }], next: { issue: 4 }, last: { issue: 5 } };
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((issue) => stateOfTask(land, null, issue)), ["waits", "failed", "runs", "queued", "done", "gone"]);
+  const board = { next: [{ issue: 7 }], delivered: [{ issue: 8 }], running: null, replay: null };
+  assert.deepEqual([7, 8, 9].map((issue) => stateOfTask(land, board, issue)), ["queued", "done", "gone"]);
+  assert.equal(stateOfTask(land, { ...board, replay: {} }, 3), "gone"); // what runs is not what the replay shows
+});
+
+test("why GitHub is silent, and what of the records was not read", () => {
+  const silent = (why) => ({ ...EMPTY, github: { at: null, failed: "2030-01-08T14:00:00-03:00", why, reading: false } });
+  assert.equal(staleOf(silent("gh exited with 4: To get started, please run:  gh auth login"), NOW), "GitHub não respondeu: o login venceu");
+  assert.equal(staleOf(silent("something new"), NOW), "GitHub não respondeu");
+  assert.equal(silentOf([silent("gh timed out after 20 s"), silent("HTTP 401")]), "GitHub não respondeu");
+  assert.equal(unreadWhy({ ...EMPTY, problem: "The ledger has lines that cannot be read: line 3; The saved runs cannot be listed: refused" }, null), "O histórico tem linhas que não dá para ler: 3\nAs tarefas guardadas não foram listadas: refused");
+  const notices = [["GitHub could not be read", "x"], ["A run ended without cleaning up", "Process 12 of issue #7 is gone, and its lock is still there."]].map(([title, message]) => ({ title, message }));
+  assert.equal(unreadWhy(EMPTY, { notices }), "O executor parou na tarefa 7 e não está mais aberto");
 });
 
 test("what was never chosen is not sent", async () => {

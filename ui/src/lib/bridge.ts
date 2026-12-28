@@ -76,7 +76,7 @@ export type Board = {
   next: Next[];
   delivered: Delivered[] | null;
   quota: { five_hour: Reading; seven_day: Reading };
-  github: { at: string | null; failed: string | null; reading: boolean };
+  github: Land["github"];
   opened: Opened | null;
   replay: { issue: number; speed: number; done: boolean } | null;
 };
@@ -120,7 +120,8 @@ export type Land = {
    * all of it, and never more than all used by the last reading. It is null when the window turned after that reading,
    * or was renewed inside the 7 days. `tasks`: how many tasks say their cost. */
   spent: { week: number | null; week_share: number | null; tasks: number };
-  github: { at: string | null; failed: string | null; reading: boolean };
+  /** `why`: what `gh` said when it failed, as it came. */
+  github: { at: string | null; failed: string | null; why: string | null; reading: boolean };
 };
 /** How many more tasks fit in what is left, if they are dear and if they are cheap. null: not enough is known, or the
  * reading is older than its window (`over`). `tasks`: how many past ones it rests on. */

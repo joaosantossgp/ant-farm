@@ -68,6 +68,21 @@ test("a stamp of an answer that was replaced asks for the whole again", async ()
   one.stop();
 });
 
+test("one that hangs is said, and what comes after it takes it back", async (t) => {
+  const one = asking(), start = Date.now();
+  one.answers[0]({ stamp: "a", value: 1 });
+  await settle();
+  one.tick();
+  const clock = t.mock.method(Date, "now", () => start + 16_000);
+  one.tick();
+  assert.deepEqual([one.heard.at(-1).failed, one.heard.at(-1).answer.value, one.answers.length], ["sem resposta", 1, 3]);
+  one.answers[2]({ stamp: "a" });
+  await settle();
+  assert.equal(one.heard.at(-1).failed, null);
+  clock.mock.restore();
+  one.stop();
+});
+
 test("one question at a time, and none while the window is minimized", async () => {
   let hidden = false;
   const one = asking(() => hidden);

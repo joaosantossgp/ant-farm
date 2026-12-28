@@ -1,4 +1,4 @@
-import type { Land, Work } from "./bridge";
+import type { Board, Land, Work } from "./bridge";
 
 /**
  * What a project says on the page, in Portuguese: its state, its words and its place in a list. Everything that can be
@@ -39,9 +39,25 @@ export function unreadOf(land: Land): string | null {
   return land.driver === "dead" && !land.failed.length ? "O executor parou no meio" : null;
 }
 
+/** Why GitHub did not answer, from what `gh` says. What is not known here shows whole under the pointer. */
+const SILENT: [RegExp, string][] = [
+  [/auth login|HTTP 401|Bad credentials/i, "o login venceu"],
+  [/error connecting|internet connection|no such host|dial tcp/i, "sem internet"],
+  [/timed out/, "demorou demais"],
+  [/rate limit/i, "pedidos demais por agora"],
+  [/WinError 2\b/, "falta o programa gh"],
+  [/Could not resolve to a Repository|HTTP 404/, "o projeto não foi achado com este login"],
+];
+/** The same reason for all of them, or none is said. */
+export function silentOf(lands: Land[]): string {
+  const [why, ...others] = new Set(lands.map(({ github }) => SILENT.find(([form]) => form.test(github.why ?? ""))?.[1]));
+  return `GitHub não respondeu${why && !others.length ? `: ${why}` : ""}`;
+}
+
 /** GitHub did not answer, and how old what is on screen is, or it has more than was read. null: it said all. */
-export function staleOf({ github, cut }: Land, now: Date): string | null {
-  if (github.failed) return github.at ? `GitHub não respondeu, visto ${agoOf(github.at, now)}` : "GitHub não respondeu";
+export function staleOf(land: Land, now: Date): string | null {
+  const { github, cut } = land;
+  if (github.failed) return silentOf([land]) + (github.at ? `, visto ${agoOf(github.at, now)}` : "");
   if (github.at) return cut.length ? "Do GitHub, só os 100 primeiros" : null;
   return github.reading ? "Lendo o GitHub" : "GitHub ainda não lido";
 }
@@ -77,7 +93,8 @@ export function leadOf(markdown: string): string {
   return found.join(" ");
 }
 
-/** What the driver writes in English about a task that cannot start or that stopped, in ant_farm/board.py. */
+/** What Python writes in English about a task that cannot start or that stopped, and about what it could not read, in
+ * ant_farm/board.py and ant_farm/land.py. */
 const REASONS: [RegExp, string][] = [
   [/^waits for you$/, "Espera você"],
   [/^blocked by #(\d+)$/, "Espera a tarefa $1"],
@@ -95,12 +112,35 @@ const REASONS: [RegExp, string][] = [
   [/^at stage (\d+): no reason was saved$/, "Na etapa $1, sem motivo guardado"],
   [/^at stage (\d+): (.+)$/s, "Na etapa $1: $2"],
   [/^its process is gone$/, "O executor parou no meio dela"],
+  [/^The records folder does not exist: (.+)$/s, "A pasta dos registros não existe: $1"],
+  [/^The ledger has lines that cannot be read: line (.+)$/, "O histórico tem linhas que não dá para ler: $1"],
+  [/^The ledger could not be read: (.+)$/s, "O histórico não foi lido: $1"],
+  [/^The saved runs cannot be listed: (.+)$/s, "As tarefas guardadas não foram listadas: $1"],
+  [/^A saved run cannot be read, and may wait for you: (.+)$/, "Uma tarefa guardada não foi lida, e pode esperar você: $1"],
+  [/^A run ended without cleaning up\. Process \d+ of issue #(\d+) is gone, .+$/, "O executor parou na tarefa $1 e não está mais aberto"],
+  [/^The lock of the driver cannot be read\. .+$/, "Não dá para saber se o executor está trabalhando"],
   [/^\?$/, "O GitHub não foi lido, e só ele diz"],
 ];
 /** What cannot be taken apart stays as it came. */
 export function whyOf(why: string): string {
   const [form, words] = REASONS.find(([form]) => form.test(why)) ?? [/^$/, ""];
   return why.replace(form, words);
+}
+
+/** What of the records was not read, or how the driver ended: one line each. GitHub has its own line in the header. */
+export function unreadWhy(land: Land, board: Board | null): string {
+  const lines = land.problem?.split("; ") ?? board?.notices.filter(({ title }) => !/GitHub|no driver/.test(title)).map(({ title, message }) => `${title}. ${message}`) ?? [];
+  return lines.map(whyOf).join("\n");
+}
+
+/** What a task of a nest is now. "gone": in none of the lists any more, and nobody here knows how it ended. */
+export function stateOfTask(land: Land, board: Board | null, issue: number): "waits" | "failed" | "runs" | "queued" | "done" | "gone" {
+  const has = (...list: ({ issue: number } | null | undefined)[]) => list.some((task) => task?.issue === issue);
+  if (has(...land.waits)) return "waits";
+  if (has(...land.failed)) return "failed";
+  if (has(board?.running) || (!board?.replay && has(...land.running))) return "runs";
+  if (has(land.next, ...(board?.next ?? []))) return "queued";
+  return has(land.last, ...(board?.delivered ?? [])) ? "done" : "gone";
 }
 
 /** How many run, or null when the records were not read. */

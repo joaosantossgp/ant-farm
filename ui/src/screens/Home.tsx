@@ -11,7 +11,7 @@ import { WhoIsWho } from "@/components/WhoIsWho";
 import { callBridge, type Land, type Work } from "@/lib/bridge";
 import { insideOf, placesOf, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
-import { agoOf, shareWords, staleOf, stateOf, unreadOf } from "@/lib/projects";
+import { agoOf, shareWords, silentOf, staleOf, stateOf, unreadOf, unreadWhy } from "@/lib/projects";
 import { useBoard, useLand } from "@/lib/usePoll";
 import type { Scene } from "@/scene/scene";
 import { SOILS } from "@/scene/soils";
@@ -55,7 +55,7 @@ function offline(lands: Land[], now: Date): string | null {
   const silent = lands.filter(({ github }) => github.failed);
   if (!silent.length) return null;
   const oldest = silent.flatMap(({ github }) => github.at ?? []).sort()[0];
-  return `GitHub não respondeu${silent.length < lands.length ? ` em ${silent.length} de ${lands.length} projetos` : ""}, ${oldest ? `visto ${agoOf(oldest, now)}` : "nada foi lido dele"}`;
+  return `${silentOf(silent)}${silent.length < lands.length ? ` em ${silent.length} de ${lands.length} projetos` : ""}, ${oldest ? `visto ${agoOf(oldest, now)}` : "nada foi lido dele"}`;
 }
 
 /** The one screen: the land with every project, and the nest of the one the person goes into. Esc is always one step back. */
@@ -79,7 +79,7 @@ export function Home() {
   const projects = lands?.projects ?? NONE;
   const places = useMemo(() => (chosen ? placesOf(projects, chosen) : []), [projects, chosen]);
   const here = places.find(({ id }) => id === inside) ?? null, ahead = here ?? places.find(({ id }) => id === near) ?? null;
-  const [{ answer }, readBoard] = useBoard(ahead?.land.index ?? null, here ? picked : null);
+  const [{ answer, at: readAt, failed: unheard }, readBoard] = useBoard(ahead?.land.index ?? null, here ? picked : null);
   const board = answer?.error === null ? answer : null, replay = board?.replay ?? null;
   const [late, setLate] = useState<string | null>(null);
   useEffect(() => {
@@ -103,6 +103,15 @@ export function Home() {
   useEffect(() => {
     if (begin !== undefined) void callBridge("read", { project: 0, opened: null, stamp: null }).then((found) => { if ("replay" in found && found.replay) { setDev(true); enter(begin); } }, () => {});
   }, [begin, enter]);
+  // GitHub is read every few minutes without a word. When the person asks for it, the header says so until it ends.
+  const [reading, setReading] = useState(false), away = useRef<{ project: number; at: number } | null>(null);
+  const refresh = (indexes: number[]) => void Promise.all(indexes.map((project) => callBridge("refresh", { project }))).then(() => { setReading(true); again(); readBoard(); }, () => {}); // a window without Python is said by `failed`
+  useEffect(() => { if (!lands?.projects.some(({ github }) => github.reading)) setReading(false); }, [lands]);
+  useEffect(() => { // the person answered there, maybe: it shows as soon as the window is back
+    const onFocus = () => { if (away.current && Date.now() - away.current.at < 30 * 60_000) refresh([away.current.project]); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  });
   const star = (place: Place) => change({ stars: { [place.id]: !place.starred } });
   const toggle = (name: NonNullable<typeof open>) => { setUsed(true); setMap(null); setOpen(open === name ? null : name); };
   const leaveDev = () => { setDev(false); void callBridge("replay_stop", {}).then(readBoard); };
@@ -155,10 +164,21 @@ export function Home() {
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
     { name: "Do seu jeito", icon: "gear", words: "ajustes cores letra modo claro escuro espaço terra estrela", run: () => setOpen("settings") },
     { name: "Quem é quem", icon: "users", words: "formigas saúvas formigueiro", run: () => setWho("carrier") },
-    { name: "Ler o GitHub de novo", icon: "history", words: "atualizar agora", run: () => void Promise.all(projects.map(({ index }) => callBridge("refresh", { project: index }))).then(again, (error) => setBroken(String(error))) },
+    { name: "Ler o GitHub de novo", icon: "history", words: "atualizar agora", run: () => refresh(projects.map(({ index }) => index)) },
   ];
   const waits = projects.filter((land) => land.waits.length).length, silent = offline(projects, now), state = here && stateOf(here.land), stale = here && staleOf(here.land, now);
+  const onAway = () => { if (here) away.current = { project: here.land.index, at: Date.now() }; };
   const facts = here ? [here.land.running.length && !replay ? `${here.land.running.length} rodando` : "", here.land.queued ? `${here.land.queued} na fila` : "", here.land.spent.week_share ? shareWords(here.land) : ""].filter(Boolean) : [];
+  const deaf = failed && lands ? { why: failed, at } : here && unheard ? { why: unheard, at: readAt ?? at } : null;
+  const said = [
+    replay ? <Said key="replay" icon="history" bad>{`Repetição de uma tarefa passada, não é agora: ${replay.speed} vezes mais rápido`}</Said> : null,
+    deaf ? <Said key="deaf" bad raw={deaf.why}>{`A última leitura falhou, a tela é de ${agoOf(deaf.at!.toISOString(), now).replace("agora", "há menos de 1 min")}`}</Said> : null,
+    broken ? <Said key="broken" bad raw={broken}>Uma parte do desenho falhou</Said> : null,
+    problem ? <Said key="problem" bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null,
+    reading ? <Said key="reading" icon="history">Lendo o GitHub</Said>
+      : here ? (stale ? <Said key="stale" icon="history" raw={here.land.github.why}>{stale}</Said> : null)
+      : silent ? <Said key="silent" icon="history" raw={projects.find(({ github }) => github.why)?.github.why}>{silent}</Said> : null,
+  ].filter(Boolean);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -170,7 +190,7 @@ export function Home() {
           onStar={(id) => { const place = places.find((one) => one.id === id); if (place) star(place); }} onWork={setWho} onFail={setBroken}
         />
 
-        <header className="pointer-events-none absolute inset-x-screen top-[14px] z-20 flex items-start gap-[0.6rem] *:pointer-events-auto">
+        <header className={`pointer-events-none absolute inset-x-screen top-[14px] z-20 flex items-start gap-[0.6rem] *:pointer-events-auto ${size < 70 * look.letter ? "[&_kbd]:hidden" : ""}`}>
           {here ? <OutlineButton icon="arrow-left" hotkey="Esc" onClick={leave}>Terreno</OutlineButton> : null}
           {places.length ? <OutlineButton icon="list" hotkey="L" aria-expanded={open === "list"} onClick={() => toggle("list")}>Lista</OutlineButton> : null}
           {here && state ? (
@@ -178,15 +198,11 @@ export function Home() {
               <span className={`grid h-[1.5em] w-[1.5em] place-items-center ${SIGN[state].color}`}><Icon name={SIGN[state].icon} /></span>
               <h1 className="truncate text-[1.32rem] font-semibold" title={here.land.name}>{here.land.name}</h1>
               <button type="button" aria-pressed={here.starred} aria-label="No centro do terreno" title={here.starred ? "Tirar do centro do terreno" : "Pôr no centro do terreno"} onClick={() => star(here)} className={`grid h-[max(24px,2.3rem)] w-[max(24px,2.3rem)] shrink-0 place-items-center rounded-[0.5rem] hover:bg-wash ${here.starred ? "text-line" : "text-line/42"}`}><Icon name="star" /></button>
-              <p className="flex text-soft max-[1100px]:hidden">{facts.map((fact) => <span key={fact} className="not-first:ml-[0.8rem] not-first:border-l not-first:border-rule not-first:pl-[0.8rem]">{fact}</span>)}</p>
+              <p className={said.length ? "hidden" : "flex text-soft max-[1100px]:hidden"}>{facts.map((fact) => <span key={fact} className="not-first:ml-[0.8rem] not-first:border-l not-first:border-rule not-first:pl-[0.8rem]">{fact}</span>)}</p>
             </div>
           ) : null}
-          <div className="pointer-events-none! flex min-w-0 flex-1 justify-center gap-[0.6rem] *:pointer-events-auto">
-            {replay ? <Said icon="history" bad>{`Repetição de uma tarefa passada, não é agora: ${replay.speed} vezes mais rápido`}</Said> : null}
-            {failed && lands ? <Said bad raw={failed}>{`A última leitura falhou, a tela é de ${agoOf(at!.toISOString(), now).replace("agora", "há menos de 1 min")}`}</Said> : null}
-            {broken ? <Said bad raw={broken}>Uma parte do desenho falhou</Said> : null}
-            {problem ? <Said bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null}
-            {here ? (stale ? <Said icon="history">{stale}</Said> : null) : silent ? <Said icon="history">{silent}</Said> : null}
+          <div className={`pointer-events-none! flex flex-1 justify-center ${said.length ? "min-w-[13rem]" : "min-w-0"} gap-[0.6rem] *:pointer-events-auto`}>
+            {said}
           </div>
           {here || !places.length ? null : <OutlineButton icon="search" hotkey="/" aria-label="Procurar" onClick={() => toggle("search")} />}
           <OutlineButton icon="users" aria-label="Quem é quem" title="Quem é quem" onClick={() => setWho("carrier")} />
@@ -200,16 +216,16 @@ export function Home() {
           <>
             {picked !== null || wait || unread || here.land.driver === "none" ? (
               <aside aria-live="polite" className={`pointer-events-none absolute bottom-[calc(8px+max(34px,2.9rem)+12px)] right-screen top-[calc(14px+var(--spacing-control)+4.5rem)] z-10 flex max-w-[calc(100%-36px)] flex-col gap-[0.7rem] *:pointer-events-auto ${COMES}`} style={{ width: `${picked !== null ? 32 : 27}rem` }}>
-                {picked !== null ? <Task key={picked} land={here.land} board={board} issue={picked} now={now} onClose={() => setPicked(null)} />
+                {picked !== null ? <Task key={picked} onAway={onAway} land={here.land} board={board} issue={picked} now={now} onClose={() => setPicked(null)} />
                   : wait ? (
-                    <Task key={`w${wait.issue}`} land={here.land} board={board} issue={wait.issue} now={now}>
+                    <Task key={`w${wait.issue}`} onAway={onAway} land={here.land} board={board} issue={wait.issue} now={now}>
                       {here.land.waits.length > 1 ? <p className="flex items-center justify-between border-t border-rule pt-[0.5rem] text-note text-soft">{here.land.waits.indexOf(wait) + 1} de {here.land.waits.length} que esperam você<span className="flex">{here.land.waits.map((one, place) => <button key={one.issue} type="button" aria-pressed={one === wait} aria-label={`Pergunta ${place + 1} de ${here.land.waits.length}`} onClick={() => setAsked(place)} className="grid h-[24px] w-[24px] place-items-center"><i className={`h-[0.6rem] w-[0.6rem] rounded-full border border-need ${one === wait ? "bg-need" : ""}`} /></button>)}</span></p> : null}
                     </Task>
                   ) : null}
                 {picked === null && unread ? (
                   <section className="part rounded-panel border border-bad bg-cave p-panel">
                     <h2 className="flex items-center gap-[0.55rem] font-semibold text-bad"><Icon name="alert" />{unread}</h2>
-                    <p className="mt-[0.4rem] select-text whitespace-pre-line wrap-anywhere text-note text-soft empty:hidden">{here.land.problem ?? (answer?.error || board?.notices.map(({ title, message }) => `${title}. ${message}`).join("\n"))}</p>
+                    <p className="mt-[0.4rem] select-text whitespace-pre-line wrap-anywhere text-note text-soft empty:hidden">{unreadWhy(here.land, board) || answer?.error}</p>
                   </section>
                 ) : null}
                 {picked === null && here.land.driver === "none" ? <p className="part flex items-center gap-[0.55rem] rounded-panel border border-frame bg-cave px-panel py-[0.6rem] text-soft"><Icon name="nest" />Ninguém trabalha aqui sozinho ainda</p> : null}

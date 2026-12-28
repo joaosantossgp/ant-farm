@@ -2,8 +2,8 @@ type Stamped = { stamp: string };
 /** `answer`: the last good one. `at`: when it was last confirmed. `failed`: why the newest question got none. */
 export type Heard<T> = { answer: T | null; at: Date | null; failed: string | null };
 
-/** One that hangs is given up after this, so that the next can be asked. */
-const HANGS_MS = 15_000;
+/** One that hangs is given up after this, and said to have failed, so that the next can be asked. */
+const HANGS_MS = 10_000;
 
 /**
  * Asks at once and then every `every` ms, one question at a time, and none while `hidden`. The last good answer stays when
@@ -31,7 +31,11 @@ export function poll<T extends Stamped>(ask: (stamp: string | null) => Promise<T
     heard = next;
     hear(heard);
   };
-  const tick = () => { if (!hidden() && (since === null || Date.now() - since > HANGS_MS)) void again(); };
+  const tick = () => {
+    if (hidden() || (since !== null && Date.now() - since <= HANGS_MS)) return;
+    if (since !== null) hear(heard = { ...heard, failed: "sem resposta" });
+    void again();
+  };
   void again();
   const timer = setInterval(tick, every);
   return { again, tick, stop: () => { stopped = true; clearInterval(timer); } };

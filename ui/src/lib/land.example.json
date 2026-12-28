@@ -22,7 +22,7 @@
       "last": {"issue": 37, "title": "Fotos maiores na página do produto", "at": "2030-01-08T11:42:00-03:00"},
       "week": [2, 1, 0, 3, 2, 4, 2],
       "spent": {"week": 61.4, "week_share": 0.078, "tasks": 14},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 1,
@@ -42,7 +42,7 @@
       "last": {"issue": 11, "title": "Busca que aceita acentos", "at": "2030-01-07T23:30:00-03:00"},
       "week": [0, 0, 1, 0, 0, 1, 0],
       "spent": {"week": 9.2, "week_share": 0.012, "tasks": 2},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 2,
@@ -62,7 +62,7 @@
       "last": {"issue": 6, "title": "Abrir álbuns grandes sem travar", "at": "2030-01-06T16:05:00-03:00"},
       "week": [1, 0, 0, 0, 1, 0, 0],
       "spent": {"week": 12.75, "week_share": 0.016, "tasks": 2},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 3,
@@ -85,7 +85,7 @@
       "last": {"issue": 97, "title": "Tempo de forno ao lado do nome", "at": "2030-01-08T08:02:00-03:00"},
       "week": [3, 2, 2, 0, 1, 5, 1],
       "spent": {"week": 88, "week_share": 0.112, "tasks": 15},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 4,
@@ -106,7 +106,7 @@
       "last": {"issue": 20, "title": "Semana começa na segunda", "at": "2030-01-04T15:15:00-03:00"},
       "week": [0, 0, 1, 0, 0, 0, 0],
       "spent": {"week": 3.1, "week_share": 0.004, "tasks": 1},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 5,
@@ -126,7 +126,7 @@
       "last": {"issue": 4, "title": "Volume igual entre as músicas", "at": "2030-01-08T02:30:00-03:00"},
       "week": [0, 0, 0, 0, 0, 0, 1],
       "spent": {"week": 4.6, "week_share": 0.006, "tasks": 1},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 6,
@@ -146,7 +146,7 @@
       "last": {"issue": 15, "title": "Calendário das mudas", "at": "2030-01-03T17:20:00-03:00"},
       "week": [0, 1, 0, 0, 0, 0, 0],
       "spent": {"week": 2, "week_share": 0.003, "tasks": 1},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 7,
@@ -164,7 +164,7 @@
       "last": {"issue": 30, "title": "Chuva em milímetros", "at": "2030-01-07T12:00:00-03:00"},
       "week": [0, 0, 0, 0, 0, 1, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
-      "github": {"at": "2030-01-08T11:03:00-03:00", "failed": "2030-01-08T14:56:00-03:00", "reading": false}
+      "github": {"at": "2030-01-08T11:03:00-03:00", "failed": "2030-01-08T14:56:00-03:00", "why": "gh exited with 1: error connecting to api.github.com", "reading": false}
     },
     {
       "index": 8,
@@ -184,7 +184,7 @@
       "last": null,
       "week": [null, null, null, null, null, null, null],
       "spent": {"week": null, "week_share": null, "tasks": 0},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 9,
@@ -202,7 +202,7 @@
       "last": null,
       "week": [0, 0, 0, 0, 0, 0, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 10,
@@ -222,7 +222,7 @@
       "last": {"issue": 1, "title": "Teclado na tela", "at": "2030-01-05T18:20:00-03:00"},
       "week": [0, 0, 0, 1, 0, 0, 0],
       "spent": {"week": null, "week_share": null, "tasks": 0},
-      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "reading": false}
+      "github": {"at": "2030-01-08T14:58:00-03:00", "failed": null, "why": null, "reading": false}
     },
     {
       "index": 11,
@@ -242,7 +242,7 @@
       "last": null,
       "week": [0, 0, 0, 0, 0, 0, 0],
       "spent": {"week": 0, "week_share": 0, "tasks": 0},
-      "github": {"at": null, "failed": null, "reading": true}
+      "github": {"at": null, "failed": null, "why": null, "reading": true}
     }
   ],
   "limit": {

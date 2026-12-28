@@ -6,23 +6,16 @@ import { OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack } from "@/components/useFocusBack";
 import { callBridge, type Board, type Estimate, type Land, type Running } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, titleOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, aiOf, leadOf, linesOf, minutesOf, stateOfTask, titleOf, whyOf, WORKS } from "@/lib/projects";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
-const MINUTE_MS = 60_000;
-/** The page of GitHub that the person went to, and of which project: what was done there shows when the window is back. */
-let visit: { project: number; at: number } | null = null;
-window.addEventListener("focus", () => {
-  if (visit && Date.now() - visit.at < 30 * MINUTE_MS) void callBridge("refresh", { project: visit.project }).catch(() => {}); // what GitHub does not answer, the header says
-});
-
 /** Opens a page of GitHub in the person's browser, by Python: the window never leaves its own page. */
-function OpenOnGitHub({ project, path }: { project: number; path: string }) {
+function OpenOnGitHub({ path, onAway }: { path: string; onAway: () => void }) {
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <>
-      <OutlineButton icon="arrow-right" className="border-hot! text-hot" onClick={() => void callBridge("open_link", { url: `https://github.com/${path}` }).then(() => { visit = { project, at: Date.now() }; setFailed(null); }, (error) => setFailed(String(error)))}>Abrir no GitHub</OutlineButton>
+      <OutlineButton icon="arrow-right" className="border-hot! text-hot" onClick={() => void callBridge("open_link", { url: `https://github.com/${path}` }).then(() => { setFailed(null); onAway(); }, (error) => setFailed(String(error)))}>Abrir no GitHub</OutlineButton>
       {failed ? <p role="alert" className="wrap-anywhere text-note text-bad">O navegador não abriu: {failed}</p> : null}
     </>
   );
@@ -109,18 +102,20 @@ type Props = {
   now: Date;
   /** The person asked for this task: its steps are here too, and it can be closed. */
   onClose?: () => void;
+  /** The person went to GitHub, where the answer is given. */
+  onAway: () => void;
   /** At the foot: which of the questions this is. */
   children?: ReactNode;
 };
 
 /** The card beside the nest: one task, whole. */
-export function Task({ land, board, issue, now, onClose, children }: Props) {
+export function Task({ land, board, issue, now, onClose, onAway, children }: Props) {
   const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
   useFocusBack(onClose ? ref : none);
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
   const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : undefined);
   const running = board?.running?.issue === issue ? board.running : null, opened = onClose && board?.opened?.issue === issue ? board.opened : null;
-  const state = wait ? "waits" : failure ? "failed" : live || running ? "runs" : next ? "queued" : ready ? "done" : "gone", { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
+  const state = stateOfTask(land, board, issue), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
   const named = [wait, failure, live, running, next, ready, opened].find((task) => task?.title)?.title ?? null, last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current });
@@ -146,7 +141,7 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
         <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
-          <OpenOnGitHub project={land.index} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
+          <OpenOnGitHub onAway={onAway} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
           {cut ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
           {wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}
         </div>
@@ -155,7 +150,7 @@ export function Task({ land, board, issue, now, onClose, children }: Props) {
       {!onClose ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>
         : stages.length ? <Failure key={issue}><Suspense fallback={<p role="status" className="text-note text-soft">Lendo os passos</p>}><Steps stages={stages} /></Suspense></Failure>
-        : state === "gone" ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : "Nenhum agente começou esta tarefa ainda."}</p>}
+        : state === "gone" ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : state === "queued" ? "Nenhum agente começou esta tarefa ainda." : "Os passos dela não estão guardados."}</p>}
     </section>
   );
 }
