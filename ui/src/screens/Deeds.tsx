@@ -32,6 +32,8 @@ function useKept(id: string): Kept {
 const answers = new Set<string>();
 
 const ofNow = ({ conversation, since }: Wait): Of => ({ conversation, since });
+/** What is sent. A comment on GitHub begins with the question, quoted: who reads it later sees to what the person said yes. */
+export const answerOf = ({ conversation, question }: Wait, text: string) => (conversation === null && question ? `${question.text.trim().replace(/^/gm, "> ")}\n\n${text}` : text);
 export type Writing = { draft: Draft; write: (part: Partial<Draft>) => void };
 export function useDraft(id: string, wait: Wait | undefined): Writing {
   const { draft } = useKept(id);
@@ -97,7 +99,7 @@ export function Deeds({ land, lands, issue, state, wait, ready, shown, first, ac
   const green = wait?.kind === "green", canAnswer = wait && (wait.conversation === null || land.can_start), writes = canAnswer && !open && (!green || asks);
   // Written for what waited before: only a click that says so sends it to what waits now.
   const older = Boolean(text && wait && draft.of && (draft.of.since !== wait.since || draft.of.conversation !== wait.conversation));
-  const answer = (of = draft.of) => { if (text && wait && !busy) send({ kind: "answer", text, ...(of ?? ofNow(wait)) }); };
+  const answer = (of = draft.of) => { if (text && wait && !busy) send({ kind: "answer", text: answerOf(wait, text), ...(of ?? ofNow(wait)) }); };
   const off = busy !== null, starts = !open && land.can_start && (state === "failed" || state === "queued" && ready || wait?.kind === "stopped" && !text), limited = starts ? limitedOf(land, now) : null;
   return (
     <div ref={holder} tabIndex={-1} className="flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] outline-none!">

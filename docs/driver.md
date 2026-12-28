@@ -139,6 +139,16 @@ that came too late, and may delete what is older than 30 days. `version` is the 
 
 A task without a run has no driver to answer to: the answer is a comment on its issue, and then the label that waits goes away.
 
+**Such a task can ask with options too**, in a comment with this block, whose fields are those of `question` in the state of a run:
+
+    ```question
+    {"text": "Which door?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
+     "recommended": "Blue", "why": "It is the one of the house"}
+    ```
+
+It counts only in the newest comment by somebody who may write in the repository, once and whole: else the task shows as one with only the
+label. The answer begins with the text of the question, quoted. A new question needs the label to be put on again: after an answer it is gone.
+
 | The window says | Start, let in | Stop, answer |
 |---|---|---|
 | Sent | It is in the line of the computer, or opened and before stage 3. A start: also refused only for the plan limit, for up to a day from the click | No receipt yet |
