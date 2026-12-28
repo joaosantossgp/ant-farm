@@ -21,6 +21,7 @@ by `test_kit.py` and `test_scene.py`.
   from `Acts`, which sets the shared folder and answers the dialog. **Never point it, or `ant_farm/acts.py`, at a real project.**
 - `test_failures.py`: the app's own failures, kept once each and without a private name. It turns the keeping on for itself: a test that runs
   `main` of the window must stand in for `failures.start`, or every test after it keeps them too.
+- `test_doubts.py`: each check of `ant_farm/doubts.py`, with a case that is noted and others that look alike and are not.
 - `test_habits.py`: what was used in the window, only counted, that nothing else can be kept, and that its lists are the ones of the app.
 - `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
 - `test_stumbles.py`: each kind of finding over and under its threshold, from kept rows, and what is said when nobody can tell.
