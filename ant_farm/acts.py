@@ -8,7 +8,8 @@ writes, one at a time: so nothing is sent twice, and an act goes on being looked
   told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took. `because` in the `why`
             of that answer: what kept the last try
   sending   its comment is on the way to GitHub; `label`: that one is there, and the label is on its way off
-  None      it ended, as `state` and `why` say
+  None      it ended, as `state` and `why` say. `known`: the person saw that this start was refused, or asked for the task again,
+            or the driver took it since the click
 A command is `commands/inbox/<id>.json` in the records of the project. The driver moves it to `taken` and answers in `receipts`.
 The states and the codes of `why` are in ui/src/lib/bridge.ts.
 """
@@ -89,9 +90,25 @@ def act(projects: list[Project], config: Path, asked: dict) -> dict:
 
 
 def every(projects: list[Project]) -> list[dict]:
-    """The acts of these projects that are on their way or ended in the last day, the newest first."""
+    """The acts of these projects that are on their way, ended in the last day or are still `_unsaid`, the newest first."""
     with _book() as entries:
         return [_view(projects, entry, entries) for entry in reversed(entries) if _project(projects, entry)]
+
+
+def saw(act_id: str) -> None:
+    """The person saw that this start was refused: no nest says it any more."""
+    def mark() -> None:
+        with _book() as entries:
+            for entry in entries:
+                if entry["id"] == act_id and _unsaid(entry):
+                    entry |= {"known": True, "moved": _now().isoformat()}  # its card tells it for one day more
+
+    kept.surely(mark)
+
+
+def _unsaid(entry: dict) -> bool:
+    """A start refused after its click that the person may not know of. What they took back themselves is not one."""
+    return (entry["kind"], entry["state"]) == ("start", "refused") and entry["why"]["code"] != "taken_back" and not entry.get("known")
 
 
 def tend(projects: list[Project], closed: threading.Event) -> None:
@@ -139,7 +156,9 @@ def _book() -> Iterator[list[dict]]:
         for entry in entries:
             if entry["state"] in OPEN:
                 _settle(entry)
-        entries[:] = [entry for entry in entries if _age(entry["moved"]) < (7 * DAY if entry["state"] in OPEN else DAY)]
+            if _unsaid(entry) and _went_on(entry | {"moved": entry["at"]}):  # the driver took it since the click, maybe before the refusal
+                entry["known"] = True
+        entries[:] = [entry for entry in entries if _age(entry["moved"]) < (7 * DAY if entry["state"] in OPEN or _unsaid(entry) else DAY)]
         yield entries
         if json.dumps(entries) != before:
             _save(entries)
@@ -181,7 +200,7 @@ def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
     if _in_line(entry) and ((front := _front(projects, entries)) or why != {"code": "waits_github"}):
         line = [other["id"] for other in entries if _in_line(other)]
         why = {"code": "in_line", "front": front, "ahead": line.index(entry["id"])}
-    return {"project": projects.index(_project(projects, entry)), "why": why} | {key: entry[key] for key in ("id", "issue", "kind", "at", "state")}
+    return {"project": projects.index(_project(projects, entry)), "why": why, "unsaid": _unsaid(entry)} | {key: entry[key] for key in ("id", "issue", "kind", "at", "state")}
 
 
 # One click.
@@ -389,6 +408,9 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
                 if entry["kind"] != "stop" and project.folder and _running(records.read_lock(project.folder)) == entry["issue"]:
                     raise Refused("running")
                 _put(entry, "sent", "sending", "told" if entry["kind"] == "stop" else "line" if by_file or entry["kind"] != "answer" else "sending")
+                for other in entries:
+                    if _same_task(entry, other) and _unsaid(other):
+                        other["known"] = True
                 entries.append(entry)
                 _save(entries)  # before anything is sent: a window that dies now leaves a trace
                 if by_file:

@@ -51,7 +51,8 @@ kept, and the file stays as it was until the person corrects or deletes it.
 ## The acts
 
 `%USERPROFILE%\.ant-farm\acts.json`: what the person clicked, for every window of this computer. The text of an answer is not in it,
-only a mark to know the same one again. Ended ones stay a day, the others up to 7. What the last driver said while it was opened
+only a mark to know the same one again. Ended ones stay a day, the others up to 7, and so does a start that was refused
+after its click until the person saw it: the nest says it until its card shows, the task is asked for again, or it runs or is delivered all the same. What the last driver said while it was opened
 is in `driver.log` beside it. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
 
 | On screen | From | When it is not known |

@@ -9,7 +9,7 @@ import { Setting, Settings } from "@/components/Settings";
 import { SmallMap } from "@/components/SmallMap";
 import { useFocusKept } from "@/components/useFocusBack";
 import { WhoIsWho } from "@/components/WhoIsWho";
-import { actOf, askedOf, oneClick, type Asked } from "@/lib/acts";
+import { actOf, askedOf, oneClick, unsaidOf, type Asked } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
 import { useSettings } from "@/lib/look";
@@ -43,9 +43,14 @@ const SIGN: Record<string, { icon: IconName; color: string }> = {
 /** In a nest the words come when the cut has opened: before that they would lie over the land. */
 const COMES = "transition-opacity delay-300 starting:opacity-0";
 
-/** One thing that the person has to know about what is on the screen. Whole under the pointer. */
-function Said({ icon = "alert", bad = false, raw, children }: { icon?: IconName; bad?: boolean; raw?: string | null; children: string }) {
-  return <p role="status" title={[children, raw].filter(Boolean).join("\n")} className={`flex h-control min-w-0 items-center gap-[0.5rem] rounded-control border bg-cave px-[0.8rem] ${bad ? "border-bad text-bad" : "border-frame text-soft"}`}><Icon name={icon} /><span className="truncate">{children}</span></p>;
+/** One thing that the person has to know about what is on the screen. Whole under the pointer. `onOpen`: a click shows what it is about. */
+function Said({ icon = "alert", bad = false, raw, onOpen, children }: { icon?: IconName; bad?: boolean; raw?: string | null; onOpen?: () => void; children: string }) {
+  const words = <><Icon name={icon} /><span className="truncate">{children}</span></>;
+  return (
+    <p role="status" title={[children, raw].filter(Boolean).join("\n")} className={`flex h-control min-w-0 items-center gap-[0.5rem] rounded-control border bg-cave px-[0.8rem] ${bad ? "border-bad text-bad" : "border-frame text-soft"}`}>
+      {onOpen ? <button type="button" onClick={oneClick(onOpen)} className="-mx-[0.8rem] flex h-full min-w-0 items-center gap-[0.5rem] rounded-control px-[0.8rem] underline underline-offset-[3px] hover:bg-wash">{words}</button> : words}
+    </p>
+  );
 }
 
 /** Nothing to draw yet, or nothing at all: why, in the middle of the window. */
@@ -176,6 +181,9 @@ export function Home() {
   // What the bars, the list and the card cover. The card only gets wider while the person is inside, or the chambers would jump.
   const { asked, wait } = here ? askedOf(chose, here.id, here.land.waits) : { asked: null, wait: null };
   useEffect(() => { if (picked === null && asked && (asked.land !== chose?.land || asked.issue !== chose.issue || asked.title !== chose.title)) setAsked(asked); });
+  // A start refused in the line is said until its card shows, which tells it too. Of several, one at a time.
+  const refused = here && !replay ? unsaidOf(requests, here.land, board) : [], shows = picked ?? wait?.issue, saw = refused.find(({ issue }) => issue === shows)?.id, [untoldStart, ...others] = refused.filter(({ issue }) => issue !== shows);
+  useEffect(() => { if (saw) void callBridge("saw_act", { id: saw }).then(readActs, () => {}); }, [saw, readActs]); // not kept: it is said again
   const unread = here ? unreadOf(here.land) : null;
   const beside = here && (picked !== null ? 32 : asked || unread || here.land.driver === "none" ? 27 : 0), widest = useRef({ id: "", rem: 0 });
   if (here) widest.current = { id: here.id, rem: Math.max(beside ?? 0, widest.current.id === here.id ? widest.current.rem : 0) };
@@ -215,6 +223,7 @@ export function Home() {
     deaf ? <Said key="deaf" bad raw={deaf.why}>{`A última leitura falhou, a tela é de ${agoOf(deaf.at!.toISOString(), now).replace("agora", "há menos de 1 min")}`}</Said> : null,
     broken ? <Said key="broken" bad raw={broken}>Uma parte do desenho falhou</Said> : null,
     problem ? <Said key="problem" bad raw={problem}>Suas escolhas não estão sendo guardadas</Said> : null,
+    untoldStart ? <Said key="refused" bad={untoldStart.tone === "bad"} raw={others.map(({ text }) => text).join("\n")} onOpen={() => { setOpen(null); setPicked(untoldStart.issue); }}>{`${others.length ? `1 de ${others.length + 1}. ` : ""}${untoldStart.text}`}</Said> : null,
     here && board?.parts.why ? <Said key="parts" bad raw={board.parts.why}>{!board.parts.list ? "As partes não foram lidas" : board.parts.lost ? "As partes são de antes, a última leitura falhou" : "As entregas de cada parte não foram lidas"}</Said> : null,
     unsorted ? <Said key="unsorted" bad raw={unsorted}>A ordem não mudou</Said> : null,
     reading ? <Said key="reading" icon="history">Lendo o GitHub</Said>
@@ -269,7 +278,7 @@ export function Home() {
                     <section className="part flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] rounded-panel border border-frame bg-cave p-panel shadow-panel">
                       <h2 className="line-clamp-3 font-semibold wrap-anywhere">{titleOf(asked)}</h2>
                       <p className="text-soft">Não espera mais você.</p>
-                      <Ended land={here.land} lands={projects} issue={asked.issue} acts={requests} now={now} />
+                      <Ended land={here.land} lands={projects} board={board} issue={asked.issue} acts={requests} now={now} />
                       <p className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
                         <OutlineButton onClick={oneClick(() => setAsked(null))}>{here.land.waits.length ? "Ver a próxima que espera" : "Fechar"}</OutlineButton>
                         <button type="button" onClick={oneClick(() => setPicked(asked.issue))} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">Ver esta tarefa</button>
