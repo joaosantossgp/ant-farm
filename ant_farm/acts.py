@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ant_farm import failures, github, kept, records, settings, shared, usage
-from ant_farm.board import Project, _running, _saved, _split, _waits
+from ant_farm.board import Project, _active, _running, _saved, _split, _waits
 
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
 DAY = 24 * 3600
@@ -233,8 +233,8 @@ def _check_text(text: str) -> None:
 
 
 def _first(project: Project, config: Path, issue: int) -> None:
-    lock, runs, unread, unlisted = project._saved_runs()
-    queue = [item["issue"] for item in project._next(_split(runs, project.github)[0], project.github, _running(lock))]
+    locks, runs, unread, unlisted = project._saved_runs()
+    queue = [item["issue"] for item in project._next(_split(runs, project.github)[0], project.github, _active(locks))]
     if issue not in queue:
         raise Refused("not_in_queue")
     whole = project.github and not project.github["cut"] and not unlisted and not unread  # else one that is missing may still be in it
@@ -272,8 +272,8 @@ def _twin(entries: list[dict], entry: dict) -> dict | None:
 
 def _run(project: Project, issue: int) -> dict | None:
     """The saved run of a task, if it has one. Without knowing it, a start could be taken for a yes."""
-    lock, runs, unread, unlisted = project._saved_runs()
-    if _running(lock) == issue:
+    locks, runs, unread, unlisted = project._saved_runs()
+    if issue in _active(locks):
         raise Refused("running")
     if unlisted or issue in unread or project.folder and not project.folder.is_dir():
         raise Refused("run_unreadable")

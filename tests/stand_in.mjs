@@ -25,7 +25,7 @@ export function standIn(land, parts, hour) {
     const { repo, github, next, last, running, waits } = land.projects[project], names = parts.list.map(({ id }) => id);
     const tasks = Object.fromEntries([...running, ...waits, next, last].filter(Boolean).map(({ issue }, place) => [issue, { part: names[place], cut: [0.4, 1, 0, 1][place] ?? null }]));
     return {
-      stamp: `invented ${project}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs: [], running: null, lock: "none", last_run: null, queue_end: null,
+      stamp: `invented ${project}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs: [], running: [], lock: "none", last_run: null, queue_end: null,
       next: next ? [{ ...next, kept: false, why: null }] : [], delivered: last ? [{ ...last, pr: null, how: null, minutes: null, published: { state: "unknown" } }] : [],
       quota: { five_hour: null, seven_day: null }, opened: null, replay: null, parts: { ...parts, tasks, done: [] },
     };

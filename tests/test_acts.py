@@ -393,6 +393,10 @@ class Line(Acts):
         self.until(("start", 1, "done", None), ("start", 2, "done", None))
         self.assertEqual((len(self.opened()), len(self.opened(self.root / "blog"))), (1, 1))
 
+    def test_a_task_of_a_second_run_is_not_started_again(self):
+        self.lock(os.getpid(), 1, "run-2.lock")
+        self.assertEqual((self.act("start", 1), self.opened()), (("refused", "running"), []))
+
     def test_the_open_window_gives_the_turns(self):
         self.lock(os.getpid(), 7)
         self.act("start", 1)

@@ -54,9 +54,9 @@ class Project:
                 rows, _ = self._ledger()
             except OSError:
                 rows = []  # the board says so; the issues can still be read
-            lock, kept, *_ = self._saved_runs()
+            locks, kept, *_ = self._saved_runs()
             self.github = github.fetch(
-                self.config, {run["issue"] for run in kept} | ({lock["issue"]} if _running(lock) else set()),
+                self.config, {run["issue"] for run in kept} | set(_active(locks)),
                 {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)},
                 {run["pr"] for run in kept if run["held"] and isinstance(run["pr"], int)})
             self.failed = None
@@ -101,9 +101,9 @@ class Project:
         """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the
         ones that can start in front, `unplanned` and `done`. Before GitHub gave the whole list, only what the board knows."""
         gh, listed, labels = self.github, self.listed, self.config["labels"]
-        lock, kept, bad, unlisted = self._saved_runs()
+        locks, kept, bad, unlisted = self._saved_runs()
         unread = unlisted or self.folder and not self.folder.is_dir()
-        (kept, over), active = _split(kept, gh), _running(lock)
+        (kept, over), active = _split(kept, gh), _active(locks)
         over = {run["issue"] for run in over}
         rows: dict[int, dict] = {}
         opened = {issue["issue"]: issue for issue in listed["open"]} if listed else {}
@@ -120,8 +120,8 @@ class Project:
                 "ready": [issue for issue in listed["open"] if labels["ready"] in issue["labels"]],
                 "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "outsider": None}
                             for issue in listed["open"] if labels["waits"] in issue["labels"]]}
-        if active:
-            add("runs", {"issue": active, "title": _titles([], kept, look).get(active)})
+        for issue in active:
+            add("runs", {"issue": issue, "title": _titles([], kept, look).get(issue)})
         for need in self._needs(kept, look, active):
             add("waits", need, need["since"])
         # Without the saved runs, or a first look at GitHub, nobody knows whether something was started for a task already.
@@ -157,16 +157,16 @@ class Project:
         """When the last look that worked was, when the last one failed and why if it did, and whether one is on its way."""
         return {"at": self.github and self.github["at"], "failed": self.failed and self.failed["at"], "why": self.failed and self.failed["why"], "reading": self.reading}
 
-    def _saved_runs(self) -> tuple[dict, list[dict], list[int], str | None]:
-        """The lock, the runs that are not over, the issues whose saved state could not be read, and why there is no list
+    def _saved_runs(self) -> tuple[list[dict], list[dict], list[int], str | None]:
+        """The locks, the runs that are not over, the issues whose saved state could not be read, and why there is no list
         of runs, when it was refused."""
         if self.folder is None:
-            return {"state": "none"}, [], [], None
-        lock = records.read_lock(self.folder)
+            return [], [], [], None
+        locks = records.read_locks(self.folder)
         try:
-            return lock, *records.kept_runs(self.folder, self.files, _running(lock)), None
+            return locks, *records.kept_runs(self.folder, self.files, _active(locks)), None
         except OSError as exc:
-            return lock, [], [], str(exc)
+            return locks, [], [], str(exc)
 
     def _log(self, folder: Path, issue: int) -> list[dict]:
         return self.files.get(folder / "runs" / str(issue) / "run.log", records.parse_log)
@@ -178,7 +178,7 @@ class Project:
         now, gh, notices = datetime.now().astimezone(), self.github, []
 
         def notice(variant: str, title: str, message: str, details: str | None = None) -> None:
-            notices.append({"key": title, "variant": variant, "title": title, "message": message, "details": details})
+            notices.append({"key": f"{title}: {message}", "variant": variant, "title": title, "message": message, "details": details})
 
         if self.folder is None:
             notice("warning", "This project has no driver here", "What runs and the plan limit are not known. Only its "
@@ -199,13 +199,16 @@ class Project:
                    "shown may be wrong, and nothing can be asked of it.")
         if unread:
             notice("warning", "A saved run cannot be read", f"Issue {_numbers(unread)}: it may be waiting for you.")
-        if real["state"] == "dead":
-            notice("warning", "A run ended without cleaning up",
-                   f"Process {real['pid']} of issue #{real['issue']} is gone, and its lock is still there.")
-        if real["state"] == "unreadable":
+        for lock in real:
+            if lock["state"] == "dead":
+                notice("warning", *_died(lock))
+        if _state(real) == "unreadable":
             notice("warning", "The lock of the driver cannot be read", "Whether something runs now is not known.")
-        if replay and _running(real):
-            notice("warning", "A real run is active", f"Issue #{real['issue']}. Stop the replay to follow it.")
+        elif _one_unread(real):
+            notice("warning", *ONE_UNREAD)
+        active = _active(real)
+        if replay and active:
+            notice("warning", "A real run is active", f"Issue {_numbers(active)}. Stop the replay to follow it.")
         if self.failed:
             notice("error", "GitHub could not be read",
                    f"What is shown from it is from {gh['at']:%H:%M}." if gh else
@@ -214,28 +217,27 @@ class Project:
             notice("warning", "GitHub has more than one page",
                    f"Only the first {github.LIMIT} were read of: {', '.join(gh['cut'])}.")
 
-        lock, clock, folder = (records.read_lock(replay.folder), replay.now(), replay.folder) if replay else (
+        locks, clock, folder = (records.read_locks(replay.folder),replay.now(), replay.folder) if replay else (
             real, now, self.folder)
         titles = _titles(rows or [], kept, gh)
-        running = self._running(lock, folder, clock, rows or [], titles)
+        running = [self._running(lock["issue"], folder, clock, rows or [], titles) for lock in locks if lock["state"] == "alive"]
         kept, unrecorded = _split(kept, gh)
-        active = _running(real)
         needs, following = self._needs(kept, gh, active), self._next(kept, gh, active)
         delivered = None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh)
         # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
         begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
         unsure = self.folder is None or unlisted or gh and not {"open", "refs"}.isdisjoint(gh["cut"])  # one of those may be past the first page
         built = {item["issue"]: None if unsure or item["issue"] in begun else 0.0 for item in (*needs, *following)}
-        built |= self._built(rows or [], kept, folder, _running(lock), clock)
+        built |= self._built(rows or [], kept, folder, _active(locks), clock)
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),
-            "needs": needs, "running": running, "lock": lock["state"],
+            "needs": needs, "running": running, "lock": _state(locks),
             "last_run": {**{key: rows[-1][key] for key in ("issue", "title", "result", "ended")}, "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": following, "delivered": delivered,
             "parts": self.parts.answer(now, delivered or [], built, waits=gh is not None or self.failed is None),
             "quota": records.quota(rows or [], self._logs(), now),
             "github": self.github_look(),
-            "opened": opened and self._opened(opened, lock, folder, clock, titles),
+            "opened": opened and self._opened(opened, opened in _active(locks), folder, clock, titles),
         }
 
     def _logs(self, old_s: float = 0, parse: Callable = records.log_quota) -> list[list[tuple[datetime, dict]]]:
@@ -267,9 +269,9 @@ class Project:
         """The minutes of each past task: by its log or by the ledger, whichever has more of it."""
         return {issue: max(minutes, self._logged(issue)[0]) for issue, minutes in records.minutes(rows).items()}
 
-    def _built(self, rows: list[dict], kept: list[dict], folder: Path | None, active: int | None, now: datetime) -> dict[int, float | None]:
+    def _built(self, rows: list[dict], kept: list[dict], folder: Path | None, active: list[int], now: datetime) -> dict[int, float | None]:
         """How much of the building is done, of each task with a run that is not over. The usual time is the middle one of the tasks that were merged."""
-        runs = [(run["issue"], self.folder, None, run["stage"]) for run in kept] + ([(active, folder, now, None)] if active else [])
+        runs = [(run["issue"], self.folder, None, run["stage"]) for run in kept] + [(issue, folder, now, None) for issue in active]
         if not runs:
             return {}
         building = {int(stage) for stage, work in self.config.get("works", {}).items() if work == "carrier"}
@@ -300,10 +302,7 @@ class Project:
     def _view(self, folder: Path, issue: int, now: datetime | None) -> dict:
         return records.run_view(self._log(folder, issue), now, self.config["root"], self.config["worktrees"])
 
-    def _running(self, lock: dict, folder: Path, now: datetime, rows: list[dict], titles: dict) -> dict | None:
-        issue = _running(lock)
-        if issue is None:
-            return None
+    def _running(self, issue: int, folder: Path, now: datetime, rows: list[dict], titles: dict) -> dict:
         found = {"issue": issue, "title": titles.get(issue), "view": None, "now": now, "estimate": None}
         try:
             view = self._view(folder, issue, now) if issue else None
@@ -314,8 +313,7 @@ class Project:
                       "estimate": records.estimate(rows, self._took(rows), issue, view["minutes"])}
         return found
 
-    def _opened(self, issue: int, lock: dict, folder: Path, now: datetime, titles: dict) -> dict:
-        live = _running(lock) == issue
+    def _opened(self, issue: int, live: bool, folder: Path, now: datetime, titles: dict) -> dict:
         found = {"issue": issue, "title": titles.get(issue), "live": live, "view": None, "problem": None}
         if folder is None:
             return found
@@ -327,7 +325,7 @@ class Project:
             found["problem"] = str(exc)
         return found
 
-    def _needs(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
+    def _needs(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
         """What waits for the owner: the saved runs first, then the issues with the label."""
         label = self.config["labels"]["waits"]
         found = []
@@ -340,13 +338,13 @@ class Project:
                           "kind": "green" if run["held"] else "stopped",
                           "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None, "outsider": None,
                           "change": {key: pr[key] for key in ("title", "body")} if pr.get("isCrossRepository") is False else None})
-        seen = {item["issue"] for item in found} | {active} | {run["issue"] for run in kept if _closed(run, gh)}
+        seen = {item["issue"] for item in found} | set(active) | {run["issue"] for run in kept if _closed(run, gh)}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
                          "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"], "outsider": issue["outsider"],
                          "change": None}
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
-    def _next(self, kept: list[dict], gh: dict | None, active: int | None) -> list[dict]:
+    def _next(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
         """What the person put first, and then the order of the driver: the saved runs, the one that stopped first in front,
         and the ready issues by priority and number. `why`: what keeps one from starting; "?" when only GitHub can say."""
         labels = self.config["labels"]
@@ -366,7 +364,7 @@ class Project:
         trees = self._trees() if ready else {}
         for issue in ready:
             number = issue["issue"]
-            if number == active or number in ran and (self.folder / "runs" / str(number) / "state.json").exists():
+            if number in active or number in ran and (self.folder / "runs" / str(number) / "state.json").exists():
                 continue  # a saved run is above, and a new one is refused while it is there
             why = "waits for you" if labels["waits"] in issue["labels"] else self._refusal(issue, gh, trees)
             found.append({"issue": number, "title": issue["title"], "kept": False, "why": why})
@@ -465,6 +463,28 @@ def _split(kept: list[dict], gh: dict | None) -> tuple[list[dict], list[dict]]:
 def _running(lock: dict) -> int | None:
     """The issue of the live run, 0 while the driver picks one, None when nothing runs."""
     return lock["issue"] if lock["state"] == "alive" else None
+
+
+def _active(locks: list[dict]) -> list[int]:
+    """The tasks that run. A run that is still picking has none."""
+    return [issue for lock in locks if (issue := _running(lock))]
+
+
+def _state(locks: list[dict]) -> str:
+    """The driver in one word, as `read_lock` says it. It works while any of its runs is alive."""
+    return next((state for state in ("alive", "unreadable", "dead") if any(lock["state"] == state for lock in locks)), "none")
+
+
+ONE_UNREAD = ("A lock of the driver cannot be read", "Whether one more task runs now is not known.")
+
+
+def _one_unread(locks: list[dict]) -> bool:
+    """A lock cannot be read, and another run is alive."""
+    return _state(locks) == "alive" and any(lock["state"] == "unreadable" for lock in locks)
+
+
+def _died(lock: dict) -> tuple[str, str]:
+    return "A run ended without cleaning up", f"Process {lock['pid']} of issue #{lock['issue']} is gone, and its lock is still there."
 
 
 def _waits(run: dict) -> bool:

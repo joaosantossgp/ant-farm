@@ -21,7 +21,7 @@ const land = (index, more) => ({
 const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], conversation: "c1", commit: null, ...more });
 const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
 const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
-const board = (more) => ({ notices: [], stages: 9, needs: [], running: null, next: [], delivered: [], opened: null, replay: null, ...more });
+const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, ...more });
 const act = (more) => ({ id: "a1", project: 0, issue: 5, kind: "start", at: "2030-01-08T14:00:00Z", state: "sent", why: { code: "starting" }, ...more });
 const card = (at, more) => renderToStaticMarkup(createElement(Task, { land: at, lands: [at], board: board(), issue: 5, now, acts: [], unread: null, onAct: () => {}, onAway: () => {}, ...more }));
 const buttons = (html) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/gs)].map(([, words]) => words.replace(/<[^>]+>/g, ""));
@@ -127,6 +127,13 @@ test("an answer that waits for the driver can be tried again without its text, a
   const mute = see("no_driver", { can_start: false });
   assert.match(mute, /ainda não foi\. Este projeto não tem executor aqui/);
   assert.ok(!buttons(mute).includes("Tentar agora"));
+});
+
+test("each of two that run has its own card", { skip }, () => {
+  const at = land(3, { driver: "running", running: [run, { ...run, issue: 6, title: "Sand", minutes: 40 }] });
+  const view = (number, name) => ({ stage: { number, name } }), both = board({ running: [{ issue: 5, title: "Paint", view: view(4, "Author session"), estimate: null }, { issue: 6, title: "Sand", view: view(9, "Merge"), estimate: null }] });
+  assert.match(card(at, { board: both }), /Paint.*Etapa 4 de 9/s);
+  assert.match(card(at, { board: both, issue: 6 }), /Sand.*40 min.*Etapa 9 de 9/s);
 });
 
 test("a task that runs can be stopped, unless a stop is on its way", { skip }, () => {

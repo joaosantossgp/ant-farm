@@ -59,7 +59,7 @@ class Example(Demo):
         with mock.patch.object(records, "pid_alive", return_value=True):
             board, short = project.board(), land.land(project, 0, now, {"five_hour": None, "seven_day": None})
         self.assertEqual((board["error"], short["problem"], [notice["title"] for notice in board["notices"]]), (None, None, []))
-        self.assertEqual((board["running"]["issue"], short["driver"], board["queue_end"]["why"]), (9, "running", "nothing can start: 2 issues wait for the owner"))
+        self.assertEqual((board["running"][0]["issue"], short["driver"], board["queue_end"]["why"]), (9, "running", "nothing can start: 2 issues wait for the owner"))
         asks, green = short["waits"]
         self.assertEqual((asks["issue"], asks["kind"], asks["questions"][0]["recommended"], asks["conversation"][-1]), (7, "question", "Blue", "7"))
         self.assertEqual((green["issue"], green["kind"], green["pr"]), (8, "green", 18))
@@ -112,6 +112,9 @@ class Example(Demo):
             (logs / name).write_text(text, encoding="utf-8")
             says(words)
             (logs / name).write_text(before, encoding="utf-8")
+        (logs / "run-2.lock").write_text("{", encoding="utf-8")
+        says("its run-2.lock cannot be read")
+        (logs / "run-2.lock").unlink()
         state = json.loads((logs / "runs/7/state.json").read_text(encoding="utf-8"))
         (logs / "runs/7/state.json").write_text(json.dumps({key: value for key, value in state.items() if key not in ("title", "conversation")}), encoding="utf-8")
         says("the saved run of #7 has no title")

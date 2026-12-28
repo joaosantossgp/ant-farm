@@ -64,8 +64,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## What breaks silently
 
 - **The driver's files:** a plain `open` makes the driver's own replace or delete fail
-  while it lasts. Read through `read_text`, and never open the saved state of the
-  issue that runs: there even `read_text` is in the way.
+  while it lasts. Read through `read_text`, and never open the saved state of an
+  issue that runs, of which there can be more than one (`read_locks`): there even `read_text` is in the way.
 - **The clock:** a replay has its own. Use the `now` that is passed on, not
   `datetime.now()`, for anything about a run.
 - **A console that flashes:** start every process through `run` in `github.py`. The driver is the one exception, in `acts.py`:

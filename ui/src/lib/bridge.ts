@@ -106,7 +106,9 @@ export type Board = {
   notices: Notice[];
   stages: number;
   needs: Need[];
-  running: Running | null;
+  /** Every run there is. */
+  running: Running[];
+  /** "alive" while any of them is. */
   lock: "none" | "alive" | "dead" | "unreadable";
   last_run: { issue: number; title: string; result: string; ended: string; minutes: number } | null;
   queue_end: { at: string; why: string } | null;
@@ -131,7 +133,7 @@ export type Land = {
   name: string;
   repo: string;
   about: string | null;
-  /** "none": there is no driver here, only GitHub. "running" with nothing in `running`: it is picking a task. */
+  /** "none": there is no driver here, only GitHub. "running": any run is alive. With nothing in `running`, it is picking a task. */
   driver: "running" | "idle" | "dead" | "unreadable" | "none";
   /** Whether the config says how to open the driver. If not, the window can only order tasks and answer where there is no run. */
   can_start: boolean;
