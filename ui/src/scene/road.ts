@@ -5,7 +5,7 @@ import { rim, surface } from "./nestGround.ts";
 import type { NestPlan, Room, Tunnel } from "./nestPlaces.ts";
 
 /** From one point of the way to another, by the ground walked from its start. */
-export type Stretch = [from: number, to: number];
+type Stretch = [from: number, to: number];
 
 /** How far back the ground goes, and a tunnel and a chamber for each pixel of half their width. */
 export const GROUND = 76, TUNNEL = 1.7, CHAMBER = 0.64;

@@ -23,7 +23,7 @@ export const TO_EYE = unit([0, -RISE, 1]);
 export const SUN = unit([-0.6, -0.8, 0.45]);
 /** The light of a chamber that works. `far`: where half of it is gone; twice as far there is nothing of it. */
 export type Lamp = { at: V3; far: number };
-export type Sky = { base: number; mouth: number };
+type Sky = { base: number; mouth: number };
 export function dayAt({ base, mouth }: Sky, p: V3, up: V3): number {
   const depth = Math.max(0, p[1] - base), out = Math.exp(-depth / 78) * (depth < 4 ? 1 : Math.exp(-Math.abs(p[0] - mouth) / 200));
   return Math.min(1.02, (0.27 + 0.16 * (0.5 - 0.5 * up[1]) + out * (0.24 + 0.6 * Math.max(0, dot(up, SUN)))) * (1 + Math.max(0, 0.3 + p[2] / 300)));
@@ -39,7 +39,7 @@ const LUMPS = (() => { const next = chance(31); return Array.from({ length: 15 }
 /** 1 at its middle, 0 at its edge, and less beside it. */
 export const insideOf = (m: Mound, x: number, z: number) => 1 - ((x - m.x) / m.half) ** 2 - ((z - m.z) / m.across) ** 2;
 /** How high it is there; 0 beside it. */
-export function heightOf(m: Mound, x: number, z: number): number {
+function heightOf(m: Mound, x: number, z: number): number {
   const u = (x - m.x) / m.half, w = (z - m.z) / m.across, r = u * u + w * w;
   if (r >= 1) return 0;
   let k = (1 - r) ** 0.56;

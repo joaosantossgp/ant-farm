@@ -68,7 +68,7 @@ export function grainAt(m: Mound, seed: number, n: number): { p: V3; up: V3 } {
   return { p, up };
 }
 /** As many grains as an eye can count; from there on only the recent ones are drawn, and the garden is what grew. */
-export const COUNTED = 24;
+const COUNTED = 24;
 const NEWEST = 14;
 /** One finished task. `fresh`: 1 when it is recent, and more while it glows. */
 export function grain(out: Parts, { p, up }: { p: V3; up: V3 }, size: number, fresh: number): void {

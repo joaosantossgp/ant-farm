@@ -12,7 +12,7 @@ import { apart, INWARD, OUTWARD, SIZE, Walker } from "./walk.ts";
 /** A chamber with its garden, and the ways that lead there. */
 export type Home = { part: string | null; room: Room; ways: Ways; bed: Bed; seed: number };
 /** "caller" is the soldier that calls the person; the lookout and who tends a garden have no task. */
-export type Duty = NonNullable<Body> | "caller" | "lookout" | "tender";
+type Duty = NonNullable<Body> | "caller" | "lookout" | "tender";
 const casteOf = (duty: Duty): NonNullable<Body> => (duty === "caller" ? "soldier" : duty === "lookout" ? "scout" : duty === "tender" ? "gardener" : duty);
 
 /** On the ground, from the mouth: the lookout, then the leaves in their order. `PITCH`: between two of them, when there is room. */
