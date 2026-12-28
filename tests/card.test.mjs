@@ -10,7 +10,7 @@ const ui = fileURLToPath(new URL("../ui/", import.meta.url)), of = createRequire
 const vite = can && await import(pathToFileURL(of.resolve("vite")).href).then(({ createServer }) => createServer({ root: ui, configFile: ui + "vite.config.js", appType: "custom", logLevel: "error", optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, ws: false, watch: null } }));
 after(() => vite && vite.close());
 const { Task } = can ? await vite.ssrLoadModule("/src/screens/Task.tsx") : {}, { answerOf, idOf, keep } = can ? await vite.ssrLoadModule("/src/screens/Deeds.tsx") : {};
-const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {};
+const { LeafName, More, PartName, Tag } = can ? await vite.ssrLoadModule("/src/components/Tag.tsx") : {}, { NestBar } = can ? await vite.ssrLoadModule("/src/screens/NestBar.tsx") : {}, { keep: keepIdea, Told } = can ? await vite.ssrLoadModule("/src/screens/Ideas.tsx") : {};
 const { default: Steps, goesOn } = can ? await vite.ssrLoadModule("/src/screens/Steps.tsx") : {}, { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
 const now = new Date("2030-01-08T15:00:00Z");
@@ -147,6 +147,11 @@ test("the AI of a task that runs is on its card, also when nobody named it", { s
   assert.match(says(null), />Trabalho não informado · IA não informada · 1 min</);
 });
 
+test("a task in no list may be new, and is never said to be closed", { skip }, () => {
+  // the list of all the tasks may not have been read, or be older than the task
+  for (const listedAt of [null, now.toISOString()]) assert.match(card(land(13), { listedAt }), /Não está entre as tarefas lidas aqui: pode ser nova e ainda sem plano, ou já/);
+});
+
 test("the stage where the agent last spoke stays open when a later one begins, with its last sentence as the newest", { skip }, () => {
   const at = now.toISOString(), stage = (number, ...steps) => ({ id: `s${number}`, number, name: `Stage ${number}`, at, until: null, steps: steps.map(([kind, text], place) => ({ id: `${number}.${place}`, at, kind, tool: kind === "tool" ? "Read" : null, text })) });
   const spoke = [stage(3, ["said", "Before"]), stage(4, ["said", "Earlier"], ["tool", "a.py"], ["thought", "The last one"])], see = (...stages) => renderToStaticMarkup(createElement(Steps, { stages }));
@@ -190,6 +195,21 @@ test("each task of a nest is a button with its name and its state, a leaf outsid
 test("where there is room for one name only, the others are counted, and a click shows them all", { skip }, () => {
   const html = renderToStaticMarkup(createElement(More, { leaves: [leaf({ state: "waits" }), leaf({ title: "Door", state: "runs" })], onOpen: none }));
   assert.deepEqual([said(html), labels(html)[0]], ["mais 2", "mais 2: Paint, espera você; Door, rodando"]);
+});
+
+test("the ideas of a project: what became of each, and what was written stays when it was not kept", { skip }, () => {
+  const idea = (id, more) => ({ id, repo: "example-org/p0", text: `Sell ${id}`, at: "2030-01-07T15:00:00Z", became: null, ended: null, ...more }), ended = now.toISOString();
+  const panel = (heard, at = land(0)) => renderToStaticMarkup(createElement(Told, { land: at, now, onTask: none, onClose: none, onAgain: none, heard: { answer: null, at: null, failed: null, ...heard } }));
+  const list = panel({ answer: { ideas: [idea("snow"), idea("sand", { became: 12, ended }), idea("ice", { ended })] } });
+  assert.equal(said(list), "Ideias Sell snow ontem Ninguém estudou ainda Sell sand ontem Virou a tarefa 12"); // the one put away is gone
+  assert.deepEqual(labels(list), ["Ideias", "Nova ideia", "Descartar: Sell snow"]);
+  assert.equal(said(panel({ answer: { ideas: [] } })), "Ideias Conte em uma frase algo que você quer neste projeto");
+  assert.equal(said(panel({})), "Ideias Lendo as ideias");
+  assert.equal(said(panel({ failed: "broken" })), "Ideias As ideias não puderam ser lidas"); // and never that there are none
+  keepIdea("example-org/p0", { text: "Sell rain", failed: "the disk is full" });
+  assert.match(panel({}), /<textarea[^>]*>Sell rain<\/textarea>.*title="the disk is full".*Não deu para guardar/s);
+  assert.doesNotMatch(panel({}, land(1)), /Sell rain|Não deu/);
+  for (const driver of ["idle", "none"]) assert.ok(buttons(renderToStaticMarkup(createElement(NestBar, { land: land(0, { driver }), board: board(), limit: {}, now, right: 0, open: null, onOpen: none, onTask: none, onFirst: null, onSearch: none, part: null }))).includes("Ideias"));
 });
 
 test("the panel of a part: who is there, what was let in, and what was not read", { skip }, () => {

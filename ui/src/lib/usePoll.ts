@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { isOpen } from "./acts";
-import { callBridge, type Act, type AllTasks, type Board, type Lands, type NoBoard } from "./bridge";
+import { callBridge, type Act, type AllTasks, type Board, type Idea, type Lands, type NoBoard } from "./bridge";
 import { keep, poll, type Heard, type Known } from "./poll";
 
 const EVERY_MS = 3000;
@@ -35,6 +35,11 @@ export function useActs(): [Heard<{ stamp: string; acts: Act[] }>, () => void] {
   return [heard.answer ? heard : { ...last.current, failed: heard.failed }, again];
 }
 const askActs = async () => { const acts = await callBridge("acts", {}); return { stamp: JSON.stringify(acts), acts }; };
+
+/** The ideas told in one project. An agent says from outside the window what one became, so they are asked again and again. */
+export function useIdeas(project: number): [Heard<{ stamp: string; ideas: Idea[] }>, () => void] {
+  return usePoll(useCallback(async () => { const ideas = await callBridge("ideas", { project }); return { stamp: JSON.stringify(ideas), ideas }; }, [project]), EVERY_MS);
+}
 
 /** Every task of one project, asked only while the list is `open`, or a task `beside` it once it was read: asking is what reads GitHub. The
  * last one stays when both close, and goes when it is another project. */
