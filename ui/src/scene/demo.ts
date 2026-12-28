@@ -56,6 +56,8 @@ const write = () => {
   }
   scene.nest.fit();
 };
+/** The scene says that no tag is up while it is still being made. */
+let made = false;
 /** The chamber the person is near. */
 let near: string | null | undefined;
 export const told: string[] = [];
@@ -70,11 +72,12 @@ export const scene = new Scene(document.querySelector("#stage")!, {
   nest: {
     onPick: (id) => told.push(`task ${id}`),
     onPart: (id) => { told.push(`part ${id}`); near = near === id ? undefined : id; scene.nest.near(near); },
-    onTags: (boxes) => { tags = boxes; write(); },
+    onTags: (boxes) => { tags = boxes; if (made) write(); },
     onLeave: () => scene.leave(),
     onFail: (message) => told.push(message),
   },
 });
+made = true;
 scene.land.margin = { left: 18, top: 64, right: 18, bottom: 50 };
 scene.nest.margin = { left: 0, top: 64, right: 0, bottom: Math.round(look.letter * (3.3 + 0.7 * { tight: 0.76, normal: 1, wide: 1.3 }[look.spacing])) };
 scene.nest.tree = asked.get("nest") === "tree";
