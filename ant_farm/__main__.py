@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, github, land, settings, shared
+from ant_farm import acts, github, ideas, land, settings, shared
 from ant_farm.board import Project
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
@@ -130,6 +130,18 @@ class Api:
     def save_settings(self, asked: dict) -> None:
         """Keep the settings in `asked`; the others stay as they are."""
         settings.save(self._config, asked)
+
+    def tell_idea(self, asked: dict) -> dict:
+        """Keep the idea `text` of `project` on this computer. Raises when it is empty, too long or cannot be kept."""
+        return ideas.tell(self._projects[asked["project"]].config["repo"], asked["text"])
+
+    def ideas(self, asked: dict) -> list[dict]:
+        """The ideas of `project`, the newest first. Raises when their file is broken."""
+        return ideas.of(self._projects[asked["project"]].config["repo"])
+
+    def put_away_idea(self, asked: dict) -> None:
+        """The person wants the idea `id` no more. Raises when it does not wait."""
+        ideas.end(asked["id"], None)
 
     def open_link(self, asked: dict) -> None:
         """Open a page of GitHub in the person's browser. No other address."""
