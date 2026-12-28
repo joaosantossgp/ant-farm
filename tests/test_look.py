@@ -75,10 +75,10 @@ NAME = re.compile(rf"(?<![a-z0-9-])(?:{'|'.join(CSS_NAMES.split())})(?![a-z0-9-]
 ENGLISH = re.compile(r"(?<!\w\.)\b(?:the|and|open|close|loading|failed|retry|settings|search|running|waiting|done)\b(?!\.\w)", re.I)
 SPOKEN = ("aria-label", "title", "placeholder")
 STRING = r"""(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')"""
-# How the page is read, by what is open. `said` is a text. In code, one that something is compared with is not said, and `<` after a
-# word or before `T extends` is a type.
+# How the page is read, by what is open. `said` is a text. In code, one that something is compared with, alone or in a list, is not
+# said, and `<` after a word or before `T extends` is a type.
 READ = {
-    "code": re.compile(rf"(?:[!=]==?|\bcase\b|\.(?:includes|startsWith|endsWith)\()\s*{STRING}|(?P<said>{STRING})|[{{}}`]|(?<![\w.])<(?=[A-Za-z>])(?!\w+\s+extends\b)"),
+    "code": re.compile(rf"(?:[!=]==?|\bcase\b|\.(?:includes|startsWith|endsWith)\()\s*{STRING}|\[[^\[\]]*\](?=\.includes\()|(?P<said>{STRING})|[{{}}`]|(?<![\w.])<(?=[A-Za-z>])(?!\w+\s+extends\b)"),
     "template": re.compile(r"(?P<said>(?:[^`$\\]|\\.|\$(?!\{))+)|\$\{|`", re.S),
     "tag": re.compile(r"""(?P<name>[\w:-]+)\s*=\s*(?:(?P<said>"[^"]*"|'[^']*')|\{)|\{|/\s*>|>"""),
     "between": re.compile(r"(?P<said>[^<{]+)|\{|</[^>]*>|<"),
@@ -122,7 +122,7 @@ def spoken(text: str) -> list[tuple[int, str]]:
             opened.append(("tag", False))
         elif mark == ">":
             opened[-1] = ("between", True)
-        elif mark[-1] not in "\"'":  # `}`, `/>`, `</b>` or the end of a template
+        elif mark[-1] not in "\"']":  # `}`, `/>`, `</b>` or the end of a template
             opened.pop()
     if opened != [("code", False)]:
         raise ValueError("a tag or a brace was not understood, so the words after it were not read: see READ in tests/test_look.py")
@@ -211,9 +211,11 @@ class Rules(unittest.TestCase):
 
     def test_english_chosen_between_tags(self):
         self.assertEqual(self.words('const of = <T extends { a: 1 }>(open: Array<T>) => open; <b className={on ? "open" : ""} onClick={() => go("open")}>'
-                                    '{state === "done" ? "Pronta" : <i className="done">Na fila</i>}{why.includes("the file") ? "Veja settings.json" : ""}</b>'), [])
-        self.assertEqual(self.words('<b>{on ? "Loading" : "Pronto"}</b><p>{a ? <i id="x">{`${n} done`}</i> : "Failed"}</p><A b={<i>Close</i>} />'),
-                         ["Loading", "done", "Failed", "Close"])
+                                    '{state === "done" ? "Pronta" : <i className="done">Na fila</i>}{why.includes("the file") ? "Veja settings.json" : ""}</b>'
+                                    '<p>{["running", "waiting"].includes(state) ? "Em curso" : "Pronta"}</p>'), [])
+        self.assertEqual(self.words('<b>{on ? "Loading" : "Pronto"}</b><p>{a ? <i id="x">{`${n} done`}</i> : "Failed"}</p><A b={<i>Close</i>} />'
+                                    '<p>{["Search", name].join(" ")}{["done"].includes(state) ? "Waiting" : ""}</p>'),
+                         ["Loading", "done", "Failed", "Close", "Search", "Waiting"])
 
     def test_what_is_not_understood_is_said(self):
         for text in ("<b>Pronta", "<b>{on</b>", "a }"):
