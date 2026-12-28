@@ -3,6 +3,7 @@
 The look was picked by the owner in rounds, by clicking live alternatives: an ant nest in the
 soil, seen from above and from inside, with the words on dark (or light) plates over it. Every
 value lives in `ui/src/tokens.css`, but the colors of the drawing, which are in `ui/src/scene/soils.ts`.
+What the owner chose and turned down, one line each: `docs/choices.md`.
 
 ## The new look
 
