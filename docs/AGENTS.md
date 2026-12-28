@@ -9,6 +9,7 @@ What the code cannot say. One home for each fact: link to it from elsewhere.
   for `driver-example`, which the tests read. A change that an older side would misread takes a new version (`VERSION` in `ant_farm/records.py`).
 - `workflow.md`: from an issue to `main`: checks, review, who may merge, dependencies.
 - `design.md`: the rules of look and words in use.
+- `choices.md`: what the owner chose and turned down in the look, one line each. Add only what the owner said.
 
 No plans, tasks or states: those are GitHub issues. Check: `tests/test_repository.py`
 fails when a file names a path that is gone.
