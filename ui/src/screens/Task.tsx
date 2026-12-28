@@ -26,14 +26,14 @@ function OpenOnGitHub({ path, quiet, onAway }: { path: string; quiet: boolean; o
 }
 
 /** What the driver or a person wrote, as it is. */
-const Said = ({ className = "", children }: { className?: string; children: ReactNode }) => <p className={`select-text whitespace-pre-line wrap-anywhere text-soft ${className}`}>{children}</p>;
+export const Said = ({ className = "", children }: { className?: string; children: ReactNode }) => <p className={`select-text whitespace-pre-line wrap-anywhere text-soft ${className}`}>{children}</p>;
 /** Why a run stopped or was held, in short, and with the `whole` text also in the words of the driver. */
 function Why({ why, held, whole }: { why: string; held?: boolean; whole: boolean }) {
   const short = stopsOf(why, held);
   return <>{whole && short === UNKNOWN_STOP ? null : <p className="wrap-anywhere">{short}.</p>}{whole ? <Said>{whyOf(why)}</Said> : null}</>;
 }
-/** A whole text of GitHub. */
-const Whole = ({ text }: { text: string }) => <div className="select-text whitespace-pre-line wrap-anywhere text-soft">{linesOf(text).map(({ text, head }, place) => <p key={place} className={head ? "mt-[0.4rem] font-semibold text-line" : "min-h-[0.7em]"}>{text}</p>)}</div>;
+/** A whole text of GitHub, or of a research. */
+export const Whole = ({ text }: { text: string }) => <div className="select-text whitespace-pre-line wrap-anywhere text-soft">{linesOf(text).map(({ text, head }, place) => <p key={place} className={head ? "mt-[0.4rem] font-semibold text-line" : "min-h-[0.7em]"}>{text}</p>)}</div>;
 
 /** A comment that begins with a note no one sees was left by a program, under the login of the person it runs for. */
 const byOf = ({ by, outside, text }: { by: string | null; outside: boolean; text: string }) => `${by ?? "Alguém"}${/^\s*<!--/.test(text) ? ", por um programa" : ""}${outside ? ", de fora do projeto" : ""}`;
@@ -58,6 +58,23 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
   );
 }
 
+/** The options of a question. A click picks one, and a second click on it lets it go (null). `whole` and `tight`: as in `Asked`. */
+export function Options({ question, picked, whole, tight = 0, onPick }: { question: NonNullable<Land["waits"][number]["question"]>; picked: string | null; whole: boolean; tight?: number; onPick: (name: string | null) => void }) {
+  return (
+    <ul aria-label="Opções" className="grid gap-[0.5rem]">
+      {question.options.map(({ name, meaning }) => (
+        <li key={name}>
+          <button type="button" aria-pressed={name === picked} onClick={() => onPick(name === picked ? null : name)} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
+            <i aria-hidden="true" className={`mt-[0.3em] grid h-[0.95rem] w-[0.95rem] shrink-0 place-items-center rounded-full border ${name === picked ? "border-hot" : "border-edge"}`}>{name === picked ? <i className="h-[0.45rem] w-[0.45rem] rounded-full bg-hot" /> : null}</i>
+            <span className="min-w-0"><b className="font-semibold">{name}</b>{name === question.recommended ? <span className="text-hot"> · recomendada</span> : null}
+              {meaning && (whole || tight < 2) ? <span className={`text-soft ${whole ? "block" : tight ? "line-clamp-1" : "line-clamp-2"}`}>{meaning}</span> : null}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const LINES = ["line-clamp-3", "line-clamp-2", "line-clamp-2"];
 /** What waits for the person, at a glance, or `whole`. A click on an option picks it for the answer. `tight`: how much less room there is, 0 to 2.
  * `read`: the text of the task and its comments are below, whole, so they are not here. */
@@ -67,17 +84,7 @@ function Asked({ land, board, issue, whole, read, tight, now, writing: { draft, 
     return (
       <>
         <h3 className={`select-text text-[1.5rem]/[1.25] font-semibold wrap-anywhere ${lines}`}>{question.text}</h3>
-        <ul aria-label="Opções" className="grid gap-[0.5rem]">
-          {question.options.map(({ name, meaning }) => (
-            <li key={name}>
-              <button type="button" aria-pressed={name === draft.picked} onClick={() => write({ picked: name === draft.picked ? null : name })} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
-                <i aria-hidden="true" className={`mt-[0.3em] grid h-[0.95rem] w-[0.95rem] shrink-0 place-items-center rounded-full border ${name === draft.picked ? "border-hot" : "border-edge"}`}>{name === draft.picked ? <i className="h-[0.45rem] w-[0.45rem] rounded-full bg-hot" /> : null}</i>
-                <span className="min-w-0"><b className="font-semibold">{name}</b>{name === question.recommended ? <span className="text-hot"> · recomendada</span> : null}
-                  {meaning && (whole || tight < 2) ? <span className={`text-soft ${whole ? "block" : tight ? "line-clamp-1" : "line-clamp-2"}`}>{meaning}</span> : null}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Options question={question} picked={draft.picked} whole={whole} tight={tight} onPick={(picked) => write({ picked })} />
         {question.why && whole ? <Said>{question.why}</Said> : null}
       </>
     );

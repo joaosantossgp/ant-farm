@@ -24,6 +24,7 @@ RECOMMENDED = "Recomendada:"
 _DATE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(-|\.md$)")
 _FENCE = re.compile(r" {0,3}(`{3,}+(?!.*`)|~{3,})")
 _OPTION = re.compile(r"- \*\*(.+?)\*\*:\s*(.+)")
+_OWN = re.compile(r"\s*([-*+]\s|[0-9]+[.)]\s|[>|#]|`{3}|~{3}|[-=*_]{3}|$)| {4}|\t|" + RECOMMENDED)  # a line that does not go on with the one before
 
 
 def every(root: str) -> dict:
@@ -38,7 +39,9 @@ def every(root: str) -> dict:
 
 
 def whole(root: str, name: str) -> dict:
-    """{"why", "said", "research"}: the one that the list calls `name`, with its `text`. `research` is None when `why` is not."""
+    """{"why", "said", "research"}: the one that the list calls `name`, with its text: `part` is what the part in Portuguese
+    says besides the question and the next steps, `next` is these as they were written, and `rest` is all that comes outside it. "" is nothing
+    there. `research` is None when `why` is not."""
     try:
         files, why = _files(root)
         sha, size = files.get(name, (None, 0))
@@ -48,7 +51,9 @@ def whole(root: str, name: str) -> dict:
         text = _texts(root, [sha])[sha]
     except (RuntimeError, OSError) as exc:
         return {"why": "failed", "said": str(exc), "research": None}
-    return {"why": None, "said": None, "research": _research(name, text) | {"text": text}}
+    _, sections, part, rest = _headings(text)
+    parts = {"part": part, "next": sections.get(STEPS, []), "rest": rest}
+    return {"why": None, "said": None, "research": _research(name, text) | {key: "\n".join(lines).strip() for key, lines in parts.items()}}
 
 
 def _files(root: str) -> tuple[dict[str, tuple[str, int]], str | None]:
@@ -87,7 +92,7 @@ def _texts(root: str, shas: list[str]) -> dict[str, str]:
 
 def _research(name: str, text: str | None) -> dict:
     """What the list says of one. `text` is None when it is too large to be read: `why` says it, and what is in it is not known."""
-    title, sections = _headings(text or "")
+    title, sections, _, _ = _headings(text or "")
     return {"name": name, "date": _date(name), "title": title, "question": _question(sections.get(QUESTION, [])),
             "steps": _steps(sections.get(STEPS, [])), "why": "large" if text is None else None}
 
@@ -99,9 +104,10 @@ def _date(name: str) -> str | None:
         return None
 
 
-def _headings(text: str) -> tuple[str | None, dict[str, list[str]]]:
-    """The title, and the lines under each `###` of the part in Portuguese. A heading inside a block of code is not one."""
-    title, sections, inside, under, fence = None, {}, False, None, None
+def _headings(text: str) -> tuple[str | None, dict[str, list[str]], list[str], list[str]]:
+    """The title, the lines of the question and of the next steps, the others of the part in Portuguese, and those outside it: no line is lost.
+    A heading inside a block of code is not one. A line that was broken by hand is joined to the one before."""
+    title, sections, part, rest, inside, under, fence, goes_on = None, {}, [], [], False, None, None, False
     for line in text.split("\n"):
         mark, _, words = line.partition(" ")
         if fence:
@@ -110,17 +116,25 @@ def _headings(text: str) -> tuple[str | None, dict[str, list[str]]]:
         elif opened := _FENCE.match(line):
             fence = opened[1]
         elif mark in ("#", "##", "###"):
-            words, under = words.strip(), None
+            words, under, known = words.strip(), None, False
             if mark == "#":
-                title, inside = title or words or None, False
+                inside, known = False, not title and bool(words)
+                title = title or words or None
             elif mark == "##":
-                inside = words.lower() == PART
-            elif inside and words.lower() not in sections:
+                inside = known = words.lower() == PART
+            elif inside and words.lower() in (QUESTION, STEPS) and words.lower() not in sections:
                 under = sections[words.lower()] = []
-            continue
-        if under is not None:
-            under.append(line)
-    return title, sections
+                known = True
+            if known:  # the page says it in its own way
+                goes_on = False
+                continue
+        lines = under if under is not None else part if inside else rest
+        if goes_on and not _OWN.match(line):
+            lines[-1] += f" {line.strip()}"
+        else:
+            lines.append(line)
+        goes_on = not fence and bool(line.strip()) and not line.lstrip().startswith(("#", "|", "```", "~~~")) and not line.endswith("  ")
+    return title, sections, part, rest
 
 
 def _blocks(lines: list[str]) -> list[str]:

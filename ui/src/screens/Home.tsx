@@ -24,6 +24,7 @@ import { Ended } from "./Deeds";
 import { Farm } from "./Farm";
 import { LimitLines, LimitPanel, plansOf } from "./Limits";
 import { NestBar, type PanelName } from "./NestBar";
+import { Reports } from "./Reports";
 import { Task } from "./Task";
 
 const DevBar = lazy(() => import("@/dev/DevBar")); // asked for when dev mode is entered, never before
@@ -71,7 +72,8 @@ export function Home() {
   const [near, setNear] = useState<string | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
   const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
-  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | PanelName | null>(null);
+  const [open, setOpen] = useState<"list" | "settings" | "search" | "plans" | "reports" | PanelName | null>(null);
+  const [report, setReport] = useState<string | null>(null); // the research that is open, with `open` at "reports". null: the list of them
   const [part, setPart] = useState<string | null>(null); // whose panel is open, with `open` at "part"
   const [last, setLast] = useState<Click | null>(null);
   const [map, setMap] = useState<"over" | "held" | null>(null);
@@ -148,7 +150,7 @@ export function Home() {
       if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (event.target instanceof HTMLElement && event.target.matches("input, select, textarea"))) return;
       const act = {
         l: () => toggle("list"), m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": () => toggle("search"), "0": () => { if (!here) scene.current?.land.whole(); },
-        Escape: () => (open ? setOpen(null) : map ? setMap(null) : picked !== null ? setPicked(null) : leave()),
+        Escape: () => (open === "reports" && report !== null ? setReport(null) : open ? setOpen(null) : map ? setMap(null) : picked !== null ? setPicked(null) : leave()),
       }[event.key.toLowerCase() === "escape" ? "Escape" : event.key.toLowerCase()];
       if (!act) return;
       event.preventDefault(); // or the letter is typed in the field that opens
@@ -178,6 +180,7 @@ export function Home() {
   useEffect(() => { const onSize = () => setSize(window.innerWidth); window.addEventListener("resize", onSize); return () => window.removeEventListener("resize", onSize); }, []);
   const listed = size <= 1250 ? size - 36 : Math.max(Math.min(66 * look.letter, size - 36), Math.min(74 * look.letter, size - 420)); // as ProjectList places itself
   const apart = size - 48 - 32 * look.letter, both = apart >= 34 * look.letter; // the tasks and one of them fit beside each other
+  const wide = Math.min(both ? apart : size - 36, 56 * look.letter); // of the tasks, and of the researches
   const hint = !used && !open && !here, tight = hint && size < 98 * look.letter, raised = hint && size < 67 * look.letter; // no room beside the legend, nor beside the buttons
   const margins = {
     land: { left: open === "list" && !here ? Math.min(listed + 32, size - 218) : 18, top: 64, right: 18, bottom: raised ? Math.round(24 + 5.6 * look.letter) : 50 },
@@ -188,6 +191,7 @@ export function Home() {
   const functions: PageFunction[] = [
     ...(here ? [
       { name: "Tarefas", icon: "rows" as const, words: "todas lista issues prontas sem plano", run: () => setOpen("tasks") }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => setOpen("queue") }, { name: "Entregas", icon: "history" as const, words: "prontas feitas", run: () => setOpen("delivered") }, { name: "Ideias", icon: "thought" as const, words: "ideia nova", run: () => setOpen("ideas") },
+      { name: "Pesquisas", icon: "search" as const, words: "estudos perguntas responder", run: () => { setReport(null); setOpen("reports"); } },
       { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave },
     ] : []),
     ...(plans.length ? [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => setOpen("plans") }] : []),
@@ -276,7 +280,8 @@ export function Home() {
                 {picked === null && here.land.driver === "none" ? <p className="part flex items-center gap-[0.55rem] rounded-panel border border-frame bg-cave px-panel py-[0.6rem] text-soft"><Icon name="nest" />Ninguém trabalha aqui sozinho ainda</p> : null}
               </aside>
             ) : null}
-            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: Math.min(both ? apart : size - 36, 56 * look.letter) }} onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
+            {open === "reports" ? <Reports key={here.id} land={here.land} name={report} behind={board?.parts.behind ?? null} now={now} style={{ width: wide }} onOpen={setReport} onBack={() => setReport(null)} onClose={() => setOpen(null)} /> : null}
+            {open === "tasks" ? <AllTasks key={here.id} land={here.land} answer={tasks} failed={untold} now={now} picked={picked} style={{ width: wide }}onAgain={readAllNow} onClose={() => setOpen(null)} onTask={({ issue }) => { setPicked(issue); if (!both) setOpen(null); }} /> : null}
             <NestBar land={here.land} board={board} limit={lands!.limit} now={now} part={nest && open === "part" ? partOf(nest.inside, board, part) : null} right={margins.nest.right} open={open === "tasks" || open === "queue" || open === "delivered" || open === "ideas" || open === "limit" || open === "part" ? open : null} onOpen={setOpen} onTask={(issue) => { setOpen(null); setPicked(issue); }} onFirst={board?.replay ? null : putFirst} onSearch={() => toggle("search")} />
           </>
         ) : places.length ? (

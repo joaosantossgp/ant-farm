@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, github, ideas, land, settings, shared
+from ant_farm import acts, github, ideas, land, reports, settings, shared
 from ant_farm.board import Project
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
@@ -98,6 +98,14 @@ class Api:
         """What the task `issue` says and its last comments, read from GitHub now. Raises when it does not answer."""
         return github.text(self._projects[asked.get("project") or 0].config, asked["issue"])
 
+    def researches(self, asked: dict) -> dict:
+        """The researches of `project`, as `every` in ant_farm/reports.py says them. The page asks when the person opens them."""
+        return reports.every(self._projects[asked["project"]].config["root"])
+
+    def research(self, asked: dict) -> dict:
+        """The one that the list calls `name`, whole."""
+        return reports.whole(self._projects[asked["project"]].config["root"], asked["name"])
+
     def refresh_limit(self, _: dict) -> None:
         """Ask the AI again how much of the plan is used."""
         self._usage.ask()
@@ -176,7 +184,7 @@ class Api:
             self._replay.close()
             self._replay = None
 
-    # Dev mode too. The first of these, or the first command of an agent, loads ant_farm/dev.py.
+    # Dev mode too, and the answer to a research, which is a pick. The first of these, or the first command of an agent, loads ant_farm/dev.py.
 
     def dev_picks(self, _: dict) -> dict:
         """The last pick of each prototype: {prototype: {variant, comment, picked_at, by: "owner" | "agent", branch}}."""

@@ -267,6 +267,20 @@ export type Act = { id: string; project: number; issue: number; kind: Kind; at: 
  * or null when the person put it away; 90 days later it is gone. `text` is data: drawn as text, never followed. */
 export type Idea = { id: string; repo: string; text: string; at: string; became: number | null; ended: string | null };
 
+/** A research of a project, as the list has it. `date` and `title` null: it says none. A `question` without `options` was not in the form, and all
+ * its words are in `text`. `steps` null: it has words there, in another form. `why` "large": nothing in it was read, so the others are not known.
+ * All of it is data: drawn as text, never followed. */
+export type Research = {
+  name: string; date: string | null; title: string | null; question: Land["waits"][number]["question"];
+  steps: { title: string; changes: string | null }[] | null; why: "large" | null;
+};
+/** Of the main branch as this computer last fetched it. `said`: the words of git, when `why` is "failed". `list` is null when `why` is not. */
+export type Researches = { why: "no_branch" | "no_folder" | "failed" | null; said: string | null; list: Research[] | null };
+/** `part`: what it says in Portuguese besides the question and the next steps; `next`: these, as written; `rest`: all outside that part. "": nothing there. */
+export type OneResearch = { why: "no_branch" | "no_folder" | "no_such" | "large" | "failed" | null; said: string | null; research: (Research & { part: string; next: string; rest: string }) | null };
+/** By the name of what was asked. A preference, never an approval. `by` "agent": an agent wrote down what the person said. */
+export type Picks = Record<string, { variant: string; comment: string; picked_at: string; by: "owner" | "agent"; branch: string | null }>;
+
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
   act(asked: { project: number; issue: number } & Deed): Act;
@@ -281,6 +295,14 @@ export type Bridge = {
   tasks(asked: { project: number; stamp: string | null; now?: boolean }): AllTasks | { stamp: string };
   /** Asks GitHub now, and fails when it does not answer. */
   task_text(asked: { project: number; issue: number }): TaskText;
+  /** The newest first. Asked only when the person opens them, as the next one. */
+  researches(asked: { project: number }): Researches;
+  /** `name`: of one of that list. */
+  research(asked: { project: number; name: string }): OneResearch;
+  /** Fails when the file is broken, and then the next one fails too: it is never written over. */
+  dev_picks(asked: Record<string, never>): Picks;
+  /** The person clicked. In place of the pick of before; `variant` null takes it back. All the picks. */
+  dev_pick(asked: { prototype: string; variant: string | null; comment?: string }): Picks;
   /** Asks the AI how much of the plan is used. The answer comes in `land`. */
   refresh_limit(asked: Record<string, never>): null;
   /** Fails when the file is broken, and then the other fails too: it is never written over. */

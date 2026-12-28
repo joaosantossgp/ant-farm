@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import reports
+from ant_farm.__main__ import Api
 
 EXAMPLE = (Path(__file__).parent / "research.example.txt").read_text(encoding="utf-8")
 NAME = "2026-12-28-settings.md"
@@ -64,7 +65,15 @@ class Researches(unittest.TestCase):
                 {"title": "Passar as preferências para o arquivo", "changes": "a pessoa abre e corrige sem ajuda"},
                 {"title": "Avisar quando o arquivo está errado", "changes": "um erro de digitação aparece com a linha, e o programa abre assim mesmo"}]}
         self.assertEqual(self.every(), [found])
-        self.assertEqual(reports.whole(str(self.root), NAME), {"why": None, "said": None, "research": found | {"text": EXAMPLE}})
+        api = Api(Path("none.json"))
+        api._projects = [mock.Mock(config={"root": str(self.root)})]
+        self.assertEqual(api.researches({"project": 0}), {"why": None, "said": None, "list": [found]})
+        one = api.research({"project": 0, "name": NAME})["research"]
+        self.assertEqual({key: one[key] for key in found}, found)
+        self.assertEqual(one.keys() - found.keys(), {"part", "next", "rest"})
+        self.assertRegex(one["part"], r"^O programa guarda .* do projeto, resolve o mesmo .* ao mesmo tempo\.$")
+        self.assertRegex(one["next"], r"^- Passar .*\n- Avisar .* abre assim mesmo$")
+        self.assertRegex(one["rest"], r"(?s)^## Question\n.*\n\| Text file \|.*\n\| Small .*\n2\. \[When .*2026-12-28$")
 
     def test_the_newest_first_and_one_with_the_title_alone(self):
         self.fetched({
@@ -75,7 +84,7 @@ class Researches(unittest.TestCase):
             ("2026-03-04-new.md", "2026-03-04", "New"), ("2026-01-02-old.md", "2026-01-02", "Old"),
             ("2026-02-31-no-such-day.md", None, None), ("ação.md", None, "By hand")])
         self.assertEqual({(one["question"], len(one["steps"]), one["why"]) for one in self.every()}, {(None, 0, None)})
-        self.assertEqual(reports.whole(str(self.root), "ação.md")["research"]["text"], "# By hand")
+        self.assertEqual(reports.whole(str(self.root), "ação.md")["research"]["title"], "By hand")
 
     def test_what_is_only_in_the_working_copy_is_not_read(self):
         self.fetched({"docs/research/a.md": "# Fetched"})
@@ -94,7 +103,7 @@ class Researches(unittest.TestCase):
     def test_one_that_is_too_large_is_said(self):
         self.fetched({"docs/research/a.md": b"# A\n".ljust(reports.MOST, b"x"), "docs/research/b.md": b"# B\n".ljust(reports.MOST + 1, b"x")})
         self.assertEqual([(one["name"], one["title"], one["why"]) for one in self.every()], [("a.md", "A", None), ("b.md", None, "large")])
-        self.assertEqual(len(reports.whole(str(self.root), "a.md")["research"]["text"]), reports.MOST)
+        self.assertEqual(reports.whole(str(self.root), "a.md")["research"]["rest"], "x" * (reports.MOST - 4))
         self.assertEqual(reports.whole(str(self.root), "b.md"), {"why": "large", "said": None, "research": None})
 
     def test_no_branch_no_folder_and_a_git_that_fails_are_not_an_empty_list(self):
@@ -162,6 +171,14 @@ class Form(unittest.TestCase):
         text = "```\n# not a title\n```\n# T\n\n### Pergunta\n\nBefore?\n\n## Em português, para decidir\n\n~~~\n### Pergunta\n~~~\n\n## Question\n\n### Próximos passos\n\n- Not one: x\n"
         found = self.read(text)
         self.assertEqual((found["title"], found["question"], found["steps"]), ("T", None, []))
+
+    def test_no_line_is_lost_and_only_one_broken_by_hand_is_joined(self):
+        part = "One\ntwo\n\n- a\n  b\n- c\n\n### Custo\n\nLow.\n\n### Pergunta\n\nWhich?\n\n### Pergunta\n\nAgain?"
+        rest = "## More\nx\n```\na\nb\n```\nafter\n| a |\n| b |\nend  \nnew\n1. one\n2. two\n---\n> said"
+        title, sections, inside, outside = reports._headings(f"Before\n# T\n## Em português, para decidir\n{part}\n{rest}\n# Another")
+        self.assertEqual((title, sections), ("T", {"pergunta": ["", "Which?", ""]}))
+        self.assertEqual("\n".join(inside), "One two\n\n- a b\n- c\n\n### Custo\n\nLow.\n\n### Pergunta\n\nAgain?")
+        self.assertEqual("\n".join(outside), f"Before\n{rest}\n# Another")
 
     def test_a_step_that_does_not_say_what_changes(self):
         text = "# T\n## Em português, para decidir\n### Próximos passos\n- Do it\n- Look: at https://example.com\n"

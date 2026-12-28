@@ -46,7 +46,7 @@ export function useDraft(id: string, wait: Wait | undefined): Writing {
 type Clicked = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick"> & { onClick: () => void };
 const Quiet = ({ onClick, ...rest }: Clicked) => <button type="button" onClick={oneClick(onClick)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px] disabled:text-soft disabled:no-underline" {...rest} />;
 /** What a click does now. */
-const Main = ({ icon, children, onClick, ...rest }: Clicked & { icon: IconName; children: ReactNode }) => <OutlineButton icon={icon} onClick={oneClick(onClick)} className="border-hot! font-semibold text-hot disabled:border-frame! disabled:text-soft" {...rest}>{children}</OutlineButton>;
+export const Main = ({ icon, children, onClick, ...rest }: Clicked & { icon: IconName; children: ReactNode }) => <OutlineButton icon={icon} onClick={oneClick(onClick)} className="border-hot! font-semibold text-hot disabled:border-frame! disabled:text-soft" {...rest}>{children}</OutlineButton>;
 
 type Props = {
   land: Land;
