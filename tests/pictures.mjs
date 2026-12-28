@@ -1,7 +1,7 @@
 /** Takes pictures of the built page in the Edge that Windows has, with no window: node tests/pictures.mjs
  *
  * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures; and each of the STATES of tests/stand_in.mjs, in both
- * modes and the smallest size: one that does not show its words fails it. When time runs out, light ones are left out, and it says which. Python is a stand-in
+ * modes and the smallest size: one that does not show its words fails it. When time runs out, light ones are left out, and after a fault the dark ones too, and it says which. Python is a stand-in
  * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Beside
  * each picture, a file of the same name has what tests/eye.mjs found in that view, which fails nothing. Build the page before.
  * GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
@@ -21,8 +21,8 @@ const EDGE = join(process.env["ProgramFiles(x86)"] ?? "", "Microsoft/Edge/Applic
 // The inside of a window of 900 x 600, the smallest that ant_farm/__main__.py allows, and the usual one of ui/AGENTS.md.
 const SIZES = [[884, 561], [1366, 720]], MODES = ["dark", "light"];
 const PATIENCE_MS = 20_000;
-/** Since the script began: after it no light picture is begun. The whole run on GitHub, with the install and the build, is to stay under 4 minutes, and is ended at 5. */
-const LIGHT_UNTIL_MS = 150_000;
+/** Since the script began: after it no light picture is begun, and none at all once something failed. The whole run on GitHub, with the install and the build, is to stay under 4 minutes, and is ended at 5. */
+const LATE_MS = 150_000;
 const read = (name) => JSON.parse(readFileSync(join(UI, "src/lib", name), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
 const LAND = read("land.example.json"), PARTS = read("parts.example.json").read;
 const standInOf = ({ change, fails = {} } = {}) => `(${standIn})(${JSON.stringify(change ? change(LAND) : LAND)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails)})`;
@@ -131,7 +131,9 @@ async function photograph(edge, address, mode, size, state) {
     await until("the nest and its card", () => run(`document.querySelector(".scene").dataset.at === "nest" && document.querySelector("aside h2") !== null && resting()`));
     await take("3-nest");
   } catch (error) {
-    edge.faults.push(`${mode}, ${size.join("x")}${state ? `, ${state.name}` : ""}: ${error.message}`);
+    const fault = `${mode}, ${size.join("x")}${state ? `, ${state.name}` : ""}: ${error.message}`;
+    edge.faults.push(fault);
+    console.error(fault); // at once: a run that GitHub ends does not reach the list at the end
     await take(state ? `${state.name}-stuck` : "stuck").catch(() => {});
   } finally {
     await page.close();
@@ -150,10 +152,10 @@ try {
   await tryTheNet(edge);
   const address = `http://127.0.0.1:${server.httpServer.address().port}/`, left = [];
   for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.map((state) => [SIZES[0], state])]) { // every dark one before the first light one
-    if (mode === "light" && performance.now() > LIGHT_UNTIL_MS) left.push(state?.name ?? size.join("x"));
+    if (performance.now() > LATE_MS && (mode === "light" || edge.faults.length)) left.push(`${mode} ${state?.name ?? size.join("x")}`);
     else await photograph(edge, address, mode, size, state);
   }
-  if (left.length) console.warn(`No time left, so these have no picture in the light mode: ${left.join(", ")}`);
+  if (left.length) console.warn(`No time left, so these have no picture: ${left.join(", ")}`);
 } finally {
   await edge.close();
   await server.close();
