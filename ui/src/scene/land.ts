@@ -174,7 +174,7 @@ export class Land implements LandView {
     hills.forEach((h, i) => { h.crowd = crowdOf(homes[i], homes); });
     const heights = homes.map(({ plot, x, y }) => { const size = sizeOf(plot); return { x, y, size, turn: chance(seedOf(plot.id) + 5)() * TAU, height: 0.62 + 0.38 * soft(size, 34, 60), soil: plot.soil }; });
     const reach = (this.#reach = this.camera.reach);
-    this.#helper.ask("raise", "raise", { hills: heights, trails: hills.flatMap((h) => h.crowd.trails.map((t) => t.points)), reach }, (rings) => {
+    this.#helper.ask("raise", "raise", { hills: heights, trails: hills.flatMap((h) => h.crowd.trails.map((t) => t.points)), reach, grass: this.#look.grass }, (rings) => {
       if (this.#hills.length === hills.length && this.#hills.every((h, i) => h === hills[i])) hills.forEach((h, i) => { h.rings = rings[i].map((ring) => { const path = new Path2D(); trace(path, ring); return path; }); });
       this.loop.wake();
     }, (message) => this.#events.onFail?.(message));

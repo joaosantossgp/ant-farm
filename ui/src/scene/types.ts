@@ -3,7 +3,9 @@
 /** A key of SOILS in `soils.ts`. */
 export type Soil = string;
 /** `letter`: size of the text in pixels, as on the root of the page. */
-export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "tight" | "normal" | "wide" };
+export type Look = { mode: "dark" | "light"; motion: "normal" | "little"; letter: number; spacing: "tight" | "normal" | "wide"; grass?: Grass };
+/** How grass covers the land. For the owner to choose (#68): the ones not chosen go away, and this with them. */
+export type Grass = "today" | "little" | "medium" | "much";
 /** null: no kind is known, a plain carrier with no tag of work. */
 export type Body = "gardener" | "carrier" | "scout" | "soldier" | null;
 

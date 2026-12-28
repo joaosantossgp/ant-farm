@@ -1,14 +1,15 @@
 /** The ground from above: flat bands of soil between level lines, with light on one edge and shade on the other. Runs in
  * the helper. `raise` turns the heights into closed lines once; a view is then only a few fills, sharp at any zoom. */
 import { boxOf, isInside, rings, sliver, trace, type Box, type Grid, type Ring } from "./contours.ts";
+import { grow, paintTufts, paintTurf, type Cover } from "./grass.ts";
 import { chance, pictureOf, sheet, type Pen } from "./math.ts";
 import { LAND } from "./places.ts";
 import { SOILS } from "./soils.ts";
-import type { Soil } from "./types.ts";
+import type { Grass, Soil } from "./types.ts";
 
 export type Hill = { x: number; y: number; size: number; turn: number; height: number; soil: Soil };
 /** `reach`: all that the window may show, `Camera.reach`. */
-export type Heights = { hills: Hill[]; trails: number[][]; reach: Box };
+export type Heights = { hills: Hill[]; trails: number[][]; reach: Box; grass?: Grass };
 /** What to draw: `width` by `height` pixels around x, y at `zoom`, `scale` points for each pixel. */
 export type View = {
   x: number; y: number; zoom: number; width: number; height: number; scale: number;
@@ -21,7 +22,7 @@ type Thing = { kind: "grass" | "leaf" | "pebble"; x: number; y: number; size: nu
 const LEVELS = { from: -0.12, step: 0.06, count: 20 };
 /** Where the light does not come from. */
 const SHADE: [number, number] = [0.6, 0.8], LIGHT: [number, number] = [-0.6, -0.8];
-let land: { sheets: Sheet[]; levels: Level[]; trails: number[][]; things: Thing[] } = { sheets: [], levels: [], trails: [], things: [] };
+let land: { sheets: Sheet[]; levels: Level[]; trails: number[][]; things: Thing[]; cover: Cover } = { sheets: [], levels: [], trails: [], things: [], cover: { turf: [], tufts: [] } };
 
 /** The land and what is seen around it. With more projects than fit in it, the same number of points lie further apart. */
 function gridFor(hills: Hill[]): Grid {
@@ -51,7 +52,7 @@ const bulge = (a: number, turn: number) => 1 + 0.12 * Math.sin(a * 2 + turn) + 0
 const alone = ({ x, y, size, turn }: Hill, share: number): Ring => Float32Array.from({ length: 64 }, (_, i) => { const a = ((i >> 1) / 32) * Math.PI * 2, r = size * share * bulge(a, turn); return i % 2 ? y + Math.sin(a) * r : x + Math.cos(a) * r; });
 
 /** Returns the light rings of each project: the lines around its mouth and no other, the inner ones first. */
-export function raise({ hills, trails, reach }: Heights): Ring[][] {
+export function raise({ hills, trails, reach, grass = "today" }: Heights): Ring[][] {
   const near = gridFor(hills), { grid, atX, atY } = widen(near, reach), { nx, ny, step } = grid, N = nx * ny;
   const lay = (lines: Ring[]) => { for (const p of lines) for (let i = 0; i < p.length; i += 2) { p[i] = atX(p[i]); p[i + 1] = atY(p[i + 1]); } return lines; };
   const f = new Float32Array(N), first = new Float32Array(N).fill(1e9), second = new Float32Array(N).fill(1e9), owner = new Uint16Array(N), wx = new Float32Array(N), wy = new Float32Array(N);
@@ -102,7 +103,9 @@ export function raise({ hills, trails, reach }: Heights): Ring[][] {
     return { lines, boxes: lines.map(boxOf) };
   });
   // shortcut: no grass, leaf or pebble past the near grid, scatter them there too if it is ever seen from close
-  land = { sheets, levels, trails, things: scatter(hills, trails, near) };
+  const inside = (n: number, q: number) => (owner[n] === q ? second[n] : first[n]) - away(n, hills[q]);
+  const { covered, ...cover } = grow(grass, { grid, near, hills, trails, owner, first, second, atX, atY, lay, inside });
+  land = { sheets, levels, trails, cover, things: scatter(hills, trails, near).filter((t) => grass === "today" || t.kind === "leaf" || (t.kind === "pebble" && !covered(t.x, t.y))) };
   return hills.map((hill) => {
     const { x, y, size } = hill;
     const around: [number, Ring][] = [];
@@ -140,6 +143,7 @@ export function paintView(view: View): ImageBitmap {
     c.fillStyle = hand.pale; c.fill(side(piece, LIGHT, -edge));
     c.strokeStyle = `rgba(${ink},0.26)`; c.lineWidth = hair * px; c.stroke(path);
   }
+  paintTurf(c, land.cover, hand);
   // every second line comes in between the others when there is room for it
   const between = Math.max(0, Math.min(1, (zoom - 1.05) / 0.75)), rise = light ? 1.034 : 1.066;
   land.levels.forEach((level, l) => {
@@ -155,6 +159,7 @@ export function paintView(view: View): ImageBitmap {
   });
   for (const trail of land.trails) paintTrail(c, trail, hand);
   for (const thing of land.things) paintThing(c, thing, hand);
+  paintTufts(c, land.cover, hand);
   return pictureOf(out);
 }
 

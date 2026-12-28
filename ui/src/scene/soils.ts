@@ -67,6 +67,17 @@ export type Tones = ReturnType<typeof tones>;
 const steps = (soil: Soil, light: boolean): [string, string] => { const low = groundOf(soil, light); return [low, times(low, light ? 1.034 ** 8 : 1.066 ** 8)]; };
 /** The lowest ground of the land. */
 export const groundOf = (soil: Soil, light: boolean) => (light ? lit(earth(soil).dry, 0.84) : lit(earth(soil).wet, 0.72));
+/** The grass of each soil, wet and dry like the soil itself: straw on the poor ones, green on the rich ones. */
+const GRASS: Record<Soil, [wet: string, dry: string]> = {
+  "terra-roxa": ["#5d4822", "#b08d58"], cerrado: ["#7d5f28", "#d0ac62"], "barro-amarelo": ["#5f6220", "#aeac5a"], massape: ["#454b33", "#8c8f70"],
+  "terra-preta": ["#2f4024", "#748657"], areia: ["#7b7042", "#cfc488"], varzea: ["#475d3c", "#93a87c"],
+};
+export type GrassTones = { turf: string[]; edge: string[]; tuft: [back: string, front: string] };
+/** Colors of the turf, one step over the other, of its edge near the light, and of the two sides of a tuft. */
+export function grassOf(soil: Soil, light: boolean): GrassTones {
+  const base = mix((GRASS[soil] ?? GRASS.massape)[+light], groundOf(soil, light), 0.18), turf = [0.8, 0.89, 0.98].map((k) => times(base, k));
+  return { turf, edge: turf.map((h) => times(h, light ? 1.1 : 1.28)), tuft: light ? [times(base, 0.72), times(base, 0.9)] : [times(base, 1), times(base, 1.45)] };
+}
 const known = new Map<string, string>();
 /** The same hue, as light or as dark as this soil asks for: at least 3 to 1 on every step an ant walks on. */
 export function readable(color: string, soil: Soil, light: boolean): string {

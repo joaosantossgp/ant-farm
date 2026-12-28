@@ -3,10 +3,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Camera, type Eye, type Rect } from "../ui/src/scene/camera.ts";
-import { isInside } from "../ui/src/scene/contours.ts";
+import { boxOf, isInside, type Box } from "../ui/src/scene/contours.ts";
 import { paintView, raise, widen } from "../ui/src/scene/ground.ts";
 import { Helper } from "../ui/src/scene/helper.ts";
 import { placeLand } from "../ui/src/scene/places.ts";
+import { grassOf, SOILS } from "../ui/src/scene/soils.ts";
+
+// the ants make their paths as soon as they are read, and Node has none
+Object.assign(globalThis, { Path2D: class {} });
+const { crowdOf, sizeOf } = await import("../ui/src/scene/crowd.ts");
 
 const camera = (width: number, height: number) => Object.assign(new Camera(), { width, height, mouths: [0, 0, 1500, 800], count: 40 });
 /** The land of `count` invented projects in a window with the bars of the page. */
@@ -50,14 +55,15 @@ test("camera: from seven on all of the names, and nothing else for 12 and 40", (
 });
 
 /** The painted soil, kept as lines: enough of a canvas for `paintView`, that Node does not have. */
-const soil = (eye: Eye, width: number, height: number) => {
-  const painted: Float32Array[][] = [], pen: Record<string, unknown> = { fill: (path: { lines: number[][] }) => { if (pen.fillStyle === "soil") painted.push(path.lines.filter((p) => p.length).map((p) => Float32Array.from(p))); } };
+const soil = (eye: Eye, width: number, height: number, wanted = (color: unknown) => color === "soil") => {
+  const painted: [Float32Array, Box][][] = [], pen: Record<string, unknown> = { fill: (path: { lines: number[][] }) => { if (wanted(pen.fillStyle)) painted.push(path.lines.filter((p) => p.length).map((p) => [Float32Array.from(p), boxOf(p)])); } };
   Object.assign(globalThis, {
-    Path2D: class { lines: number[][] = []; moveTo() { this.lines.push([]); } quadraticCurveTo(x: number, y: number) { this.lines.at(-1)!.push(x, y); } lineTo() {} bezierCurveTo() {} closePath() {} },
+    Path2D: class { lines: number[][] = []; moveTo() { this.lines.push([]); } quadraticCurveTo(x: number, y: number) { this.lines.at(-1)!.push(x, y); } lineTo(x: number, y: number) { this.lines.at(-1)!.push(x, y); } bezierCurveTo() {} closePath() {} ellipse() {} },
     OffscreenCanvas: class { getContext() { return new Proxy(pen, { get: (all, name: string) => all[name] ?? (() => {}) }); } transferToImageBitmap() {} },
   });
   paintView({ x: eye.x, y: eye.y, zoom: eye.z, width, height, scale: 1, light: false, sky: "", ink: "", colors: { red: "soil" } as never });
-  return (x: number, y: number) => painted.some((lines) => lines.filter((p) => isInside(p, x, y)).length % 2);
+  const has = (x: number, y: number) => painted.some((lines) => lines.filter(([p, [a, b, c, d]]) => x > a && x < c && y > b && y < d && isInside(p, x, y)).length % 2);
+  return Object.assign(has, { count: painted.flat().length });
 };
 const raised = (count: number, reach: Rect) => raise({ hills: [...placeLand(Array.from({ length: count }, (_, i) => ({ id: `invented-${i}`, star: null }))).values()].map(([x, y], i) => ({ x, y, size: 45, turn: i, height: 0.8, soil: "red" as never })), trails: [], reach });
 /** The margins of the page with the list open, `Home.tsx`, at 1366 wide. */
@@ -94,6 +100,22 @@ test("ground: only an open list asks for more points, and for half as many again
   assert.deepEqual([-660, 0, 2260].map(atX), [-660, 0, 2260]);
   assert.deepEqual([-440, 0, 1175].map(atY), [-440, 0, 1175]);
 });
+
+for (const grass of ["little", "medium", "much"] as const)
+  test(`grass, ${grass}: none on a mouth, its light or a trail, and some around`, () => {
+    const soils = Object.keys(SOILS), plots = Array.from({ length: 40 }, (_, i) => ({ id: `invented-${i}`, name: "", soil: soils[i % 7], star: null, running: Array.from({ length: i % 7 }, () => ({ work: null, ai: null })), needs: null, line: null, dim: false })), places = placeLand(plots);
+    const homes = plots.map((plot) => ({ plot, x: places.get(plot.id)![0], y: places.get(plot.id)![1] })), trails = homes.flatMap((h) => crowdOf(h, homes).trails.map((t) => t.points)), { c } = land(40, 0, 1536, 810);
+    raise({ hills: homes.map(({ plot, x, y }, i) => ({ x, y, size: sizeOf(plot), turn: i, height: 0.8, soil: plot.soil })), trails, reach: c.reach, grass });
+    const colors = new Set(soils.flatMap((s) => { const { turf, tuft } = grassOf(s, false); return grass === "little" ? tuft : turf; })), grows = soil({ x: 800, y: 364, z: 1 }, 2200, 1300, (color) => colors.has(color as string));
+    for (const { plot, x, y } of homes) for (let a = 0; a < 6.28; a += 1.6) for (const r of [0, 0.25, 0.45]) assert.ok(!grows(x + Math.cos(a) * r * sizeOf(plot), y + Math.sin(a) * r * sizeOf(plot)), `at ${r} of ${plot.id}`);
+    // an ant walks up to 3 off the middle of its trail
+    for (const t of trails) for (let i = 0; i < t.length - 2; i += 12) for (const off of [-3, 0, 3]) { const dx = t[i + 2] - t[i], dy = t[i + 3] - t[i + 1], l = Math.hypot(dx, dy); assert.ok(!grows(t[i] - (dy / l) * off, t[i + 1] + (dx / l) * off), "on a trail"); }
+    if (grass === "little") return assert.ok(grows.count > 5000, `${grows.count} blades`);
+    let some = 0;
+    for (let x = 0; x < 1600; x += 8) for (let y = 0; y < 720; y += 8) some += +grows(x, y);
+    const share = some / (200 * 90), [low, high] = grass === "medium" ? [0.12, 0.4] : [0.5, 0.85];
+    assert.ok(share > low && share < high, `${share.toFixed(2)} of the land`);
+  });
 
 /** Answers by hand, one job at a time, as the real worker does. */
 class FakeWorker {

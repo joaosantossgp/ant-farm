@@ -1,4 +1,4 @@
-/** The scene with invented projects, for `scene.html`. In the address: ?projects=40&mode=light&motion=little&letter=16&spacing=normal&soil=areia */
+/** The scene with invented projects, for `scene.html`. In the address: ?projects=40&mode=light&motion=little&letter=16&spacing=normal&soil=areia&grass=medium */
 import "../index.css";
 import "./demo.css";
 
@@ -10,6 +10,7 @@ const asked = new URLSearchParams(location.search);
 export const look: Look = {
   mode: asked.get("mode") === "light" ? "light" : "dark", motion: asked.get("motion") === "little" ? "little" : "normal",
   letter: Number(asked.get("letter") ?? 12.8), spacing: (asked.get("spacing") ?? "wide") as Look["spacing"],
+  grass: (asked.get("grass") ?? "today") as Look["grass"],
 };
 document.documentElement.style.fontSize = `${look.letter}px`;
 
