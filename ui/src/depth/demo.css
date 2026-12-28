@@ -1,0 +1,9 @@
+/* Only for depth.html, over what partsDemo.css says. */
+#stage { overflow: hidden; background: var(--color-cave); }
+#stage .today { position: absolute; left: 0; top: 0; transform: scale(2); transform-origin: 0 0; }
+#stage .today .part-name, #stage .today .part-tasks { scale: .5; }
+.depth-call { position: absolute; width: 46px; height: 46px; margin: -46px 0 0 -23px; display: grid; place-items: center; border-radius: 50%; background: var(--color-need); color: var(--color-on-need); box-shadow: 0 0 0 3px rgb(20 8 2 / .55); }
+.depth-call svg { width: 27px; height: 27px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.depth-fail { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: .7rem 1.2rem; border: 1px solid var(--color-bad); border-radius: .7rem; background: var(--color-cave); color: var(--color-line); }
+.part-task.idle { color: var(--color-soft); border-color: var(--color-edge); }
+.part-task { font-size: 1.05rem; }

@@ -158,7 +158,7 @@ function furnish(c: Pen, r: Room, state: Chamber["state"], path: Path2D, cave: s
 }
 
 /** How far each point is from what was dug, in pixels, with slow waves so that the lines look like soil. */
-function distances(points: Uint8ClampedArray, w: number, h: number, step: number): Float32Array {
+export function distances(points: Uint8ClampedArray, w: number, h: number, step: number): Float32Array {
   const f = new Float32Array(w * h).fill(1e6), D = 1.414;
   for (let i = 0; i < f.length; i++) if (points[i * 4 + 3] > 127) f[i] = 0;
   for (let y = 1; y < h; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; f[i] = Math.min(f[i], f[i - 1] + 1, f[i - w] + 1, f[i - w - 1] + D, f[i - w + 1] + D); }

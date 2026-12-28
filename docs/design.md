@@ -64,6 +64,17 @@ Not in the app. `python tests/look_at_parts.py` shows it with an invented projec
 - **Waits and failed** are a mark over the pile of that task, and the chamber has the light.
 - **A part nobody knows** is "Sem lugar certo", never a guess. It is dug when it is needed, in a place kept for it.
 
+## Proposed: a nest with depth
+
+Not in the app. `python tests/look_at_depth.py` shows one chamber as today, with depth that is painted, and in 3D; issue 65 waits for the choice.
+
+- **It is an ant farm cut at the glass:** the soil in front, and behind it a floor, a back wall and a ceiling, all of which can be walked on.
+- **The light comes from the upper left**, as over the land, and is soon gone underground. Then the chamber that works is the lamp, and it falls on what is near.
+- **Ants have one set of rules.** Who carries takes the floor and keeps its way; who comes back empty takes the wall and gives way; those
+  who meet stop and touch feelers. The smallest live on the garden, and few carry the waste out. They stop, hesitate and clean themselves.
+- **The task still comes first:** the edge of the chamber, its light, the name and the sign over the pile are brighter than any ant.
+- **With little movement** all of it stands still.
+
 ## Everywhere
 
 - **Order is priority.** Waits for the person, failed, running, next, delivered.

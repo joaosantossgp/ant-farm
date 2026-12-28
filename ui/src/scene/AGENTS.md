@@ -13,6 +13,7 @@ out. Nothing here calls Python, uses React or knows a real project.
   life of the leaves and has the tests, `garden.ts` draws leaves, pieces, gardens and grains, `partsNest.ts` puts them in the
   nest, `partsDemo.ts` is its page, `ui/parts.html`. If it is chosen it takes the place of `nest.ts`, `nestTags.ts` and `workers.ts`;
   if not, it goes, with `smaller` and `Big` in `nestPlaces.ts` and `Out` in `road.ts`.
+- **Also to look at** (issue 65): the nest with depth, in `ui/src/depth/`.
 - The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts`, `nestGround.ts`
   and `contours.ts`.
