@@ -16,7 +16,7 @@ by `test_kit.py` and `test_scene.py`.
 - `test_standard.py`: the example of `docs/driver.md` read as the window reads it, and what a project lacks.
 - `kit.test.mjs`: the words, the order, the search and the contrast of the parts of the page. `test_kit.py` runs it, and is
   skipped without Node. Alone: `node tests/kit.test.mjs` (`--test` needs a second process, which fails under some shells).
-- `window.test.mjs`: asking again and again, and from what Python reads to what the scene draws. Also run by `test_kit.py`.
+- `window.test.mjs`: asking again and again, from what Python reads to what the scene draws, and the lines of a run. Also run by `test_kit.py`.
 - `card.test.mjs`: the card of a task as React writes it, without a browser: what it says and which buttons it has. Also run by `test_kit.py`,
   and it needs `ui/node_modules`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.

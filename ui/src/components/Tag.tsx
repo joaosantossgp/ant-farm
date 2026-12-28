@@ -1,6 +1,6 @@
 import { oneClick } from "@/lib/acts";
 import type { Work } from "@/lib/bridge";
-import { aiOf, WORKS } from "@/lib/projects";
+import { WORKS } from "@/lib/projects";
 
 import { Icon } from "./Icon";
 
@@ -18,7 +18,7 @@ type Props = {
   state: keyof typeof LOOK;
   /** The sign of a task that runs. null: the kind is not known, and it is a plain ant. */
   work: Work | null;
-  /** Of a task that runs only. */
+  /** Of a task that runs only. null: nobody named it, and the card of the task says so. */
   ai: string | null;
   /** How long it runs, in words. */
   time: string | null;
@@ -48,7 +48,7 @@ export function Tag({ title, state, work, ai, time, alone = false, onWork, onOpe
         : sign}
       {onOpen ? <button type="button" aria-label={title} title={title} onClick={oneClick(onOpen)} className="absolute inset-0 rounded-full" /> : null}
       <span className={`${rest} min-w-0`}><span className="truncate">{title}</span></span>
-      {runs ? <span className={`${rest} gap-[0.55em] text-note text-soft`}><span>{aiOf(ai)}</span>{time ? <span className="tabular-nums">{time}</span> : null}</span> : null}
+      {runs ? <span className={`${rest} gap-[0.55em] text-note text-soft`}>{ai ? <span>{ai}</span> : null}{time ? <span className="tabular-nums">{time}</span> : null}</span> : null}
     </div>
   );
 }

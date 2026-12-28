@@ -33,10 +33,17 @@ window never holds one open against the driver.
 |---|---|---|
 | `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
-| `runs/<issue>/run.log` | Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
+| `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task | A start refused before the log was opened |
 | `runs/<issue>/state.json` | A run that is not over, and only that | |
 | `ledger.jsonl` | One line for each run that ended | The whole file, until the first run ends: nothing was delivered yet |
 | `queue.log` | `--- <instant>`, then why that queue ended | The whole file |
+
+**What the agent does, says and thinks** goes in `run.log` as it happens, each on one line. All of it is optional:
+
+- `said: <sentence>` and `thought: <sentence>`: what it tells and what it reasons, in the language of the person, 600 characters at most.
+  With them the window opens on the sentences, and what lies between two of them is one folded line.
+- `<tool> <detail>`, as `Edit src/door.py`: a command. `refused: <tool> <why>`, after the line of the command: it was not let through.
+- `model: <id>`: which AI works from here on. Without it the window takes the `ai` of an earlier run of the task, and with neither says that nobody told.
 
 **A start refused for the plan limit** says so in `run.log`, before stage 3 and with no other `refused:` line:
 `refused: 84% of the 5-hour Claude quota is used (cap 80%)`, or `7-day`. The window then keeps the start in its line and opens the
