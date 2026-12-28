@@ -31,7 +31,7 @@ const LUSH: Record<Soil, number> = { "terra-roxa": 0.7, cerrado: 0.6, "barro-ama
 /** `covered`: whether there is turf at a place, for who lays pebbles. */
 export function grow(kind: Grass, field: Field): Cover & { covered(x: number, y: number): boolean } {
   const { grid, near, hills, trails, owner, first, second, atX, atY, lay, inside } = field, { nx, ny, step } = grid, N = nx * ny;
-  if (kind === "today") return { turf: [], tufts: [], covered: () => false };
+  if (kind === "today" || !hills.length) return { turf: [], tufts: [], covered: () => false };
   // how far each point is from what the ants keep clean: the mound, more of it where more goes on, and the trails; and how far each land goes
   const clean = new Float32Array(N), lush = hills.map((h) => LUSH[h.soil] ?? 0.6), ends = hills.map((): Box => [nx, ny, 0, 0]);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
