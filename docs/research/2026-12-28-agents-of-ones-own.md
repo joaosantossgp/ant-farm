@@ -6,7 +6,8 @@ Você quer criar agentes seus, como um olho de design que passa toda semana. Est
 agente e o que ele pode fazer antes de alguém ver se trabalha bem. Nada foi instalado nem testado: tudo vem da leitura de páginas e de estudos.
 
 **Como seria.** Você escreve uma frase. O app pergunta só o que faltou, no máximo três coisas, e mostra uma ficha: nome, sinal, o que faz, o que não faz, o que
-pode ler, em quais projetos aparece e quanto pode gastar. Você corrige e guarda. Vários produtos já fazem parecido: propõem, deixam corrigir e deixam experimentar antes.
+pode ler, em quais projetos aparece e quanto pode gastar. Você corrige e guarda. A maioria dos seis produtos que vimos também propõe
+e deixa corrigir, mas só dois mostram um teste antes de ligar o agente. Aqui também não haveria teste à parte: o primeiro relatório, que não muda nada, faz esse papel.
 
 **Do que as pessoas reclamam.** Em um deles, pedir uma mudança pequena apagava as instruções que já existiam. Em outro, o gasto era difícil de prever. Por isso, aqui,
 cada mudança mostraria o antes e o depois, guardaria a versão antiga, e a ficha teria um teto de gasto.
@@ -19,6 +20,8 @@ ficar vazia, o app diz "um programa basta". Os três agentes que você pediu fic
 - **Leitor de normas novas, às vezes:** um programa baixa o que foi publicado e separa pelas palavras que você escolheu. A IA explica o que muda. Se nada apareceu, o programa diz isso sozinho.
 - **Pesquisador de um assunto, às vezes:** um programa busca o que saiu de novo e tira o repetido. A IA escolhe o que importa e resume. Um programa confere se cada fonte abre,
   mas não se ela diz mesmo o que o relatório afirma: isso alguém tem de ler.
+
+Os programas que buscam normas e pesquisas ainda não existem aqui. Como nas fotos, cada fonte nova precisa antes do seu programa, e a ficha avisa quando ele falta.
 
 **Onde o agente fica.** Em um arquivo de texto seu, neste computador, fora dos projetos. Outros programas de IA conseguem ler esse tipo de arquivo, alguns direto e outros com uma cópia
 adaptada. Mas cada um entende os limites de um jeito. Por isso o arquivo diz quem o agente é, e quem segura o que ele pode fazer é o programa que o abre.
@@ -60,12 +63,14 @@ Recomendada: Uma frase, e no começo só diz. Os três agentes que você pediu e
 ### Próximos passos
 
 - Decidir como é a tela de criar um agente: você escolhe entre versões desenhadas da ficha
-- Guardar os agentes em um lugar só: cada um vira um arquivo seu, com a versão antiga guardada a cada mudança
+- Guardar os agentes em um lugar só: cada um vira um arquivo seu, com a versão antiga guardada a cada mudança; o que ele pode fazer fica guardado à parte
 - Montar a ficha a partir de uma frase: o app propõe tudo, pergunta no máximo três coisas e diz quando um programa basta
 - Segurar o que um agente novo pode fazer: ele só lê o que a ficha deixa, e um teste prova que não alcança o resto
 - Ler o relatório de um agente na janela: ele fica guardado neste computador, e só vai para o projeto se você quiser
 - Criar o olho de design para este app: um programa tira as fotos das três vistas que já existem e mede, e você recebe até cinco observações por semana
 - Tirar fotos de mais telas: o olho de design passa a ver também os ajustes e a "Gestão", e depois outro projeto
+- Criar o leitor de normas novas: um programa baixa o diário oficial federal e separa pelas suas palavras, e a IA explica só o que sobrou
+- Criar o pesquisador de um assunto: você diz o assunto e a fonte, um programa busca o que saiu de novo, e a IA resume o que importa
 - Lembrar o dia de cada agente: o app avisa que chegou a hora, e um clique começa
 - Dizer em cada tarefa qual agente faz: você escolhe, ou o app escolhe e diz qual foi
 - Deixar um agente passar do relatório ao ensaio: depois de três relatórios úteis o app pergunta, e você pode voltar atrás
@@ -98,7 +103,7 @@ and how is it told that a program is enough?
 | Zapier Agents (maker) | Instructions, then the apps to connect | A screen to test, and a click on "Publish" that turns it on [20] |
 | Claude Code (maker) | One asks in words and Claude writes the file. Up to version 2.1.197 there was a wizard; now a command only reminds [1] | The file itself |
 
-What they share is: propose, correct, try, then turn on. What none of the pages we read shows is a step that says "you need no agent for this". That is about these pages, and not proof that no product does it.
+Most of them propose a draft and let the person correct it. A try before the agent is turned on is shown for only two of the six: the preview of ChatGPT [16] and the test screen of Zapier [20]. Our proposal has no separate try either: at the level "says" the first report takes its place, because it changes nothing (our reasoning). What none of the pages we read shows is a step that says "you need no agent for this". That is about these pages, and not proof that no product does it.
 
 **What people complain about.**
 
@@ -121,10 +126,12 @@ Our proposal, from the points above and from the goal of the issue:
 | Name, sign, what it does, what it does not do | AI proposes | A name that exists, an empty field |
 | Kind of work: researches, builds, reviews, tests | AI proposes from the four that exist (`WORKS` in `ant_farm/land.py`) | Any other |
 | What a program does, what only an AI does, what a program checks after | AI proposes | An agent whose part for an AI is empty: the card then says that a program is enough |
-| What it reads: this project, or these addresses of the web | AI proposes, the person sees it in words | Both at once while it is new |
+| What it reads: this project, or these addresses of the web | AI proposes, the person sees it in words | Both at once while it is new. A source that no program fetches yet: the card says that this program has to be made first |
 | Projects where it appears | Person | One that is not in the config |
 | Preferred AI, day of the week, ceiling for one run | A default, the person changes | No ceiling |
 | Level: says, rehearses, works | Always "says" at first | Anything else at creation |
+
+The card shows all of these, but they are not all kept in one place. The level, what the agent may read and the ceiling are kept by the program that starts the run, outside the file of the agent ("Where an agent is kept", below).
 
 Three questions at the most, and only for a field that the sentence leaves open. A later change shows before and after, and keeps the older version: that answers [22].
 
@@ -143,13 +150,13 @@ There is no single form that all programs read. What is common is a text with a 
 
 What follows from it (our reasoning):
 
-- **Keep one file for each agent in the form of Claude Code.** Of the forms **for an agent** it is the one that the most programs of this table read without a change, three of them. Claude Code ignores fields it does not know [1], so our own fields (sign, projects, level) fit in the same head.
+- **Keep one file for each agent in the form of Claude Code.** Of the forms **for an agent** it is the one that the most programs of this table read without a change, three of them. Claude Code ignores fields it does not know [1], so our own fields that describe the agent (sign, projects where it appears) fit in the same head. The level does not go there: see the last point.
 - **A skill travels further, and is not an agent.** Many more programs read it [39], but it is a text that an agent loads when a task calls for it. Its form has no field for a model, a number of turns or tools refused [9], and Claude Code runs it in the talk that is already open, while an agent gets a context of its own [1].
   So it is not the form we keep, but it is a good form for a copy, when the person wants the instructions in a program that reads none of the others.
 - **Keep it in the folder of the person, not in a project.** `%USERPROFILE%\.ant-farm` already holds what is of the person (`ant_farm/AGENTS.md`). In a followed project the window may write nothing (hard rule 2 of `AGENTS.md`), and an agent that serves two projects would be there twice.
 - **It works outside the window by a copy** that the person asks for: into `~/.claude/agents`, or turned by a program into the form of another AI. The window should not put files there by itself: that is the setup of the person for another program.
 - **The file says who the agent is, and never what it is allowed.** Three reasons. The same limit means other things in other programs [2][6]. In Claude Code an agent without a list of tools gets all of them, and a misspelled field is ignored without an error [1], so one wrong letter opens everything. And every program of the user can write that
-  folder, which is why `docs/decisions.md` calls a pick there a preference and never an approval.
+  folder, which is why `docs/decisions.md` calls a pick there a preference and never an approval. So the level, what it may read and the ceiling are kept by the program that starts the run, outside this file, and the card only shows them. An edit or a copy of the file then raises nothing.
 
 **So the driver holds the limits, when it starts the run.** Claude Code can be told which built-in tools exist at all in a run, with the tools of other servers refused apart, and how many turns it may take [12]. Without a screen, what would need a question is refused, and the refusals are listed at the end [13]. The file should be handed over by the driver at the
 start, and not left to be found: the mode `--bare`, which is announced as the future default, does not look for agents, and it does not use the sign-in of a subscription either [13].
@@ -215,6 +222,8 @@ The report has to name the views it looked at. Every other screen, and every oth
 
 **What to expect of the design eye.** An older model, GPT-4o, found 21.2% of the problems that experts had found in pictures of web pages, plus 27 that they had not, with some invented ones. It did better on looks than on control and efficiency [34]. No measure of the models of today was found. So it is a second look and not a judge, and the owner picks (`docs/workflow.md`).
 
+**What the two readers of the web need first.** No program of this repository fetches the gazette or arXiv. Each needs its own, made before the agent can run, and so does every other source that the person names later. Ro-DOU [37] may spare some of the work for the gazette; it was not tried.
+
 Each agent carried through each way:
 
 | Way | Design eye | Reader of regulations | Researcher of a field |
@@ -242,7 +251,7 @@ Some of the parts exist: a session without a command line, a form of report of w
 (`ant_farm/reports.py`), so reading a report kept on the computer has to be built.
 
 In this order: the look of the card, which the owner picks; the file; the limits in the driver, with a harmless file that the agent is told to read and must not reach; then **the design eye first, for this app only**, because it reads no web and `tests/pictures.mjs` already makes pictures of three of its views. More screens, and any other project, need their own
-script before the eye can look at them. The two readers of the web come after, when the separation of web and private was proved.
+script before the eye can look at them. The two readers of the web come after, when the separation of web and private was proved, and each one together with the program that fetches for it.
 
 What would change the answer: if most of the agents wanted turn out to be of two or three kinds, the ready models do the same without an AI. The card can begin with those three as examples, which gives a part of both. If the limits cannot be proved on this Windows, only agents whose input a program fetched should run.
 
@@ -265,6 +274,7 @@ This is our reasoning from what makers say, from a few studies and from complain
 - How much of the plan limit the card, a report or a year of weekly reports uses.
 - That a new agent on this Windows cannot reach a file outside its folder. It has to be tried before the first real run.
 - That a run started with a file of an agent and with a shorter list of tools at the same time obeys the shorter one: the pages give both, and not how they combine.
+- How to keep the level where no other program of the same user can raise it. Outside the file of the agent it is safe from an edit or a copy of that file, and not from a program that looks for it.
 - That an AI says reliably that a program is enough.
 - How well a model of today sees faults of design, or explains a regulation without a mistake. A reader of regulations can also miss an act that uses other words than the ones chosen.
 - Whether fetching the official gazette needs an account: the page we read does not say.
