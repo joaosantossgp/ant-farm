@@ -1,5 +1,5 @@
 html, body { margin: 0; height: 100%; }
-#stage { height: 100%; font-family: "Atkinson Hyperlegible Next Variable", "Segoe UI", sans-serif; line-height: 1.5; }
+#stage { height: 100%; font-family: var(--font-sans); line-height: 1.5; }
 .demo-tag, .demo-card { background: var(--scene-plate); color: var(--scene-line); border: 1px solid; white-space: nowrap; }
 .demo-tag { display: flex; align-items: center; min-height: 28px; padding: 0 .8rem; border-radius: 2rem; }
 .demo-tag.alone { width: 2.2rem; height: 2.2rem; padding: 0; justify-content: center; }

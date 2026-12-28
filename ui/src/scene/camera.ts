@@ -44,6 +44,10 @@ export class Camera {
     return this.center((a + c) / 2, (b + d) / 2, Math.min(f.width / (c - a), f.height / (d - b), WHOLE_MOST));
   }
   get isWhole(): boolean { return Math.abs(Math.log(this.ahead().z / this.whole().z)) < 0.01; }
+  /** Farther than all of the land: the window grew, or there is less to see. */
+  get isTooFar(): boolean { return this.ahead().z < this.whole().z; }
+  /** Where to look from after a while away: the same place, or all of the land for `null` and for what is now too far. */
+  back(eye: Eye | null): Eye { const whole = this.whole(); return eye && eye.z > whole.z ? this.within(eye) : whole; }
   /** Keeps some land in sight. The nearer, the freer; seen whole, it sits in the middle. */
   within(eye: Eye): Eye {
     const [a, b, c, d] = this.box, f = this.free, near = eye.z / this.whole().z;

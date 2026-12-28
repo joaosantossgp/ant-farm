@@ -37,13 +37,19 @@ export class Scene {
     stage.addEventListener("wheel", (e) => { if (!this.#land.away) return; e.preventDefault(); this.#land.wheeled = performance.now(); this.#nest.turn(e.deltaY); }, { signal, passive: false });
     // the machine let go of the pictures: all of them again
     let again = 0;
-    for (const canvas of [land, nest]) canvas.addEventListener("contextrestored", () => { clearTimeout(again); again = window.setTimeout(() => { this.#land.again(); this.#nest.again(); }, 60); }, { signal });
+    for (const [canvas, on] of [[land, events.land], [nest, events.nest]] as const) {
+      let lost = 0;
+      // it mostly comes back by itself; when it does not, the view would stay blank without a word
+      canvas.addEventListener("contextlost", () => { lost = window.setTimeout(() => { if (!signal.aborted) on.onFail?.("the canvas was lost and did not come back"); }, 1500); }, { signal });
+      canvas.addEventListener("contextrestored", () => { clearTimeout(lost); clearTimeout(again); again = window.setTimeout(() => { this.#land.again(); this.#nest.again(); this.#cut.refresh(); }, 60); }, { signal });
+    }
     this.#sizes = new ResizeObserver(() => {
       const width = Math.round(stage.clientWidth), height = Math.round(stage.clientHeight), scale = Math.min(2, window.devicePixelRatio || 1);
       if (!width || !height) return; // minimized, or not shown
       this.#cut.settle();
       this.#land.size(width, height, scale);
       this.#nest.size(width, height, scale);
+      this.#cut.refresh();
     });
     this.#sizes.observe(stage);
   }
@@ -53,6 +59,7 @@ export class Scene {
     this.#land.show(plots, look);
     if (this.#cut.inside !== null && !plots.some((plot) => plot.id === this.#cut.inside)) this.#cut.leave(); // the project is gone
     if (inside) this.#nest.show(inside.plot, inside.chambers, look);
+    this.#cut.refresh();
     this.#map.loop.wake();
   }
   /** Draws all of the land, small, on a canvas of the page, until it is given null. The map sets the size of the canvas. A
