@@ -20,6 +20,9 @@ function sentOf(why: Code<"sent">, kind: Act["kind"], lands: Land[], here: numbe
     starting: { tone: "soft" as const, text: "Abrindo o executor" }, waits_receipt: { tone: "soft" as const, text: kind === "stop" ? "Pedido enviado, o agente ainda não parou" : "Resposta enviada, o agente ainda não leu" },
     sending: { tone: "soft" as const, text: kind === "file" ? "Criando a tarefa no GitHub" : "Enviando a resposta ao GitHub" },
     waits_github: { tone: "soft" as const, text: "Chegou a vez, falta o GitHub responder", line: true },
+    shares_file: { tone: "soft" as const, text: "Na vez, mexe em um arquivo de outra tarefa que está rodando. Começa quando ela terminar, ou se você parar a outra", line: true },
+    no_place: { tone: "soft" as const, text: "Na vez, o executor já está com todos os lugares ocupados. Começa quando uma tarefa terminar, ou se você parar uma", line: true },
+    low_memory: { tone: "soft" as const, text: "Na vez, falta memória livre no computador. Feche o que não está usando: o app tenta de novo a cada 5 minutos", line: true },
   }[why.code];
   const { front, ahead } = why, more = ahead ? `, e mais ${ahead} na frente` : "";
   const behind = !front ? (ahead ? "" : "começa em instantes") : front.project === null ? "atrás de uma tarefa de outro projeto" : front.issue === null ? "sem saber quem roda agora"

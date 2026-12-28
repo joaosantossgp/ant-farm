@@ -53,6 +53,16 @@ window never holds one open against the driver.
 driver again when the limit renews. The newest `cap` is how it knows, before a click, that a start would wait. May be missing: the line, and
 the refusal is one like any other; `(cap N%)`, and nothing is said before the click.
 
+**A start refused because one more run has no room now** says so there too, before stage 3 and with no other `refused:` line, up to 60 seconds after
+it was opened. The window knows each by a few of its words, and any other refusal of a start ends it:
+
+- `refused: it shares src/door.py with #12, which runs`, by "shares": the task touches a file of one that runs.
+- `refused: every place is taken`, by "place is taken": as many run as the driver takes.
+- `refused: 512 MB of memory is free, and a further run needs 700`, by "memory".
+
+The act goes back to the line, and the driver is opened again when a task that ran then in the project ends, or half an hour later; for the memory, 5 minutes later;
+for a shared file or a place, when no task runs there any more, a minute later.
+
 **The state of a run:** `issue`, `title`, `stage`, `worktree`. The rest may be missing, or null:
 
 - `stopped`: why it stopped. With `stopped_machine` true nobody has to answer, and a new start goes on. Else it waits for the person.
@@ -127,7 +137,8 @@ Only after a click of the person, for one task. There are two ways to ask the dr
 **It opens the driver for a task.** That means: start it, or go on with its saved run. **For a run that is held, it is the yes for the
 merge**, unless an answer waits for that run. So the window opens it for a held run only after the person said yes in a dialog of
 Windows, and right after it saw on GitHub that the head is still the commit that was shown. The driver makes all its checks again.
-It refuses, before stage 3, while any other run lives on the computer. **Two limits of version 1:**
+The window opens it only while fewer runs live than `at_once` in the config allows, in the project and on the computer, and one that was just
+opened counts. The driver looks for itself, and refuses before stage 3 when there is no room (above). **Two limits of version 1:**
 
 - The driver does not get the commit. What is pushed between that look and its merge, which can take many minutes of checks, can go in with the yes.
 - The driver keeps the yes, and the run is no longer `held`. If it stops before the merge (the machine failed, a limit was reached), a later
@@ -136,7 +147,7 @@ It refuses, before stage 3, while any other run lives on the computer. **Two lim
 **It leaves a command**, `commands/inbox/<id>.json`, with a new `id` that is also its name, as in the
 [example](driver-example/logs/commands/inbox/20300108T100500.000000Z-0a0a0a02.json):
 
-- `stop`: the run of `issue` ends as soon as it can, keeps its work and waits for the person.
+- `stop`: the run of `issue` ends as soon as it can, keeps its work and waits for the person. Any other run leaves the command where it is.
 - `answer`: `text` goes to the `conversation` of a run that waits. It is **never** a yes: the driver forgets an older one when it takes it.
 
 The driver takes a command by moving it to `commands/taken/<id>.json`, each id once. It answers with the same fields and `result` (`done` or
@@ -163,7 +174,7 @@ the label to be put on again: after an answer it is gone.
 
 | The window says | Start, let in | Stop, answer |
 |---|---|---|
-| Sent | It is in the line of the computer, or opened and before stage 3. A start: also refused only for the plan limit, for up to a day from the click | No receipt yet |
+| Sent | It is in the line of the computer, or opened and before stage 3. Also refused only for want of room, or a start only for the plan limit, for up to a day from the click | No receipt yet |
 | Done | Its log got to stage 3 or beyond, or the ledger has a new line of the task that begins with `merged` | The receipt says so. A comment: GitHub took it |
 | Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later, or at once for a stop when the task runs again: what it did nobody knows |
 | Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |

@@ -39,14 +39,17 @@ def say(text):
     with open(log, "a") as file: file.write(time.strftime("%H:%M:%S ") + text + "\n")
 def receive(kind):
     for path in (logs / "commands/inbox").glob("*Z-????????.json"):
-        command = json.loads(path.read_text())
+        try: command = json.loads(path.read_text())
+        except OSError: continue  # of another run, which just took it
         if (command["kind"], command["issue"]) == (kind, issue):
             why = Path("why").read_text() if Path("why").exists() else ""
             receipt = logs / "commands/receipts" / path.name
             receipt.parent.mkdir(exist_ok=True)
             receipt.with_suffix(".new").write_text(json.dumps(command | {"result": "refused" if why else "done", "why": why}))
             os.replace(receipt.with_suffix(".new"), receipt)
-            path.unlink()
+            while path.exists():
+                try: path.unlink()
+                except PermissionError: time.sleep(0.01)  # another run reads it
             return True
 with open("opened.txt", "a") as file:
     file.write(json.dumps({"issue": issue, "pid": os.getpid(), "folder": os.getcwd(), "browser": "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS" in os.environ,
@@ -55,14 +58,19 @@ say(time.strftime("--- %Y-%m-%d, issue #") + str(issue))
 say("stage 1 started: Check the machine")
 print("a word of the driver", flush=True)
 if Path("refuse").exists():
-    say("refused: the disk is full")
+    say("refused: " + (Path("refuse").read_text() or "the disk is full"))
     sys.exit(2)
-(logs / "run.lock").write_text(json.dumps({"pid": os.getpid(), "issue": issue}))
+mine = logs / f"{os.getpid()}.new"
+mine.write_text(json.dumps({"pid": os.getpid(), "issue": issue}))
+for name in ("run.lock", "run-2.lock", "run-3.lock"):
+    try: lock = mine.rename(logs / name)
+    except FileExistsError: continue
+    break
 receive("answer")
 say("stage 4 started: Author session")
 until = time.time() + 20
 while not Path("end").exists() and not receive("stop") and time.time() < until: time.sleep(0.02)
-(logs / "run.lock").unlink()
+lock.unlink()
 """
 
 
@@ -189,7 +197,8 @@ class Acts(Demo):
         until = time.monotonic() + 15
         while time.monotonic() < until:
             with contextlib.suppress(PermissionError):  # a driver that is not over holds it, also before it says that it was opened
-                (self.shared / "driver.log").unlink(missing_ok=True)
+                for log in self.shared.glob("driver-*.log"):
+                    log.unlink()
                 break
             time.sleep(0.02)
         for root in (self.root, self.root / "blog"):
@@ -222,7 +231,7 @@ class Start(Acts):
         self.assertEqual(self.act("start"), ("refused", "running"))
         opened, = self.opened()
         self.assertEqual((opened["issue"], Path(opened["folder"]).resolve(), opened["console"], opened["browser"]), (1, self.root.resolve(), False, False))
-        self.assertIn("a word of the driver", (self.shared / "driver.log").read_text())
+        self.assertIn("a word of the driver", (self.shared / "driver-demo-demo-1.log").read_text())
         self.assertEqual(self.gh.sent, [])
 
     def test_two_windows_at_the_same_moment_start_it_once(self):
@@ -569,6 +578,116 @@ class Line(Acts):
         self.assertEqual((self.states(), self.unsaid()), ([("start", 1, "refused", "not_ready")], []))
 
 
+class Beside(Acts):
+    """More than one run at once."""
+
+    def setUp(self):
+        super().setUp()
+        self.allow(2, 2)
+        for issue in (1, 2, 3, 4):
+            self.gh.issue(issue, "ready", "size:s")
+
+    def allow(self, here: int, computer: int) -> None:
+        """As the config says it, in each project and on top."""
+        projects = [self.with_driver(self.root), self.with_driver(self.root / "blog", "Blog")]
+        self.config.write_text(json.dumps({"at_once": computer, "projects": [project | {"at_once": here} for project in projects]}), encoding="utf-8")
+        self.api = window.Api(self.config)
+
+    def run_now(self) -> set[int]:
+        return {lock["issue"] for lock in records.read_locks(self.records) if lock["state"] == "alive"}
+
+    def two(self) -> None:
+        for issue in (1, 2):
+            self.act("start", issue)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None))
+        self.assertEqual(self.run_now(), {1, 2})
+
+    def test_two_run_and_a_third_goes_when_one_ends(self):
+        self.two()
+        self.assertEqual(self.act("start", 3), ("sent", "in_line"))
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states()[-1], len(self.opened())), (("start", 3, "sent", "in_line"), 2))
+        self.act("stop", 1)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "sent", "in_line"), ("stop", 1, "done", None))
+        while 1 in self.run_now():  # it says that it stopped, and then ends
+            time.sleep(0.02)
+        acts.look_after(self.api._projects)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "done", None), ("stop", 1, "done", None))
+        self.assertEqual(self.run_now(), {2, 3})
+
+    def test_what_each_driver_says_stays_in_its_own_file_for_a_day(self):
+        old, new = self.shared / "driver-demo-demo-8.log", self.shared / "driver-demo-demo-9.log"
+        for log in (old, new):
+            log.write_text("it broke")
+        os.utime(old, (time.time() - acts.DAY - 60,) * 2)
+        self.two()
+        self.assertEqual({log.name: log.read_text().strip() for log in self.shared.glob("driver*.log")},
+                         {"driver-demo-demo-1.log": "a word of the driver", "driver-demo-demo-2.log": "a word of the driver", new.name: "it broke"})
+
+    def test_a_stop_goes_to_the_run_of_that_task_and_to_no_other(self):
+        self.two()
+        self.act("stop", 1)  # the other one is left alone in its file, whichever it is
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("stop", 1, "done", None))
+        while 1 in self.run_now():
+            time.sleep(0.02)
+        self.assertEqual((self.act("stop", 1), self.commands()), (("refused", "not_running"), []))
+        time.sleep(0.1)  # the driver looks each 0.02 s
+        self.assertEqual(self.run_now(), {2})
+        self.act("stop", 2)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("stop", 1, "done", None), ("stop", 2, "done", None))
+
+    def test_clicks_at_the_same_moment_open_no_more_than_the_number(self):
+        clicks = [threading.Thread(target=window.Api(self.config).act, args=({"project": 0, "issue": issue, "kind": "start"},)) for issue in (1, 2, 3, 4)]
+        for click in clicks:
+            click.start()
+        for click in clicks:
+            click.join()
+        for _ in range(3):
+            acts.look_after(self.api._projects)
+        end = time.monotonic() + 15
+        while [state[2] for state in self.states()].count("done") < 2 and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual((sorted(state[2:] for state in self.states() if state[2] == "sent"), len(self.opened())), ([("sent", "in_line")] * 2, 2))
+
+    def test_the_project_and_the_computer_each_have_their_number(self):
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            self.allow(1, 2)
+            self.assertEqual((self.act("start", 1), self.act("start", 2)), (("sent", "starting"), ("sent", "in_line")))
+            self.assertEqual(self.last["why"]["front"], {"project": 0, "issue": 1})
+            self.assertEqual(self.act("start", 3, project=1), ("sent", "starting"))  # a project that is full keeps no other waiting
+            self.allow(3, 2)
+            acts.look_after(self.api._projects)
+            self.assertEqual((self.states()[1], opened.call_count), (("start", 2, "sent", "in_line"), 2))
+
+    def test_a_driver_that_takes_a_minute_to_say_no_is_opening_and_has_its_place(self):
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            self.act("start", 1)
+            self.act("start", 2)
+            self.older(65)
+            self.assertEqual(self.act("start", 3), ("sent", "in_line"))
+            self.assertEqual((self.states()[:2], opened.call_count), ([("start", 1, "sent", "starting"), ("start", 2, "sent", "starting")], 2))
+
+    def test_a_start_refused_for_want_of_room_says_why_and_goes_when_a_run_ends(self):
+        self.act("start", 1)
+        self.until(("start", 1, "done", None))
+        waits = [("start", 1, "done", None)]
+        for issue, words, code in ((2, "it shares src/door.py with #1, which runs", "shares_file"), (3, "every place is taken", "no_place"),
+                                   (4, "512 MB of memory is free, and a further run needs 700", "low_memory")):
+            (self.root / "refuse").write_text(words)
+            self.act("start", issue)
+            waits.append(("start", issue, "sent", code))
+            self.until(*waits)
+        (self.root / "refuse").unlink()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.opened())), (waits, 4))  # nothing ended yet: the driver is not asked again
+        self.end()
+        while self.run_now():
+            time.sleep(0.02)
+        for _ in range(3):
+            acts.look_after(self.api._projects)
+        self.until(waits[0], ("start", 2, "done", None), ("start", 3, "done", None), ("start", 4, "sent", "in_line"))
+
+
 class Limit(Acts):
     """A start with no plan limit left. The driver is only the log that it would leave, and the clock is invented too."""
     USED = "refused: 84% of the 5-hour Claude quota is used (cap 80%)"
@@ -635,6 +754,24 @@ class Limit(Acts):
         self.assertEqual(self.later("refused: the disk is full", hours=3), [("start", 1, "refused", "driver_refused")])
         self.says = f"{self.USED}\nrefused: the disk is full"
         self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))
+
+    def test_with_little_memory_it_is_tried_again_after_five_minutes(self):
+        self.says = "refused: 512 MB of memory is free, and a further run needs 700"
+        self.assertEqual(self.act("start"), ("sent", "low_memory"))
+        self.assertEqual(self.later(seconds=299), [("start", 1, "sent", "low_memory")])
+        self.driver_opened.assert_called_once()
+        self.assertEqual(self.later("stage 4 started: Author session", seconds=1), [("start", 1, "done", None)])
+        self.says = "refused: every place is taken\nrefused: the disk is full"
+        self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))  # to wait would not help
+
+    def test_when_the_one_in_the_way_ended_already_it_waits_a_minute(self):
+        for issue, words, code in ((1, "it shares src/door.py with #7, which runs", "shares_file"), (2, "every place is taken", "no_place")):
+            with self.subTest(code):
+                self.says = f"refused: {words}"
+                self.assertEqual(self.act("start", issue), ("sent", code))
+                self.assertEqual(self.later(seconds=59)[-1], ("start", issue, "sent", code))
+                self.assertEqual(self.driver_opened.call_count, 2 * issue - 1)
+                self.assertEqual(self.later("stage 4 started: Author session", seconds=1)[-1], ("start", issue, "done", None))
 
     def test_it_can_be_taken_out_and_then_never_starts(self):
         self.said(self.renewal)
@@ -761,6 +898,15 @@ class LetIn(Acts):
         acts.look_after(self.api._projects)
         self.assertEqual((self.states(), self.opened()), ([("let_in", 1, "refused", "changed")], []))
 
+    def test_a_yes_that_found_no_room_waits_and_is_still_only_for_its_commit(self):
+        (self.root / "refuse").write_text("every place is taken")
+        self.let_in()
+        self.until(("let_in", 1, "sent", "no_place"))
+        self.gh.pr(101, headRefOid=OTHER)
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.opened()), len(self.asked)), ([("let_in", 1, "refused", "changed")], 1, 1))
+
     def test_a_label_that_changes_what_is_published_after_the_yes_is_refused(self):
         self.lock(os.getpid(), 7)
         self.let_in()
@@ -847,6 +993,33 @@ class Answer(Acts):
         self.until(("answer", 1, "done", None))
         self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
 
+    def test_an_answer_that_found_no_room_goes_by_itself_when_a_run_ends(self):
+        self.waiting()
+        (self.root / "refuse").write_text("every place is taken")
+        self.answer()
+        self.until(("answer", 1, "sent", "no_place"))
+        (self.root / "refuse").unlink()
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
+        self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
+
+    def test_a_wait_for_room_is_forgotten_once_the_driver_was_opened_again(self):
+        self.waiting()
+        (self.root / "refuse").write_text("every place is taken")
+        self.answer()
+        self.until(("answer", 1, "sent", "no_place"))
+        (self.root / "refuse").write_text("the disk is full")
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "sent", "waits_driver"))
+        self.lock(os.getpid(), 7)  # and runs again
+        self.assertEqual(self.act("again", act=self.api.acts({})[0]["id"]), ("sent", "in_line"))
+        (self.records / "run.lock").unlink()
+        (self.root / "refuse").unlink()
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
+
     def kept(self, **more) -> str:
         """The id of an answer that no start took, in a window that was opened after that."""
         self.waiting(**more)
@@ -864,6 +1037,18 @@ class Answer(Acts):
         self.assertEqual(self.act("again", act=kept), ("done", None))  # it went on: nothing more is done
         receipt, = self.commands("receipts")
         self.assertEqual((receipt["text"], len(self.opened()), self.commands()), ("Blue", 1, []))
+
+    def test_an_old_answer_that_finds_no_room_waits_a_day_from_the_click_that_tried_it_again(self):
+        kept = self.kept()
+        self.older(2 * acts.DAY, at=(datetime.now().astimezone() - timedelta(days=8)).isoformat())
+        (self.root / "refuse").write_text("every place is taken")
+        self.act("again", act=kept)
+        self.until(("answer", 1, "sent", "no_place"))
+        self.assertEqual(self.states(), [("answer", 1, "sent", "no_place")])  # the next look leaves it there
+        (self.root / "refuse").unlink()
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
 
     def test_trying_again_opens_no_driver_without_the_answer(self):
         """The run is held: a start with no answer to take would be the yes."""
@@ -1002,11 +1187,12 @@ class Answer(Acts):
         self.assertEqual((self.answer(text, None), len(self.gh.comments)), (("done", None), 2))
 
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
-        script = ("import sys, threading, time; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
+        script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, github, shared\n"
                   "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
                   "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {}, lambda *_, **__: time.sleep(0.5) or ''\n"
                   "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
-                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); time.sleep(0.3)")
+                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); until = time.monotonic() + 10\n"
+                  "while not (shared() / 'acts.json').exists() and time.monotonic() < until: time.sleep(0.02)")
         subprocess.run([sys.executable, "-c", script, str(self.config)], cwd=ROOT, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(self.states(), [("answer", 1, "done", None)])
 
@@ -1276,12 +1462,12 @@ class Stop(Acts):
         self.older(acts.DIED_S + 1)
         read = records.read_lock
 
-        def ends(folder):  # between the look at the command and the look at the lock
+        def ends(folder, *name):  # between the look at the command and the look at the lock
             if folder == self.records:
                 (self.records / "commands/receipts").mkdir(exist_ok=True)
                 (self.records / "commands/receipts" / f"{command['id']}.json").write_text(json.dumps(command | {"result": "done", "why": ""}))
                 (self.records / "run.lock").unlink(missing_ok=True)
-            return read(folder)
+            return read(folder, *name)
 
         with mock.patch.object(records, "read_lock", ends):
             self.assertEqual(self.states(), [("stop", 1, "done", None)])
@@ -1406,6 +1592,11 @@ class Asked(Acts):
                 self.assertIn("driver must", problem(driver=driver))
         self.assertIn("publishes must", problem(publishes={"size:s": None}))
         self.assertIn("ci must", problem(ci="no"))
+        for wrong in (0, True, "2", 1.5, None):
+            with self.subTest(at_once=wrong):
+                self.assertIn("at_once must", problem(at_once=wrong))
+                self.config.write_text(json.dumps({"at_once": wrong, "projects": []}))
+                self.assertIn("at_once must", window.Api(self.config)._problem)
         config = {key: value for key, value in self.with_driver(self.root).items() if key not in ("records", "worktrees", "stages")}
         self.config.write_text(json.dumps({"projects": [config]}))
         self.assertIn("needs its records", window.Api(self.config)._problem)
@@ -1468,7 +1659,7 @@ class Asked(Acts):
         answer = self.api.acts({})
         self.assertEqual((misfits(answer, shape), [act["state"] for act in answer]), ([], ["sent", "refused"]))
         code = (ROOT / "ant_farm/acts.py").read_text(encoding="utf-8")
-        said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | set(
+        said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | {found for _, found, _ in acts.ROOM} | set(
             re.findall(r'"(?:sent|done|refused|unknown)", "(\w+)"[,)]', code)) | set(
             re.findall(r'"code": "(\w+)"', code)) | set(re.findall(r'_keep\(\w+, "(\w+)"\)', code))
         self.assertEqual(said - codes - set(acts.OPEN), set())
