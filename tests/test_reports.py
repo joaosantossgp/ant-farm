@@ -1,5 +1,6 @@
 """The researches of a project, read from repositories made for the test. Every text here is invented."""
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -64,6 +65,9 @@ class Researches(unittest.TestCase):
             "steps": [
                 {"title": "Passar as preferências para o arquivo", "changes": "a pessoa abre e corrige sem ajuda"},
                 {"title": "Avisar quando o arquivo está errado", "changes": "um erro de digitação aparece com a linha, e o programa abre assim mesmo"}]}
+        marks = [step["mark"] for step in self.every()[0]["steps"]]
+        self.assertTrue(len(set(marks)) == 2 and all(re.fullmatch("[0-9a-f]{64}", mark) for mark in marks))
+        found["steps"] = [step | {"mark": mark} for step, mark in zip(found["steps"], marks)]
         self.assertEqual(self.every(), [found])
         api = Api(Path("none.json"))
         api._projects = [mock.Mock(config={"root": str(self.root)})]
@@ -182,7 +186,9 @@ class Form(unittest.TestCase):
 
     def test_a_step_that_does_not_say_what_changes(self):
         text = "# T\n## Em português, para decidir\n### Próximos passos\n- Do it\n- Look: at https://example.com\n"
-        self.assertEqual(self.read(text)["steps"], [{"title": "Do it", "changes": None}, {"title": "Look", "changes": "at https://example.com"}])
+        steps = self.read(text)["steps"]
+        self.assertEqual([(step["title"], step["changes"]) for step in steps], [("Do it", None), ("Look", "at https://example.com")])
+        self.assertNotEqual(steps[0]["mark"], reports._research("another.md", text)["steps"][0]["mark"])
 
     def test_steps_in_another_form_are_not_the_same_as_none(self):
         start = "# T\n## Em português, para decidir\n### Próximos passos\n"
