@@ -5,7 +5,8 @@ The records folder of a project holds:
                           quota_after, usage {"cost_usd"}: the total of the issue so far, not of this run alone; ai
   runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
   runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree,
-                          question {"text", "options": [{"name", "meaning"}], "recommended", "why"}
+                          question {"text", "options": [{"name", "meaning"}], "recommended", "why"}, conversation: the id of
+                          the newest one with the agent
   run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
   queue.log               "--- <instant>" and then how that queue ended, a line each
 """
@@ -345,7 +346,7 @@ def kept_runs(folder: Path, files: Files, running: int | None) -> tuple[list[dic
         try:
             state = files.get(path, json.loads)
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
-                                                          "owner_asked", "worktree")}
+                                                          "owner_asked", "worktree", "conversation")}
                          | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": _question(state.get("question"))})
         except FileNotFoundError:
             continue  # this run is over

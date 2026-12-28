@@ -66,7 +66,7 @@ def fetch(project: dict, issues: set[int], prs: set[int]) -> dict:
     at = datetime.now().astimezone()
     owner, _, name = project["repo"].partition("/")
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
-        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName mergeCommit {{ oid }} }}"
+        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
     labels = project["labels"]
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}", "-f", f"owner={owner}",
