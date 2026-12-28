@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import type { Stage, Step } from "@/lib/bridge";
 import { formatClock } from "@/lib/format";
-import { minutesOf, stageOf } from "@/lib/projects";
+import { minutesOf, stageOf, whyOf } from "@/lib/projects";
 import { countOf, isSentence, rowsOf, type Row } from "@/lib/steps";
 
 /** How many lines of a stage show at first, the newest, and how many commands of a fold: a run has hundreds, and each costs memory. */
@@ -24,13 +24,14 @@ const asMessage = ({ id, at }: Stage): ThreadMessage => ({
 const BESIDE = "grid grid-cols-[2.7rem_minmax(0,1fr)] gap-x-[0.6rem]";
 
 function StepLine({ step, beside = false }: { step: Step; beside?: boolean }) {
+  const words = step.kind === "note" ? whyOf(step.text) : step.text; // a note is of the driver, the rest is of the agent
   return (
     <div className={`${beside ? BESIDE : "grid grid-cols-[auto_minmax(0,1fr)] gap-[0.7rem]"} py-[0.15rem] text-note`}>
       <time dateTime={step.at} className="tabular-nums text-soft">{formatClock(step.at).slice(0, beside ? 5 : 8)}</time>
-      <div className="whitespace-pre-wrap wrap-anywhere text-soft">
+      <div className="whitespace-pre-wrap wrap-anywhere text-soft" title={words === step.text ? undefined : step.text}>
         {step.kind === "refused" ? <b className="font-semibold text-need">Negado: </b> : null}
         {step.tool ? <b className="font-semibold text-line">{step.tool} </b> : null}
-        {step.text}
+        {words}
       </div>
     </div>
   );
