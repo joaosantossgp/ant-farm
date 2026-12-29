@@ -360,7 +360,7 @@ export function blocks(text: string, name: string): Block[] {
   if (/\.md$/i.test(name)) {
     for (const line of text.split("\n")) {
       if (line.startsWith("```")) { code = !code; continue; }
-      const words = line.replace(/\*\*|`/g, "").trim();
+      const words = line.replace(/\*\*|\x60/g, "").trim();
       if (code || line.startsWith("|")) put("code", line);
       else if (/^#+ /.test(words)) put("title", words.replace(/^#+ /, ""));
       else if (!words) out.push({ look: "words", text: "" });
@@ -448,10 +448,10 @@ export function Reader({ file, result, tasks, onClose }: { file: TreeFile; resul
         ) : text === "" ? (
           <p className="text-soft">O arquivo está vazio.</p>
         ) : text ? (
-          <div className="max-w-[46rem] select-text text-[1.04rem]/[1.65]">
+          <div className="max-w-[46rem] select-text text-read leading-[1.65]">
             {shown.map((block, i) => block.look === "title"
               ? <h3 key={i} className="mb-[0.3rem] mt-[1.1rem] text-name font-semibold first:mt-0">{block.text}</h3>
-              : <p key={i} className={`mb-[0.6rem] whitespace-pre-wrap break-words ${block.look === "code" ? "text-[0.94rem]/[1.6] text-faint" : ""}`}>{block.text}</p>)}
+              : <p key={i} className={`mb-[0.6rem] whitespace-pre-wrap break-words ${block.look === "code" ? "text-note leading-[1.6] text-faint" : ""}`}>{block.text}</p>)}
             {allLines > MOST_LINES ? <p className="mt-[1rem] text-soft">O arquivo segue por mais {(allLines - MOST_LINES).toLocaleString("pt-BR")} linhas.</p> : null}
           </div>
         ) : (
@@ -495,7 +495,7 @@ function Find({ hits, indexing, inputRef, onStartCrawl, onGo }: { hits: SearchHi
               key={hit.key} role="option" aria-selected={i === Math.min(at, shown.length - 1)}
               onPointerDown={(e) => { e.preventDefault(); go(hit); }}
               onPointerMove={() => setAt(i)}
-              className={`flex cursor-pointer items-center gap-[0.7rem] rounded-[0.5rem] px-[0.7rem] py-[0.35rem] ${i === Math.min(at, shown.length - 1) ? "bg-chosen" : ""}`}
+              className={`flex cursor-pointer items-center gap-[0.7rem] rounded-control px-[0.7rem] py-[0.35rem] ${i === Math.min(at, shown.length - 1) ? "bg-chosen" : ""}`}
             >
               <Mark kind={hit.kind} running={hit.running.length > 0} changed={typeof hit.changed_week === "boolean" ? hit.changed_week : null} />
               <span className="min-w-0 flex-1">
