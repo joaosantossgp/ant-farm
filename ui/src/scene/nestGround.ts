@@ -2,6 +2,7 @@
  * helper, once for each view. */
 import { rings, strokeLevel, trace, type Ring } from "./contours.ts";
 import { chance, clamp, lerp, sheet, soft, TAU, type Pen, type Point } from "./math.ts";
+import { layers, moss, stonesAndRoots } from "./matter.ts";
 import type { NestPlan, Room } from "./nestPlaces.ts";
 import { inkOn, rgb, soilAt, tones, triple } from "./soils.ts";
 import type { Soil } from "./types.ts";
@@ -15,9 +16,9 @@ export type NestOrder = {
   soil: Soil; light: boolean;
 };
 
-/** The height of the ground at `x`: a little higher by the way in. */
-export const surface = ({ base, mouth }: { base: number; mouth: number }, x: number) =>
-  base + Math.sin(x * 0.006 + 7) * 5 + Math.sin(x * 0.021) * 2.2 - 8 * Math.exp(-(((x - mouth) / 90) ** 2));
+/** The height of the ground at `x`: a little higher by the way in, and a small mound there in a tree. */
+export const surface = ({ base, mouth, tree }: { base: number; mouth: number; tree?: true }, x: number) =>
+  base + Math.sin(x * 0.006 + 7) * 5 + Math.sin(x * 0.021) * 2.2 - (tree ? 15 : 8) * Math.exp(-(((x - mouth) / 90) ** 2));
 
 /** The light that spills out of a chamber: 256 points of a soft disc. */
 export function glow(color: string): OffscreenCanvas {
@@ -37,9 +38,9 @@ export function shine(c: Pen, disc: OffscreenCanvas, x: number, y: number, radiu
   c.globalCompositeOperation = "source-over";
 }
 
-/** The edge of a chamber, from its right side round by the floor: a dome that is never quite round, over a flat floor. */
+/** The edge of a chamber, from its right side round by the floor: a dome that is never quite round, over a flat floor. In a tree it is the same one everywhere. */
 export function rim(r: Room): Point[] {
-  const next = chance(217 + r.seat * 31), f = [next() * 6, next() * 6, next() * 6], lean = (next() - 0.5) * 0.16;
+  const next = chance(217 + (r.limb === undefined ? r.seat : 0) * 31), f =[next() * 6, next() * 6, next() * 6], lean = (next() - 0.5) * 0.16;
   return Array.from({ length: 57 }, (_, k): Point => {
     const a = (k / 56) * TAU, e = 1 + 0.045 * Math.sin(a * 2 + f[2]) + 0.035 * Math.sin(a * 3 + f[0]) + 0.02 * Math.sin(a * 5 + f[1]);
     const X = r.x + Math.cos(a) * r.half * e;
@@ -64,6 +65,8 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
   for (let i = 0; i <= 20; i++) deep.addColorStop(i / 20, soilAt(soil, light, i / 20));
   const from = Math.max(upper, base - 22);
   c.fillStyle = deep; c.fillRect(left, from, right - left, bottom - from);
+  const matter = plan.tree ? { plan, left, right, bottom, deepest } : null;
+  if (matter) layers(c, matter);
 
   // the hole, a little rounder than it was dug, for soil has no corners
   const g = 2.6 / k ** 0.8, x0 = left - 3 * g, y0 = upper - 3 * g, w = Math.ceil((right - left) / g) + 7, h = Math.ceil((bottom - upper) / g) + 7, [low, m] = sheet(w, h, true);
@@ -114,14 +117,15 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
   }
   // stones in the cut, lit at the upper left, and small roots under the grass
   const farAt = (x: number, y: number) => { const i = Math.floor((x - x0) / g), j = Math.floor((y - y0) / g); return i < 0 || j < 0 || i >= w || j >= h ? 0 : far[j * w + i]; };
-  for (let i = some(0.07); i > 0; i--) {
+  if (matter) stonesAndRoots(c, matter, width, depthAt, farAt);
+  for (let i = matter ? 0 : some(0.07); i > 0; i--) {
     const x = next() * width, y = base + 20 + next() * (deepest - base - 30), r = 1.8 + next() ** 2 * 9, t = next() * 3;
     if (farAt(x, y) < r + 9) continue;
     c.fillStyle = "rgba(14,6,2,.4)"; c.beginPath(); c.ellipse(x + r * 0.2, y + r * 0.28, r * 1.3, r * 0.9, t, 0, TAU); c.fill();
     c.fillStyle = depthAt(y); c.beginPath(); c.ellipse(x, y, r * 1.3, r * 0.9, t, 0, TAU); c.fill(); c.fillStyle = "rgba(205,190,170,.26)"; c.fill(); c.strokeStyle = `rgba(${ink},.5)`; c.lineWidth = 0.9 * px; c.stroke();
     c.fillStyle = "rgba(255,244,222,.16)"; c.beginPath(); c.ellipse(x - r * 0.36, y - r * 0.3, r * 0.66, r * 0.4, t, 0, TAU); c.fill();
   }
-  for (let i = Math.round(wide / 40); i > 0; i--) {
+  for (let i = matter ? 0 : Math.round(wide / 40); i > 0; i--) {
     let x = next() * width, y = top(x), a = Math.PI / 2 + (next() - 0.5) * 0.7, r = 0.8 + next() * 1.3;
     for (let n = 3 + next() * 7; n > 0; n--) {
       const A = x + Math.cos(a) * 8, B = y + Math.sin(a) * 8, twig = next(), [u, v] = [(next() - 0.5) * 15, 5 + next() * 7];
@@ -132,7 +136,7 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
     }
   }
   c.restore();
-  c.globalCompositeOperation = "destination-out"; c.fill(hole, "evenodd"); c.globalCompositeOperation = "source-over";
+  c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; c.fill(hole, "evenodd"); c.globalCompositeOperation = "source-over";
 
   // the thickness of the soil at the glass: the side that looks to the light is lit
   const inField = (x: number, y: number) => field[clamp(Math.round((y - y0) / g), 0, h - 1) * w + clamp(Math.round((x - x0) / g), 0, w - 1)];
@@ -152,7 +156,7 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
   const line = c.createLinearGradient(0, base, 0, deepest);
   for (let i = 0; i <= 10; i++) line.addColorStop(i / 10, inkOn(soilAt(soil, light, i / 10)));
   c.strokeStyle = line; c.lineWidth = 1.3 * px; c.stroke(hole);
-  grass(c, plan, width, 0, 0, Math.round(wide / 46), `rgba(${triple(tone.edge)},.55)`, 12, px);
+  if (matter) moss(c, plan, width, light); else grass(c, plan, width, 0, 0, Math.round(wide / 46), `rgba(${triple(tone.edge)},.55)`, 12, px);
   return { front: out, edge };
 }
 

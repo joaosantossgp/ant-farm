@@ -12,6 +12,8 @@ out. Nothing here calls Python, uses React or knows a real project.
   `colony.ts` is the life of the leaves (who takes one, brings it in, works it and lays its grain) and `walk.ts` how an ant walks and minds
   the others; both without a page. `nest.ts` draws what lives over the pictures of the helper, only where something changes, and `garden.ts`
   has the leaves, pieces, gardens and grains. The way in and out: `cut.ts`.
+- The nest as a tree (#248), a version to look at that the app leaves off (`nest.tree`): `nestTree.ts` has its places, and `matter.ts` the forest over it, the
+  layers, stones and roots of its soil, and the haze over what is far. All else is shared with the other nest, so a change there is looked at in both.
 - The map in the corner: `map.ts`. It makes the picture of the whole land, that `land.ts` keeps, small.
 - Painted in one helper, a worker: `helper.ts` asks, `helper.worker.ts` answers with `ground.ts` and
   `nestPicture.ts`, which is the soil at the glass (`nestGround.ts`) and what one sees behind it (`nestCave.ts`). `contours.ts` has the lines.
@@ -71,6 +73,7 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 ## Check
 
 `node tests/places.test.ts` for the places, `node tests/scene.test.ts` for the camera, the ground, the helper and the life of the leaves. To look: `npm --prefix ui run dev`, then `/scene.html`, with
-`?projects=40&parts=7&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene.
+`?projects=40&parts=7&tasks=6&mode=light&motion=little&letter=16&spacing=normal`; `demo` in its console holds the scene. The tree: `&nest=tree`, with `parts` up to 20,
+and `&kin=1` to see parts that belong together on one branch. A click on a chamber goes near it, and back.
 Look from afar, near, inside, in both modes. After a change in what is painted or kept, run `tests/measure_scene.py`:
 it measures memory and time in the window of the app, which it keeps hidden.

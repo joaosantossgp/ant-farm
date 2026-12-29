@@ -2,6 +2,7 @@
 import { dirOf, throatOf, tubeOf, waysOf } from "./road.ts";
 import { moundOf } from "./garden.ts";
 import { pictureOf, type Point } from "./math.ts";
+import { haze } from "./matter.ts";
 import { lampOf, paintCave, type Shine, type Tube } from "./nestCave.ts";
 import { paintGround, type NestOrder } from "./nestGround.ts";
 import { RIB, type Sheet } from "./cave.ts";
@@ -15,8 +16,10 @@ export function paintNest(order: NestOrder, grown: Map<number, number | null>): 
     const size = grown.get(room.id) ?? null, mound = size === null ? null : moundOf(room, size), { ground } = waysOf(plan, room, out, { mound });
     tubes.push({ sheet: ground, from: ground.fork, room, mound, lamp: lampOf(room) });
   }
-  const { back, shines } = paintCave(order, tubes);
-  return { front: pictureOf(paintGround(order, tubes.map(({ sheet, from }) => outline(sheet, from))).front), back, shines };
+  const { back, shines } = paintCave(order, tubes), dug = tubes.map(({ sheet, from }) => outline(sheet, from)), { front } = paintGround(order, dug);
+  // the throat is the first of them, then the tunnels, then the chambers
+  for (const { limb, back: far, line: [start] } of plan.tunnels) if (far) haze(front.getContext("2d")!, order, dug.filter((_, i) => i > 0 && (plan.tunnels[i - 1] ?? plan.rooms[i - 1 - plan.tunnels.length]).limb === limb), start, far);
+  return { front: pictureOf(front), back, shines };
 }
 /** What it leaves open at the glass. */
 export function outline(sheet: Sheet, from: number): Point[] {

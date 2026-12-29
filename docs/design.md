@@ -91,11 +91,21 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 | Soldier: the largest | Head over 3 mm; mostly defends the nest, and also cuts fallen fruit | Valadares 2016, [Evison 2007](https://doi.org/10.1111/j.1365-2311.2007.00877.x) (a) | In the nest a little smaller than it is, to pass in the tunnel |
 | Scout at the leaf, a lookout at the mouth | Some go ahead, find food and bring others | [*A. sexdens*, scouts](https://repositorio.unesp.br/items/a8ed5e7d-7ca3-47d0-b36b-94e928e49d1e/full) (a) | A slimmer body: no source gives them one of their own |
 
+**Only in the nest as a tree** (#248), a version to look at that the app does not show yet:
+
+| Drawn | What *Atta* does | Source | Stylised on purpose |
+|---|---|---|---|
+| One main tunnel, long branches at both sides and depths, several chambers along each, on a short neck that comes in near the floor | The same in *A. capiguara*, full grown: lateral branches with several chambers each, on a short neck near its base, spread to the sides | [Forti 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5492053) | Sizes, how few chambers there are, the same dome in each, and that a branch may stand for a group of parts. Whether chambers lie over a branch too was not looked up |
+| The mouth as a small mound of loose soil | They bring the soil up and leave it round the holes | The row of the main tunnel, above | One small mound for all of it |
+
 **No source supports these**, and they stay only because they say something of the work, until the owner decides:
 
 - A soldier that stands at the door of a chamber, and one that calls beside a heap. Soldiers were described at the defence of the nest, not at a chamber.
 - The pieces of a stopped task go back out and the leaf is whole again. What does not suit the fungus is carried off, but to the waste (Arenas 2017).
 - The color of an ant says the AI: in one nest they would be alike.
+- Only in the tree, and no source was looked for yet: the smallest ant goes up the wall and under the dome. How often is stylised.
+- Only in the tree, and no source was looked for yet: forest over the nest, a strip always at dusk, which the owner chose from pictures. *A. capiguara*, whose
+  tunnels these are, is known as a grass cutter of open land; other *Atta* live in forest.
 
 ## Everywhere
 

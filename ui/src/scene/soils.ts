@@ -61,6 +61,12 @@ export const GARDEN = {
   pale: "236,228,208", flesh: ["#dfe3c2", "#efe6cd", "#dcc8a0", "#a98a5f"], fuzz: "255,250,236", hole: "#4a321d", vein: "26,16,10",
   grain: "#e9d9ae", fresh: "#fff6dc", rim: "rgba(60,38,20,.85)",
 };
+/** In the soil of a nest that is a tree. */
+export const MATTER = { pale: "255,232,196", dark: "14,6,2", stone: "206,192,172", root: "104,76,50" };
+/** The strip of forest over it, at dusk in both modes, a little lighter over a pale soil: as light as it can be and stay darker than a chamber with its
+ * lamp in the darkest soil, and its floor as light as the darkest ant allows. `heap`: the loose soil at the mouth. */
+const FOREST = { high: "#0c110c", low: "#19201a", trunk: "#080b08", far: "#1f2e1b", near: "#33481f", moss: ["#283816", "#35491b"], litter: ["#46301d", "#573a20", "#33251a"], floor: ["#17150d", "#1b150c"] };
+export const forestOf = (light: boolean) => { const of = (hex: string) => lit(hex, light ? 1.33 : 1.07); return { high: of(FOREST.high), low: of(FOREST.low), trunk: of(FOREST.trunk), far: of(FOREST.far), near: of(FOREST.near), moss: FOREST.moss.map(of), litter: FOREST.litter.map(of), floor: FOREST.floor.map(of), heap: triple(of("#5a3b24")) }; };
 /** Over a hill lit in the light mode: brighter than the light inside, or a pale ground would swallow it. */
 export const LIT = "255,236,170";
 export const caveOf = (soil: Soil) => { const { wet } = earth(soil); return lit(wet, 0.055 / Math.max(0.35, brightness(wet) * 9)); };

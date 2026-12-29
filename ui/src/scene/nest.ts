@@ -2,7 +2,7 @@
  * and carry there. The helper digs the picture; here is what lives over it. */
 import { build, Parts } from "./body.ts";
 import { add, dayAt, dot, lampAt, RIB, RISE, seen, sub, SUN, TO_EYE, unit, type Lamp, type V3 } from "./cave.ts";
-import { Colony, FIRST, GLOWS, PITCH, sizeIn, SPOTS, type Ant, type Home, type Job } from "./colony.ts";
+import { Colony, FIRST, GLOWS, largerIn, PITCH, sizeIn, SPOTS, type Ant, type Home, type Job } from "./colony.ts";
 import { drawBody, drawParts } from "./draw.ts";
 import { drawLeaf, grain, grainAt, grains, greenOf, grownBy, moundOf, pile } from "./garden.ts";
 import type { Helper } from "./helper.ts";
@@ -46,6 +46,7 @@ const box = (name: string) => { const el = document.createElement("div"); el.cla
 
 export class Nest implements NestView {
   readonly canvas: HTMLCanvasElement;
+  tree = false;
   readonly loop = new Loop(() => (this.#dug?.look.motion === "normal" ? 2 : 0), (dt) => this.paint(dt));
   /** The picture of the project asked last is ready, or cannot be made. Both belong to the cut. */
   onReady: (() => void) | null = null;
@@ -165,7 +166,7 @@ export class Nest implements NestView {
   #aim(goes: boolean): void {
     const dug = this.#dug, room = this.#part === undefined ? undefined : dug?.halls.find(({ home }) => home.part === this.#part)?.home.room;
     if (!dug || !this.#open) return;
-    const [left, right, bottom] = this.#seen, { top } = this.#margin, k = room && clamp(Math.min(((right - left) * 0.68) / (room.half * 2), ((bottom - top) * 0.55) / (room.tall * 2)), 1.5, 3.4);
+    const [left, right, bottom] = this.#seen, { top } = this.#margin, k = room && clamp(Math.min(((right - left) * 0.68) / (room.half * 2), ((bottom - top) * 0.55) / (room.tall * 2)), 1.5, dug.plan.tree ? 5 : 3.4);
     const to = room && k !== undefined ? { k, x: Math.round((left + right) / 2 - room.x * k), y: Math.round(top + (bottom - top) * 0.46 - room.y * k) } : WHOLE;
     if (same(to, this.#to)) return;
     if (goes && this.loop.on && dug.look.motion === "normal") { this.#way = { from: this.#eye, to, t: 0 }; this.#words.classList.add("moving"); }
@@ -211,13 +212,13 @@ export class Nest implements NestView {
     const grown = (delivered: number | null) => (delivered === null ? null : grownBy(delivered)), some = lost.delivered || leaves.some(({ part }) => part === null);
     // In steps, so that one file more moves nothing. The place of what belongs nowhere is kept from the start, so that nobody moves when it is
     // needed, and it is a large one: what waits for the person is often there, and one size for few and for many digs nothing again in sight.
-    const rooms = [...parts.map(({ size }, id) => ({ id, share: size === null ? 0.85 : Math.round(lerp(0.66, 1, Math.sqrt(size / most)) * 20) / 20, grown: grown(parts[id].delivered) })), { id: parts.length, share: +!!(some || !parts.length), grown: grown(lost.delivered) }];
+    const { tree } = this, rooms = [...parts.map(({ size, kin }, id) => ({ id, kin, share: size === null ? 0.85 : Math.round(lerp(0.66, 1, Math.sqrt(size / most)) * 20) / 20, grown: grown(parts[id].delivered) })), { id: parts.length, lost: true, share: +!!(some || !parts.length), grown: grown(lost.delivered) }];
     const key = JSON.stringify([plot.id, plot.soil, light, this.#width, this.#height, planLeft, planWidth, planHeight, this.#scale, this.#margin.top, rooms, parts.map(({ id }) => id)]);
     if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { Object.assign(this.#dug, want); this.#live(true); } return; }
     this.#key = key;
     const width = this.#width, height = this.#height, scale = this.#fine;
     // first as half of its points, for that is there in a quarter of the time; nobody waits for the others
-    const ask = { rooms, planLeft, planWidth, planHeight, width, height, soil: plot.soil, light }, there = this.#dug?.plot.id === plot.id ? this.#dug.plan : undefined, first = there ? scale : scale / 2;
+    const ask = { rooms, tree, planLeft, planWidth, planHeight, width, height, soil: plot.soil, light }, there = this.#dug?.plot.id === plot.id ? this.#dug.plan : undefined, first = there ? scale : scale / 2;
     this.#last = ask;
     if (there) this.#clear();
     this.#helper.ask("nest", "nest", { ...ask, before: there, view: WHOLE, scale: first }, ({ plan, ...pictures }) => {
@@ -256,7 +257,7 @@ export class Nest implements NestView {
     const { halls, plan, dir, inside: { parts, lost, leaves }, look } = this.#dug!, colony = this.#colony, moves = look.motion === "normal";
     const room = (dir > 0 ? this.#free[1] - plan.mouth : plan.mouth - this.#free[0]) - FIRST - 44, lies = leaves.filter(({ state, cut }) => state === "called" || (state !== "queued" && state !== "done" && cut < 1)).length;
     let waiting = Math.min(LEAVES, Math.floor(room / PITCH) + 1 - lies);
-    colony.whole = sizeIn(plan);
+    colony.whole = sizeIn(plan); colony.larger = largerIn(plan);
     colony.pitch = clamp(room / Math.max(1, lies - 1), 22, PITCH);
     colony.set(leaves.filter(({ state }) => state !== "queued" || waiting-- > 0), halls.map(({ home }) => home), new Map([...parts, { id: null, ...lost }].map(({ id, delivered }) => [id, delivered])), seen, moves);
     if (!seen || !moves) for (const hall of halls) hall.lights = this.#lightsOf(hall);
@@ -486,8 +487,8 @@ export class Nest implements NestView {
       return [Math.min(1.16, out[0]), Math.min(1.16, out[1]), Math.min(1.16, out[2])];
     };
   }
-  #actors({ halls, look, dir }: Dug): Actor[] {
-    const colony = this.#colony, light = this.#light(halls), pale = look.mode === "light", parts = this.#parts, px = 1 / (this.#view.k * this.#scale), fine = this.#view.k * this.#scale * colony.whole > 0.5, T = tones(look.mode), actors: Actor[] = [], jobs = [...colony.jobs.values()];
+  #actors({ halls, look, dir, plan: { tree } }: Dug): Actor[] {
+    const colony = this.#colony, light = this.#light(halls), pale = look.mode === "light" && !tree, parts = this.#parts, px = 1 / (this.#view.k * this.#scale), fine = this.#view.k * this.#scale * colony.whole > 0.5, T = tones(pale ? "light" : "dark"), actors: Actor[] = [], jobs = [...colony.jobs.values()];
     const deepOf = (p: V3) => dot(p, TO_EYE), first = jobs.filter((j) => j.leaf.state === "queued" && !j.next).sort((a, b) => a.at - b.at)[0];
     for (const ant of colony.ants) {
       if (ant.waits) continue;
