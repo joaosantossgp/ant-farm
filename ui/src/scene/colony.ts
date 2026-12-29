@@ -4,7 +4,8 @@
 import { long, onMound, sub, type V3 } from "./cave.ts";
 import { grainAt } from "./garden.ts";
 import { clamp, lerp, nearing, soft } from "./math.ts";
-import type { Room } from "./nestPlaces.ts";
+import type { NestPlan, Room } from "./nestPlaces.ts";
+import { sizeAt } from "./nestTree.ts";
 import type { Bed, Road, Ways } from "./road.ts";
 import type { Body, Leaf } from "./types.ts";
 import { apart, INWARD, OUTWARD, SIZE, Walker } from "./walk.ts";
@@ -105,7 +106,7 @@ export class Ant extends Walker {
     this.duty = duty; this.kind = casteOf(duty); this.job = job; this.home = home; this.index = index;
     this.ai = job?.leaf.ai ?? null; // for its whole life: nobody changes color on the way
     this.#colony = colony; this.#wait = wait;
-    this.size = colony.whole * SIZE[this.kind] * (0.94 + this.random() * 0.12);
+    this.size = colony.whole * colony.larger * sizeAt(home.room.back) * SIZE[this.kind] * (0.94 + this.random() * 0.12);
     // who has its place in the chamber goes straight up to it, the others by the mouth
     this.way = duty === "scout" || (duty === "carrier" && job?.leaf.work !== "scout") || duty === "lookout" ? "deep" : "under";
     if (this.way === "deep") { this.d = this.road.length; this.yaw = OUTWARD; }
@@ -206,6 +207,7 @@ export class Ant extends Walker {
   #tends(): Errand {
     const { home: { bed: { mound } }, road, random: next } = this;
     if (!mound || this.load === "waste") return { d: 0, v: 0.4, near: 30, pace: 130, rest: 0, bow: 0, done: () => { this.load = null; this.gone = !mound; } };
+    if (road.domes && this.d > road.inside && next() < 0.3) { const d = road.onFloor((next() - 0.5) * this.home.room.half * 1.1); return { d, v: road.lane(d, 0.6 + next() * 0.3), near: 12, pace: 62, rest: 1.5 + next() * 3, bow: 0.4 }; }
     const far = this.d < road.inside, tidies = !far && next() < 0.07 && this.#colony.ants.every((o) => o.load !== "waste"), a = next() * 6.28, r = tidies ? 1.05 : Math.sqrt(next()) * 0.86;
     return { ...this.#on(onMound(mound, Math.cos(a) * r, Math.sin(a) * r * 0.9).p), near: 12, pace: far ? 130 : 62, rest: tidies ? 1.2 : 2 + next() * 5, bow: 0.95, done: () => { if (tidies) this.load = "waste"; } };
   }
@@ -272,14 +274,16 @@ export class Ant extends Walker {
 
 /** Of everybody in a nest, before SIZE: by its largest chamber. */
 export const sizeIn = ({ rooms }: { rooms: { half: number }[] }) => clamp(rooms[0].half * 0.006, 0.32, 0.6);
+/** Of the ants of a tree beside that: its chambers are smaller, and its ants larger, than those of the other nest. */
+export const largerIn = (plan: Pick<NestPlan, "rooms" | "spots" | "tree">) => (plan.tree ? clamp(plan.spots[0].half * 0.0105, 0.38, 0.68) / sizeIn(plan) : 1);
 
 export class Colony {
   jobs = new Map<number, Job>();
   ants: Ant[] = [];
   /** Grains laid while the person looks: the ones that glow. */
   glows: { home: Home; n: number; age: number }[] = [];
-  /** The size of everybody, before SIZE. */
-  whole = 0.4;
+  /** The size of everybody and of what they carry in, before SIZE; and how much larger the ants alone are. */
+  whole = 0.4; larger = 1;
   /** From one leaf on the ground to the next. */
   pitch = PITCH;
   #homes = new Map<string | null, Home>();

@@ -4,6 +4,7 @@ import { Parts } from "./body.ts";
 import { add, dayAt, insideOf, lampAt, onMound, RIB, RISE, Sheet, type Lamp, type Mound, type V3 } from "./cave.ts";
 import { drawParts } from "./draw.ts";
 import { chance, clamp, lerp, pictureOf, sheet, soft, TAU, type Pen, type Point } from "./math.ts";
+import { forest } from "./matter.ts";
 import { grass, surface, type NestOrder } from "./nestGround.ts";
 import type { Room } from "./nestPlaces.ts";
 import { GROUND } from "./road.ts";
@@ -161,10 +162,23 @@ export const PEAK = 1.6;
 const tidy = () => (globalThis as { gc?: () => void }).gc?.();
 
 /** Behind all of it: the ground that goes back from the glass, with its grass, and the sky. */
-function behind(c: Pen, { plan, width, height, view: { k, x: X0, y: Y0 }, soil, light }: NestOrder): void {
+function behind(c: Pen, { plan, width, height, scale, view: { k, x: X0, y: Y0 }, soil, light }: NestOrder): void {
   const left = -X0 / k, right = (width - X0) / k, up = -Y0 / k, tone = tones(light ? "light" : "dark"), high = GROUND * RISE, next = chance(77);
   const line = (by: number, back = false) => { const at: Point[] = []; for (let x = left - 6; x <= right + 6; x += 6) at.push([x, surface(plan, x) - by]); if (back) at.reverse(); for (const p of at) c.lineTo(...p); };
   c.globalCompositeOperation = "destination-over";
+  if (plan.tree) {
+    const deep = Math.min(height, Math.ceil((plan.base + 12) * k + Y0)), at = c.getTransform();
+    if (deep > 0) {
+      const [strip, pen] = sheet(width * scale, deep * scale);
+      pen.setTransform(at); pen.lineCap = pen.lineJoin = "round";
+      forest(pen, plan, width, left, right, up, light);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(strip, 0, 0); c.setTransform(at);
+      strip.width = strip.height = 0;
+    }
+    c.fillStyle = INSIDE.cut; c.fillRect(left, up, right - left, (height - Y0) / k - up);
+    c.globalCompositeOperation = "source-over";
+    return;
+  }
   c.fillStyle = "rgba(20,8,0,.16)"; c.beginPath();
   for (let i = 0; i < width * 0.7; i++) { const x = next() * width, y = surface(plan, x) - next() * (high - 1), r = 0.5 + next() * 1; c.moveTo(x + r * 1.6, y); c.ellipse(x, y, r * 1.6, r * 0.7, 0, 0, TAU); }
   c.fill();
