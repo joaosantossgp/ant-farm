@@ -9,6 +9,16 @@ const final = (text) => (land) => { const all = whole(land); return { ...all, pr
 /** The land where nothing waits, failed or runs, and with `more` in each project. */
 const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
 
+/** The land with the steps of a run, which `read` below gives to the task that is open. `answer`: of its command that failed; null: an older driver, which does not say that one did. */
+const ran = (answer) => (land) => {
+  const at = "2030-01-08T14:42:00-03:00", failed = (line, answer) => ({ answer, line }), step = (id, kind, text, tool = null, failed = null) => ({ id: `${id}`, at, kind, tool, text, failed });
+  return { ...land, stages: [{ id: "1", number: 4, name: "Author session", at, until: null, steps: [
+    step(2, "said", "Vou somar o frete ao preço das portas."), step(3, "tool", "src/frete.ts", "Read", answer === null ? null : failed(4, "")), step(5, "tool", "src/preco.ts", "Read"),
+    step(6, "tool", "npm test -- --run carrinho/frete-por-cidade-e-por-tamanho-da-porta.test.ts", "Bash", answer === null ? null : failed(7, answer)),
+    step(8, "said", "Faltava o frete de uma cidade. Já pus."), step(9, "tool", "src/cidades.ts", "Edit"),
+  ] }] };
+};
+
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
  * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
@@ -42,6 +52,9 @@ export const STATES = [
   ] },
   { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "Pode entrar"] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
+  { name: "step-that-failed", change: ran("Error: no price for <b>Recife</b>\n1 failed, 11 passed"), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Falhou"], then: [{ click: "Falhou", words: ["O comando não deu certo e respondeu:", "<b>Recife</b>", "Depois: Edit src/cidades.ts"] }] },
+  { name: "step-that-failed-by-an-older-driver", change: ran(null), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Vou somar o frete"], then: [{ click: "3 comandos", words: ["frete-por-cidade"], gone: "Falhou" }] },
+  { name: "step-that-failed-with-a-long-text", wide: true, change: ran(`${"Error: expected the price of the door with its delivery, and got the price of the door alone. ".repeat(4)}\n    at total (C:/invented/shop/src/a-folder-with-a-long-name/another-folder-with-a-long-name/frete-por-cidade.ts:118:24)\n    at test (carrinho.test.ts:40:3)\n1 failed, 11 passed\nTime: 4.2 s`), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Falhou"], then: [{ click: "Falhou", words: ["got the price of the door alone", "Time: 4.2 s", "Depois: Edit src/cidades.ts"] }] },
   { name: "list", find: "Projetos", words: ["Em ordem: Quem precisa de você", "Próxima: Trocar xícaras por gramas"] },
   { name: "limit", find: "Limite", words: ["Quem usou a semana", "Livre"] },
   { name: "who-is-who", find: "Quem é quem", words: ["Na natureza", "O jardim"] },
@@ -97,7 +110,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     return {
       stamp: `invented ${project} ${opened}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs, running: [], lock: "none", last_run: null, queue_end: null,
       next: next ? [{ ...next, kept: false, why: null }] : [], delivered: last ? [{ ...last, pr: null, how: null, minutes: null, published: { state: "unknown" } }] : [],
-      quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: null, problem: null } : null, replay: null, parts: { ...parts, tasks, done: [] },
+      quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: land.stages ? { stages: land.stages } : null, problem: null } : null, replay: null, parts: { ...parts, tasks, done: [] },
     };
   };
   const picture = ({ name }) => { // a page of a shop: its bar, a door and a button, where the `spot` of the examples is

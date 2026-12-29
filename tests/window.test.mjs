@@ -7,7 +7,7 @@ import { brokeOf } from "../ui/src/lib/failures.ts";
 import { calledOf, nestOf, partOf, placesOf, plotsOf } from "../ui/src/lib/farm.ts";
 import { keep, poll } from "../ui/src/lib/poll.ts";
 import { runningOf, stageOf, stateOfTask, tasksOf } from "../ui/src/lib/projects.ts";
-import { countOf, rowsOf } from "../ui/src/lib/steps.ts";
+import { afterOf, countOf, rowsOf } from "../ui/src/lib/steps.ts";
 import { SOILS } from "../ui/src/scene/soils.ts";
 
 const EXAMPLE = JSON.parse(readFileSync(new URL("../ui/src/lib/land.example.json", import.meta.url), "utf8")).projects;
@@ -253,6 +253,15 @@ test("a fold keeps its name while more commands come", () => {
   assert.equal(rowsOf(many, true).length, 2);
   assert.deepEqual(countOf(rowsOf(many, true)[1].folded), ["300 comandos", ""]);
   assert.deepEqual(countOf(steps("refused", "refused")), ["2 comandos", "2 negados"]); // a driver that writes only the refusal
+});
+
+test("a command that failed stays in sight between the folded ones, with the one that came after it", () => {
+  const list = steps("said", "tool", "tool", "tool", "tool", "refused", "tool"), fail = (at, line) => { list[at].failed = { answer: "", line }; };
+  fail(2, 3.5); // 3 ran at the same time
+  fail(4, 4.5);
+  assert.deepEqual(rowsOf(list, true).map(({ id, folded }) => [id, folded?.length]), [["0", undefined], ["1", 1], ["2", undefined], ["3", 1], ["4", undefined], ["5", 2]]);
+  assert.deepEqual([2, 4, 1].map((at) => afterOf(list[at], list)?.id), ["6", "6", undefined]); // neither one that failed too, nor one that was refused
+  assert.equal(afterOf(list[2], list.slice(0, 5)), undefined); // nothing came yet
 });
 
 test("a driver whose agent never speaks shows each step", () => {

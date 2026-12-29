@@ -6,13 +6,16 @@ export type Row = { id: string; step: Step } | { id: string; folded: Step[] };
 /** What the agent itself says, and not what it does. */
 export const isSentence = ({ kind }: Step) => kind === "said" || kind === "thought";
 
-/** The steps of a stage as lines. `fold`: the agent speaks in this run, so its commands stay under the sentence before them.
- * The id of folded ones is the first of them, which stays when more come. */
+/** The first command after `step` failed that is not said to have failed too. Two can run at once, so one that began before that is none. */
+export const afterOf = (step: Step, steps: Step[]) => steps.find(({ id, kind, failed }) => step.failed && kind === "tool" && !failed && Number(id) > step.failed.line);
+
+/** The steps of a stage as lines. `fold`: the agent speaks in this run, so its commands stay under the sentence before them, but one that
+ * failed, which stays in sight. The id of folded ones is the first of them, which stays when more come. */
 export function rowsOf(steps: Step[], fold: boolean): Row[] {
   const rows: Row[] = [];
   for (const step of steps) {
     const last = rows.at(-1);
-    if (!fold || !(step.kind === "tool" || step.kind === "refused")) rows.push({ id: step.id, step });
+    if (!fold || step.failed || !(step.kind === "tool" || step.kind === "refused")) rows.push({ id: step.id, step });
     else if (last && "folded" in last) last.folded.push(step);
     else rows.push({ id: step.id, folded: [step] });
   }
