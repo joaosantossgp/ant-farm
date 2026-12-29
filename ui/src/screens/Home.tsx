@@ -34,6 +34,7 @@ import { entriesOf, More } from "./More";
 import { Opening } from "./Opening";
 import { PartPanel, Queue } from "./Queue";
 import { Reports } from "./Reports";
+import { Structure } from "./Structure";
 import { Task } from "./Task";
 
 const DevBar = lazy(() => import("@/dev/DevBar")); // asked for when dev mode is entered, never before
@@ -91,7 +92,8 @@ export function Home() {
   const [inside, setInside] = useState<string | null>(null);
   const [near, setNear] = useState<string | null>(null);
   const [chose, setAsked] = useState<Asked | null>(null); // the task that waits and shows, null for the first
-  const [open, setOpen] = useState<"search" | "day" | "waiting" | null>(null); // outside the sheet
+  const [open, setOpen] = useState<"search" | "day" | "waiting" | "structure" | null>(null); // outside the sheet
+  const [structurePart, setStructurePart] = useState<string | null>(null);
   const [later, setLater] = useState<ReadonlySet<string>>(new Set()); // shortcut: until the window closes. To keep it is for when somebody misses it
   const [first, setFirst] = useState<{ project: number; issue: number } | null>(null); // what the "Mesa" opens on. null: the first of its list
   const [last, setLast] = useState<Click | null>(null);
@@ -169,6 +171,7 @@ export function Home() {
   const leaf = (issue: number) => { const can = board?.replay ? [] : board?.next.filter(({ why }) => why === null) ?? []; if (issue !== picked && can.slice(1).some((task) => task.issue === issue)) putFirst(issue); };
   const star = (place: Place) => change({ stars: { [place.id]: !place.starred } });
   const search = () => { setUsed(true); setMap(null); setOpen("search"); };
+  const openStructure = (part: string | null = null) => { setUsed(true); setMap(null); setStructurePart(part); setOpen("structure"); };
   /** A click on the page opens it in the sheet, in the place of what is there; the same click again closes it. */
   const show = (view: View) => { setUsed(true); setMap(null); setOpen(null); sheets.show(view); };
   const openTask = (issue: number) => sheets.into({ name: "task", id: issue });
@@ -178,6 +181,7 @@ export function Home() {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.altKey && event.code === "KeyD") { event.preventDefault(); return dev ? leaveDev() : setDev(true); }
       if (event.repeat || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || (event.key !== "Escape" && event.target instanceof HTMLElement && event.target.matches("input, select, textarea"))) return;
+      if (open === "structure" && event.key !== "Escape") return;
       const act = {
         l: () => show({ name: "list" }), d: () => toDay(), m: () => { setUsed(true); setOpen(null); setMap(map ? null : "held"); }, "/": search, "0": () => { if (!here) scene.current?.land.whole(); },
         Escape: () => (open ? setOpen(null) : map ? setMap(null) : layers.length ? sheets.back() : leave()),
@@ -233,7 +237,7 @@ export function Home() {
   const functions: PageFunction[] = [
     { name: "O que espera você", icon: "bell", words: "perguntas decidir responder esperam", run: () => { if (!desk) return toDay(); setFirst(null); setOpen("waiting"); } },
     { name: "Guardar uma ideia", icon: "thought", words: "ideias nova", run: () => toDay("textarea") },
-    ...(here ? [{ name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => { if (!isOpen(stack, "queue")) show({ name: "queue" }); } }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave }] : []),
+    ...(here ? [{ name: "Estrutura", icon: "rows" as const, words: "pastas arquivos arvore lista partes", run: () => openStructure(null) }, { name: "Fila", icon: "leaf" as const, words: "próximas tarefas", run: () => { if (!isOpen(stack, "queue")) show({ name: "queue" }); } }, { name: "Voltar ao terreno", icon: "arrow-left" as const, run: leave }] : []),
     ...entriesOf(here?.land ?? null).map(({ name, icon, title }) => ({ name: title, icon, words: WORDS[name], run: () => { if (!isOpen(stack, name)) show({ name }); } })),
     ...(plans.length ? [{ name: "Limite", icon: "coins" as const, words: "uso semana quanto cabe renova", run: () => { if (!isOpen(stack, "limit")) show({ name: "limit" }); } }] : []),
     { name: "Mapa", icon: "nest", run: () => setMap("held") },
@@ -285,7 +289,7 @@ export function Home() {
     if (!here) return null;
     if (view.name === "task") return <Task {...shared} steps land={here.land} issue={view.id as number} listed={tasks?.tasks.find(({ issue }) => issue === view.id)} listedAt={tasks?.at ?? null} onLater={pickedWait && (() => leaveIt({ land: here.land, wait: pickedWait }))} onDesk={pickedWait && (() => seeOnDesk(pickedWait.issue))} />;
     if (view.name === "queue") return <Queue land={here.land} board={board} now={now} onTask={openTask} onFirst={board?.replay ? null : putFirst} />;
-    if (view.name === "part") return nest && <PartPanel part={partOf(nest.inside, board, view.id as string | null)} driver={here.land.driver} now={now} onTask={openTask} />;
+    if (view.name === "part") return nest && <PartPanel part={partOf(nest.inside, board, view.id as string | null)} driver={here.land.driver} now={now} onTask={openTask} onStructure={view.id ? () => openStructure(view.id as string) : undefined} />;
     if (view.name === "tasks") return <AllTasks land={here.land} answer={tasks} failed={untold} now={now} onAgain={readAllNow} onTask={({ issue }) => openTask(issue)} />;
     if (view.name === "reports") return <Reports land={here.land} name={stack[at + 1]?.name === "research" ? stack[at + 1].id as string : null} behind={board?.parts.behind ?? null} now={now} acts={requests} unread={unasked} onAct={act} onTask={openTask} onOpen={(name) => sheets.into({ name: "research", id: name })} />;
     if (view.name === "management") return <Management land={here.land} now={now} />;
@@ -305,6 +309,7 @@ export function Home() {
           scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} part={top?.name === "part" ? top.id as string | null : undefined} chamber={chamber} margins={margins}
           onNear={onNear} onClose={setClose} onEnter={goIn} onLeave={leave} onPick={(issue) => { if (desk && here?.land.waits.some((wait) => wait.issue === issue)) return toDesk(here.land.index, issue); leaf(issue); if (chamber && issue !== picked) openTask(issue); else show({ name: "task", id: issue }); }}
           onPart={(id) => show({ name: "part", id })}
+          onStructure={(id) => openStructure(id)}
           onStar={(id) => { const place = places.find((one) => one.id === id); if (place) star(place); }} onFail={setBroken}
         />
 
@@ -366,6 +371,7 @@ export function Home() {
           </aside>
         ) : null}
         {open === "waiting" ? <Desk lands={projects} now={now} onClose={() => setOpen(null)} first={first} onPlace={(one) => { const place = one && places.find(({ land }) => land.index === one.land.index); change({ desk: false }); setOpen(null); if (place) enter(place.id, one.wait.issue); }} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
+        {open === "structure" && here ? <Structure key={here.id} land={here.land} board={board} initialPart={structurePart} onGoNest={(partId) => { setOpen(null); show({ name: "part", id: partId }); }} onClose={() => setOpen(null)} /> : null}
         {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}
       </main>
     </div>

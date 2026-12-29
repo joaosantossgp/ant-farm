@@ -45,6 +45,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | Question | Newer: a mark over the pile of the task, a light in its chamber, and a soldier that calls. However many wait: one mark and one soldier on each side | The question beside the ant at the entrance, one at a time in a line (2026-12-27, #3) | 2026-12-28 | design, "A nest" |
 | End of a tunnel | Not known | All the ways that were shown; which ones is not known | 2026-12-27 | #3 |
 | No certain place | A task whose part nobody knows is in "Sem lugar certo", a chamber with a broken line, as large as the largest part | The smallest size: it hid five tasks that waited | 2026-12-28 | decisions, "a nest is the parts" |
+| Structure of a project | Both the nest (parts branching inside it) and a formal branching list ("Estrutura") beside it | A map (treemap): the owner did not understand what it was, and it needed a new library | 2026-12-28 | #44, #213 |
 
 ## The ants
 

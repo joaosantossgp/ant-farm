@@ -13,6 +13,7 @@ The one screen: the land with every project, and the nest of the one the person 
 - `Reports.tsx`: the researches of a project, and the one that is open over them: `research` in the sheet is drawn here, so its list stays as it was. Each next step has "Virar tarefa" there, and says which task it became.
 - `KeptFailures.tsx`: in the settings, whether the app keeps its own failures, and the way to delete them.
 - `Management.tsx`: "Gestão", how the work of a project goes. Its words are in `ui/src/lib/management.ts`.
+- `Structure.tsx`: "Estrutura", the formal branching list of a project's parts, folders and files, with deep search, sensitive-file explanations and a text reader beside it. Opens from the search and from the name of a chamber in the nest, over the nest without leaving it.
 - `Queue.tsx`: the queue of a project, and what is in one of its parts. `Task.tsx`: one task, whole. `Deeds.tsx`: what a click does to it, and what became of the last one. **What is written and what came
   back are kept by project and task, not by sheet:** a sheet closes, and two projects have a task 5. `Steps.tsx`: its run, stage by stage. `Useful.tsx`: of a delivered one, whether it was useful, and what
   was missing.

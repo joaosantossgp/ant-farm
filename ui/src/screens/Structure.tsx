@@ -1,0 +1,1122 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+
+import { Icon } from "@/components/Icon";
+import { Key, OutlineButton } from "@/components/OutlineButton";
+import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
+import { oneClick } from "@/lib/acts";
+import { callBridge, type Board, type Land, type SensitiveRule, type TreeFile, type TreeFileText, type TreeFolder, type TreeLevel, type Work } from "@/lib/bridge";
+import { aiOf, best, titleOf, WORKS } from "@/lib/projects";
+
+/** Issue #264 may add `unread` to `TreeLevel`: read it as optional without touching bridge.ts. */
+export type Level = TreeLevel & { unread?: string[] };
+
+export type TaskInfo = { issue: number; title: string; original: string | null; work: Work | null; ai: string | null };
+
+export type FolderRow = {
+  kind: "folder";
+  key: string;
+  parentKey: string;
+  depth: number;
+  index: number;
+  siblingCount: number;
+  folder: TreeFolder;
+  open: boolean;
+  loading: boolean;
+  failed: string | null;
+  largest: number;
+};
+
+export type FileRow = {
+  kind: "file";
+  key: string;
+  parentKey: string;
+  depth: number;
+  index: number;
+  siblingCount: number;
+  file: TreeFile;
+  part: string | null;
+  largest: number;
+};
+
+export type NoteRow = {
+  kind: "note";
+  key: string;
+  parentKey: string;
+  depth: number;
+  tone: "soft" | "bad";
+  text: string;
+  detail?: string | null;
+};
+
+export type FlatRow = FolderRow | FileRow | NoteRow;
+
+export type SearchHit = {
+  kind: "folder" | "file";
+  key: string;
+  name: string;
+  path: string;
+  part: string | null;
+  about: string | null;
+  running: number[];
+  changed_week: number | boolean | null;
+  way: string[];
+  ancestors: { key: string; part: string | null; path: string }[];
+  folder?: TreeFolder;
+  file?: TreeFile;
+};
+
+export const ROOT_KEY = "::";
+export const ROW_REM = 4.1;
+const OVERSCAN = 6;
+const MOST_LINES = 1500;
+const CRAWL_BATCH = 6;
+const POLL_READING_MS = 600;
+const POLL_IDLE_MS = 5000;
+
+const DOES: Record<Work, string> = { scout: "pesquisa", carrier: "constrói", gardener: "testa", soldier: "revisa" };
+
+/** Unique key for a folder level: a config part spanning multiple folders has `path === ""`, so `part` must be part of the key. */
+export const levelKey = (part: string | null, path: string) => `${part ?? ""}::${path}`;
+export const fileKey = (part: string | null, path: string) => `file::${part ?? ""}::${path}`;
+
+export function countFiles(count: number): string {
+  return count === 1 ? "1 arquivo" : `${count.toLocaleString("pt-BR")} arquivos`;
+}
+
+export function sizeOf(bytes: number | null): string {
+  if (bytes === null) return "tamanho não lido";
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toLocaleString("pt-BR", { maximumFractionDigits: kb < 10 ? 1 : 0 })} KB`;
+  const mb = kb / 1024;
+  return `${mb.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
+}
+
+export function folderWeekOf(changed: number | null): string {
+  if (changed === null) return "semana não lida";
+  if (changed === 0) return "sem mudanças";
+  return changed === 1 ? "1 na semana" : `${changed.toLocaleString("pt-BR")} na semana`;
+}
+
+export function fileWeekOf(changed: boolean | null): string {
+  if (changed === null) return "não lido";
+  return changed ? "nesta semana" : "sem mudança";
+}
+
+export function sensitiveReasons(rules: SensitiveRule[]): string[] {
+  return rules.map((entry) =>
+    entry.rule === "frequent"
+      ? `Mudou em ${entry.count} das últimas ${entry.of} entregas.`
+      : `${entry.count} tarefas abertas mexem neste arquivo.`,
+  );
+}
+
+export function purposeIdeaText(folder: Pick<TreeFolder, "name" | "path">): string {
+  return folder.path
+    ? `Escrever para que serve "${folder.name}" em ${folder.path}/AGENTS.md`
+    : `Escrever para que serve a parte "${folder.name}" (AGENTS.md)`;
+}
+
+export function treeWhyOf(why: string | null): string {
+  if (!why) return "";
+  if (/shallow|newest part|short/i.test(why)) return "Este computador tem só a parte mais nova do histórico: mudanças da semana não foram lidas";
+  if (why === "invalid") return "Este caminho não pode ser lido aqui";
+  if (why === "not_found") return "Esta pasta não está na versão principal que este computador baixou";
+  if (/unknown revision|origin\//i.test(why)) return "Este computador ainda não baixou a versão principal do projeto";
+  return why;
+}
+
+export function fileWhyOf(why: NonNullable<TreeFileText["why"]>, limit: number): string {
+  return {
+    invalid: "Este caminho não pode ser lido aqui.",
+    not_found: "Este arquivo não está na versão principal que este computador baixou.",
+    not_file: "Isto não é um arquivo comum para ler aqui.",
+    too_large: `Grande demais para ler aqui: passa de ${sizeOf(limit)}.`,
+    binary: "Este arquivo não é texto para ler aqui.",
+    no_branch: "Este computador ainda não baixou a versão principal do projeto.",
+    failed: "Não deu para ler o arquivo.",
+  }[why];
+}
+
+export function taskMapOf(land: Land, board: Board | null): Map<number, TaskInfo> {
+  const map = new Map<number, TaskInfo>();
+  const put = (issue: number, title: string | null, original: string | null = null, work: Work | null = null, ai: string | null = null) => {
+    if (!issue) return;
+    const prev = map.get(issue);
+    map.set(issue, {
+      issue,
+      title: title ?? prev?.title ?? titleOf({ issue, title }),
+      original: original ?? prev?.original ?? null,
+      work: work ?? prev?.work ?? null,
+      ai: ai ?? prev?.ai ?? null,
+    });
+  };
+  for (const r of land.running) put(r.issue, titleOf(r), r.original, r.work, r.ai);
+  for (const r of board?.running ?? []) put(r.issue, titleOf(r), r.original, null, r.view?.ai ?? null);
+  for (const w of land.waits) put(w.issue, titleOf(w), w.original);
+  for (const f of land.failed) put(f.issue, titleOf(f), f.original);
+  for (const n of board?.next ?? []) put(n.issue, titleOf(n), n.original);
+  if (land.next) put(land.next.issue, titleOf(land.next), land.next.original);
+  for (const d of board?.delivered ?? []) put(d.issue, titleOf(d), d.original);
+  return map;
+}
+
+const weightOfFolder = (f: TreeFolder) => (f.size !== null && f.size > 0 ? f.size : Math.max(1, f.files));
+const weightOfFile = (f: TreeFile) => (f.size !== null && f.size > 0 ? f.size : 1);
+
+/** Flatten loaded levels + expanded set into visible tree rows, ready for constant-height virtualization. */
+export function flattenTree(
+  levels: ReadonlyMap<string, Level>,
+  expanded: ReadonlySet<string>,
+  loading: ReadonlySet<string>,
+  errors: ReadonlyMap<string, string>,
+): FlatRow[] {
+  const root = levels.get(ROOT_KEY);
+  if (!root || root.folders === null || root.files === null) return [];
+  const out: FlatRow[] = [];
+  const visit = (level: Level, parentKey: string, depth: number) => {
+    const folders = level.folders ?? [], files = level.files ?? [];
+    const total = folders.length + files.length;
+    const largest = Math.max(1, ...folders.map(weightOfFolder), ...files.map(weightOfFile));
+    folders.forEach((folder, idx) => {
+      const key = levelKey(folder.part, folder.path);
+      const open = expanded.has(key);
+      const child = levels.get(key);
+      const isLoading = open && (loading.has(key) || (child?.reading === true && child.folders === null));
+      const failed = open ? (errors.get(key) ?? (child && child.folders === null && !child.reading ? child.why : null)) : null;
+      out.push({ kind: "folder", key, parentKey, depth, index: idx + 1, siblingCount: total, folder, open, loading: isLoading, failed, largest });
+      if (open) {
+        if (failed) {
+          out.push({ kind: "note", key: `${key}::err`, parentKey: key, depth: depth + 1, tone: "bad", text: "Não deu para abrir esta pasta", detail: treeWhyOf(failed) });
+        } else if (!child || child.folders === null || child.files === null) {
+          out.push({ kind: "note", key: `${key}::load`, parentKey: key, depth: depth + 1, tone: "soft", text: "Lendo…" });
+        } else if (child.folders.length === 0 && child.files.length === 0) {
+          out.push({ kind: "note", key: `${key}::empty`, parentKey: key, depth: depth + 1, tone: "soft", text: "Pasta vazia" });
+        } else {
+          visit(child, key, depth + 1);
+        }
+      }
+    });
+    files.forEach((file, idx) => {
+      out.push({
+        kind: "file",
+        key: fileKey(level.part, file.path),
+        parentKey,
+        depth,
+        index: folders.length + idx + 1,
+        siblingCount: total,
+        file,
+        part: level.part,
+        largest,
+      });
+    });
+  };
+  visit(root, ROOT_KEY, 0);
+  return out;
+}
+
+/** Constant-height virtual window slice so 5,000+ rows scroll without stutter. */
+export function windowOf(total: number, scrollTop: number, viewHeight: number, rowPx: number, overscan = OVERSCAN) {
+  const safeRow = Math.max(1, rowPx);
+  const start = Math.max(0, Math.floor(scrollTop / safeRow) - overscan);
+  const visible = Math.ceil(Math.max(safeRow, viewHeight) / safeRow);
+  const end = Math.min(total, start + visible + overscan * 2);
+  return { start, end, topPad: start * safeRow, totalHeight: total * safeRow };
+}
+
+export type TreeMove =
+  | { action: "focus"; key: string; index: number }
+  | { action: "expand"; key: string }
+  | { action: "collapse"; key: string }
+  | { action: "toggle"; key: string }
+  | { action: "openFile"; file: TreeFile; part: string | null }
+  | null;
+
+/** WAI-ARIA TreeView keyboard movement over flattened rows (skipping non-interactive status notes). */
+export function moveTree(rows: readonly FlatRow[], focusedKey: string | null, key: string): TreeMove {
+  const interactive = rows.map((row, index) => ({ row, index })).filter(({ row }) => row.kind !== "note");
+  if (!interactive.length) return null;
+  const pos = Math.max(0, interactive.findIndex(({ row }) => row.key === focusedKey));
+  const current = interactive[pos];
+  if (key === "ArrowDown") {
+    const next = interactive[Math.min(interactive.length - 1, pos + 1)];
+    return { action: "focus", key: next.row.key, index: next.index };
+  }
+  if (key === "ArrowUp") {
+    const prev = interactive[Math.max(0, pos - 1)];
+    return { action: "focus", key: prev.row.key, index: prev.index };
+  }
+  if (key === "Home") return { action: "focus", key: interactive[0].row.key, index: interactive[0].index };
+  if (key === "End") {
+    const last = interactive[interactive.length - 1];
+    return { action: "focus", key: last.row.key, index: last.index };
+  }
+  if (key === "ArrowRight" && current.row.kind === "folder") {
+    if (!current.row.open) return { action: "expand", key: current.row.key };
+    const child = interactive[pos + 1];
+    if (child && child.row.depth > current.row.depth) return { action: "focus", key: child.row.key, index: child.index };
+    return null;
+  }
+  if (key === "ArrowLeft") {
+    if (current.row.kind === "folder" && current.row.open) return { action: "collapse", key: current.row.key };
+    const parent = interactive.find(({ row }) => row.key === current.row.parentKey);
+    return parent ? { action: "focus", key: parent.row.key, index: parent.index } : null;
+  }
+  if (key === "Enter" || key === " ") {
+    if (current.row.kind === "folder") return { action: "toggle", key: current.row.key };
+    if (current.row.kind === "file") return { action: "openFile", file: current.row.file, part: current.row.part };
+  }
+  return null;
+}
+
+/** Collect every loaded folder and file with its ancestor chain, for searching at any depth. */
+export function collectHits(levels: ReadonlyMap<string, Level>): SearchHit[] {
+  const root = levels.get(ROOT_KEY);
+  if (!root || root.folders === null || root.files === null) return [];
+  const out: SearchHit[] = [], seen = new Set<string>();
+  const walk = (level: Level, way: string[], ancestors: SearchHit["ancestors"]) => {
+    for (const folder of level.folders ?? []) {
+      const key = levelKey(folder.part, folder.path);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        kind: "folder", key, name: folder.name, path: folder.path, part: folder.part, about: folder.about,
+        running: folder.running, changed_week: folder.changed_week, way, ancestors, folder,
+      });
+      const child = levels.get(key);
+      if (child && child.folders !== null && child.files !== null) {
+        walk(child, [...way, folder.name], [...ancestors, { key, part: folder.part, path: folder.path }]);
+      }
+    }
+    for (const file of level.files ?? []) {
+      const key = fileKey(level.part, file.path);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        kind: "file", key, name: file.name, path: file.path, part: level.part, about: null,
+        running: file.running, changed_week: file.changed_week, way, ancestors, file,
+      });
+    }
+  };
+  walk(root, [], []);
+  return out;
+}
+
+/** Rank matches: exact name, prefix of name, inside name, then words in path or description. */
+export function searchHits(hits: SearchHit[], query: string, limit = 60): SearchHit[] {
+  const words = query.trim();
+  if (words.length < 2) return [];
+  const lower = words.toLowerCase();
+  const far = (h: SearchHit) => {
+    const name = h.name.toLowerCase(), at = name.indexOf(lower);
+    return at < 0 ? 3 : at ? 2 : +(name.length > lower.length);
+  };
+  return best(
+    hits,
+    (h) => `${h.name.replace(/[-_/.]|(?<=[a-z])(?=[A-Z])/g, " ")} ${h.name} ${h.path} ${h.about ?? ""}`,
+    words,
+    limit,
+  ).sort((a, b) => far(a) - far(b));
+}
+
+/** Ancestor steps from root down to the currently active folder (or parent of the active file). */
+export function wayFor(levels: ReadonlyMap<string, Level>, rows: readonly FlatRow[], activeKey: string | null): { key: string; name: string; part: string | null; path: string; about: string | null; about_file: string | null; files: number | null; running: number[]; planned: number[]; changed_week: number | null }[] {
+  const root = levels.get(ROOT_KEY);
+  if (!root) return [];
+  const rootFiles = root.folders && root.files ? root.folders.reduce((s, f) => s + f.files, 0) + root.files.length : null;
+  const rootChanged = root.folders && root.files && root.folders.every((f) => f.changed_week !== null) && root.files.every((f) => f.changed_week !== null)
+    ? root.folders.reduce((s, f) => s + (f.changed_week ?? 0), 0) + root.files.filter((f) => f.changed_week).length
+    : null;
+  const base = [{
+    key: ROOT_KEY, name: root.name, part: null as string | null, path: "", about: root.about, about_file: root.about_file,
+    files: rootFiles, running: root.running ?? [], planned: root.planned ?? [], changed_week: rootChanged,
+  }];
+  if (!activeKey || activeKey === ROOT_KEY) return base;
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  let cur = byKey.get(activeKey);
+  if (cur?.kind === "file" || cur?.kind === "note") cur = byKey.get(cur.parentKey);
+  const chain: typeof base = [];
+  while (cur && cur.kind === "folder") {
+    const f = cur.folder;
+    chain.unshift({
+      key: cur.key, name: f.name, part: f.part, path: f.path, about: f.about, about_file: f.about_file,
+      files: f.files, running: f.running, planned: f.planned, changed_week: f.changed_week,
+    });
+    cur = byKey.get(cur.parentKey);
+  }
+  return [...base, ...chain];
+}
+
+export type Block = { look: "title" | "words" | "code"; text: string };
+/** The words of a person apart from the words for the machine: comments and documents read as a page, the rest is quiet. */
+export function blocks(text: string, name: string): Block[] {
+  const out: Block[] = [];
+  const put = (look: Block["look"], line: string, glue = "\n") => {
+    const last = out.at(-1);
+    if (last?.look === look && look !== "title") last.text += (last.text && line ? glue : "") + line;
+    else out.push({ look, text: line });
+  };
+  let code = false;
+  if (/\.md$/i.test(name)) {
+    for (const line of text.split("\n")) {
+      if (line.startsWith("```")) { code = !code; continue; }
+      const words = line.replace(/\*\*|`/g, "").trim();
+      if (code || line.startsWith("|")) put("code", line);
+      else if (/^#+ /.test(words)) put("title", words.replace(/^#+ /, ""));
+      else if (!words) out.push({ look: "words", text: "" });
+      else if (/^([-*]|\d+\.) /.test(words)) out.push({ look: "words", text: words.replace(/^[-*] /, "· ") });
+      else put("words", words, " ");
+    }
+    return out.filter((one) => one.text);
+  }
+  const hash = /\.(py|ya?ml|toml|txt|sh)$|^[^.]+$|^\./.test(name);
+  for (const line of text.split("\n")) {
+    const opens = /^\s*(\/\*|<!--|""")/.test(line), alone = hash ? /^\s*#/.test(line) : /^\s*\/\//.test(line), ends = /(\*\/|-->|""")\s*$/.test(line);
+    if (code || opens || alone) put("words", line.replace(/^\s*(\/\*+|\*\/|\*(?!\/)|\/\/|<!--|"""|#+!?)?\s*/, "").replace(/\s*(\*\/|-->|""")\s*$/, ""), " ");
+    else put("code", line);
+    if (!code && opens) code = !(ends && line.trim().length > 3);
+    else if (code && ends) code = false;
+  }
+  return out.filter((one) => one.text.trim());
+}
+
+/** Who is working here, and what on. */
+function TaskLine({ issue, tasks, className = "" }: { issue: number; tasks: Map<number, TaskInfo>; className?: string }) {
+  const info = tasks.get(issue), work = info?.work, icon = work ? WORKS[work].icon : "ant";
+  const who = [info?.ai ? aiOf(info.ai) : null, work ? DOES[work] : "rodando"].filter(Boolean).join(" ");
+  return (
+    <span className={`flex min-w-0 items-center gap-[0.45rem] ${className}`}>
+      <Icon name={icon} className="text-hot" />
+      <span className="truncate"><span className="text-hot">{who}:</span> {info?.title ?? `Tarefa ${issue}`}</span>
+    </span>
+  );
+}
+
+/** A folder is a hollow, a file is a grain in the tone of whether it changed this week. */
+function Mark({ kind, running, changed }: { kind: "folder" | "file"; running: boolean; changed: boolean | null }) {
+  if (kind === "folder") return <Icon name="nest" className={running ? "text-hot" : "text-soft"} />;
+  const dot = running ? "bg-hot" : changed === true ? "bg-line" : changed === false ? "bg-edge" : "border border-edge bg-transparent";
+  return <span className="grid w-[1.3em] shrink-0 place-items-center"><i className={`block size-[0.72em] rounded-full ${dot}`} /></span>;
+}
+
+/** One text file, only to read, beside the list. */
+export function Reader({ file, result, tasks, onClose }: { file: TreeFile; result: TreeFileText | null; tasks: Map<number, TaskInfo>; onClose: () => void }) {
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [file.path]);
+  const text = result?.text ?? null;
+  const allLines = text ? text.split("\n").length : 0;
+  const shown = useMemo(() => (text ? blocks(text.split("\n").slice(0, MOST_LINES).join("\n"), file.name) : []), [text, file.name]);
+  const facts = [sizeOf(result?.size ?? file.size), file.changed_week === null ? "mudança não lida" : file.changed_week ? "mudou nesta semana" : "sem mudança nesta semana"];
+  const reasons = sensitiveReasons(file.sensitive);
+  return (
+    <section aria-label={`Ler ${file.name}`} className="part flex h-full min-h-0 flex-col border-l border-frame bg-cave">
+      <header className="shrink-0 border-b border-rule px-[1.4rem] pb-[0.9rem] pt-[1rem]">
+        <div className="flex items-start gap-[0.8rem]">
+          <h2 className="min-w-0 flex-1 truncate text-title font-semibold" title={file.path}>{file.name}</h2>
+          <OutlineButton icon="x" onClick={onClose} hotkey="Esc">Fechar</OutlineButton>
+        </div>
+        <p className="mt-[0.15rem] truncate text-note text-soft" title={file.path}>{file.path}</p>
+        <p className="mt-[0.35rem] text-note text-soft">{facts.join(" · ")}</p>
+        {reasons.length ? (
+          <div className="mt-[0.45rem] flex items-start gap-[0.5rem] rounded-control border border-edge bg-sky px-[0.7rem] py-[0.45rem] text-note">
+            <Icon name="shield" className="mt-[0.1em] text-soft" />
+            <div>
+              <p className="font-semibold">Arquivo sensível</p>
+              <p className="text-soft">{reasons.join(" ")} Tarefas que mexem aqui não devem rodar juntas.</p>
+            </div>
+          </div>
+        ) : null}
+        {file.running.map((issue) => <TaskLine key={`r${issue}`} issue={issue} tasks={tasks} className="mt-[0.4rem] text-note" />)}
+        {file.planned.length ? (
+          <p className="mt-[0.35rem] flex items-center gap-[0.45rem] text-note text-soft">
+            <Icon name="leaf" />
+            <span className="truncate">Na fila: {file.planned.map((issue) => tasks.get(issue)?.title ?? `Tarefa ${issue}`).join(", ")}</span>
+          </p>
+        ) : null}
+      </header>
+      <div ref={body} tabIndex={0} role="document" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-[1.4rem] py-[1.1rem] outline-offset-[-3px]">
+        {result === null ? (
+          <p role="status" className="text-soft">Abrindo…</p>
+        ) : result.why ? (
+          <div role={result.why === "failed" ? "alert" : "status"}>
+            <p className={result.why === "failed" ? "flex items-center gap-[0.5rem] text-bad" : "text-soft"}>
+              {result.why === "failed" ? <Icon name="alert" /> : null}
+              {fileWhyOf(result.why, result.limit)}
+            </p>
+            {result.said ? <p className="mt-[0.4rem] select-text wrap-anywhere text-note text-soft">{result.said}</p> : null}
+          </div>
+        ) : text === "" ? (
+          <p className="text-soft">O arquivo está vazio.</p>
+        ) : text ? (
+          <div className="max-w-[46rem] select-text text-[1.04rem]/[1.65]">
+            {shown.map((block, i) => block.look === "title"
+              ? <h3 key={i} className="mb-[0.3rem] mt-[1.1rem] text-name font-semibold first:mt-0">{block.text}</h3>
+              : <p key={i} className={`mb-[0.6rem] whitespace-pre-wrap break-words ${block.look === "code" ? "text-[0.94rem]/[1.6] text-faint" : ""}`}>{block.text}</p>)}
+            {allLines > MOST_LINES ? <p className="mt-[1rem] text-soft">O arquivo segue por mais {(allLines - MOST_LINES).toLocaleString("pt-BR")} linhas.</p> : null}
+          </div>
+        ) : (
+          <p className="text-soft">Não há texto para ler aqui.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** One field that finds any folder or file at any depth. */
+function Find({ hits, indexing, inputRef, onStartCrawl, onGo }: { hits: SearchHit[]; indexing: boolean; inputRef: React.RefObject<HTMLInputElement | null>; onStartCrawl: () => void; onGo: (hit: SearchHit) => void }) {
+  const [typed, setTyped] = useState(""), [at, setAt] = useState(0), [open, setOpen] = useState(false), id = useId();
+  const found = useMemo(() => searchHits(hits, typed), [hits, typed]), shown = found.slice(0, 7);
+  const put = (words: string) => { setTyped(words); setAt(0); setOpen(true); if (words.trim().length >= 2) onStartCrawl(); };
+  const go = (hit: SearchHit | undefined) => { if (!hit) return; setTyped(""); setOpen(false); inputRef.current?.blur(); onGo(hit); };
+  const onKey = (e: KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && shown.length) { e.preventDefault(); setAt((at + step + shown.length) % shown.length); }
+    if (e.key === "Enter" && shown.length) { e.preventDefault(); go(shown[Math.min(at, shown.length - 1)]); }
+    if (e.key === "Escape" && (typed || open)) { e.preventDefault(); e.stopPropagation(); setTyped(""); setOpen(false); inputRef.current?.blur(); }
+  };
+  return (
+    <div className="part relative w-[min(22rem,42vw)] shrink-0" onKeyDown={onKey}>
+      <label className="flex h-control items-center gap-[0.55rem] rounded-control border border-edge bg-cave px-control-side focus-within:border-hot">
+        <Icon name="search" className="text-soft" />
+        <input
+          ref={inputRef} value={typed} onChange={(e) => put(e.target.value)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onFocus={() => { setOpen(true); onStartCrawl(); }}
+          placeholder="Procurar um nome" aria-label="Procurar um nome" autoComplete="off" spellCheck={false}
+          role="combobox" aria-expanded={open && typed.trim().length > 1} aria-controls={`${id}-all`}
+          className="min-w-0 flex-1 bg-transparent outline-none!"
+        />
+        <Key>/</Key>
+      </label>
+      {open && typed.trim().length > 1 ? (
+        <div id={`${id}-all`} role="listbox" aria-label="Achados" className="absolute right-0 top-[calc(100%+6px)] z-30 w-[min(32rem,90vw)] rounded-panel border border-edge bg-cave p-[0.4rem] shadow-panel">
+          {shown.map((hit, i) => (
+            <div
+              key={hit.key} role="option" aria-selected={i === Math.min(at, shown.length - 1)}
+              onPointerDown={(e) => { e.preventDefault(); go(hit); }}
+              onPointerMove={() => setAt(i)}
+              className={`flex cursor-pointer items-center gap-[0.7rem] rounded-[0.5rem] px-[0.7rem] py-[0.35rem] ${i === Math.min(at, shown.length - 1) ? "bg-chosen" : ""}`}
+            >
+              <Mark kind={hit.kind} running={hit.running.length > 0} changed={typeof hit.changed_week === "boolean" ? hit.changed_week : null} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{hit.name}</span>
+                {hit.way.length ? <span className="block truncate text-note text-soft">{hit.way.join(" › ")}</span> : null}
+              </span>
+            </div>
+          ))}
+          {found.length > shown.length ? <p className="px-[0.7rem] py-[0.3rem] text-note text-soft">e mais {found.length === 60 ? "de 50" : found.length - shown.length}: escreva mais uma letra</p> : null}
+          {!found.length && !indexing ? <p className="px-[0.7rem] py-[0.5rem] text-soft">Nada com esse nome</p> : null}
+          {indexing ? <p role="status" className="px-[0.7rem] py-[0.35rem] text-note text-soft">Procurando em todas as pastas…</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export type StructureViewProps = {
+  land: Land;
+  levels: ReadonlyMap<string, Level>;
+  expanded: ReadonlySet<string>;
+  loading: ReadonlySet<string>;
+  errors: ReadonlyMap<string, string>;
+  rootFailed: string | null;
+  focusedKey: string | null;
+  openedFile: TreeFile | null;
+  fileResult: TreeFileText | null;
+  sensitiveFile: TreeFile | null;
+  requested: Readonly<Record<string, "busy" | "done" | string>>;
+  indexing: boolean;
+  tasks: Map<number, TaskInfo>;
+  nestParts: ReadonlySet<string>;
+  onToggle: (key: string) => void;
+  onExpand: (key: string) => void;
+  onCollapse: (key: string) => void;
+  onFocus: (key: string) => void;
+  onOpenFile: (file: TreeFile, part: string | null) => void;
+  onCloseFile: () => void;
+  onSensitive: (file: TreeFile | null) => void;
+  onRequestPurpose: (folder: TreeFolder) => void;
+  onGoNest: (partId: string) => void;
+  onSelectHit: (hit: SearchHit) => void;
+  onStartCrawl: () => void;
+  onRetry: () => void;
+  onClose: () => void;
+};
+
+/** Pure presentation of Estrutura, also rendered directly by SSR tests. */
+export function StructureView(props: StructureViewProps) {
+  const {
+    land, levels, expanded, loading, errors, rootFailed, focusedKey, openedFile, fileResult, sensitiveFile,
+    requested, indexing, tasks, nestParts,
+    onToggle, onExpand, onCollapse, onFocus, onOpenFile, onCloseFile, onSensitive, onRequestPurpose,
+    onGoNest, onSelectHit, onStartCrawl, onRetry, onClose,
+  } = props;
+  const section = useRef<HTMLElement>(null), viewport = useRef<HTMLDivElement>(null), findInput = useRef<HTMLInputElement>(null);
+  useFocusBack(section);
+  useFocusKept(section);
+
+  const root = levels.get(ROOT_KEY);
+  const rows = useMemo(() => flattenTree(levels, expanded, loading, errors), [levels, expanded, loading, errors]);
+  const way = useMemo(() => wayFor(levels, rows, focusedKey), [levels, rows, focusedKey]);
+  const hits = useMemo(() => collectHits(levels), [levels]);
+
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewHeight, setViewHeight] = useState(600);
+  const [rowPx, setRowPx] = useState(12.8 * ROW_REM);
+
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const font = parseFloat(getComputedStyle(document.documentElement).fontSize) || 12.8;
+      setRowPx(font * ROW_REM);
+      setViewHeight(el.clientHeight || 600);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rows.length > 0]);
+
+  const scrollToIndex = useCallback((index: number) => {
+    const el = viewport.current;
+    if (!el) return;
+    const top = index * rowPx, bottom = top + rowPx;
+    if (top < el.scrollTop) el.scrollTop = top;
+    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+  }, [rowPx]);
+
+  useEffect(() => {
+    if (!focusedKey) return;
+    const idx = rows.findIndex((r) => r.key === focusedKey);
+    if (idx >= 0) scrollToIndex(idx);
+  }, [focusedKey, rows, scrollToIndex]);
+
+  const focusDomRow = useCallback((key: string) => {
+    requestAnimationFrame(() => {
+      viewport.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  const onTreeKey = (e: KeyboardEvent) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target instanceof HTMLElement && e.target.closest("button")) return;
+    const move = moveTree(rows, focusedKey, e.key);
+    if (!move) return;
+    e.preventDefault();
+    if (move.action === "focus") { onFocus(move.key); scrollToIndex(move.index); focusDomRow(move.key); }
+    else if (move.action === "expand") onExpand(move.key);
+    else if (move.action === "collapse") onCollapse(move.key);
+    else if (move.action === "toggle") onToggle(move.key);
+    else if (move.action === "openFile") onOpenFile(move.file, move.part);
+  };
+
+  const onSectionKey = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLElement && e.target.matches("input, textarea")) return;
+    if (e.key === "/") { e.preventDefault(); findInput.current?.focus(); }
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (sensitiveFile) onSensitive(null);
+      else if (openedFile) onCloseFile();
+      else onClose();
+    }
+  };
+
+  const slice = windowOf(rows.length, scrollTop, viewHeight, rowPx);
+  const visible = rows.slice(slice.start, slice.end);
+  const stillReading = (!root && !rootFailed) || (root?.reading === true && root.folders === null);
+  const failedText = rootFailed ?? (root && root.folders === null && !root.reading ? root.why : null);
+  const isEmpty = Boolean(root && root.folders !== null && root.files !== null && root.folders.length === 0 && root.files.length === 0);
+
+  const notices: { text: string; title?: string; bad?: boolean }[] = [];
+  if (root && root.folders !== null) {
+    if (root.behind) notices.push({ text: "O GitHub tem mudanças mais novas, que este computador ainda não baixou" });
+    if (root.why) notices.push({ text: treeWhyOf(root.why), title: root.why });
+    if (root.unread?.length) notices.push({ text: `Nem tudo foi lido (${root.unread.length})`, title: root.unread.join("\n"), bad: true });
+    if (!root.github) notices.push({ text: "Fila e arquivos compartilhados não foram lidos do GitHub" });
+    if (!root.driver && land.driver !== "none") notices.push({ text: "O que roda agora não foi lido do executor" });
+  }
+
+  const activeStep = way.at(-1);
+  const renderPurposeButton = (folder: Pick<TreeFolder, "name" | "path" | "part">, compact = false) => {
+    const key = levelKey(folder.part, folder.path), state = requested[key];
+    if (state === "done") return <span role="status" className="flex shrink-0 items-center gap-[0.3rem] text-note text-hot"><Icon name="check" />Pedido guardado</span>;
+    if (state === "busy") return <span role="status" className="shrink-0 text-note text-soft">Guardando…</span>;
+    return (
+      <span className="flex shrink-0 items-center gap-[0.4rem]">
+        {state ? <span role="alert" title={state} className="text-note text-bad">Não deu para pedir</span> : null}
+        <button
+          type="button"
+          aria-label={`Pedir para escrever para que serve ${folder.name}`}
+          onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onRequestPurpose(folder as TreeFolder); }}
+          className={`min-h-[24px] shrink-0 rounded-control border border-edge px-[0.55rem] text-note text-soft hover:border-hot hover:text-hot ${compact ? "py-[0.1rem]" : "py-[0.2rem]"}`}
+        >
+          Pedir descrição
+        </button>
+      </span>
+    );
+  };
+
+  return (
+    <section
+      ref={section} tabIndex={-1} aria-label={`Estrutura de ${land.name}`} onKeyDown={onSectionKey}
+      className="part absolute inset-0 z-30 flex flex-col bg-ground outline-none!"
+    >
+      <header className="flex shrink-0 flex-wrap items-center gap-[0.8rem] border-b border-rule bg-cave px-screen py-[0.55rem]">
+        <OutlineButton icon="arrow-left" hotkey="Esc" onClick={onClose}>Voltar</OutlineButton>
+        <div className="flex min-w-0 flex-1 items-baseline gap-[0.6rem]">
+          <h1 className="shrink-0 text-lead font-semibold">Estrutura</h1>
+          <span className="truncate text-soft" title={land.name}>{land.name}</span>
+        </div>
+        <Find hits={hits} indexing={indexing} inputRef={findInput} onStartCrawl={onStartCrawl} onGo={onSelectHit} />
+      </header>
+
+      {notices.length ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-[1.2rem] gap-y-[0.25rem] border-b border-rule bg-sky px-screen py-[0.4rem] text-note">
+          {notices.map((n, i) => (
+            <p key={i} role="status" title={n.title} className={`flex items-center gap-[0.4rem] ${n.bad ? "text-bad" : "text-soft"}`}>
+              <Icon name={n.bad ? "alert" : "history"} />
+              <span>{n.text}</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      <div className={`grid min-h-0 flex-1 ${openedFile ? "grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(24rem,46%)]" : "grid-cols-1"}`}>
+        <div className={`flex min-h-0 flex-col bg-cave ${openedFile ? "hidden md:flex" : "flex"}`}>
+          {/* Way down to where the person is, as in ListView */}
+          {root && root.folders !== null && way.length > 0 ? (
+            <div className="shrink-0 border-b border-rule px-[1.2rem] py-[0.55rem]">
+              {way.map((step, i) => {
+                const last = i === way.length - 1, isNestPart = step.part !== null && nestParts.has(step.part);
+                const missingAbout = step.about === null && !step.about_file && (step.path !== "" || step.part !== null);
+                return (
+                  <div key={step.key} className="flex items-center gap-[0.5rem]" style={{ paddingLeft: `${i * 1.1}rem` }}>
+                    <button
+                      type="button"
+                      disabled={i === 0 && last}
+                      aria-expanded
+                      onClick={() => { if (step.key === ROOT_KEY) onFocus(ROOT_KEY); else if (last) onCollapse(step.key); else onFocus(step.key); }}
+                      className={`flex min-h-[max(28px,2.2rem)] min-w-0 flex-1 items-center gap-[0.55rem] rounded-control px-[0.5rem] text-left enabled:hover:bg-wash ${last ? "" : "text-soft"}`}
+                    >
+                      <Icon name={i ? "caret" : "nest"} className={step.running.length ? "text-hot" : "text-soft"} />
+                      <span className={last ? "shrink-0 text-name font-semibold" : "shrink-0"}>{step.name}</span>
+                      <span className={`min-w-0 flex-1 truncate text-note ${step.about ? "text-soft" : "text-faint"}`} title={step.about ?? undefined}>
+                        {step.about ?? (step.about_file ? `Não deu para ler ${step.about_file}` : "ninguém escreveu")}
+                      </span>
+                      {last && step.files !== null ? <span className="shrink-0 text-note text-soft">{countFiles(step.files)}</span> : null}
+                    </button>
+                    {last && missingAbout ? renderPurposeButton({ name: step.name, path: step.path, part: step.part }, true) : null}
+                    {last && isNestPart ? (
+                      <button
+                        type="button"
+                        onClick={oneClick(() => onGoNest(step.part!))}
+                        className="flex min-h-[24px] shrink-0 items-center gap-[0.35rem] rounded-control border border-edge px-[0.55rem] py-[0.15rem] text-note hover:border-hot hover:text-hot"
+                      >
+                        <Icon name="nest" />Ver no ninho
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
+              {activeStep && (activeStep.running.length > 0 || activeStep.planned.length > 0) ? (
+                <div className="mt-[0.3rem] flex flex-wrap items-center gap-x-[1rem] gap-y-[0.2rem] px-[0.5rem] text-note text-soft">
+                  {activeStep.running.length ? <TaskLine issue={activeStep.running[0]} tasks={tasks} /> : null}
+                  {activeStep.running.length > 1 ? <span className="text-hot">e mais {activeStep.running.length - 1} rodando</span> : null}
+                  {activeStep.planned.length ? (
+                    <span className="flex items-center gap-[0.35rem]" title={activeStep.planned.map((n) => tasks.get(n)?.title ?? `Tarefa ${n}`).join("\n")}>
+                      <Icon name="leaf" />{activeStep.planned.length === 1 ? "1 na fila" : `${activeStep.planned.length} na fila`}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {sensitiveFile ? (
+            <div role="region" aria-label={`Por que ${sensitiveFile.name} é sensível`} className="flex shrink-0 items-start gap-[0.7rem] border-b border-rule bg-sky px-[1.4rem] py-[0.65rem] text-note">
+              <Icon name="shield" className="mt-[0.15em] text-soft" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold">Arquivo sensível: {sensitiveFile.name}</p>
+                <p className="text-soft">{sensitiveReasons(sensitiveFile.sensitive).join(" ")} Tarefas que mexem aqui não devem rodar juntas.</p>
+              </div>
+              <button type="button" aria-label="Fechar explicação" onClick={() => onSensitive(null)} className="grid min-h-[24px] min-w-[24px] place-items-center rounded-control text-soft hover:bg-wash hover:text-line"><Icon name="x" /></button>
+            </div>
+          ) : null}
+
+          {/* Main branching list or status state */}
+          {stillReading ? (
+            <div role="status" className="grid flex-1 place-content-center gap-[0.5rem] p-[2rem] text-center">
+              <p className="text-lead text-soft">Lendo a estrutura do projeto…</p>
+            </div>
+          ) : failedText ? (
+            <div role="alert" className="grid flex-1 place-content-center justify-items-center gap-[0.7rem] p-[2rem] text-center">
+              <p className="flex items-center gap-[0.5rem] text-lead font-semibold text-bad"><Icon name="alert" />Não deu para ler a estrutura do projeto</p>
+              <p className="max-w-[56ch] select-text wrap-anywhere text-note text-soft">{treeWhyOf(failedText)}</p>
+              <OutlineButton onClick={onRetry}>Tentar de novo</OutlineButton>
+            </div>
+          ) : isEmpty ? (
+            <div role="status" className="grid flex-1 place-content-center p-[2rem] text-center">
+              <p className="text-lead text-soft">Nenhum arquivo encontrado na versão principal deste projeto.</p>
+            </div>
+          ) : (
+            <div
+              ref={viewport}
+              onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+              onKeyDown={onTreeKey}
+              role="tree"
+              aria-label="Pastas e arquivos"
+              className="scroll-thin min-h-0 flex-1 overflow-y-auto px-[1rem] py-[0.4rem]"
+            >
+              <div style={{ height: slice.totalHeight, position: "relative" }}>
+                <div style={{ transform: `translateY(${slice.topPad}px)` }}>
+                  {visible.map((row) => {
+                    if (row.kind === "note") {
+                      return (
+                        <div key={row.key} role="status" style={{ height: rowPx, paddingLeft: `${1.8 + row.depth * 1.1}rem` }} className={`flex items-center gap-[0.5rem] text-note ${row.tone === "bad" ? "text-bad" : "text-soft"}`}>
+                          {row.tone === "bad" ? <Icon name="alert" /> : null}
+                          <span className="truncate" title={row.detail ?? undefined}>{row.text}{row.detail ? `: ${row.detail}` : ""}</span>
+                        </div>
+                      );
+                    }
+                    const isFocused = row.key === (focusedKey ?? rows.find((r) => r.kind !== "note")?.key);
+                    if (row.kind === "folder") {
+                      const f = row.folder, isNestPart = row.depth === 0 && f.part !== null && nestParts.has(f.part);
+                      const barPct = Math.max(3, (weightOfFolder(f) / row.largest) * 100);
+                      const missingAbout = f.about === null && !f.about_file;
+                      const counts = [
+                        countFiles(f.files),
+                        f.running.length ? `${f.running.length} rodando` : null,
+                        f.planned.length ? `${f.planned.length} na fila` : null,
+                        f.sensitive ? (f.sensitive === 1 ? "1 sensível" : `${f.sensitive} sensíveis`) : null,
+                      ].filter(Boolean).join(" · ");
+                      return (
+                        <div
+                          key={row.key}
+                          data-row-key={row.key}
+                          role="treeitem"
+                          aria-level={row.depth + 1}
+                          aria-posinset={row.index}
+                          aria-setsize={row.siblingCount}
+                          aria-expanded={row.open}
+                          aria-selected={isFocused}
+                          tabIndex={isFocused ? 0 : -1}
+                          onClick={() => { onFocus(row.key); onToggle(row.key); }}
+                          style={{ height: rowPx, paddingLeft: `${0.5 + row.depth * 1.1}rem` }}
+                          className={`flex cursor-pointer items-center gap-[0.75rem] rounded-control border-t border-hair pr-[0.7rem] hover:bg-wash ${isFocused ? "bg-chosen" : ""}`}
+                        >
+                          <Icon name={row.open ? "caret" : "chevron-right"} className="text-soft" />
+                          <Mark kind="folder" running={f.running.length > 0} changed={null} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-[0.55rem]">
+                              <span className="truncate font-semibold" title={f.path || f.name}>{f.name}</span>
+                              <span className="shrink-0 truncate text-note text-soft">{counts}</span>
+                            </div>
+                            {f.running.length ? (
+                              <TaskLine issue={f.running[0]} tasks={tasks} className="text-note" />
+                            ) : (
+                              <p className={`truncate text-note ${f.about ? "text-soft" : "text-faint"}`} title={f.about ?? f.about_file ?? undefined}>
+                                {f.about ?? (f.about_file ? `Não deu para ler ${f.about_file}` : "ninguém escreveu para que serve")}
+                              </p>
+                            )}
+                          </div>
+                          {missingAbout ? renderPurposeButton(f, true) : null}
+                          {isNestPart ? (
+                            <button
+                              type="button"
+                              aria-label={`Ver ${f.name} no ninho`}
+                              title="Ver no ninho"
+                              onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onGoNest(f.part!); }}
+                              className="grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-control text-soft hover:bg-wash hover:text-hot"
+                            >
+                              <Icon name="nest" />
+                            </button>
+                          ) : null}
+                          <div className="w-[8.5rem] shrink-0" title={`${countFiles(f.files)} · ${sizeOf(f.size)}`}>
+                            <span className="block h-[0.42rem] rounded-full bg-hair">
+                              <i className={`block h-full rounded-full ${f.running.length ? "bg-hot" : "bg-soft"}`} style={{ width: `${barPct}%` }} />
+                            </span>
+                            <span className="mt-[0.25rem] block truncate text-right text-note text-soft">{folderWeekOf(f.changed_week)}</span>
+                          </div>
+                        </div>
+                      );
+                    }
+                    const f = row.file, isOpened = openedFile?.path === f.path;
+                    const barPct = Math.max(3, (weightOfFile(f) / row.largest) * 100);
+                    return (
+                      <div
+                        key={row.key}
+                        data-row-key={row.key}
+                        role="treeitem"
+                        aria-level={row.depth + 1}
+                        aria-posinset={row.index}
+                        aria-setsize={row.siblingCount}
+                        aria-selected={isOpened || isFocused}
+                        tabIndex={isFocused ? 0 : -1}
+                        onClick={() => { onFocus(row.key); onOpenFile(f, row.part); }}
+                        style={{ height: rowPx, paddingLeft: `${1.8 + row.depth * 1.1}rem` }}
+                        className={`flex cursor-pointer items-center gap-[0.75rem] rounded-control border-t border-hair pr-[0.7rem] hover:bg-wash ${isOpened || isFocused ? "bg-chosen" : ""}`}
+                      >
+                        <Mark kind="file" running={f.running.length > 0} changed={f.changed_week} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-[0.5rem]">
+                            <span className="truncate" title={f.path}>{f.name}</span>
+                            {f.sensitive.length ? (
+                              <button
+                                type="button"
+                                aria-label={`Arquivo sensível: ${f.name}, ver por quê`}
+                                aria-expanded={sensitiveFile?.path === f.path}
+                                title="Arquivo sensível: clique para saber por quê"
+                                onClick={(e) => { e.stopPropagation(); onSensitive(sensitiveFile?.path === f.path ? null : f); }}
+                                className="grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-control text-soft hover:bg-wash hover:text-line aria-expanded:text-hot"
+                              >
+                                <Icon name="shield" />
+                              </button>
+                            ) : null}
+                            {f.planned.length ? <span className="shrink-0 text-note text-soft">{f.planned.length === 1 ? "1 na fila" : `${f.planned.length} na fila`}</span> : null}
+                          </div>
+                          {f.running.length ? (
+                            <TaskLine issue={f.running[0]} tasks={tasks} className="text-note" />
+                          ) : f.planned.length ? (
+                            <p className="truncate text-note text-soft">Na fila: {f.planned.map((n) => tasks.get(n)?.title ?? `Tarefa ${n}`).join(", ")}</p>
+                          ) : (
+                            <p className="truncate text-note text-soft">{sizeOf(f.size)}</p>
+                          )}
+                        </div>
+                        <div className="w-[8.5rem] shrink-0" title={sizeOf(f.size)}>
+                          {f.size !== null ? (
+                            <span className="block h-[0.42rem] rounded-full bg-hair">
+                              <i className={`block h-full rounded-full ${f.running.length ? "bg-hot" : "bg-soft"}`} style={{ width: `${barPct}%` }} />
+                            </span>
+                          ) : null}
+                          <span className="mt-[0.25rem] block truncate text-right text-note text-soft">{fileWeekOf(f.changed_week)}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {openedFile ? <Reader file={openedFile} result={fileResult} tasks={tasks} onClose={onCloseFile} /> : null}
+      </div>
+    </section>
+  );
+}
+
+type Props = {
+  land: Land;
+  board: Board | null;
+  /** Part id to open expanded and focused at, or null for project root. */
+  initialPart: string | null;
+  onGoNest: (partId: string) => void;
+  onClose: () => void;
+};
+
+/** "Estrutura": formal branching list of a project's parts, folders and files, with side-by-side reader. */
+export function Structure({ land, board, initialPart, onGoNest, onClose }: Props) {
+  const [levels, setLevels] = useState<Map<string, Level>>(() => new Map());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [loading, setLoading] = useState<Set<string>>(() => new Set());
+  const [errors, setErrors] = useState<Map<string, string>>(() => new Map());
+  const [rootFailed, setRootFailed] = useState<string | null>(null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [openedFile, setOpenedFile] = useState<TreeFile | null>(null);
+  const [fileResult, setFileResult] = useState<TreeFileText | null>(null);
+  const [sensitiveFile, setSensitiveFile] = useState<TreeFile | null>(null);
+  const [requested, setRequested] = useState<Record<string, "busy" | "done" | string>>({});
+  const [indexing, setIndexing] = useState(false);
+
+  const levelsRef = useRef(levels), stampRef = useRef<string | null>(null), crawledStamp = useRef<string | null>(null), alive = useRef(true), jumped = useRef(false), fileSeq = useRef(0), expandedRef = useRef(expanded);
+  levelsRef.current = levels;
+  expandedRef.current = expanded;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const fetchLevel = useCallback(async (part: string | null, path: string, stamp: string | null = null): Promise<Level | null> => {
+    const key = levelKey(part, path);
+    if (key !== ROOT_KEY) setLoading((s) => new Set(s).add(key));
+    try {
+      const res = await callBridge("tree", { project: land.index, path, part, stamp });
+      if (!alive.current) return null;
+      if ("folders" in res) {
+        const level = res as Level;
+        const prevStamp = key === ROOT_KEY ? stampRef.current : null;
+        setLevels((prev) => new Map(prev).set(key, level));
+        setErrors((prev) => { if (!prev.has(key)) return prev; const next = new Map(prev); next.delete(key); return next; });
+        if (key === ROOT_KEY) {
+          stampRef.current = level.stamp;
+          setRootFailed(null);
+          if (prevStamp && prevStamp !== level.stamp) {
+            for (const openKey of expandedRef.current) {
+              const sep = openKey.indexOf("::");
+              if (sep >= 0) void fetchLevel(openKey.slice(0, sep) || null, openKey.slice(sep + 2), null);
+            }
+          }
+        }
+        return level;
+      }
+      return levelsRef.current.get(key) ?? null;
+    } catch (err: unknown) {
+      if (!alive.current) return null;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (key === ROOT_KEY) setRootFailed(msg);
+      else setErrors((prev) => new Map(prev).set(key, msg));
+      return null;
+    } finally {
+      if (alive.current && key !== ROOT_KEY) setLoading((s) => { if (!s.has(key)) return s; const next = new Set(s); next.delete(key); return next; });
+    }
+  }, [land.index]);
+
+  const root = levels.get(ROOT_KEY);
+  const rootReading = (!root && !rootFailed) || (root?.reading === true && root.folders === null);
+
+  // Poll root quickly while reading for the first time, then quietly while open.
+  useEffect(() => {
+    void fetchLevel(null, "", stampRef.current);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void fetchLevel(null, "", stampRef.current);
+    }, rootReading ? POLL_READING_MS : POLL_IDLE_MS);
+    return () => window.clearInterval(timer);
+  }, [fetchLevel, rootReading]);
+
+  // When opened from a chamber's name in the nest, expand and focus that part once root arrives.
+  useEffect(() => {
+    if (jumped.current || !initialPart || !root?.folders) return;
+    const target = root.folders.find((f) => f.part === initialPart);
+    jumped.current = true;
+    if (!target) return;
+    const key = levelKey(target.part, target.path);
+    setExpanded((prev) => new Set(prev).add(key));
+    setFocusedKey(key);
+    if (!levelsRef.current.has(key)) void fetchLevel(target.part, target.path);
+  }, [initialPart, root, fetchLevel]);
+
+  const findCoords = useCallback((key: string): { part: string | null; path: string } | null => {
+    const sep = key.indexOf("::");
+    if (sep < 0) return null;
+    const part = key.slice(0, sep) || null, path = key.slice(sep + 2);
+    return { part, path };
+  }, []);
+
+  const expandKey = useCallback((key: string) => {
+    setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
+    const coords = findCoords(key);
+    if (coords && !levelsRef.current.has(key)) void fetchLevel(coords.part, coords.path);
+  }, [fetchLevel, findCoords]);
+
+  const collapseKey = useCallback((key: string) => {
+    setExpanded((prev) => { if (!prev.has(key)) return prev; const next = new Set(prev); next.delete(key); return next; });
+  }, []);
+
+  const toggleKey = useCallback((key: string) => {
+    if (expanded.has(key)) collapseKey(key);
+    else expandKey(key);
+  }, [expanded, collapseKey, expandKey]);
+
+  const openFile = useCallback((file: TreeFile) => {
+    const seq = ++fileSeq.current;
+    setOpenedFile(file);
+    setFileResult(null);
+    void callBridge("tree_file", { project: land.index, path: file.path }).then(
+      (res) => { if (alive.current && fileSeq.current === seq) setFileResult(res); },
+      (err: unknown) => { if (alive.current && fileSeq.current === seq) setFileResult({ path: file.path, size: file.size, limit: 256 * 1024, text: null, why: "failed", said: err instanceof Error ? err.message : String(err) }); },
+    );
+  }, [land.index]);
+
+  const closeFile = useCallback(() => { fileSeq.current++; setOpenedFile(null); setFileResult(null); }, []);
+
+  const requestPurpose = useCallback((folder: TreeFolder) => {
+    const key = levelKey(folder.part, folder.path);
+    if (requested[key] === "busy" || requested[key] === "done") return;
+    setRequested((prev) => ({ ...prev, [key]: "busy" }));
+    void callBridge("tell_idea", { project: land.index, text: purposeIdeaText(folder) }).then(
+      () => { if (alive.current) setRequested((prev) => ({ ...prev, [key]: "done" })); },
+      (err: unknown) => { if (alive.current) setRequested((prev) => ({ ...prev, [key]: err instanceof Error ? err.message : String(err) })); },
+    );
+  }, [land.index, requested]);
+
+  // On-demand crawl of uncached folders when the user searches, so Find reaches every depth.
+  const startCrawl = useCallback(() => {
+    const currentRoot = levelsRef.current.get(ROOT_KEY);
+    if (!currentRoot?.folders || indexing || crawledStamp.current === currentRoot.stamp) return;
+    crawledStamp.current = currentRoot.stamp;
+    setIndexing(true);
+    void (async () => {
+      const queue: { part: string | null; path: string }[] = [];
+      const seen = new Set<string>([ROOT_KEY]);
+      const enqueue = (lvl: Level) => {
+        for (const f of lvl.folders ?? []) {
+          const k = levelKey(f.part, f.path);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const cached = levelsRef.current.get(k);
+          if (cached && cached.folders !== null) enqueue(cached);
+          else queue.push({ part: f.part, path: f.path });
+        }
+      };
+      enqueue(currentRoot);
+      while (queue.length && alive.current) {
+        const batch = queue.splice(0, CRAWL_BATCH);
+        const fetched = await Promise.all(batch.map(({ part, path }) => fetchLevel(part, path)));
+        for (const lvl of fetched) if (lvl?.folders) enqueue(lvl);
+      }
+      if (alive.current) setIndexing(false);
+    })();
+  }, [fetchLevel, indexing]);
+
+  const selectHit = useCallback((hit: SearchHit) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      for (const anc of hit.ancestors) next.add(anc.key);
+      if (hit.kind === "folder") next.add(hit.key);
+      return next;
+    });
+    for (const anc of hit.ancestors) if (!levelsRef.current.has(anc.key)) void fetchLevel(anc.part, anc.path);
+    if (hit.kind === "folder" && !levelsRef.current.has(hit.key)) void fetchLevel(hit.part, hit.path);
+    setFocusedKey(hit.key);
+    if (hit.kind === "file" && hit.file) openFile(hit.file);
+  }, [fetchLevel, openFile]);
+
+  const retry = useCallback(() => {
+    stampRef.current = null;
+    setRootFailed(null);
+    void fetchLevel(null, "", null);
+  }, [fetchLevel]);
+
+  const tasks = useMemo(() => taskMapOf(land, board), [land, board]);
+  const nestParts = useMemo(() => new Set((board?.parts.list ?? []).map((p) => p.id)), [board]);
+
+  return (
+    <StructureView
+      land={land}
+      levels={levels}
+      expanded={expanded}
+      loading={loading}
+      errors={errors}
+      rootFailed={rootFailed}
+      focusedKey={focusedKey}
+      openedFile={openedFile}
+      fileResult={fileResult}
+      sensitiveFile={sensitiveFile}
+      requested={requested}
+      indexing={indexing}
+      tasks={tasks}
+      nestParts={nestParts}
+      onToggle={toggleKey}
+      onExpand={expandKey}
+      onCollapse={collapseKey}
+      onFocus={setFocusedKey}
+      onOpenFile={openFile}
+      onCloseFile={closeFile}
+      onSensitive={setSensitiveFile}
+      onRequestPurpose={requestPurpose}
+      onGoNest={onGoNest}
+      onSelectHit={selectHit}
+      onStartCrawl={startCrawl}
+      onRetry={retry}
+      onClose={onClose}
+    />
+  );
+}

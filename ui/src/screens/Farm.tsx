@@ -32,6 +32,7 @@ type Props = {
   onLeave: () => void;
   onPick: (issue: number) => void;
   onPart: (id: string | null) => void;
+  onStructure?: (id: string) => void;
   onStar: (id: string) => void;
   onFail: (message: string) => void;
 };
@@ -92,7 +93,7 @@ export function Farm(props: Props) {
       {[...tags.parts].flatMap(([id, { name, tasks }]) => {
         const part = parts.find((one) => one.id === id), here = leaves.filter((leaf) => leaf.part === id && (leaf.state === "runs" || leaf.state === "waits" || leaf.state === "failed")).sort(byNeed);
         return [
-          createPortal(<PartName name={part?.name ?? nowhere} delivered={(part ?? lost)?.delivered ?? null} tasks={here.length} lost={!part} open={props.part === id} onOpen={() => props.onPart(id)} />, name, `name ${id}`),
+          createPortal(<PartName name={part?.name ?? nowhere} delivered={(part ?? lost)?.delivered ?? null} tasks={here.length} lost={!part} open={props.part === id} onOpen={() => (part && props.onStructure ? props.onStructure(id!) : props.onPart(id))} />, name, `name ${id}`),
           createPortal(<>{here.map((leaf) => <Tag key={leaf.id} leaf={leaf} {...open(leaf.id)} />)}{here.length > 1 ? <More leaves={here.slice(1)} onOpen={() => props.onPart(id)} /> : null}</>, tasks, `tasks ${id}`),
         ];
       })}
