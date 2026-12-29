@@ -29,7 +29,7 @@ const ran = (answer) => (land) => {
 };
 
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, what to `write` where the focus is, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -103,6 +103,11 @@ export const STATES = [
     { press: "End", on: "README.md", words: [] }, { press: "ArrowUp", on: "Avisos", words: ["não é uma pasta só"] }, { press: "Home", on: "Telas", words: [] }, { press: "ArrowLeft", on: "Telas", words: [], gone: "tela-1.tsx" },
     { change: (land) => ({ ...land, grew: true, unread: [{ kind: "saved", issue: 42 }] }), words: [] }, // one more file, while its folder is closed: only `tree` reads it
     { press: "ArrowRight", on: "Telas", words: ["tela-1.tsx"] }, { press: "End", on: "README.md", words: ["porta-nova.tsx"] }, { press: "Home", on: "Telas", words: [] }, { press: "ArrowDown", on: "tela-1.tsx", words: [] }, { press: "Enter", on: "tela-1.tsx", words: ["A porta vista de perto"] },
+  ] },
+  { name: "structure-searched-too-soon", change: (land) => ({ ...land, slow: true }), find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [ // and then the folders beside an open file
+    { press: "/", on: "Procurar em tudo", words: [] }, { write: "Estrutura", words: ["Estrutura"] }, { press: "Enter", on: "Voltar", words: ["Lendo a estrutura do projeto"] }, { press: "/", on: "Procurar um nome", words: [] }, { write: "tela-299", words: ["Procurando em todas as pastas"] },
+    { change: (land) => ({ ...land, unread: [{ kind: "saved", issue: 42 }] }), words: ["tela-299.tsx"], gone: "Procurando em todas as pastas" }, { press: "Enter", on: "Voltar", words: ["A porta vista de perto"] },
+    { press: "Home", on: "Telas", words: [] }, { press: "ArrowLeft", on: "Telas", words: ["Pedir descrição"], gone: "tela-1.tsx" },
   ] },
   { name: "search-found", typed: "foto", words: ["Projetos", "Tarefas", "Entregas", "Girar a foto deitada", "Fotos maiores na página do produto"] },
   {
@@ -178,6 +183,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     const files = part === null ? [file("README.md")] : !inside ? [] : [
       ...Array.from({ length: 300 }, (_, at) => file(`${first}/tela-${at + 1}.tsx`, at ? {} : { changed_week: true, running: runs, sensitive: [{ rule: "frequent", count: 5, of: 20 }] })), ...(land.grew ? [file(`${first}/porta-nova.tsx`)] : []),
     ];
+    if (land.slow) return { stamp: "invented slow", path, part, name, about: null, about_file: null, folders: null, files: null, running: null, planned: null, unread: null, reading: true, why: null, behind: null, github: true, driver: true }; // its first reading did not end
     return stamp === now ? { stamp } : { stamp: now, path: path || part || "", part, name: part ?? name, about: inside ? "O que a pessoa vê e toca" : null, about_file: null, folders, files, running: [], planned: [], unread: land.unread ?? [], reading: false, why: null, behind: false, github: true, driver: true };
   };
   const others = {

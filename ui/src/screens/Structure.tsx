@@ -141,9 +141,10 @@ export function aboutOf({ part, path, about, about_file }: Described): string {
 }
 const canAsk = ({ path, about, about_file }: Described) => path !== "" && about === null && !about_file;
 
+const SHORT = /only the newest part of the history/; // `SHORT` of ant_farm/parts.py: a note, and not a reading that failed
 export function treeWhyOf(why: string | null): string {
   if (!why) return "";
-  if (/shallow|newest part|short/i.test(why)) return "Este computador tem só a parte mais nova do histórico: mudanças da semana não foram lidas";
+  if (SHORT.test(why)) return "Este computador tem só a parte mais nova do histórico: mudanças da semana não foram lidas";
   if (why === "invalid") return "Este caminho não pode ser lido aqui";
   if (why === "not_found") return "Esta pasta não está na versão principal que este computador baixou";
   if (/unknown revision|origin\//i.test(why)) return "Este computador ainda não baixou a versão principal do projeto";
@@ -385,7 +386,7 @@ export function blocks(text: string, name: string): Block[] {
   let code = false;
   if (/\.md$/i.test(name)) {
     for (const line of text.split("\n")) {
-      if (line.startsWith("```")) { code = !code; continue; }
+      if (line.trimStart().startsWith("```")) { code = !code; continue; }
       const words = line.replace(/\*\*|\x60/g, "").trim();
       if (code || line.startsWith("|")) put("code", line);
       else if (/^#+ /.test(words)) put("title", words.replace(/^#+ /, ""));
@@ -530,7 +531,7 @@ export function Reader({ file, result, tasks, onClose }: { file: TreeFile; resul
 }
 
 /** One field that finds any folder or file at any depth. */
-function Find({ hits, indexing, inputRef, onStartCrawl, onGo }: { hits: SearchHit[]; indexing: boolean; inputRef: React.RefObject<HTMLInputElement | null>; onStartCrawl: () => void; onGo: (hit: SearchHit) => void }) {
+function Find({ hits, indexing, failed, inputRef, onStartCrawl, onGo }: { hits: SearchHit[]; indexing: boolean; failed: boolean; inputRef: React.RefObject<HTMLInputElement | null>; onStartCrawl: () => void; onGo: (hit: SearchHit) => void }) {
   const [typed, setTyped] = useState(""), [at, setAt] = useState(0), [open, setOpen] = useState(false), id = useId();
   const found = useMemo(() => searchHits(hits, typed), [hits, typed]), shown = found.slice(0, 7);
   const put = (words: string) => { setTyped(words); setAt(0); setOpen(true); if (words.trim().length >= 2) onStartCrawl(); };
@@ -572,8 +573,9 @@ function Find({ hits, indexing, inputRef, onStartCrawl, onGo }: { hits: SearchHi
             </div>
           ))}
           {found.length > shown.length ? <p className="px-[0.7rem] py-[0.3rem] text-note text-soft">e mais {found.length === 60 ? "de 50" : found.length - shown.length}: escreva mais uma letra</p> : null}
-          {!found.length && !indexing ? <p className="px-[0.7rem] py-[0.5rem] text-soft">Nada com esse nome</p> : null}
-          {indexing ? <p role="status" className="px-[0.7rem] py-[0.35rem] text-note text-soft">Procurando em todas as pastas…</p> : null}
+          {failed ? <p role="status" className="px-[0.7rem] py-[0.5rem] text-bad">Não deu para ler a estrutura do projeto</p> : null}
+          {!found.length && !indexing && !failed ? <p className="px-[0.7rem] py-[0.5rem] text-soft">Nada com esse nome</p> : null}
+          {indexing && !failed ? <p role="status" className="px-[0.7rem] py-[0.35rem] text-note text-soft">Procurando em todas as pastas…</p> : null}
         </div>
       ) : null}
     </div>
@@ -720,9 +722,10 @@ export function StructureView(props: StructureViewProps) {
 
   const notices: { text: string; title?: string; bad?: boolean }[] = [];
   if (root && root.folders !== null) {
-    if (rootFailed) notices.push({ text: "A última leitura falhou, a lista é de antes", title: rootFailed, bad: true });
+    const short = root.why !== null && SHORT.test(root.why), failed = rootFailed ?? (short ? null : root.why);
+    if (failed) notices.push({ text: "A última leitura falhou, a lista é de antes", title: treeWhyOf(failed), bad: true });
     if (root.behind) notices.push({ text: "O GitHub tem mudanças mais novas, que este computador ainda não baixou" });
-    if (root.why) notices.push({ text: treeWhyOf(root.why), title: root.why });
+    if (short) notices.push({ text: treeWhyOf(root.why) });
     if (unread.length) notices.push({ text: unreadNoticeOf(unread, tasks), title: unreadDetail, bad: true });
     if (!root.github) notices.push({ text: "Fila e arquivos compartilhados não foram lidos do GitHub" });
     if (!root.driver && land.driver !== "none") notices.push({ text: "O que roda agora não foi lido do executor" });
@@ -757,7 +760,7 @@ export function StructureView(props: StructureViewProps) {
           <h1 className="shrink-0 text-lead font-semibold">Estrutura</h1>
           <span className="truncate text-soft" title={land.name}>{land.name}</span>
         </div>
-        <Find hits={hits} indexing={indexing} inputRef={findInput} onStartCrawl={onStartCrawl} onGo={(hit) => { scrolledTo.current = null; onSelectHit(hit); }} />
+        <Find hits={hits} indexing={indexing} failed={Boolean(failedText)} inputRef={findInput} onStartCrawl={onStartCrawl} onGo={(hit) => { scrolledTo.current = null; onSelectHit(hit); }} />
       </header>
 
       {notices.length ? (
@@ -777,17 +780,17 @@ export function StructureView(props: StructureViewProps) {
           {root && root.folders !== null && way.length > 0 ? (
             <div className="shrink-0 border-b border-rule px-[1.2rem] py-[0.55rem]">
               {way.map((step, i) => {
-                const last = i === way.length - 1, isNestPart = step.part !== null && nestParts.has(step.part);
+                const last = i === way.length - 1, isOpen = i === 0 || expanded.has(step.key), isNestPart = step.part !== null && nestParts.has(step.part);
                 return (
                   <div key={step.key} className="flex items-center gap-[0.5rem]" style={{ paddingLeft: `${i * 1.1}rem` }}>
                     <button
                       type="button"
                       disabled={i === 0 && last}
-                      aria-expanded
-                      onClick={() => { goTo(step.key); if (last && step.key !== ROOT_KEY) onCollapse(step.key); }}
+                      aria-expanded={isOpen}
+                      onClick={() => { goTo(step.key); if (last && step.key !== ROOT_KEY) onToggle(step.key); }}
                       className={`flex min-h-[max(28px,2.2rem)] min-w-0 flex-1 items-center gap-[0.55rem] rounded-control px-[0.5rem] text-left enabled:hover:bg-wash ${last ? "" : "text-soft"}`}
                     >
-                      <Icon name={i ? "caret" : "nest"} className={step.running.length ? "text-hot" : "text-soft"} />
+                      <Icon name={!i ? "nest" : isOpen ? "caret" : "chevron-right"} className={step.running.length ? "text-hot" : "text-soft"} />
                       <span className={last ? "shrink-0 text-name font-semibold" : "shrink-0"}>{step.name}</span>
                       <span className={`min-w-0 flex-1 truncate text-note ${step.about ? "text-soft" : "text-faint"}`} title={step.about ?? undefined}>
                         {aboutOf(step)}
@@ -905,8 +908,8 @@ export function StructureView(props: StructureViewProps) {
                           <Mark kind="folder" running={f.running.length > 0} changed={null} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-[0.55rem]">
-                              <span className="truncate font-semibold" title={f.path || f.name}>{f.name}</span>
-                              <span className="shrink-0 truncate text-note text-soft">{counts}</span>
+                              <span className="max-w-full shrink-0 truncate font-semibold" title={f.path || f.name}>{f.name}</span>
+                              <span className="min-w-0 truncate text-note text-soft" title={counts}>{counts}</span>
                             </div>
                             {f.running.length ? (
                               <TaskLine issue={f.running[0]} tasks={tasks} className="text-note" />
@@ -1118,9 +1121,10 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
   }, [land.index, requested]);
 
   // Asks for every folder when the person searches, so that Find reaches every depth, and what is new since the last search.
-  const startCrawl = useCallback(() => {
-    if (!levelsRef.current.get(ROOT_KEY)?.folders || indexing || performance.now() - crawledAt.current < POLL_IDLE_MS) return;
-    setIndexing(true);
+  const startCrawl = useCallback(() => { if (performance.now() - crawledAt.current >= POLL_IDLE_MS) setIndexing(true); }, []);
+  const rootRead = Boolean(root?.folders);
+  useEffect(() => { // a search can come before the first level, and then waits for it
+    if (!indexing || !rootRead) return;
     void (async () => {
       const queue = [ROOT_KEY], seen = new Set(queue);
       while (queue.length && alive.current) {
@@ -1133,7 +1137,7 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
       crawledAt.current = performance.now();
       if (alive.current) setIndexing(false);
     })();
-  }, [fetchLevel, indexing]);
+  }, [fetchLevel, indexing, rootRead]);
 
   const selectHit = useCallback((hit: SearchHit) => {
     setExpanded((prev) => {

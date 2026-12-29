@@ -1,6 +1,6 @@
 // The branching structure of a project, its search, keyboard movement, virtualization and reader. Every name is invented.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -175,6 +175,8 @@ test("sensitive explanations, missing-purpose task text, sizes and reader blocks
 
   const md = blocks("# Titulo\n\nTexto **forte**.\n- item um\n```js\nconst x = 1;\n```", "README.md");
   assert.deepEqual(md, [{ look: "title", text: "Titulo" }, { look: "words", text: "Texto forte." }, { look: "words", text: "· item um" }, { look: "code", text: "const x = 1;" }]);
+  const inList = blocks("- item\n\n    ```json\n    [1,\n     2]\n    ```\ndepois", "README.md");
+  assert.deepEqual(inList, [{ look: "words", text: "· item" }, { look: "code", text: "    [1,\n     2]" }, { look: "words", text: "depois" }]);
   const py = blocks("# Explica tudo\ndef f():\n    return 1", "forno.py");
   assert.deepEqual(py, [{ look: "words", text: "Explica tudo" }, { look: "code", text: "def f():\n    return 1" }]);
   const multiDoc = blocks('"""\nLinha 1\nLinha 2\n"""\ndef f():\n    return 1', "forno.py");
@@ -242,10 +244,22 @@ test("a look that failed keeps the last good list and says so", { skip }, () => 
   const whole = draw({ rootFailed: "git failed" });
   assert.match(whole, /A última leitura falhou, a lista é de antes.*bread\.ts/);
   assert.doesNotMatch(whole, /Não deu para ler a estrutura/);
+  const withWhy = (why) => { const levels = sampleLevels(); levels.set(ROOT_KEY, { ...levels.get(ROOT_KEY), why }); return draw({ levels }); };
+  const late = withWhy("fatal: shallow file has changed since we read it"); // Python answered, and git had failed
+  assert.match(late, /A última leitura falhou, a lista é de antes.*bread\.ts/);
+  assert.doesNotMatch(late, /fatal|parte mais nova/);
+  const short = withWhy(readFileSync(new URL("../ant_farm/parts.py", import.meta.url), "utf8").match(/^SHORT = "(.+)"/m)[1]);
+  assert.match(short, /só a parte mais nova do histórico/);
+  assert.doesNotMatch(short, /A última leitura falhou/);
   const shop = levelKey("Vitrine", "shop"), errors = new Map([[shop, "git failed"]]), levels = sampleLevels();
   assert.match(draw({ errors }), /o que está aqui é de antes: git failed.*bread\.ts/);
   levels.delete(shop);
   assert.match(draw({ errors, levels }), /Não deu para abrir esta pasta: git failed/);
+});
+
+test("the way down says whether its last folder is open", { skip }, () => {
+  const steps = (more) => [...renderToStaticMarkup(createElement(StructureView, viewProps(more))).split('role="tree"')[0].matchAll(/<button[^>]*aria-expanded="(\w+)"/g)].map((found) => found[1]);
+  assert.deepEqual([steps(), steps({ expanded: new Set() })], [["true", "true"], ["true", "false"]]);
 });
 
 test("a description is asked for once, and not for a part that is not one folder", { skip }, () => {
