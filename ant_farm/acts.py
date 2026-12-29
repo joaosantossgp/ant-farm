@@ -1,5 +1,5 @@
 """What the person does to a task from the window: puts it first, starts it, answers it, stops it, lets it in. And files one:
-a next step of a research.
+a next step of a research. And turns the queue of a project on or off: `turn_queue`, which keeps nothing in the file below.
 
 `act` is one click. What it left is kept in `acts.json` of the shared folder, which every window of this computer reads and
 writes, one at a time: so nothing is sent twice, and an act goes on being looked at after its answer. An entry, by its `step`:
@@ -39,7 +39,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ant_farm import asking, failures, github, kept, records, reports, settings, shared, usage
-from ant_farm.board import Project, _active, _running, _saved, _split, _waits
+from ant_farm.board import Project, _active, _running, _saved, _split, _waits, opened_queues
 
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
 TITLE_LIMIT = 256  # characters: GitHub takes no more
@@ -60,6 +60,8 @@ FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said"
 # What each kind brings besides the project and the issue.
 KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since", "version"}, "let_in": {"pr", "commit"}, "file": {"research", "mark"},
          "again": {"act"}, "back": {"act"}}  # no acts of their own: `act` is the id of an answer that waits for the driver, or that the person calls back
+# What each click on a queue brings besides the project.
+TURNS = {"on": {"at_once", "until"}, "change": {"at_once", "until"}, "off": set()}
 # The reasons of the driver, by words that are in them. The page never gets the text itself.
 RECEIPTS = (("task is over", "over"), ("already ended", "over"), ("already merged", "merged"), ("another author session", "other_session"),
             ("no author session", "no_session"), ("was not running", "not_running"))
@@ -655,14 +657,17 @@ def _turn(projects: list[Project]) -> None:
 
 
 def _open_driver(project: Project, issue: int) -> int:
-    """Open the driver of the config, without a console and without a tie to this window. What it says is in a file of its own."""
-    command = [part.replace("{issue}", str(issue)) for part in project.config["driver"]]
+    return _open(project, [part.replace("{issue}", str(issue)) for part in project.config["driver"]], str(issue))
+
+
+def _open(project: Project, command: list[str], name: str) -> int:
+    """Open a command of the config, without a console and without a tie to this window. What it says is in a file of its own."""
     environment = {name: value for name, value in os.environ.items() if name != "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"}  # of our window alone
     for old in shared().glob("driver*.log"):
         with contextlib.suppress(OSError):  # a driver that still runs holds its own
             if time.time() - old.stat().st_mtime > DAY:
                 old.unlink()
-    with open(shared() / f"driver-{project.config['repo'].replace('/', '-')}-{issue}.log", "wb") as log:
+    with open(shared() / f"driver-{project.config['repo'].replace('/', '-')}-{name}.log", "wb") as log:
         def start(more: int = 0) -> int:
             return subprocess.Popen(command, cwd=project.config["root"], env=environment, stdin=subprocess.DEVNULL, stdout=log,
                                     stderr=log, creationflags=subprocess.CREATE_NO_WINDOW | more).pid
@@ -910,3 +915,57 @@ def _find_filed(project: Project, entry: dict) -> None:
         _mark(entry, "done", None, issue=number)
     else:
         _mark(entry, "refused", "not_sent")
+
+
+# The queue of a project, which goes on by itself.
+
+def turn_queue(projects: list[Project], asked: dict) -> dict | None:
+    """Do what one click asks of the queue of a project. None when it was done, else why not. Raises ValueError for what no page of ours asks."""
+    index, kind = asked.get("project"), asked.get("kind")
+    if type(index) is not int or not 0 <= index < len(projects) or kind not in TURNS or asked.keys() != {"project", "kind"} | TURNS[kind] or \
+            kind != "off" and (type(asked["at_once"]) is not int or asked["at_once"] < 1 or asked["until"] not in records.UNTIL):
+        raise ValueError("this is no act on the queue of a project of the config")
+    try:
+        kept.surely(lambda: _turn_queue(projects[index], asked))
+    except Refused as no:
+        return no.why
+    except (OSError, ValueError) as exc:
+        print(f"The queue could not be turned: {exc!r}", file=sys.stderr)
+        failures.caught(exc)
+        return {"code": "disk"}
+    return None
+
+
+def _turn_queue(project: Project, asked: dict) -> None:
+    folder, kind = project.folder, asked["kind"]
+    if "queue" not in project.config:
+        raise Refused("no_queue")
+    if not folder.is_dir():
+        raise Refused("no_records")
+    if records.version(folder) not in (None, records.VERSION):
+        raise Refused("other_version")
+    if kind != "off" and asked["at_once"] > (most := records.queue_at_once(folder)):
+        raise Refused("too_many", limit=most)
+    with kept.alone():  # until it was opened and that is kept: another window waits, and then sees it
+        now = project.queue()["is"] if kind == "on" else None
+        if now == "unreadable":
+            raise Refused("queue_unreadable")  # one may work, and a second must not be opened
+        opened = opened_queues() if now == "none" else {}
+        before = records.read_automatic(folder)
+        # A change leaves it on or off as it is by now: another window may have turned it.
+        wanted = {"on": before["on"] if kind == "change" else kind == "on"} | {key: asked.get(key, before[key]) for key in ("at_once", "until")}
+        (folder / "commands").mkdir(exist_ok=True)
+        # Over a broken one too: it holds only what the person wants, and they just said it.
+        kept.write(folder / "commands/automatic.json", {"version": records.VERSION, "queue": wanted, "at": _now().isoformat()})
+        if now == "none":
+            try:
+                pid = _open(project, project.config["queue"], "queue")
+            except OSError as exc:
+                print(f"The queue could not be opened: {exc!r}", file=sys.stderr)
+                failures.caught(exc)
+                raise Refused("driver_refused") from None
+            try:
+                kept.write(shared() / "queues.json", opened | {str(folder): {"pid": pid, "at": _now().isoformat()}})
+            except (OSError, ValueError) as exc:  # it is open all the same, and soon says so in its own file
+                print(f"That the queue was opened could not be kept: {exc!r}", file=sys.stderr)
+                failures.caught(exc)

@@ -167,6 +167,10 @@ class Api:
         """The acts on their way, ended in the last day or still to be said, and the steps that were filed. Raises when their file is broken."""
         return acts.every(self._projects)
 
+    def turn_queue(self, asked: dict) -> dict | None:
+        """One click of the person on the queue of a project: `QueueDeed` in ui/src/lib/bridge.ts. None when it was done, else why not."""
+        return {"code": "replay"} if self._replay else acts.turn_queue(self._projects, asked)
+
     def saw_act(self, asked: dict) -> None:
         """The person saw that the start `id` was refused. Raises when that could not be kept."""
         acts.saw(asked["id"])
@@ -270,13 +274,17 @@ class Api:
 
 
 def _wrong_driver(project: dict) -> str | None:
-    """What is wrong with the two keys that say how work starts, and what is said before it is let in."""
+    """What is wrong with the keys that say how work starts, and what is said before it is let in."""
     command, words = project.get("driver", ["C:/x.exe", "{issue}"]), project.get("publishes", {})
     if not isinstance(command, list) or not all(isinstance(part, str) for part in command) or "{issue}" not in "".join(command[1:]):
         return "driver must be a list: a program, its arguments, and {issue} among them"
-    if not Path(command[0]).is_absolute() or Path(command[0]).suffix.lower() != ".exe":
-        return "driver must start with the whole path of an .exe: a script would go through a shell"
-    if "driver" in project and "records" not in project:
+    queue = project.get("queue", command)
+    if not isinstance(queue, list) or not queue or not all(isinstance(part, str) for part in queue):
+        return "queue must be a list: a program and its arguments"
+    for key, program in (("driver", command[0]), ("queue", queue[0])):
+        if not Path(program).is_absolute() or Path(program).suffix.lower() != ".exe":
+            return f"{key} must start with the whole path of an .exe: a script would go through a shell"
+    if {"driver", "queue"} & project.keys() and "records" not in project:
         return "a project with a driver needs its records"
     if not isinstance(words, dict) or not all(isinstance(word, str) for word in words.values()):
         return "publishes must have words for each label"

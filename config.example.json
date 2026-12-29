@@ -10,6 +10,7 @@
       "worktrees": ".worktrees",
       "stages": 10,
       "driver": ["C:/path/to/driver/.venv/Scripts/python.exe", "C:/path/to/driver/run.py", "--issue", "{issue}"],
+      "queue": ["C:/path/to/driver/.venv/Scripts/python.exe", "C:/path/to/driver/run.py", "--queue"],
       "at_once": 1,
       "publishes": { "size:s": "Não publica uma versão.", "size:l": "Publica uma versão nova." },
       "works": { "4": "carrier", "5": "gardener", "7": "soldier" },

@@ -87,7 +87,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     unknown = {
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
         "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "limited": None, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
-        "queued": None, "next": None, "last": None, "today": None, "week": [None] * DAYS,
+        "queued": None, "queue": None, "next": None, "last": None, "today": None, "week": [None] * DAYS,
         "spent": {"week": None, "week_share": None, "tasks": 0}, "usual": {"minutes": None, "week_share": None}, "github": project.github_look()}
     try:
         return unknown | _read(project, now, rates)
@@ -101,7 +101,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     problems, cut = [], gh["cut"] if gh else []
     if project.folder and not project.folder.is_dir():
         # GitHub alone can still say who waits, but not what comes next: that depends on the saved runs.
-        return {"problem": "The records folder does not exist", "cut": cut, "waits": _waiting(project, [], gh, [])}
+        return {"problem": "The records folder does not exist", "cut": cut, "queue": project.queue(), "waits": _waiting(project, [], gh, [])}
     try:
         rows, bad = project._ledger()
         if bad:
@@ -125,7 +125,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         told = {run["issue"] for run in kept if not _closed(run, gh)}
         problems += [". ".join(_died(lock)) for lock in locks if lock["state"] == "dead" and lock["issue"] not in told]
     found = {
-        "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in active],
+        "problem": "; ".join(problems) or None, "cut": cut, "queue": project.queue(), "running": [_at_work(project, issue, now, rows or [], titles) for issue in active],
         "waits": _waiting(project, kept, gh, active),
         "failed": [project.titled({"issue": run["issue"], "title": run["title"], "why": why}) for run in kept if (why := _failure(run, locks, gh))]}
     if gh and not unlisted:

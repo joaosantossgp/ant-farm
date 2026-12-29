@@ -342,6 +342,18 @@ of `AGENTS.md`: one issue, in the `repo` of the config.
   without a click.
 - **The last 100 steps that were filed are remembered on this computer.** An older one shows its button again, and a click finds its task and files nothing.
 
+## 2026-12-28: the queue of a project goes on by itself, in its driver
+
+The owner asked for it as an option that each person turns on or off (#199). It is the one exception to "one click, one task" in hard rule 2 of `AGENTS.md`.
+What both sides owe: `docs/driver.md`.
+
+- **The driver goes on, not the window.** No program of ours stays behind when the window closes, and the driver knows already which task comes next.
+- **What is wanted and what is are two files, each with one writer.** So neither side undoes the other, and "on, and nobody works" can be seen. The window does not
+  open it again by itself then: it would hide a queue that fails each time.
+- **A process counts only when it began before the queue says it did.** The wish stays on when the computer restarts, and the old number can then be of any
+  program: the window would say "works" for good.
+- **A change of number never turns a queue on.** Another window may have turned it off meanwhile.
+
 ## 2026-12-28: the nest is painted once, by the helper
 
 The owner chose the painted nest with depth (#65, #151) over the flat cut.

@@ -28,6 +28,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   only when the person opens them.
 - **What the AI says of its limit:** `usage.py`, asked by itself while the page asks for the land and no driver just wrote it, and by a click. Never in a test: `Api._asks`.
 - **What the person does to a task:** `acts.py`. Its first lines describe the file it keeps, and the steps of an act.
+- **The queue of a project that goes on by itself:** `turn_queue` in `acts.py` for a click, `Project.queue` for what is wanted and what it does.
 - **What a project lacks of the standard** (`docs/driver.md`): `standard.py`, for `--check-projects`.
 - **The level of a project, and what its folder lacks for it:** `levels.py`, a command of its own that only reads. The questions and what each level
   asks for are its two tables. The window does not load it.

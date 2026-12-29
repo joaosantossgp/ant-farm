@@ -141,6 +141,22 @@ class Reading(unittest.TestCase):
             self.assertEqual(records.queue_end(f"--- 2030-01-01T10:00:00+00:00{end}"),
                              {"at": records.instant("2030-01-01T10:00:00+00:00"), "why": ""})
 
+    def test_a_process_is_the_same_one_only_when_it_began_before(self):
+        """After the computer restarts, the number of a process can be of any other."""
+        now = datetime.now().astimezone()
+        self.assertEqual([records.still_there(os.getpid(), at) for at in (now, now - timedelta(days=30))], [True, False])
+        with subprocess.Popen([sys.executable, "-c", ""], creationflags=subprocess.CREATE_NO_WINDOW) as ended:
+            ended.wait()
+            self.assertFalse(records.still_there(ended.pid, datetime.now().astimezone()))  # it can still be asked: somebody holds it
+
+    def test_how_many_at_once_a_queue_takes_is_one_when_it_is_not_said(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(records.queue_at_once(Path(folder)), 1)
+            for text, says in (('{"version": 1, "at_once": 3}', 3), ('{"version": 1}', 1), ('{"at_once": "3"}', 1), ('{"at_once": true}', 1), ('{"at_once": 0}', 1), ("[]", 1), ("{", 1)):
+                (Path(folder) / "standard.json").write_text(text)
+                with self.subTest(text):
+                    self.assertEqual(records.queue_at_once(Path(folder)), says)
+
 
 def spending(*runs: tuple) -> list[dict]:
     """Rows of runs of an hour each, one after the other: (issue, cost, five_hour before and after, result)."""

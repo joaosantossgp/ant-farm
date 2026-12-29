@@ -20,6 +20,8 @@ def missing(project: Project) -> list[str]:
         found.append("the config does not say how to open its driver, so nothing can be started from the window")
     elif not Path(config["driver"][0]).is_file():
         found.append(f"the program of its driver does not exist: {config['driver'][0]}")
+    if "queue" in config and not Path(config["queue"][0]).is_file():
+        found.append(f"the program of its queue does not exist: {config['queue'][0]}")
     if "publishes" not in config:
         found.append("the config has no words for what a merge publishes, so the dialog that lets work in says that nobody knows")
     try:
@@ -61,6 +63,10 @@ def _records(project: Project) -> list[str]:
         found.append("its driver does not say which version of the standard it follows: 1 is assumed")
     elif version != records.VERSION:
         found.append(f"its driver follows version {version} of the standard, and this window {records.VERSION}: it can be seen, not asked for anything")
+    if records.read_automatic(project.folder)["broken"]:
+        found.append("its commands/automatic.json cannot be read, so its queue counts as off")
+    if records.read_queue(project.folder)["state"] == "unreadable":
+        found.append("its queue.json cannot be read, so nobody knows whether its queue works, and it cannot be turned on")
     locks, runs, unread, unlisted = project._saved_runs()
     found += [f"its {lock['file']} cannot be read, so nobody knows whether it runs" for lock in locks if lock["state"] == "unreadable"]
     try:

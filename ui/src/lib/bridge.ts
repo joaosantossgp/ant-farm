@@ -193,6 +193,8 @@ export type Land = {
   failed: (MaybeTitled & { issue: number; why: string })[];
   /** How many can start, and the first of them. `queued` null: GitHub or the records were not read, or not what says whether the only ones left can start. */
   queued: number | null;
+  /** null: the config does not say how to open a queue, so there is nothing to turn on; or the whole project could not be read, as `problem` says. */
+  queue: Queue | null;
   next: (Titled & { issue: number }) | null;
   last: (Titled & { issue: number; at: string }) | null;
   /** What came in today, by the clock of this computer, the newest first. null: not read. */
@@ -209,6 +211,28 @@ export type Land = {
   /** `why`: what `gh` said when it failed, as it came. */
   github: { at: string | null; failed: string | null; why: string | null; reading: boolean };
 };
+/** The queue of a project, which starts its ready tasks one after the other. What the person wants: `on`, `at_once`, `until` ("stopped": it waits and
+ * looks again when nothing can start; "limit": it ends when the limit refuses a start). `broken`: the file that says it cannot be read, and counts as off.
+ * `most`: the largest `at_once` that its driver takes. */
+export type Queue = {
+  on: boolean; at_once: number; until: "stopped" | "limit"; broken: boolean; most: number;
+  /** What it does, whatever is wanted. `works` with `on` false: what runs goes on to its end. `machine`: something of the computer failed, as `why`
+   * says. `opening`: a window opened it, and it did not say yet what it does. `none` with `on`: nobody works, and only a new "on" opens it again.
+   * `unreadable`: nobody knows. */
+  is: "works" | "nothing_ready" | "limit" | "machine" | "opening" | "none" | "unreadable";
+  /** Since when it is there or was opened. `again`: when it looks again. `why`: one sentence of the driver. null: not said. */
+  since: string | null; again: string | null; why: string | null;
+  /** Only with `none`: when the last queue that wrote why it ended did so. One that failed may have written nothing: then this is of an older one. */
+  ended: { at: string; why: string } | null;
+};
+/** Only a click may send one. `on`: writes what is wanted, and opens the queue when nobody works. `change`: only the two figures, on or off as it is. */
+export type QueueDeed = { kind: "on" | "change"; at_once: number; until: Queue["until"] } | { kind: "off" };
+/** Nothing was done. But with `driver_refused` the wish is written, and the program could not be opened. `disk`: a file of ours could not be read or written.
+ * `no_queue`: the config does not say how to open one. `no_records`: there is no folder of records. `queue_unreadable`: one may work, so none is opened. */
+export type QueueRefusal =
+  | { code: "replay" | "disk" | "no_queue" | "no_records" | "other_version" | "queue_unreadable" | "driver_refused" }
+  /** `limit`: the most that its driver takes. */
+  | { code: "too_many"; limit: number };
 /** The 25th and the 75th percentile, and how many past tasks they rest on. */
 export type Usual = { low: number; high: number; tasks: number };
 /** How many more tasks fit in what is left, if they are dear and if they are cheap. null: not enough is known, or the
@@ -440,6 +464,8 @@ export type Bridge = {
   acts(asked: Record<string, never>): Act[];
   /** The person saw it on the card of its task: it is `unsaid` no more, in any window. */
   saw_act(asked: { id: string }): null;
+  /** null: done, and `queue` of `Land` says the rest. Fails only for what a page of ours never asks. */
+  turn_queue(asked: { project: number } & QueueDeed): QueueRefusal | null;
   read(asked: { project: number; opened: number | null; stamp: string | null }): Board | NoBoard | { stamp: string };
   land(asked: { stamp: string | null }): Lands | { stamp: string };
   refresh(asked: { project: number }): null;

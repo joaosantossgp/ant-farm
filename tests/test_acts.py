@@ -1679,6 +1679,192 @@ class First(Acts):
         self.assertEqual((self.act("first"), self.queue(), path.read_text()), (("refused", "settings_broken"), [1], '{"order": {"demo/demo": ["1"]}}'))
 
 
+# Says that it found nothing to start, and goes on until it is turned off or there is a file `end`, as the queue of a driver does.
+QUEUE = r"""
+import json, os, sys, time
+from datetime import datetime
+from pathlib import Path
+logs, now = Path("logs"), lambda: datetime.now().astimezone().isoformat()
+def on():
+    try: return json.loads((logs / "commands/automatic.json").read_text())["queue"]["on"]
+    except PermissionError: return True  # it is being written
+with open("opened.txt", "a") as file: file.write(json.dumps({"pid": os.getpid(), "arguments": sys.argv[1:], "on": on()}) + "\n")
+(logs / "queue.new").write_text(json.dumps({"pid": os.getpid(), "since": now(), "doing": "nothing_ready", "again": now(), "why": None}))
+os.replace(logs / "queue.new", logs / "queue.json")
+until = time.time() + 20
+while on() and not Path("end").exists() and time.time() < until: time.sleep(0.02)
+with open(logs / "queue.log", "a") as file: file.write(f"--- {now()}\nit was turned off\n")
+while (logs / "queue.json").exists():
+    try: (logs / "queue.json").unlink()
+    except PermissionError: time.sleep(0.01)
+"""
+
+
+class Queue(Acts):
+    def setUp(self):
+        super().setUp()
+        (self.root / "queue.py").write_text(QUEUE, encoding="utf-8")
+        for root in (self.root, self.root / "blog"):
+            (root / "logs/standard.json").write_text('{"version": 1, "at_once": 3}')
+        self.config.write_text(json.dumps({"projects": [self.with_driver(root) | {"queue": [sys.executable, str(self.root / "queue.py"), "--on"]}
+                                                        for root in (self.root, self.root / "blog")]}), encoding="utf-8")
+        self.api = window.Api(self.config)
+        self.assertIsNone(self.api._problem)
+
+    def turn(self, kind: str = "on", at_once: int = 2, until: str = "stopped", project: int = 0, api=None) -> str | None:
+        """The code of the refusal, if it was refused."""
+        self.last = (api or self.api).turn_queue({"project": project, "kind": kind} | ({} if kind == "off" else {"at_once": at_once, "until": until}))
+        return self.last and self.last["code"]
+
+    def shows(self, *keys: str, project: int = 0) -> tuple:
+        found = self.api.land({})["projects"][project]["queue"]
+        return tuple(found[key] for key in keys or ("on", "is"))
+
+    def wanted(self) -> dict:
+        return json.loads((self.records / "commands/automatic.json").read_text())
+
+    def says(self, **more) -> None:
+        """What the queue says of itself. Its process is the one of this test."""
+        (self.records / "queue.json").write_text(json.dumps({"pid": os.getpid(), "since": acts._now().isoformat(), "doing": "works", "again": None, "why": None} | more))
+
+    def wait(self, *states: tuple) -> None:
+        end = time.monotonic() + 15
+        while self.shows() not in states and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertIn(self.shows(), states)
+
+    def test_it_is_opened_at_a_click_and_goes_on_until_it_is_turned_off(self):
+        self.assertEqual(self.shows("on", "is", "most", "broken", "ended"), (False, "none", 3, False, None))
+        self.assertIsNone(self.turn())
+        self.assertEqual({key: value for key, value in self.wanted().items() if key != "at"}, {"version": 1, "queue": {"on": True, "at_once": 2, "until": "stopped"}})
+        self.assertIsNotNone(datetime.fromisoformat(self.wanted()["at"]).tzinfo)
+        self.wait((True, "nothing_ready"))
+        self.assertIsNotNone(self.shows("again")[0])
+        self.assertEqual((self.turn("change", 3, "limit"), self.shows("on", "at_once", "until", "is")), (None, (True, 3, "limit", "nothing_ready")))
+        self.assertIsNone(self.turn())
+        self.assertIsNone(self.turn("off"))
+        self.wait((False, "none"))
+        self.assertEqual((self.shows("ended")[0]["why"], self.shows("at_once")), ("it was turned off", (2,)))
+        opened, = self.opened()
+        self.assertEqual((opened["arguments"], opened["on"]), (["--on"], True))  # what is wanted was there before it
+        self.assertEqual((self.api.acts({}), self.gh.sent), ([], []))
+
+    def test_two_windows_or_two_clicks_open_one(self):
+        apis, found = [window.Api(self.config) for _ in range(4)], []
+        with mock.patch.object(acts, "_open", return_value=os.getpid()) as opened:
+            threads = [threading.Thread(target=lambda api=api: found.append(self.turn(api=api))) for api in apis]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            self.assertEqual((found, self.shows()), ([None] * 4, (True, "opening")))  # it did not say yet that it is there
+            self.assertEqual(self.turn("off"), None)
+            self.assertEqual((self.turn(), opened.call_count), (None, 1))
+            self.assertIsNone(self.turn(project=1))
+            self.assertEqual(opened.call_count, 2)  # the one of another project is another one
+
+    def test_one_that_works_already_is_not_opened_again(self):
+        self.says()
+        with mock.patch.object(acts, "_open") as opened:
+            self.assertEqual((self.shows(), self.turn(), self.shows()), ((False, "works"), None, (True, "works")))
+        opened.assert_not_called()
+
+    def test_off_and_a_change_only_write_the_file(self):
+        with mock.patch.object(acts, "_open") as opened:
+            self.assertEqual((self.turn("change"), self.shows("on", "at_once")), (None, (False, 2)))  # a change does not turn on what is off
+            self.assertEqual((self.turn("off"), self.shows("on", "at_once")), (None, (False, 2)))
+            (self.records / "commands/automatic.json").write_text(json.dumps(self.wanted() | {"queue": {"on": True, "at_once": 1, "until": "stopped"}}))
+            self.assertEqual((self.turn("change"), self.shows()), (None, (True, "none")))
+        opened.assert_not_called()
+
+    def test_what_it_does_is_said_and_for_how_long(self):
+        for doing, again, why in (("works", None, None), ("limit", "2030-01-08T17:10:00+00:00", "84% is used"), ("nothing_ready", None, None), ("machine", None, "no network")):
+            self.says(doing=doing, again=again, why=why)
+            with self.subTest(doing):
+                self.assertEqual(self.shows("is", "again", "why", "ended"), (doing, again and records.instant(again).isoformat(), why, None))
+
+    def test_on_with_nobody_working_says_why_and_takes_a_click(self):
+        (self.records / "queue.log").write_text("--- 2030-01-08T10:00:00+00:00\nit failed\n")
+        with mock.patch.object(acts, "_open", return_value=0) as opened:
+            self.turn()
+            for more in ({"pid": 0}, {"since": "2020-01-01T10:00:00+00:00"}):  # it is gone; or the computer restarted, and its number is of another program
+                self.says(**more)
+                with self.subTest(more):
+                    self.assertEqual(self.shows("on", "is", "why"), (True, "none", None))
+                    self.assertEqual(self.shows("ended")[0]["why"], "it failed")
+            acts.look_after(self.api._projects)
+            opened.assert_called_once()
+            self.assertIsNone(self.turn())
+            self.assertEqual(opened.call_count, 2)
+
+    def test_a_broken_file_counts_as_off_and_the_next_click_mends_it(self):
+        (self.records / "commands").mkdir()
+        good = {"version": 1, "queue": {"on": True, "at_once": 2, "until": "stopped"}, "at": "2030-01-08T10:00:00+00:00"}
+        for text in ("{", "[]", "{}", json.dumps(good | {"version": 2}), json.dumps(good | {"queue": {"on": True}}),
+                     *(json.dumps(good | {"queue": good["queue"] | wrong}) for wrong in ({"on": "yes"}, {"at_once": 0}, {"at_once": True}, {"until": "never"}))):
+            (self.records / "commands/automatic.json").write_text(text)
+            with self.subTest(text):
+                self.assertEqual(self.shows("on", "broken", "at_once"), (False, True, 1))
+        self.assertEqual((self.turn("off"), self.shows("on", "broken")), (None, (False, False)))
+
+    def test_what_cannot_be_turned_on_says_why_and_leaves_no_trace(self):
+        with mock.patch.object(acts, "_open") as opened:
+            self.assertEqual((self.turn(at_once=4), self.last), ("too_many", {"code": "too_many", "limit": 3}))
+            for text in ("{", json.dumps({"pid": 1}), json.dumps({"pid": os.getpid(), "since": "2030-01-08T10:00:00+00:00", "doing": "sings"})):
+                (self.records / "queue.json").write_text(text)
+                with self.subTest(text):
+                    self.assertEqual((self.shows("is"), self.turn()), (("unreadable",), "queue_unreadable"))
+            (self.records / "queue.json").unlink()
+            (self.records / "standard.json").write_text('{"version": 1}')
+            self.assertEqual((self.turn(), self.last["limit"]), ("too_many", 1))
+            (self.records / "standard.json").write_text('{"version": 2, "at_once": 3}')
+            self.assertEqual([self.turn(kind) for kind in ("on", "change", "off")], ["other_version"] * 3)
+            self.assertFalse((self.records / "commands").exists())
+            shutil.rmtree(self.root / "blog/logs")
+            self.assertEqual((self.turn(project=1), self.shows("is", project=1)), ("no_records", ("unreadable",)))
+            del self.api._projects[0].config["queue"]
+            self.assertEqual((self.turn(), self.api.land({})["projects"][0]["queue"]), ("no_queue", None))
+            self.api._replay = mock.Mock()
+            self.assertEqual(self.turn(), "replay")
+        opened.assert_not_called()
+
+    def test_when_the_disk_or_the_program_fails_it_says_so(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with mock.patch.object(kept, "write", side_effect=OSError("disk")), mock.patch.object(acts, "_open") as opened:
+                self.assertEqual(self.turn(), "disk")
+            book = self.shared / "queues.json"
+            for text in ("{", "[]", '{"x": {"pid": "1"}}'):
+                book.write_text(text)
+                with self.subTest(text), mock.patch.object(acts, "_open", opened):
+                    self.assertEqual((self.turn(), self.shows(), book.read_text()), ("disk", (False, "none"), text))
+            opened.assert_not_called()
+            self.assertIsNone(self.turn("off"))  # that needs no program
+            book.unlink()
+            self.api._projects[0].config["queue"] = ["C:/none/none.exe"]
+            self.assertEqual((self.turn(), self.shows()), ("driver_refused", (True, "none")))
+
+    def test_one_that_was_opened_is_no_refusal_when_that_cannot_be_kept(self):
+        write = kept.write
+
+        def full(path, value) -> None:
+            if path.name == "queues.json":
+                raise OSError("the disk is full")
+            write(path, value)
+
+        with contextlib.redirect_stderr(io.StringIO()) as said, mock.patch.object(kept, "write", full), mock.patch.object(acts, "_open", return_value=0) as opened:
+            self.assertEqual((self.turn(), self.shows("on")), (None, (True,)))
+        opened.assert_called_once()
+        self.assertIn("the disk is full", said.getvalue())
+
+    def test_only_a_queue_of_the_config_is_turned(self):
+        good = {"project": 0, "kind": "on", "at_once": 1, "until": "stopped"}
+        for wrong in ({"project": 2}, {"project": True}, {"project": None}, {"kind": "start"}, {"kind": "off"}, {"at_once": 0}, {"at_once": "1"}, {"at_once": True},
+                      {"until": "never"}, {"until": None}, {"queue": ["x"]}):
+            with self.subTest(wrong), self.assertRaises(ValueError):
+                self.api.turn_queue(good | wrong)
+        self.assertEqual((self.opened(), (self.records / "commands").exists()), ([], False))
+
+
 class FromOutside(unittest.TestCase):
     """What somebody who may not write to the repository can put on GitHub, in one invented answer of it."""
 
@@ -1755,6 +1941,10 @@ class Asked(Acts):
         for driver in ("run.exe {issue}", ["run.exe", "{issue}"], ["C:/run.cmd", "{issue}"], ["C:/run.bat", "{issue}"], ["C:/run.exe"], ["C:/run{issue}.exe"], []):
             with self.subTest(driver):
                 self.assertIn("driver must", problem(driver=driver))
+        self.assertIsNone(problem(queue=["C:/run.exe"]))
+        for queue in ("C:/run.exe", ["run.exe"], ["C:/run.cmd"], ["C:/run.exe", 1], [], None):
+            with self.subTest(queue=queue):
+                self.assertIn("queue must", problem(queue=queue))
         self.assertIn("publishes must", problem(publishes={"size:s": None}))
         self.assertIn("ci must", problem(ci="no"))
         for wrong in (0, True, "2", 1.5, None):

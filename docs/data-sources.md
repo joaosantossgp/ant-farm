@@ -18,6 +18,7 @@ Read once, when the window opens. Every key is needed but the ones marked option
 | `worktrees` | Where the driver makes its worktrees, inside `root`. A folder there means that its issue was started, and paths are shown without it |
 | `stages` | How many stages a run has |
 | `driver` | Optional, with `records`. The command that opens the driver for a task, as a list: the whole path of an `.exe`, then its arguments, one with `{issue}` where the number goes. It runs in `root`, and never through a shell. Without it the window starts, stops and lets in nothing in this project, and says so |
+| `queue` | Optional, with `records`. The command that opens the queue that goes on by itself (`docs/driver.md`), as a list like `driver`, with nothing to fill in. Without it there is nothing to turn on |
 | `at_once` | Optional, a whole number. How many tasks may run at the same time in this project. Without it: 1 |
 | `publishes` | Optional. By label, the words that the dialog says of what a merge publishes. With no label of these on the task it says that nobody knows |
 | `ci` | Optional. `false`: GitHub runs no check for this project, so work can be let in without one, on the word of the driver that holds it, and the dialog says so. Without this key, no check on GitHub is a refusal |
@@ -338,6 +339,8 @@ nor of a file that is gone.
 |---|---|---|
 | Questions of a waiting task | `question` in its saved state, whole: text, options, each with a name and a meaning, and a recommended one that is among them. Without a run: the 1 to 8 of the block `question` (`docs/driver.md`), all of them whole and not too long to quote, of the last comment by somebody of the repository, as old as the look at GitHub | The task waits as "stopped", or by its label, without the question |
 | `problem` | A folder, ledger line, saved run or list of runs that cannot be read | |
+| `queue`: what the person wants of the queue that goes on by itself | `<records>/commands/automatic.json`, written at the last click, and `at_once` of `<records>/standard.json` for the most it takes | null: the config has no `queue`. A broken file counts as off, and `broken` says so |
+| `queue`: what it does | `<records>/queue.json`, while its process is there and is the one that began then. Before it says a word: the process that a window opened, kept in `%USERPROFILE%\.ant-farm\queues.json`. What it prints is in `driver-<repo>-queue.log` there | `unreadable`, and then it is not turned on: one may work. With nobody working, `none`, with the last reason of `queue.log` and its hour: a queue that was killed wrote none, so it can be of an older one |
 | `cut` | The lists of GitHub that have more than the 100 that were read. Nothing failed; `queued` is then at least what it says | Empty |
 | Failed | A saved run that the machine stopped, or whose process is gone. One is left out when GitHub says that its task is closed | While GitHub was not read, none is left out |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
