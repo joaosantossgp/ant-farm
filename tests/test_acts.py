@@ -1843,6 +1843,19 @@ class Queue(Acts):
             self.api._projects[0].config["queue"] = ["C:/none/none.exe"]
             self.assertEqual((self.turn(), self.shows()), ("driver_refused", (True, "none")))
 
+    def test_one_that_was_opened_is_no_refusal_when_that_cannot_be_kept(self):
+        write = kept.write
+
+        def full(path, value) -> None:
+            if path.name == "queues.json":
+                raise OSError("the disk is full")
+            write(path, value)
+
+        with contextlib.redirect_stderr(io.StringIO()) as said, mock.patch.object(kept, "write", full), mock.patch.object(acts, "_open", return_value=0) as opened:
+            self.assertEqual((self.turn(), self.shows("on")), (None, (True,)))
+        opened.assert_called_once()
+        self.assertIn("the disk is full", said.getvalue())
+
     def test_only_a_queue_of_the_config_is_turned(self):
         good = {"project": 0, "kind": "on", "at_once": 1, "until": "stopped"}
         for wrong in ({"project": 2}, {"project": True}, {"project": None}, {"kind": "start"}, {"kind": "off"}, {"at_once": 0}, {"at_once": "1"}, {"at_once": True},

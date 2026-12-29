@@ -242,6 +242,8 @@ until the limit. Which task comes next is a rule of the driver, and no AI is ask
 only at a click; the driver reads it before each task it picks. A file that is broken, or of another `version`, counts as off.
 
 - `on`: when it is false nothing more starts. What runs goes on to its end: to stop a task there is `stop`.
+- Before it ends, for being off or for the limit, the queue reads the file once more: after its last task, right before it takes `<records>/queue.json` away. With
+  `on` true and a newer `at` than the one that made it end, it goes on: while it was there, a click on "on" only wrote the file.
 - `at_once`: how many tasks at the same time, at most the `at_once` of `<records>/standard.json`.
 - `until`: with `stopped`, when nothing can start or the limit is used, the queue waits and looks again. With `limit`, it ends when the limit refuses a start.
 

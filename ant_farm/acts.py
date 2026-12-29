@@ -964,4 +964,8 @@ def _turn_queue(project: Project, asked: dict) -> None:
                 print(f"The queue could not be opened: {exc!r}", file=sys.stderr)
                 failures.caught(exc)
                 raise Refused("driver_refused") from None
-            kept.write(shared() / "queues.json", opened | {str(folder): {"pid": pid, "at": _now().isoformat()}})
+            try:
+                kept.write(shared() / "queues.json", opened | {str(folder): {"pid": pid, "at": _now().isoformat()}})
+            except (OSError, ValueError) as exc:  # it is open all the same, and soon says so in its own file
+                print(f"That the queue was opened could not be kept: {exc!r}", file=sys.stderr)
+                failures.caught(exc)
