@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, failures, github, ideas, land, records, reports, settings, shared
+from ant_farm import acts, failures, github, ideas, land, records, reports, settings, shared, verdicts
 from ant_farm.board import Project
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
@@ -116,12 +116,17 @@ class Api:
         return reports.whole(self._projects[asked["project"]].config["root"], asked["name"])
 
     def management(self, asked: dict) -> dict:
-        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it. The page asks when the person opens it. Raises when the kept
-        table is broken."""
+        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it, and `useful`, what the person said of it, as `sums` in
+        ant_farm/verdicts.py; None: it cannot be read. The page asks when the person opens it. Raises when the kept table is broken."""
         from ant_farm import measures  # its memory is paid only by who opens the panel, or has kept rows
 
         projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
-        return measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        found = measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        try:
+            return found | {"useful": verdicts.sums(projects[asked["project"]].config["repo"])}
+        except (OSError, ValueError) as exc:  # the measures still hold
+            failures.caught(exc)
+            return found | {"useful": None}
 
     def refresh_limit(self, _: dict) -> None:
         """Ask the AI again how much of the plan is used."""
@@ -180,6 +185,14 @@ class Api:
     def put_away_idea(self, asked: dict) -> None:
         """The person wants the idea `id` no more. Raises when it does not wait."""
         ideas.end(asked["id"], None)
+
+    def verdict(self, asked: dict) -> dict | None:
+        """What the person said of the delivered task `issue`: was it useful. None: nothing yet. Raises when the file is broken."""
+        return verdicts.of(self._projects[asked["project"]].config["repo"], asked["issue"])
+
+    def judge(self, asked: dict) -> dict | None:
+        """Keep on this computer whether the task `issue` was `useful`; None takes it back. Raises when it was not delivered or cannot be kept."""
+        return verdicts.judge(self._projects[asked["project"]], asked["issue"], asked["useful"], asked.get("missing"), asked.get("idea"))
 
     def open_link(self, asked: dict) -> None:
         """Open a page of GitHub in the person's browser. No other address."""

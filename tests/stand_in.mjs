@@ -10,7 +10,7 @@ const final = (text) => (land) => { const all = whole(land); return { ...all, pr
 const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
 
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -56,6 +56,9 @@ export const STATES = [
   { name: "more-with-no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"], then: [{ click: "Mais", words: ["O que cada formiga faz"], seen: "Quem é quem" }] },
   { name: "sheet-closed", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "l", on: "", words: ["Em ordem"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: [], gone: "Em ordem" }] },
   { name: "management", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
+  { name: "management-what-was-useful", wide: true, find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Telas acerta 9 de 10", "Dados: 3 respostas"] }, { click: "Serviram para você", words: ["IA não informada: 3 respostas"] }] }, // by an older driver, which names no AI
+  { name: "delivered-and-useful", find: "Fotos maiores na página do produto", at: "nest", words: ["Pronta há", "Não serviu"], then: [{ click: "Serviu", words: ["Desfazer"] }] },
+  { name: "delivered-and-not-useful", wide: true, find: "Tempo de forno ao lado do nome", at: "nest", words: ["Pronta há", "Desfazer", "Virar ideia"] }, // with a long text
   { name: "research", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Pesquisas"] }, { click: "Pesquisas", words: ["Como outras lojas mostram o frete"] }, { click: "Como outras lojas", words: ["Próximos passos", "Virar tarefa"] }] },
   { name: "search-found", typed: "foto", words: ["Projetos", "Tarefas", "Entregas", "Girar a foto deitada", "Fotos maiores na página do produto"] },
   {
@@ -120,7 +123,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   });
   const others = {
     tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
-    management: () => ({ at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [] }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
+    management: () => ({ at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [], useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] } }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
   };
   const acts = [];
   const act = (deed) => { // an answer, and its undoing
@@ -128,8 +131,10 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     else acts[0] = { ...acts[0], state: "refused", why: { code: "taken_back" } };
     return acts[0];
   };
+  const judge = ({ project, issue, useful, missing = null, idea = null }) => (useful === null ? null : { repo: land.projects[project].repo, issue, useful, part: "Telas", ai: "Demo A", effort: "high", missing, idea, at: hour });
+  const verdict = ({ project, issue }) => (issue !== 97 ? null : judge({ project, issue, useful: false, missing: "O tempo aparece ao lado do nome, mas some quando a receita tem duas fornadas, e na folha impressa fica embaixo da foto. Também faltou dizer se o forno precisa esquentar antes, porque quem começa pela lista só descobre isso quando a massa já está pronta e não dá mais para esperar." }));
   window.turn = (other) => { land = other; };
-  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, note_failure: () => null, ...others };
+  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, verdict, judge, note_failure: () => null, ...others };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);

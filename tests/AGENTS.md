@@ -20,6 +20,7 @@ by `test_kit.py` and `test_scene.py`.
   new class from `Shared`: it sets `ANT_FARM_SHARED`, so the real folder is never touched.
 - `test_acts.py`: what a click does. GitHub is a stand-in, `GitHub`; the driver is a real process that the test writes. Derive
   from `Acts`, which sets the shared folder and answers the dialog. **Never point it, or `ant_farm/acts.py`, at a real project.**
+- `test_verdicts.py`: whether a delivered task was useful: kept, changed, taken back, added up by part and by AI, and that a broken file stays.
 - `test_failures.py`: the app's own failures, kept once each and without a private name. It turns the keeping on for itself: a test that runs
   `main` of the window must stand in for `failures.start`, or every test after it keeps them too.
 - `test_habits.py`: what was used in the window, only counted, that nothing else can be kept, and that its lists are the ones of the app.
@@ -37,7 +38,7 @@ by `test_kit.py` and `test_scene.py`.
   and it needs `ui/node_modules`.
 - `pictures.mjs`: pictures of the built page in Edge, for a pull request that changes `ui/`: `docs/workflow.md`. Not in `check.py`. Python is
   `stand_in.mjs`: a method that the page begins to call there needs an answer in it. Its `STATES` are what is seldom seen (empty, failed, old, waiting),
-  each a small change of the example, some with clicks after it (`then`), in the smallest window: one whose words do not show fails the run, so a change of those words on the page changes
+  each a small change of the example, some with clicks after it (`then`), in the smallest window, or the usual one (`wide`): one whose words do not show fails the run, so a change of those words on the page changes
   them there too. Its test, `pictures.test.mjs`, opens no browser, and `test_kit.py` runs it.
 - `eye.mjs`: what `pictures.mjs` looks for in each view: words cut and not whole under the pointer, what is too small to click, parts that lie over
   each other or leave the window, a page that scrolls sideways. It fails nothing: the figure of each view is in the log of the run, the list in a

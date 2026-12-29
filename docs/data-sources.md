@@ -86,6 +86,20 @@ and every 3 while they are open there. When they cannot be read, or one cannot b
   nothing until its 90 days pass.
 - When the file is broken nothing is told, listed or changed, the error says so, and it stays as it was.
 
+## Whether a delivery was useful
+
+`%USERPROFILE%\.ant-farm\verdicts.json`: what the person said with "Serviu" or "Não serviu" on the card of a delivered task, one answer for each task, for every window of this
+computer. It goes to no followed project and to no GitHub. The fields: the top of `ant_farm/verdicts.py`. The card asks only for what the board says was delivered, in a project with a driver.
+
+- An answer in the place of another replaces it, and "Desfazer" deletes it, with what was written.
+- **The part, the AI and the effort are of the moment of the click:** the part as the nest has it, the AI by the ledger and then the log, the effort by the log. What an older driver
+  does not write is null, "IA não informada". A later answer about the same task keeps what the records of then do not say any more.
+  While the parts are read for the first time, the two buttons wait.
+- What was missing (up to 300 characters) is data, and no order. "Virar ideia" tells it as an idea too (above), with the number and the name of the task, and only then an agent reads it.
+  When the answer could not be kept after that, a new try with the same words uses the same idea, while the window is open.
+- The file holds 256 KB, some 500 answers. When it is full, or the disk refuses, the card says "Não deu para guardar" and what was written stays in the field.
+- When the file is broken nothing is kept or changed, the card says that it could not be read, and it stays as it was.
+
 ## The app's own failures
 
 `%USERPROFILE%\.ant-farm\failures.json`: what failed in the app and nobody expected, for every window of this computer. The same place in the code
@@ -227,6 +241,7 @@ it reads every log of every followed project, to know what ran beside, and keeps
 | Uma tarefa usa | The median of `points_five_hour`, of the tasks that ran alone; under 1 point it says "menos de 1%". The line counts the ones that ran beside another, and the ones without a reading | "Não dá para dizer" when all ran beside another |
 | Para onde vai o tempo | The part of each stage. The rows have only its number: the name is of the newest log of a finished task that says it | "Etapa 4" for one that no log names |
 | Precisaram de correção | `corrected`, of the tasks with a whole log | "Não lido", and why |
+| Serviram para você | The answers of the person ("Whether a delivery was useful", above), **of any day**: by part, the best share first, and by who did it in the details. Under 5 answers a part, or an AI, has only how many there are | "Nenhuma resposta ainda"; "Não lido" when their file is broken. "Sem lugar certo": nobody knew the part |
 
 Under 5 tasks, in all or behind one figure, it says "Ainda são poucas para dizer" and how many there are. What was not read is named under the lines. When the table is
 broken, or Python does not answer, the panel says why, and the figures of before stay.

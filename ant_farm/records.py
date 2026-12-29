@@ -419,6 +419,12 @@ def queue_end(text: str) -> dict | None:
         return None
 
 
+def made_by(rows: list[dict], lines: list[dict]) -> dict:
+    """The last AI that did a task, by its lines of the ledger or its log, and its last effort. None: neither says it."""
+    efforts = [session[3] for line in lines if (session := _SESSION.match(line["text"])) and session[3]]
+    return {"ai": next((row["ai"] for row in reversed(rows) if row["ai"]), None) or run_view(lines, None)["ai"], "effort": efforts[-1] if efforts else None}
+
+
 def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees: str = "") -> dict:
     """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named."""
     stages: list[dict] = []

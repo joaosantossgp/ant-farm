@@ -1,7 +1,7 @@
-import type { Management, Measured, Spread } from "./bridge";
-import { minutesOf, percentOf, stageOf } from "./projects.ts";
+import type { Management, Measured, Spread, Tally } from "./bridge";
+import { aiOf, effortOf, minutesOf, percentOf, stageOf } from "./projects.ts";
 
-/** What "Gestão" says of a project, in Portuguese: six lines, each with its details. A program works all of it out, and gives no advice. */
+/** What "Gestão" says of a project, in Portuguese: seven lines, each with its details. A program works all of it out, and gives no advice. */
 
 /** A day of the bars, as "08/01". `count` null: it was not read, and is no zero. */
 export type Day = { day: string; count: number | null };
@@ -99,10 +99,25 @@ function ready({ at, last, before }: Management, unread: boolean): Line {
   };
 }
 
+/** The best share first, and after them the ones with too few answers for one. */
+const shareOf = ({ useful, of }: Tally) => (of < FEW ? -1 : useful / of), best = (a: Tally, b: Tally) => shareOf(b) - shareOf(a) || b.of - a.of;
+const answersOf = (of: number) => (of === 1 ? "1 resposta" : `${of} respostas`);
+const SHOWN = 3;
+/** What the person said of the delivered tasks, of any day: at a glance the three best parts, and the rest at a click. */
+function served({ useful: heard }: Management): Line {
+  const name = "Serviram para você";
+  if (!heard) return { name, ...no("Não lido"), details: ["O arquivo com o que você disse não pôde ser lido"] };
+  if (!heard.parts.length) return { name, ...no("Nenhuma resposta ainda"), details: ["Diga no cartão de uma tarefa pronta se ela serviu"] };
+  const parts = [...heard.parts].sort(best).map((one) => (one.of < FEW ? `${one.part ?? "Sem lugar certo"}: ${answersOf(one.of)}` : `${one.part === null ? "Sem lugar certo:" : `${one.part} acerta`} ${one.useful} de ${one.of}`));
+  const makers = [...heard.makers].sort(best).map(({ ai, effort, ...one }) => `${[aiOf(ai), effort && effortOf(effort)].filter(Boolean).join(", ")}: ${one.of < FEW ? answersOf(one.of) : `${one.useful} de ${one.of}`}`);
+  const more = parts.length - SHOWN;
+  return { name, says: parts[0], note: [...parts.slice(1, SHOWN), more > 0 ? `mais ${more} ${more === 1 ? "parte" : "partes"}` : ""].filter(Boolean).join("; "), known: heard.parts.some(({ of }) => of >= FEW), details: [...parts.slice(SHOWN), "Por quem fez:", ...makers] };
+}
+
 const TOKENS = [["input", "Entrada nova"], ["cache_read", "Entrada relida do cache"], ["cache_write", "Entrada guardada no cache"], ["output", "Saída"]] as const;
 const meanOf = (points: number) => (points < 0.1 ? "menos de 0,1%" : `cerca de ${points.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 
-/** The six lines of the panel, in their order. */
+/** The seven lines of the panel, in their order. */
 export function linesOf(heard: Management): Line[] {
   const { problems, others, stages: names } = heard, unread = problems.some((problem) => !problem.startsWith("the log of ")); // a log says nothing of how many got ready
   return [
@@ -119,6 +134,7 @@ export function linesOf(heard: Management): Line[] {
       `Começaram mais de uma vez, também para seguir depois do seu sim: ${of ? `${tasks} de ${of}` : "não lido"}`,
     ]),
     lineOf("Esperaram para entrar", heard, unread, waited, () => ["Conta do momento em que ficou pronta até entrar no projeto"]),
+    served(heard),
   ];
 }
 
