@@ -17,8 +17,8 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What a request to the person must say:** `asking.py`, by rules and with no AI. A driver runs it as a command, and `records.py` makes the same
   check of what waits.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
-  read beside it.
+  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task, and what
+  a held run changed, are read beside it.
 - **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
   read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
 - **What a held run changed, and its checks:** `change` in `github.py` and in `Parts`, asked by `Project.change`, which only `Api.change` calls, when its card opens.

@@ -104,7 +104,7 @@ export function partsOf({ parts }: Change) {
 }
 
 export function checksOf({ checks, why }: Change): Tick {
-  if (!checks) return { tone: "bad", icon: "alert", says: `Conferências não lidas. ${silentOf([{ github: { why } }])}` };
+  if (!checks) return { tone: "bad", icon: "alert", says: `Conferências não lidas: ${silentOf([{ github: { why } }]).split(": ").at(-1)}` };
   const count = (state: string) => checks.filter((one) => one.state === state).length, failed = count("failed"), pending = count("pending"), ran = failed + pending + count("green");
   const some = (few: number, one: string, more: string) => (ran === 1 ? `A conferência ${one}` : `${few} de ${ran} conferências ${few === 1 ? one : more}`);
   if (failed) return { tone: "bad", icon: "alert", says: some(failed, "falhou", "falharam") + (pending ? `, ${pending} ainda ${pending === 1 ? "roda" : "rodam"}` : "") };

@@ -63,7 +63,8 @@ _CHANGE = """query($owner: String!, $name: String!, $pr: Int!, $commit: GitObjec
   repository(owner: $owner, name: $name) {
     pr: pullRequest(number: $pr) { headRefOid files(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { path additions deletions } } }
     commit: object(oid: $commit) { ... on Commit { statusCheckRollup { state contexts(first: 100) {
-      totalCount nodes { ... on CheckRun { name conclusion } ... on StatusContext { name: context state } } } } } }
+      totalCount nodes { ... on CheckRun { name conclusion startedAt checkSuite { app { databaseId } workflowRun { event workflow { databaseId } } } }
+                         ... on StatusContext { name: context state } } } } } }
   }
 }"""
 # How one check ended. Any other is pending here too, and so is one with no end yet.
@@ -276,13 +277,15 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
 
 
 def change(project: dict, pr: int, commit: str) -> dict:
-    """`lines`: how many the pull request changed in each file; None: its last commit is not `commit` any more. `checks`: each one of `commit`,
-    empty when nobody recorded any. Raises when the call fails."""
+    """`lines`: how many the pull request changed in each file; None: its last commit is not `commit` any more. `checks`: the newest run
+    of each one of `commit`, empty when nobody recorded any. Raises when the call fails."""
     said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_CHANGE}", *_names(project), "-F", f"pr={int(pr)}", "-f", f"commit={commit}"])
     pages = [page["data"]["repository"] for page in json.loads(said)]
     rollup = pages[0]["commit"]["statusCheckRollup"]
     ended = rollup["contexts"]["nodes"] if rollup else []
-    checks = [{"name": node["name"], "state": _ONE.get(node["conclusion"] if "conclusion" in node else node["state"], "pending")} for node in ended]
+    # A run that a newer one replaced may still be there. Two workflows can have a check of the same name, and one with no start yet is the newest.
+    newest = {(node["name"], str(node.get("checkSuite"))): node for node in sorted(ended, key=lambda node: node.get("startedAt") or "9")}
+    checks = [{"name": node["name"], "state": _ONE.get(node["conclusion"] if "conclusion" in node else node["state"], "pending")} for node in newest.values()]
     if rollup and (more := rollup["contexts"]["totalCount"] - len(ended)):
         # shortcut: past the first 100 they are one, in the state that GitHub gives to all; read the other pages when a project has so many
         checks.append({"name": f"+{more}", "state": _ONE.get(rollup["state"], "pending")})

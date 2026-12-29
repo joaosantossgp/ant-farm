@@ -245,13 +245,13 @@ class Parts:
 
     def change(self, gh: dict, commit: str, lines: dict[str, int] | None) -> list[dict] | None:
         """The files that `commit` changed since the main branch, by the name of their part, None for those of no part. `lines`: how many changed in
-        each, by GitHub; None: it did not say, and this git names the files. None: nobody knows the files, or the parts."""
+        each, by GitHub; None: it did not say, and this git names the files. None: nobody knows the files. Raises when the parts are not known."""
         files = lines or dict.fromkeys(self._changed(gh, [commit]))
         if not files:
             return None
         history = {"find": finder(self._prefixes), "list": self.given} if self.given else self.history or self.read(f"origin/{gh['base']}", None)
         if history["list"] is None:
-            return None
+            raise failures.Foreseen(SHORT)
         names, found = {part["id"]: part["name"] for part in history["list"]}, defaultdict(list)
         for path, size in files.items():
             found[names.get(history["find"](path))].append({"path": path, "lines": size})

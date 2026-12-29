@@ -366,6 +366,14 @@ class History(Repository):
         self.look()
         self.assertEqual([part["name"] for part in self.answer()["list"]], ["Shop", "Basket", "Tools"])
 
+    def test_what_a_held_run_changed_says_why_a_clone_of_one_change_has_no_parts(self):
+        self.commit("One (#1)", "shop/a.py")
+        self.commit("Two (#2)", "shop/a.py")
+        self.clone("--depth", "1")
+        self.github()
+        with mock.patch.object(github, "change", return_value={"lines": {"shop/a.py": 5}, "checks": []}):
+            self.assertEqual(self.project.change(101, "1" * 40), {"parts": None, "checks": [], "why": parts.SHORT})
+
     def test_a_clone_without_the_files_downloads_nothing(self):
         self.shop()
         self.commit("One (#11)", "tools/b.py")

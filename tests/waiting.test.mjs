@@ -124,7 +124,8 @@ test("the checks and the review: only what passed is ticked, and failed, running
   assert.deepEqual(checks("failed"), ["bad", "A conferência falhou"]);
   assert.deepEqual(checks("pending", "pending", "green"), ["hot", "2 de 3 conferências ainda rodam"]);
   assert.deepEqual([checks(), checks("skipped")], [["soft", "Ninguém anotou as conferências"], ["soft", "As conferências foram puladas"]]);
-  assert.deepEqual(checksOf({ checks: null, why: "error connecting to api.github.com" }), { tone: "bad", icon: "alert", says: "Conferências não lidas. GitHub não respondeu: sem internet" });
+  assert.deepEqual(checksOf({ checks: null, why: "error connecting to api.github.com" }), { tone: "bad", icon: "alert", says: "Conferências não lidas: sem internet" });
+  assert.equal(checksOf({ checks: null, why: "something new" }).says, "Conferências não lidas: GitHub não respondeu");
   const point = (fixed) => ({ text: "x", fixed }), review = (points, head = "a1") => { const { tone, says } = reviewOf(points && { head, points }, "a1"); return [tone, says]; };
   assert.deepEqual([review([]), review([point(true)]), review([point(true), point(true)])], [["good", "A revisão passou"], ["good", "A revisão passou, com 1 ponto corrigido"], ["good", "A revisão passou, com 2 pontos corrigidos"]]);
   assert.deepEqual([review([point(true), point(false)]), review(null), review([], "b2")], [["need", "A revisão deixou 1 ponto em aberto"], ["soft", "Ninguém anotou a revisão"], ["need", "A revisão é de antes da última mudança"]]);

@@ -123,6 +123,17 @@ class Changed(unittest.TestCase):
         self.assertEqual([one["state"] for one in self.change(self.page(rollup=self.rollup(*old)))["checks"]], ["failed", "pending", "green"])
         self.assertEqual(self.change(self.page())["checks"], [])
 
+    def test_a_run_that_a_newer_one_replaced_does_not_count(self):
+        def ran(conclusion: str | None, minute: int | None, workflow: int = 1, event: str = "pull_request") -> dict:
+            return {"name": "tests", "conclusion": conclusion, "startedAt": minute and f"2030-01-09T10:0{minute}:00Z",
+                    "checkSuite": {"app": {"databaseId": 1}, "workflowRun": {"event": event, "workflow": {"databaseId": workflow}}}}
+
+        states = lambda *nodes: [one["state"] for one in self.change(self.page(rollup=self.rollup(*nodes)))["checks"]]
+        old, new = ran("CANCELLED", 1), ran("SUCCESS", 2)
+        self.assertEqual((states(old, new), states(new, old)), (["green"], ["green"]))
+        self.assertEqual(states(ran(None, None), new), ["pending"])  # it did not start yet
+        self.assertEqual(states(old, ran("SUCCESS", 2, workflow=2), ran("SUCCESS", 3, event="push")), ["failed", "green", "green"])  # others of the same name
+
     def test_a_check_that_was_not_read_does_not_look_like_one_that_passed(self):
         found = self.change(self.page(rollup=self.rollup({"name": "tests", "conclusion": "SUCCESS"}, total=4, state="FAILURE")))
         self.assertEqual(found["checks"][1:], [{"name": "+3", "state": "failed"}])

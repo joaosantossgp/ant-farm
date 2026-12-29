@@ -59,7 +59,7 @@ export function useChange(project: number, pr: number | null, commit: string | n
 }
 
 const TONES: Record<Tick["tone"], string> = { good: "", soft: "text-soft", hot: "text-hot", need: "text-need", bad: "text-bad" };
-const Ticked = ({ tick: { tone, icon, says }, why }: { tick: Tick; why?: string | null }) => <p title={why ?? says} className={`flex min-w-0 items-center gap-[0.5rem] ${TONES[tone]}`}><Icon name={icon} /><span className="truncate">{says}</span></p>;
+const Ticked = ({ tick: { tone, icon, says }, why }: { tick: Tick; why?: string | null }) => <p title={[says, why].filter(Boolean).join("\n")} className={`flex min-w-0 items-center gap-[0.5rem] ${TONES[tone]}`}><Icon name={icon} /><span className="truncate">{says}</span></p>;
 
 type Proved = { change: Change; review: Review | null };
 /** The proof before the yes, at a glance: each part that changed, with a bar for how much, and whether the checks and the review passed. */

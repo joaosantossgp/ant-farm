@@ -298,7 +298,7 @@ What the card shows over the button that lets a task in, always for the commit t
 | On screen | From | When it is not known |
 |---|---|---|
 | Each part that changed, and a bar | The files of the pull request, by the part of the project they are in; files of no part are "Resto do projeto". The bar is the lines added and removed, against the part with the most. The files are under "Detalhes" | When GitHub does not answer, or the pull request has a newer commit, the files come from the local git, with no bar. When git does not know them either, the card says so |
-| The checks | Each check of that commit on GitHub: all passed, how many failed, how many still run. Past the first 100, the others count as one | "Ninguém anotou as conferências" when the commit has none; "Conferências não lidas", and why, when GitHub did not answer |
+| The checks | The newest run of each check of that commit on GitHub: all passed, how many failed, how many still run. Past the first 100, the others count as one | "Ninguém anotou as conferências" when the commit has none; "Conferências não lidas", and why, when GitHub did not answer |
 | The review | `review` in the state of the run (`docs/driver.md`): passed, with how many points corrected, or how many are open | "Ninguém anotou a revisão"; "A revisão é de antes da última mudança" when it judged another commit |
 
 ### All the tasks of a project

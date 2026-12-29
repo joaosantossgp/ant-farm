@@ -251,7 +251,9 @@ test("the proof before the yes names the parts and no path, comes before the wor
   assert.match(said(draw(Proof, { ...given, tight: 2 })), /^Telas 50 linhas Dados 49 linhas e mais 3 partes /);
   assert.doesNotMatch(short, /src\//);
   assert.match(said(whole), /^Telas src\/p0\/a\.ts 50 linhas .*Resto do projeto src\/p4\/a\.ts 46 linhas Conferências tests falhou O que a revisão achou &lt;b&gt;x&lt;\/b&gt; em aberto$/);
-  assert.match(said(draw(Proof, { ...given, change: { parts: null, checks: null, why: "no network" }, review: null })), /^As partes que mudaram não foram lidas Conferências não lidas\. .* Ninguém anotou a revisão$/);
+  const silent = draw(Proof, { ...given, change: { parts: null, checks: null, why: "no network" }, review: null });
+  assert.equal(said(silent), "As partes que mudaram não foram lidas Conferências não lidas: GitHub não respondeu Ninguém anotou a revisão");
+  assert.match(silent, /title="Conferências não lidas: GitHub não respondeu\nno network"/); // what is cut is whole under the pointer
   const green = wait({ kind: "green", pr: 9, commit: head, request: { what: "A porta.", changes: null, otherwise: null, pictures: [{ file: "a.png", name: "Agora", spot: null }] } });
   const all = (big) => said(draw(Explained, { ask: requestOf(green, { can: {} }), of: { project: 0, issue: 5 }, big, tight: 0, proof: "PROOF" }));
   for (const big of [true, false]) assert.match(all(big), /Abrindo a foto.*PROOF.*O que é/s);
