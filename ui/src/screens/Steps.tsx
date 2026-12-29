@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import type { Stage, Step } from "@/lib/bridge";
 import { formatClock } from "@/lib/format";
 import { minutesOf, stageOf, whyOf } from "@/lib/projects";
-import { countOf, isSentence, rowsOf, type Row } from "@/lib/steps";
+import { afterOf, countOf, isSentence, rowsOf, type Row } from "@/lib/steps";
 
 /** How many lines of a stage show at first, the newest, and how many commands of a fold: a run has hundreds, and each costs memory. */
 const SHOWN = 60;
@@ -22,11 +22,13 @@ const asMessage = ({ id, at }: Stage): ThreadMessage => ({
 
 /** The lines of a run whose agent speaks: the hour and the minute, then the words. */
 const BESIDE = "grid grid-cols-[2.7rem_minmax(0,1fr)] gap-x-[0.6rem]";
+/** The same where it never does: with the seconds. */
+const APART = "grid grid-cols-[auto_minmax(0,1fr)] gap-[0.7rem]";
 
 function StepLine({ step, beside = false }: { step: Step; beside?: boolean }) {
   const words = step.kind === "note" ? whyOf(step.text) : step.text; // a note is of the driver, the rest is of the agent
   return (
-    <div className={`${beside ? BESIDE : "grid grid-cols-[auto_minmax(0,1fr)] gap-[0.7rem]"} py-[0.15rem] text-note`}>
+    <div className={`${beside ? BESIDE : APART} py-[0.15rem] text-note`}>
       <time dateTime={step.at} className="tabular-nums text-soft">{formatClock(step.at).slice(0, beside ? 5 : 8)}</time>
       <div className="whitespace-pre-wrap wrap-anywhere text-soft" title={words === step.text ? undefined : step.text}>
         {step.kind === "refused" ? <b className="font-semibold text-need">Negado: </b> : null}
@@ -69,14 +71,45 @@ function useFollowing(open: boolean, byHand: boolean) {
   }, [open, byHand, thread]);
 }
 
-/** The commands between two sentences: one quiet line, until somebody opens it. */
-function Fold({ steps, shown, onAll, onOpen }: { steps: Step[]; shown: number; onAll: () => void; onOpen: () => void }) {
-  const [open, setOpen] = useState(false), [commands, refused] = countOf(steps), ref = useRef<HTMLDivElement>(null);
+/** A line that opens to what somebody reads: closed at first. `button`: what its button needs. */
+function useGroup(onOpen: () => void) {
+  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null);
   useFollowing(open, true);
   useLayoutEffect(() => { if (open) ref.current!.scrollIntoView({ block: "nearest" }); }, [open]); // the last one opens under the edge
+  return { open, ref, button: { type: "button", "data-group": true, "aria-expanded": open, onClick: () => { setOpen(!open); if (!open) onOpen(); } } as const };
+}
+
+/** A command that failed: its sign, and behind a click what it answered and what the agent did next. */
+function Failed({ step, after, beside, onOpen }: { step: Step; after: Step | undefined; beside: boolean; onOpen: () => void }) {
+  const { open, ref, button } = useGroup(onOpen), answer = step.failed!.answer;
+  return (
+    <div ref={ref} className={`${beside ? BESIDE : APART} items-start text-note`}>
+      <time dateTime={step.at} className="flex min-h-[24px] items-center tabular-nums text-soft">{formatClock(step.at).slice(0, beside ? 5 : 8)}</time>
+      <div className="min-w-0">
+        <button {...button} title={`${step.tool ?? ""} ${step.text}`.trim()} className="flex min-h-[24px] w-full items-center gap-[0.4rem] text-left text-soft -outline-offset-2! hover:bg-wash hover:text-line">
+          <Icon name="alert" className="text-bad" />
+          <b className="shrink-0 font-semibold text-bad">Falhou</b>
+          <span className="min-w-0 flex-1 truncate">{step.tool ? <b className="font-semibold text-line">{step.tool} </b> : null}{step.text}</span>
+          <Icon name="caret" className={open ? "" : "-rotate-90"} />
+        </button>
+        {open ? (
+          <div className="grid gap-[0.3rem] pb-[0.5rem] wrap-anywhere">
+            <p>{answer ? "O comando não deu certo e respondeu:" : "O comando não deu certo e não respondeu nada."}</p>
+            {answer ? <p className="whitespace-pre-wrap border-l border-rule pl-[0.7rem] text-soft">{answer}</p> : null}
+            {after ? <p className="text-soft"><b className="font-semibold text-line">Depois: </b>{after.tool} {after.text}</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The commands between two sentences: one quiet line, until somebody opens it. */
+function Fold({ steps, shown, onAll, onOpen }: { steps: Step[]; shown: number; onAll: () => void; onOpen: () => void }) {
+  const { open, ref, button } = useGroup(onOpen), [commands, refused] = countOf(steps);
   return (
     <div ref={ref}>
-      <button type="button" data-group aria-expanded={open} onClick={() => { setOpen(!open); if (!open) onOpen(); }} className={`${BESIDE} min-h-[24px] w-full items-center text-left text-note text-soft -outline-offset-2! hover:bg-wash hover:text-line`}>
+      <button {...button} className={`${BESIDE} min-h-[24px] w-full items-center text-left text-note text-soft -outline-offset-2! hover:bg-wash hover:text-line`}>
         <Icon name="caret" className={`justify-self-end ${open ? "" : "-rotate-90"}`} />
         <span>{commands}{refused ? <>, <span className="font-semibold text-need">{refused}</span></> : null}</span>
       </button>
@@ -109,6 +142,7 @@ function StageBlock({ stage, rows, speaks, opens, newest, shown, onAll }: BlockP
         <div className={`pb-[0.6rem] ${speaks ? "" : "pl-[1.8rem]"}`}>
           <Before count={count - shown} onAll={onAll} />
           {rows.slice(-shown).map((row) => "folded" in row ? <Fold key={row.id} steps={row.folded} shown={shown} onAll={onAll} onOpen={() => setChosen(true)} />
+            : row.step.failed ? <Failed key={row.id} step={row.step} after={afterOf(row.step, stage.steps)} beside={speaks} onOpen={() => setChosen(true)} />
             : isSentence(row.step) ? <Sentence key={row.id} step={row.step} newest={row.id === newest} /> : <StepLine key={row.id} step={row.step} beside={speaks} />)}
         </div>
       ) : null}
