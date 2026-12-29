@@ -260,8 +260,20 @@ test("a command that failed stays in sight between the folded ones, with the one
   fail(2, 3.5); // 3 ran at the same time
   fail(4, 4.5);
   assert.deepEqual(rowsOf(list, true).map(({ id, folded }) => [id, folded?.length]), [["0", undefined], ["1", 1], ["2", undefined], ["3", 1], ["4", undefined], ["5", 2]]);
-  assert.deepEqual([2, 4, 1].map((at) => afterOf(list[at], list)?.id), ["6", "6", undefined]); // neither one that failed too, nor one that was refused
+  assert.deepEqual([2, 4, 1].map((at) => afterOf(list[at], list)?.id), ["6", "6", undefined]); // not one that failed too
   assert.equal(afterOf(list[2], list.slice(0, 5)), undefined); // nothing came yet
+});
+
+test("what came after a failed command is never one that was refused", () => {
+  const after = (...lines) => {
+    const list = lines.map(([kind, tool], at) => ({ id: `${at}`, at: "", kind, tool, text: "", failed: at ? null : { answer: "", line: 0.5 } }));
+    return afterOf(list[0], list)?.id;
+  };
+  const failed = ["tool", "Read"], bash = ["tool", "Bash"], edit = ["tool", "Edit"], no = ["refused", "Bash"];
+  assert.equal(after(failed, bash, no, edit), "3");
+  assert.equal(after(failed, bash, edit, no), "2"); // two at once: the refusal is of the first
+  assert.equal(after(failed, bash, no), undefined);
+  assert.equal(after(failed, bash, bash, no), "1"); // the same tool again: the refusal is of the newest
 });
 
 test("a driver whose agent never speaks shows each step", () => {

@@ -6,8 +6,11 @@ export type Row = { id: string; step: Step } | { id: string; folded: Step[] };
 /** What the agent itself says, and not what it does. */
 export const isSentence = ({ kind }: Step) => kind === "said" || kind === "thought";
 
-/** The first command after `step` failed that is not said to have failed too. Two can run at once, so one that began before that is none. */
-export const afterOf = (step: Step, steps: Step[]) => steps.find(({ id, kind, failed }) => step.failed && kind === "tool" && !failed && Number(id) > step.failed.line);
+/** Whether the command at `at` was not let through: the refusal comes after its line and names its tool, and another command can lie between them. */
+const wasRefused = (steps: Step[], at: number) => steps.slice(at + 1).find(({ tool }) => tool === steps[at]!.tool)?.kind === "refused";
+
+/** The first command after `step` failed that was let through and is not said to have failed too. Two can run at once, so one that began before that is none. */
+export const afterOf = (step: Step, steps: Step[]) => steps.find(({ id, kind, failed }, at) => step.failed && kind === "tool" && !failed && Number(id) > step.failed.line && !wasRefused(steps, at));
 
 /** The steps of a stage as lines. `fold`: the agent speaks in this run, so its commands stay under the sentence before them, but one that
  * failed, which stays in sight. The id of folded ones is the first of them, which stays when more come. */
