@@ -288,7 +288,7 @@ export function Home() {
     if (view.name === "part") return nest && <PartPanel part={partOf(nest.inside, board, view.id as string | null)} driver={here.land.driver} now={now} onTask={openTask} />;
     if (view.name === "tasks") return <AllTasks land={here.land} answer={tasks} failed={untold} now={now} onAgain={readAllNow} onTask={({ issue }) => openTask(issue)} />;
     if (view.name === "reports") return <Reports land={here.land} name={stack[at + 1]?.name === "research" ? stack[at + 1].id as string : null} behind={board?.parts.behind ?? null} now={now} acts={requests} unread={unasked} onAct={act} onTask={openTask} onOpen={(name) => sheets.into({ name: "research", id: name })} />;
-    if (view.name === "management") return <Management land={here.land} now={now} />;
+    if (view.name === "management") return <Management land={here.land} now={now} onTask={openTask} />;
     if (view.name === "unread") return (
       <Sheet title={unread ?? "Tudo foi lido"} icon={unread ? "alert" : "check"} look={unread ? "text-bad" : undefined} edge={unread ? "border-bad" : undefined}>
         <p className="select-text whitespace-pre-line wrap-anywhere text-soft">{unread ? unreadWhy(here.land, board) || answer?.error || "Não se sabe o motivo" : "A última leitura não teve problema."}</p>
