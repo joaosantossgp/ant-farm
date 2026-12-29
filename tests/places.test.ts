@@ -38,9 +38,9 @@ test("land: nobody, and many more than a window holds", () => {
 
 /** What an eye would see as a fault. */
 function faults(plan: NestPlan): string[] {
-  const { rooms, tunnels, base, width, height } = plan, found: string[] = [];
-  // a dome over a flat floor
-  const gap = (r: NestPlan["rooms"][0], x: number, y: number) => Math.max(y - r.floor, Math.hypot(Math.max(0, Math.abs(x - r.x) - (r.half - r.tall)), y - r.y) - r.tall);
+  const { rooms, tunnels, base, width, height, tree } = plan, found: string[] = [];
+  // only in a tree may something pass close under the flat floor, or along the thin end of a tunnel, whose walls `cut` of `road.ts` draws up to 14% wider
+  const gap = (r: NestPlan["rooms"][0], x: number, y: number) => Math.max(tree ? y - r.floor : -Infinity, Math.hypot(Math.max(0, Math.abs(x - r.x) - (r.half - r.tall)), y - r.y) - r.tall);
   rooms.forEach((r, i) => {
     if (r.x - r.half < 4 || r.x + r.half > width - 4 || r.floor > height - 4 || r.y - r.tall < base) found.push(`${i} over the edge`);
     rooms.forEach((o, j) => {
@@ -48,7 +48,7 @@ function faults(plan: NestPlan): string[] {
       if (j > i && gap(r, near, o.y) - o.tall < 5) found.push(`${i} covers ${j}`);
       if (j !== i && o.branch.line.some(([x, y]) => gap(r, x, y) < o.branch.from)) found.push(`the way to ${j} crosses ${i}`);
     });
-    tunnels.forEach(({ line, from, to }) => { if (line.some(([x, y], n) => gap(r, x, y) < from + ((to - from) * n) / (line.length - 1))) found.push(`a tunnel crosses ${i}`); });
+    tunnels.forEach(({ line, from, to }) => { if (line.some(([x, y], n) => gap(r, x, y) < (tree ? (from + ((to - from) * n) / (line.length - 1)) * 1.14 : Math.max(from, to)))) found.push(`a tunnel crosses ${i}`); });
   });
   return found;
 }
@@ -154,6 +154,17 @@ test("tree: parts that belong together share a branch, and one that leaves moves
   assert.equal(new Set([...limbs.values()].flatMap((one) => [...one])).size, 3, "each word has a branch of its own");
   const less = placeTree(hung(6, words).filter(({ id }) => id !== 3), 1366, 664, 0, plan), old = where(plan);
   for (const [id, at] of where(less)) assert.deepEqual(at, old.get(id));
+});
+
+test("tree: what belongs nowhere has the number after the last part, as in `nest.ts`, and with one part more or less nobody takes its place", () => {
+  const numbered = (count: number) => [...hung(count).slice(0, -1), { id: count, lost: true }];
+  for (const [had, has] of [[7, 8], [8, 7]]) {
+    const old = placeTree(numbered(had), 1366, 664), plan = placeTree(numbered(has), 1366, 664, 0, old), then = where(old), now = where(plan);
+    assert.deepEqual([...now.keys()].sort((a, b) => a - b), Array.from({ length: has + 1 }, (_, id) => id), "each has a chamber");
+    assert.deepEqual(now.get(has), then.get(had), "what belongs nowhere stays");
+    for (let id = 0; id < 7; id++) assert.deepEqual(now.get(id), then.get(id));
+    assert.deepEqual(faults(plan), []);
+  }
 });
 
 test("tree: what is farther behind the glass is smaller, and every chamber keeps its place when it is dug smaller", () => {

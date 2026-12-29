@@ -107,7 +107,9 @@ function stretch(plan: Dug, { half }: Shape, width: number, height: number, belo
 /** A place for each chamber. With `before`, the plan on screen, each keeps its own, also in a window of another size. `below`: how far the main tunnel
  * goes on under the plan. */
 export function placeTree(chambers: Hung[], width: number, height: number, below = 0, before?: NestPlan): NestPlan {
-  const kinOf = new Map(chambers.map(({ id, kin }) => [id, kin])), taken = new Map((before?.tree ? before.rooms : []).filter(({ id }) => kinOf.has(id)).map(({ id, seat }) => [seat, id])), had = new Set(taken.values());
+  // the number of what belongs nowhere is the one after the last part, so with one part more or less the same number is somebody else
+  const kinOf = new Map(chambers.map(({ id, kin }) => [id, kin])), seated = new Set(chambers.map(({ id, lost }) => `${id} ${!!lost}`));
+  const taken = new Map((before?.tree ? before.rooms : []).filter(({ id, seat }) => seated.has(`${id} ${seat === LOST}`)).map(({ id, seat }) => [seat, id])), had = new Set(taken.values());
   // the place of what belongs nowhere is kept for it from the start
   const most = Math.max(chambers.filter(({ lost }) => !lost).length, ...taken.keys()) + 1, like = (shape: Shape) => Math.abs(Math.log((width * shape.height) / (height * shape.width))), shape = SHAPES.reduce((a, b) => (like(b) < like(a) ? b : a));
   const plan = stretch(dugIn(shape, STEPS.find((step) => step >= most) ?? most), shape, width, height, below);

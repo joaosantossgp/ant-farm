@@ -97,14 +97,15 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 |---|---|---|---|
 | One main tunnel, long branches at both sides and depths, several chambers along each, on a short neck that comes in near the floor | The same in *A. capiguara*, full grown: lateral branches with several chambers each, on a short neck near its base, spread to the sides | [Forti 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5492053) | Sizes, how few chambers there are, the same dome in each, and that a branch may stand for a group of parts. Whether chambers lie over a branch too was not looked up |
 | The mouth as a small mound of loose soil | They bring the soil up and leave it round the holes | The row of the main tunnel, above | One small mound for all of it |
-| The smallest ant goes up the wall and under the dome | Ants hold on to walls and ceilings with claws and pads. Not looked up for *Atta* | | How often |
-| Forest over the nest: ferns, moss, dry leaves | Not looked up. *A. capiguara*, whose tunnels these are, is known as a grass cutter of open land; other *Atta* live in forest | | A strip, always at dusk |
 
 **No source supports these**, and they stay only because they say something of the work, until the owner decides:
 
 - A soldier that stands at the door of a chamber, and one that calls beside a heap. Soldiers were described at the defence of the nest, not at a chamber.
 - The pieces of a stopped task go back out and the leaf is whole again. What does not suit the fungus is carried off, but to the waste (Arenas 2017).
 - The color of an ant says the AI: in one nest they would be alike.
+- Only in the tree, and no source was looked for yet: the smallest ant goes up the wall and under the dome. How often is stylised.
+- Only in the tree, and no source was looked for yet: forest over the nest, a strip always at dusk, which the owner chose from pictures. *A. capiguara*, whose
+  tunnels these are, is known as a grass cutter of open land; other *Atta* live in forest.
 
 ## Everywhere
 
