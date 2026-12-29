@@ -1,5 +1,5 @@
-import type { Land, Picture, Question } from "./bridge";
-import { sentBack, stopOf, WAITS } from "./projects.ts";
+import type { Change, Land, Picture, Question, Review } from "./bridge";
+import { sentBack, silentOf, stopOf, WAITS } from "./projects.ts";
 import { minutesFor } from "./waiting.ts";
 
 /** One thing that waits for the person, said for who never saw the task: the same parts for every kind, by rules and with no AI. */
@@ -90,3 +90,34 @@ export function requestOf(wait: Wait, { name = null, says = null, place = 0, can
 const timeOf = (minutes: number) => (minutes < 1 ? "menos de 1 min" : `cerca de ${Math.ceil(minutes)} min`);
 /** Whether the person has what they need to decide it. */
 export const isReady = ({ lacks }: Pick<Wait, "lacks">) => !lacks.length;
+
+/** One line of the proof. Only "good" is ticked. "soft": nobody noted it; "bad": it failed, or could not be read. */
+export type Tick = { tone: "good" | "soft" | "hot" | "need" | "bad"; icon: "check" | "minus" | "history" | "alert"; says: string };
+export const counted = (count: number, one: string) => `${count.toLocaleString("pt-BR")} ${one}${count === 1 ? "" : "s"}`;
+
+/** The parts that a held run changed, the largest change first. `share`: of the largest one; null: GitHub did not say how many lines. */
+export function partsOf({ parts }: Change) {
+  const sized = (parts ?? []).map(({ name, files }) => ({ name: name ?? "Resto do projeto", files, lines: files.some(({ lines }) => lines === null) ? null : files.reduce((sum, { lines }) => sum + lines!, 0) }));
+  const most = Math.max(1, ...sized.map(({ lines }) => lines ?? 0));
+  return parts && sized.sort((a, b) => (b.lines ?? 0) - (a.lines ?? 0) || b.files.length - a.files.length)
+    .map(({ name, files, lines }) => ({ name, files, size: lines ? counted(lines, "linha") : counted(files.length, "arquivo"), share: lines === null ? null : lines / most }));
+}
+
+export function checksOf({ checks, why }: Change): Tick {
+  if (!checks) return { tone: "bad", icon: "alert", says: `Conferências não lidas. ${silentOf([{ github: { why } }])}` };
+  const count = (state: string) => checks.filter((one) => one.state === state).length, failed = count("failed"), pending = count("pending"), ran = failed + pending + count("green");
+  const some = (few: number, one: string, more: string) => (ran === 1 ? `A conferência ${one}` : `${few} de ${ran} conferências ${few === 1 ? one : more}`);
+  if (failed) return { tone: "bad", icon: "alert", says: some(failed, "falhou", "falharam") + (pending ? `, ${pending} ainda ${pending === 1 ? "roda" : "rodam"}` : "") };
+  if (pending) return { tone: "hot", icon: "history", says: some(pending, "ainda roda", "ainda rodam") };
+  if (!ran) return { tone: "soft", icon: "minus", says: checks.length ? "As conferências foram puladas" : "Ninguém anotou as conferências" };
+  return { tone: "good", icon: "check", says: ran === 1 ? "A conferência passou" : `As ${ran} conferências passaram` };
+}
+
+/** `commit`: the one that the yes lets in. A review of an earlier one did not see all of it. */
+export function reviewOf(review: Review | null, commit: string | null): Tick {
+  if (!review) return { tone: "soft", icon: "minus", says: "Ninguém anotou a revisão" };
+  if (review.head !== commit) return { tone: "need", icon: "alert", says: "A revisão é de antes da última mudança" };
+  const open = review.points.filter(({ fixed }) => !fixed).length, fixed = review.points.length;
+  if (open) return { tone: "need", icon: "alert", says: `A revisão deixou ${counted(open, "ponto")} em aberto` };
+  return { tone: "good", icon: "check", says: `A revisão passou${fixed ? `, com ${counted(fixed, "ponto")} ${fixed === 1 ? "corrigido" : "corrigidos"}` : ""}` };
+}

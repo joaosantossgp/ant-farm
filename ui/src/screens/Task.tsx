@@ -13,7 +13,7 @@ import { KINDS, requestOf } from "@/lib/request";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
-import { Choices, Explained, KindLine, TIGHTEST } from "./Request";
+import { Choices, Explained, KindLine, Proof, ProofWhole, TIGHTEST, useChange } from "./Request";
 import { Useful } from "./Useful";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
@@ -169,6 +169,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
   useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
   useFocusKept(words); // the option that was clicked goes away with its question
   const need = needOf(board, issue), held = going || writing.sending || left;
+  const green = wait?.kind === "green" && need?.change && wait.pr && wait.commit ? wait : null, change = useChange(land.index, green && green.pr, green && green.commit, land.github.at);
   const ask = wait ? requestOf(wait, { name: wait.named ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
   const asked = wait?.explained ?? null, many = wait?.questions.length ?? 0, rest = wait && decideRest(writing.draft, wait), taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
   const see = (
@@ -187,8 +188,9 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {wait && ask ? (
           <>
             {many > 1 ? <div className="-my-[0.5rem] flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {many}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => writing.write(move(writing.draft, wait, -1))}>Anterior</Quiet> : null}{rest && acting && !held ? <Quiet onClick={() => writing.write(rest)}>Decidir o resto</Quiet> : null}</div> : null}
-            <Explained ask={ask} of={{ project: land.index, issue }} big={big} tight={tight} />
+            <Explained ask={ask} of={{ project: land.index, issue }} big={big} tight={tight} proof={!green ? null : change ? <Proof change={change} review={green.review} commit={green.commit} tight={tight} /> : <p role="status" className="text-note text-soft">Lendo o que mudou</p>} />
             {wait.kind === "green" && land.can_start && !need?.change ? <p className="text-soft">Ainda não dá para deixar entrar: {board ? "o que mudou não foi lido, ou veio de fora do projeto." : "lendo o que mudou."}</p> : null}
+            {whole && green && change ? <ProofWhole change={change} review={green.review} /> : null}
             {whole ? <Behind wait={wait} need={need} title={wait.original ?? wait.title} foreign={wait.lacks.includes("text") ? wait.questions[place]?.text ?? null : null} read={read} now={now} /> : null}
           </>
         ) : null}

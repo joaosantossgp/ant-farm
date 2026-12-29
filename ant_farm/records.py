@@ -507,6 +507,16 @@ def _request(asked: object) -> dict | None:
                             "why": asked["why"] if isinstance(asked.get("why"), str) and asked["why"].strip() else None} if asked else None
 
 
+def _review(said: object) -> dict | None:
+    """What the review of a held run found. None: nobody noted it, or not whole: a part of it must not look like a review that passed."""
+    said = _dict(said)
+    points = said["points"] if isinstance(said.get("points"), list) else [None]
+    if not isinstance(said.get("head"), str) or not all(
+            isinstance(_dict(one).get("text"), str) and one["text"].strip() and type(one.get("fixed")) is bool for one in points):
+        return None
+    return {"head": said["head"], "points": [{"text": one["text"].strip(), "fixed": one["fixed"]} for one in points]}
+
+
 def _question(asked: object) -> dict | None:
     """What a blocked run asks the person, when it is whole: a question that lost an option must not be answered."""
     found = {key: _dict(asked).get(key) for key in ("text", "options", "recommended", "why")}
@@ -578,7 +588,7 @@ def kept_runs(folder: Path, files: Files, running: Iterable[int]) -> tuple[list[
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
                                                           "owner_asked", "worktree", "conversation")}
                          | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": question,
-                            "request": _request(state.get("request")), "lacks": _lacks(asked, question is not None) if asked else asking.lacks(state.get("request"))})
+                            "request": _request(state.get("request")), "review": _review(state.get("review")) if held else None, "lacks": _lacks(asked, question is not None) if asked else asking.lacks(state.get("request"))})
         except FileNotFoundError:
             continue  # this run is over
         except (OSError, ValueError, KeyError, TypeError, AttributeError):

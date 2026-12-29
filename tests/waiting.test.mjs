@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { EXPLAIN, gapsOf, isReady, requestOf } from "../ui/src/lib/request.ts";
+import { checksOf, EXPLAIN, gapsOf, isReady, partsOf, requestOf, reviewOf } from "../ui/src/lib/request.ts";
 import { waitOf } from "../ui/src/lib/projects.ts";
 import { aboutOf, keyOf, unknownOf, waitingOf } from "../ui/src/lib/waiting.ts";
 
@@ -106,6 +106,28 @@ test("one left for later comes back when it asks something else, or in a better 
   const at = { repo: "example-org/a" }, one = { ...wait(1, "label"), version: "a" }, key = (more) => keyOf({ land: at, wait: { ...one, ...more } });
   assert.equal(key({ title: "Pintar" }), key({}));
   assert.equal(new Set([key({}), key({ version: "b" }), key({ since: "2030-01-09T10:00:00Z" }), key({ questions: [whole] })]).size, 4);
+});
+
+test("the parts that changed: the largest first, by lines, and what has no lines or was not read says so", () => {
+  const file = (path, lines) => ({ path, lines }), says = (...parts) => partsOf({ parts })?.map(({ name, size, share }) => [name, size, share]);
+  assert.deepEqual(says({ name: "Fotos", files: [file("a.png", 0), file("b.png", 0)] }, { name: null, files: [file("README.md", 1)] }, { name: "Telas", files: [file("a.ts", 1200), file("b.ts", 34)] }),
+    [["Telas", "1.234 linhas", 1], ["Resto do projeto", "1 linha", 1 / 1234], ["Fotos", "2 arquivos", 0]]);
+  assert.deepEqual(says({ name: "Dados", files: [file("a.py", null)] }, { name: "Telas", files: [file("a.ts", null), file("b.ts", null)] }), [["Telas", "2 arquivos", null], ["Dados", "1 arquivo", null]]);
+  assert.equal(partsOf({ parts: null }), null);
+});
+
+test("the checks and the review: only what passed is ticked, and failed, running, nobody noted and not read are apart", () => {
+  const checks = (...states) => { const { tone, icon, says } = checksOf({ checks: states.map((state) => ({ name: "x", state })), why: null }); assert.equal(icon === "check", tone === "good"); return [tone, says]; };
+  assert.deepEqual(checks("green", "green", "skipped"), ["good", "As 2 conferências passaram"]);
+  assert.deepEqual(checks("green"), ["good", "A conferência passou"]);
+  assert.deepEqual(checks("failed", "green", "pending"), ["bad", "1 de 3 conferências falhou, 1 ainda roda"]);
+  assert.deepEqual(checks("failed"), ["bad", "A conferência falhou"]);
+  assert.deepEqual(checks("pending", "pending", "green"), ["hot", "2 de 3 conferências ainda rodam"]);
+  assert.deepEqual([checks(), checks("skipped")], [["soft", "Ninguém anotou as conferências"], ["soft", "As conferências foram puladas"]]);
+  assert.deepEqual(checksOf({ checks: null, why: "error connecting to api.github.com" }), { tone: "bad", icon: "alert", says: "Conferências não lidas. GitHub não respondeu: sem internet" });
+  const point = (fixed) => ({ text: "x", fixed }), review = (points, head = "a1") => { const { tone, says } = reviewOf(points && { head, points }, "a1"); return [tone, says]; };
+  assert.deepEqual([review([]), review([point(true)]), review([point(true), point(true)])], [["good", "A revisão passou"], ["good", "A revisão passou, com 1 ponto corrigido"], ["good", "A revisão passou, com 2 pontos corrigidos"]]);
+  assert.deepEqual([review([point(true), point(false)]), review(null), review([], "b2")], [["need", "A revisão deixou 1 ponto em aberto"], ["soft", "Ninguém anotou a revisão"], ["need", "A revisão é de antes da última mudança"]]);
 });
 
 test("the example has a whole one, and the words an agent gets are the ones Python knows", () => {

@@ -1,4 +1,4 @@
-"""A look at a project's GitHub, which changes nothing: `fetch` for the board, `opened` and `finished` for the whole list, `text` and `look` for
+"""A look at a project's GitHub, which changes nothing: `fetch` for the board, `opened` and `finished` for the whole list, `text`, `look` and `change` for
 one task, `filed` for the one that a step of a research became. What does change something there is in `ant_farm/acts.py`, through `run`."""
 from __future__ import annotations
 
@@ -59,6 +59,15 @@ _TASK = """query($owner: String!, $name: String!) {
 """
 _PR = "pr: pullRequest(number: %d) { title state isCrossRepository headRefOid commits(last: 1) { nodes { commit { oid statusCheckRollup { state } } } } }"
 _CHECKS = {None: "none", "SUCCESS": "green", "FAILURE": "failed", "ERROR": "failed"}  # any other: pending
+_CHANGE = """query($owner: String!, $name: String!, $pr: Int!, $commit: GitObjectID!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    pr: pullRequest(number: $pr) { headRefOid files(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { path additions deletions } } }
+    commit: object(oid: $commit) { ... on Commit { statusCheckRollup { state contexts(first: 100) {
+      totalCount nodes { ... on CheckRun { name conclusion } ... on StatusContext { name: context state } } } } } }
+  }
+}"""
+# How one check ended. Any other is pending here too, and so is one with no end yet.
+_ONE = _CHECKS | {None: "pending", "NEUTRAL": "skipped", "SKIPPED": "skipped"} | dict.fromkeys(("TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"), "failed")
 
 SECTIONS = ("Files it touches", "Files and areas")  # what the section of an issue that names its files is called, without `file_sections` in the config
 _TITLE = re.compile(r"#+\s+(.*)")
@@ -264,6 +273,22 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
         found["pr"] = {"title": raw["pr"]["title"], "state": raw["pr"]["state"], "fork": raw["pr"]["isCrossRepository"], "commit": raw["pr"]["headRefOid"],
                        "checks": checks if last["oid"] == raw["pr"]["headRefOid"] else "pending"}
     return found
+
+
+def change(project: dict, pr: int, commit: str) -> dict:
+    """`lines`: how many the pull request changed in each file; None: its last commit is not `commit` any more. `checks`: each one of `commit`,
+    empty when nobody recorded any. Raises when the call fails."""
+    said = run(["gh", "api", "graphql", "--paginate", "--slurp", "-f", f"query={_CHANGE}", *_names(project), "-F", f"pr={int(pr)}", "-f", f"commit={commit}"])
+    pages = [page["data"]["repository"] for page in json.loads(said)]
+    rollup = pages[0]["commit"]["statusCheckRollup"]
+    ended = rollup["contexts"]["nodes"] if rollup else []
+    checks = [{"name": node["name"], "state": _ONE.get(node["conclusion"] if "conclusion" in node else node["state"], "pending")} for node in ended]
+    if rollup and (more := rollup["contexts"]["totalCount"] - len(ended)):
+        # shortcut: past the first 100 they are one, in the state that GitHub gives to all; read the other pages when a project has so many
+        checks.append({"name": f"+{more}", "state": _ONE.get(rollup["state"], "pending")})
+    same = all(page["pr"]["headRefOid"] == commit for page in pages)
+    return {"lines": {node["path"]: node["additions"] + node["deletions"] for page in pages for node in page["pr"]["files"]["nodes"]} if same else None,
+            "checks": checks}
 
 
 def _pr(node: dict, held: bool) -> dict:

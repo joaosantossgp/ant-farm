@@ -95,6 +95,44 @@ class Look(Answers):
         self.assertLessEqual(self.silent(github.look, self.answer("SUCCESS"), 7, 101), {"issue.body", label, f"{label}.name"})  # it does not use the body
 
 
+class Changed(unittest.TestCase):
+    def page(self, *files: tuple, rollup: dict | None = None, head: str = HEAD) -> dict:
+        nodes = [{"path": path, "additions": added, "deletions": removed} for path, added, removed in files]
+        return {"data": {"repository": {"pr": {"headRefOid": head, "files": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": nodes}}, "commit": {"statusCheckRollup": rollup}}}}
+
+    def change(self, *pages: dict) -> dict:
+        with mock.patch.object(github, "run", return_value=json.dumps(pages)) as run:
+            found = github.change(PROJECT, 101, HEAD)
+        self.assertIn(f"commit={HEAD}", run.call_args.args[0])
+        return found
+
+    def rollup(self, *nodes: dict, total: int | None = None, state: str = "SUCCESS") -> dict:
+        return {"state": state, "contexts": listed(*nodes, total=total)}
+
+    def test_the_lines_of_every_page_and_only_of_the_commit_on_screen(self):
+        pages = self.page(("a.py", 3, 2), ("b.png", 0, 0)), self.page(("c.py", 1, 0))
+        self.assertEqual(self.change(*pages)["lines"], {"a.py": 5, "b.png": 0, "c.py": 1})
+        self.assertIsNone(self.change(pages[0], self.page(("c.py", 1, 0), head=OLD))["lines"])  # somebody pushed meanwhile
+
+    def test_failed_running_skipped_and_nobody_recorded_are_not_the_same(self):
+        for given, says in (("SUCCESS", "green"), ("FAILURE", "failed"), ("TIMED_OUT", "failed"), ("CANCELLED", "failed"), ("SKIPPED", "skipped"), ("NEUTRAL", "skipped"),
+                            (None, "pending"), ("A_NEW_ONE", "pending")):
+            with self.subTest(given):
+                self.assertEqual(self.change(self.page(rollup=self.rollup({"name": "tests", "conclusion": given})))["checks"], [{"name": "tests", "state": says}])
+        old = [{"name": "one", "state": "ERROR"}, {"name": "two", "state": "EXPECTED"}, {"name": "three", "state": "SUCCESS"}]  # of a status, as older services write it
+        self.assertEqual([one["state"] for one in self.change(self.page(rollup=self.rollup(*old)))["checks"]], ["failed", "pending", "green"])
+        self.assertEqual(self.change(self.page())["checks"], [])
+
+    def test_a_check_that_was_not_read_does_not_look_like_one_that_passed(self):
+        found = self.change(self.page(rollup=self.rollup({"name": "tests", "conclusion": "SUCCESS"}, total=4, state="FAILURE")))
+        self.assertEqual(found["checks"][1:], [{"name": "+3", "state": "failed"}])
+
+    def test_an_answer_without_the_commit_raises(self):
+        page = self.page(("a.py", 3, 2))
+        page["data"]["repository"]["commit"] = None
+        self.assertRaises(TypeError, self.change, page)
+
+
 class Called(unittest.TestCase):
     def test_the_name_and_the_sentence_of_an_issue(self):
         whole, part = ("Porta azul", "Você vê a porta de longe."), "### Em português\n\nPorta azul\nVocê vê a porta de longe.\n"
