@@ -253,6 +253,29 @@ test("the card of a task with a name in Portuguese: its sentence, and the title 
   assert.match(html({ says: "<b>x</b>" }), /&lt;b&gt;x&lt;\/b&gt;/);
 });
 
+test("the proof before the yes names the parts and no path, comes before the words and the buttons, and its files are in the details", { skip }, async () => {
+  const { Explained, Proof, ProofWhole } = await vite.ssrLoadModule("/src/screens/Request.tsx"), { requestOf } = await vite.ssrLoadModule("/src/lib/request.ts"), draw = (part, given) => renderToStaticMarkup(createElement(part, given));
+  const parts = ["Telas", "Dados", "Avisos", "Loja", null].map((name, place) => ({ name, files: [{ path: `src/p${place}/a.ts`, lines: 50 - place }] })), head = "a1";
+  const given = { change: { parts, checks: [{ name: "tests", state: "failed" }], why: null }, review: { head, points: [{ text: "<b>x</b>", fixed: false }] }, commit: head, tight: 0 };
+  const short = draw(Proof, given), whole = draw(ProofWhole, given);
+  assert.equal(said(short), "Telas 50 linhas Dados 49 linhas Avisos 48 linhas Loja 47 linhas e mais 1 parte A conferência falhou A revisão deixou 1 ponto em aberto");
+  assert.match(said(draw(Proof, { ...given, tight: 2 })), /^Telas 50 linhas Dados 49 linhas e mais 3 partes /);
+  assert.doesNotMatch(short, /src\//);
+  assert.match(said(whole), /^Telas src\/p0\/a\.ts 50 linhas .*Resto do projeto src\/p4\/a\.ts 46 linhas Conferências tests falhou O que a revisão achou &lt;b&gt;x&lt;\/b&gt; em aberto$/);
+  const silent = draw(Proof, { ...given, change: { parts: null, checks: null, why: "no network" }, review: null });
+  assert.equal(said(silent), "As partes que mudaram não foram lidas Conferências não lidas: GitHub não respondeu Ninguém anotou a revisão");
+  assert.match(silent, /title="Conferências não lidas: GitHub não respondeu\nno network"/); // what is cut is whole under the pointer
+  const green = wait({ kind: "green", pr: 9, commit: head, request: { what: "A porta.", changes: null, otherwise: null, pictures: [{ file: "a.png", name: "Agora", spot: null }] } });
+  const all = (big) => said(draw(Explained, { ask: requestOf(green, { can: {} }), of: { project: 0, issue: 5 }, big, tight: 0, proof: "PROOF" }));
+  for (const big of [true, false]) assert.match(all(big), /Abrindo a foto.*PROOF.*O que é/s);
+});
+
+test("the proof is on its way only where a yes can be given", { skip }, () => {
+  const green = wait({ kind: "green", pr: 9, commit: "a1", review: null }), at = land(60, { waits: [green] }), need = { issue: 5, title: "Paint", kind: "green", change: { title: "Paint", body: "" }, comment: null, outsider: null };
+  const sees = (at, need) => { const html = card(at, { board: board({ needs: [need] }) }); return [html.includes("Lendo o que mudou"), buttons(html).some((words) => words.startsWith("Pode entrar"))]; };
+  assert.deepEqual([sees(at, need), sees(at, { ...need, change: null }), sees(land(60, { waits: [{ ...green, commit: null }] }), need)], [[true, true], [false, false], [false, false]]);
+});
+
 // ---- The words of a nest
 const none = () => {}, leaf = (more) => ({ id: 5, title: "Paint", part: "Screens", state: "queued", work: null, ai: null, cut: 0, ...more }), said = (html) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 const labels = (html) => [...html.matchAll(/aria-label="([^"]*)"/g)].map(([, words]) => words);

@@ -17,10 +17,11 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What a request to the person must say:** `asking.py`, by rules and with no AI. A driver runs it as a command, and `records.py` makes the same
   check of what waits.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
-  read beside it.
+  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task, and what
+  a held run changed, are read beside it.
 - **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
   read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
+- **What a held run changed, and its checks:** `change` in `github.py` and in `Parts`, asked by `Project.change`, which only `Api.change` calls, when its card opens.
 - **The tree of a project:** `Tree` and `read_file` in `tree.py`, loaded lazily and asked only by `Api.tree` and `Api.tree_file`: main branch level by level agreeing with `parts.py`, `AGENTS.md`/`README.md` descriptions, running diffs vs planned "Files it touches", counted sensitivity rules, and bounded UTF-8 file reading from git.
 - **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched, asked by `Api.researches` and `Api.research`, only when the
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.

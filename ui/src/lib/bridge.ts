@@ -143,6 +143,15 @@ export type Question = Explained & Choices<{ name: string; meaning: string; pict
 export type Lacks = ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
 /** Of a run that waits for the yes or stopped with a doubt: what the window offers and the agent recommends, and why. */
 export type Request = Explained & { recommended: "let_in" | "change" | "go_on" | "answer" | "later" | null; why: string | null };
+/** What the last review of a held run found, by its driver: `head` is the commit it judged, and each of the `points` says whether it was corrected. */
+export type Review = { head: string; points: { text: string; fixed: boolean }[] };
+/** What a held run changed, up to the commit on screen. `parts` null: nobody knows the files or the parts; `name` null: the files of no part. `lines` null:
+ * GitHub did not say how many changed; 0: it has none, as a picture. `checks` null: not read; empty: nobody recorded any. `why`: what failed, as it came. */
+export type Change = {
+  parts: { name: string | null; files: { path: string; lines: number | null }[] }[] | null;
+  checks: { name: string; state: "green" | "failed" | "pending" | "skipped" }[] | null;
+  why: string | null;
+};
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
  * every state is in ui/src/lib/land.example.json. */
 export type Land = {
@@ -175,6 +184,8 @@ export type Land = {
     questions: Question[];
     /** Of a saved run without a question. null: its driver wrote none, or there is no run. */
     request: Request | null;
+    /** Of a `green` one. null: nobody noted it, as an older driver. */
+    review: Review | null;
     /** What all of it lacks together: then it is not ready for the person. */
     lacks: Lacks;
     /** Its driver says that it gives such a one back to the agent. If not, nobody writes what lacks before the person asks for it. */
@@ -411,11 +422,18 @@ export type TreeFile = {
   sensitive: SensitiveRule[];
 };
 
+/** What could not be read, so nobody knows whether it touches a level: one `lock` entry (`issue` null) when at least one
+ * lock file cannot be read, each running task whose branch diff failed (`running`), and each saved run whose state cannot be read (`saved`). */
+export type TreeUnread =
+  | { kind: "lock"; issue: null }
+  | { kind: "running" | "saved"; issue: number };
+
 /** One level of a project's tree, read from the main branch in the background only while looked at. `folders` and `files` are null while
  * `reading` is true for the first time, or when git failed or the path was refused (`why`). `github` and `driver` say whether `planned`/`shared`
  * and `running` could be read. `running` and `planned`: every task that touches this level or something in it, null with `folders`. One that is in
- * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. `about` and `about_file`: as in
- * `TreeFolder`. */
+ * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. A planned name that matches no
+ * file, folder or part of the main branch is not shown. `unread`: tasks that could not be read, null with `folders`; when non-empty, empty
+ * `running` or `planned` does not mean nothing touches this level. `about` and `about_file`: as in `TreeFolder`. */
 export type TreeLevel = {
   stamp: string;
   path: string;
@@ -427,6 +445,7 @@ export type TreeLevel = {
   files: TreeFile[] | null;
   running: number[] | null;
   planned: number[] | null;
+  unread: TreeUnread[] | null;
   reading: boolean;
   why: string | null;
   behind: boolean | null;
@@ -460,8 +479,10 @@ export type Bridge = {
   tasks(asked: { project: number; stamp: string | null; now?: boolean }): AllTasks | { stamp: string };
   /** Asks GitHub now, and fails when it does not answer. */
   task_text(asked: { project: number; issue: number }): TaskText;
-  /** The newest first. Asked only when the person opens them, as the next one. */
   request_picture(asked: { project: number; issue: number; name: string }): { picture: string | null };
+  /** Asks GitHub now, of a `green` one: `pr` and `commit` as they are in its `waits`, the same that go back in a `let_in`. */
+  change(asked: { project: number; pr: number; commit: string }): Change;
+  /** The newest first. Asked only when the person opens them, as the next one. */
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;

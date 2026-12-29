@@ -6,6 +6,15 @@ const whole = (land) => ({ ...land, projects: land.projects.map((one) => (one.na
 /** The same, of what cannot be undone, with this question. */
 const final = (text) => (land) => { const all = whole(land); return { ...all, projects: all.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, version: text, questions: [{ ...wait.questions[0], text, kind: "final" }] })) })) }; };
 
+/** The land with another one that waits for the yes. */
+const held = (more) => (land) => ({ ...land, projects: land.projects.map((one) => (one.name !== "Receitas" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, ...more })) })) });
+const LONG = "Uma frase comprida, como a de quem explica tudo de uma vez: a capa troca o desenho pela foto do bolo, e a lista de receitas passa a mostrar a mesma foto, menor, ao lado do nome de cada uma.";
+const long = held({
+  title: "Capa nova do caderno, com a foto do bolo de cenoura no lugar do desenho que estava lá desde o começo",
+  request: { what: LONG, changes: LONG, otherwise: LONG, seen: true, pictures: [{ file: "capa-antes.png", name: "Antes", spot: null }, { file: "capa-agora.png", name: "Agora", spot: [0.2, 0.1, 0.6, 0.5] }], kind: null, recommended: "let_in", why: LONG },
+  review: { head: "62".repeat(20), points: [{ text: LONG, fixed: false }, { text: "A foto ficava cortada em telas pequenas.", fixed: true }] },
+});
+
 /** The land where nothing waits, failed or runs, and with `more` in each project. */
 const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
 
@@ -50,7 +59,11 @@ export const STATES = [
     { click: "Azul", words: ["Resposta dada, vai em instantes", "Desfazer"] },
     { click: "Desfazer", words: ["Resposta desfeita, nada foi enviado", "Recomendada."] },
   ] },
-  { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "Pode entrar"] },
+  { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "214 linhas", "As 3 conferências passaram", "A revisão passou, com 1 ponto corrigido", "Pode entrar"] },
+  { name: "ready-by-an-older-driver", change: held({ review: null }), find: "Capa nova do caderno", at: "nest", words: ["Ninguém anotou as conferências", "Ninguém anotou a revisão", "Pode entrar"] },
+  { name: "ready-with-a-long-text", wide: true, change: long, find: "Capa nova do caderno", at: "nest", words: ["1 de 3 conferências falhou, 1 ainda roda", "A revisão deixou 1 ponto em aberto", "Pode entrar"] },
+  { name: "ready-in-the-details", wide: true, change: long, find: "Capa nova do caderno", at: "nest", words: ["Pode entrar"], then: [{ click: "Detalhes", words: ["paginas/capa.html", "testes no Windows", "em aberto"] }] },
+  { name: "ready-with-github-silent", wide: true, fails: { change: "error connecting to api.github.com" }, find: "Capa nova do caderno", at: "nest", words: ["As partes que mudaram não foram lidas", "Conferências não lidas", "Pode entrar"] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
   { name: "step-that-failed", change: ran("Error: no price for <b>Recife</b>\n1 failed, 11 passed"), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Falhou"], then: [{ click: "Falhou", words: ["O comando não deu certo e respondeu:", "<b>Recife</b>", "Depois: Edit src/cidades.ts"] }] },
   { name: "step-that-failed-by-an-older-driver", change: ran(null), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Vou somar o frete"], then: [{ click: "3 comandos", words: ["frete-por-cidade"], gone: "Falhou" }] },
@@ -137,6 +150,12 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     for (const [color, ...box] of [["#efe6d8", 0, 0, 1280, 800], ["#6b4a34", 0, 0, 1280, 90], [name.includes("antes") ? "#a9b4bd" : "#3d6f9e", 320, 150, 330, 560], ["#8d8d8d", 768, 560, 384, 96]]) { c.fillStyle = color; c.fillRect(...box); }
     return { picture: canvas.toDataURL() };
   };
+  const change = ({ project, commit }) => { // by its review: none is of an older driver, and one with an open point has a check of each kind and many parts
+    const { review } = land.projects[project].waits.find((one) => one.commit === commit), hard = review?.points.some(({ fixed }) => !fixed), file = (path, lines) => ({ path, lines });
+    const more = hard ? ["Relatórios que saem na impressora da cozinha e na do escritório", "Avisos", "Dados", null].map((name, place) => ({ name, files: [file(`outros/pasta-${place}/uma-pagina-com-um-nome-bem-comprido.html`, 90 - place * 20)] })) : [];
+    const checks = [["testes no Windows", "green"], ["fotos da página", hard ? "failed" : "green"], ["regras do projeto", hard ? "pending" : "green"], ["publicação", "skipped"]].map(([name, state]) => ({ name, state }));
+    return { parts: [{ name: "Avisos da capa", files: [file("paginas/bolo.jpg", 0)] }, { name: "Telas", files: [file("paginas/capa.html", 180), file("paginas/capa.css", 34)] }, ...more], checks: review ? checks : [], why: null };
+  };
   const ideas = ({ project }) => (project ? [] : [{ id: "1", repo: land.projects[0].repo, text: "Mostrar a porta aberta e fechada", at: hour, became: null, ended: null }]);
   const ago = (days) => new Date(Date.parse(hour) - days * 864e5).toISOString(), task = (issue, title, group, days, why = null) => ({ issue, title, original: null, group, at: days === null ? null : ago(days), why });
   const tasks = ({ project }) => {
@@ -183,7 +202,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   const judge = ({ project, issue, useful, missing = null, idea = null }) => (useful === null ? null : { repo: land.projects[project].repo, issue, useful, part: "Telas", ai: "Demo A", effort: "high", missing, idea, at: hour });
   const verdict = ({ project, issue }) => (issue !== 97 ? null : judge({ project, issue, useful: false, missing: "O tempo aparece ao lado do nome, mas some quando a receita tem duas fornadas, e na folha impressa fica embaixo da foto. Também faltou dizer se o forno precisa esquentar antes, porque quem começa pela lista só descobre isso quando a massa já está pronta e não dá mais para esperar." }));
   window.turn = (other) => { land = other; };
-  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, verdict, judge, note_failure: () => null, ...others };
+  const answers = { request_picture: picture, change, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, verdict, judge, note_failure: () => null, ...others };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);
