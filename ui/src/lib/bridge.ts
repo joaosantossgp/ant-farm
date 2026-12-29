@@ -422,11 +422,18 @@ export type TreeFile = {
   sensitive: SensitiveRule[];
 };
 
+/** What could not be read, so nobody knows whether it touches a level: one `lock` entry (`issue` null) when at least one
+ * lock file cannot be read, each running task whose branch diff failed (`running`), and each saved run whose state cannot be read (`saved`). */
+export type TreeUnread =
+  | { kind: "lock"; issue: null }
+  | { kind: "running" | "saved"; issue: number };
+
 /** One level of a project's tree, read from the main branch in the background only while looked at. `folders` and `files` are null while
  * `reading` is true for the first time, or when git failed or the path was refused (`why`). `github` and `driver` say whether `planned`/`shared`
  * and `running` could be read. `running` and `planned`: every task that touches this level or something in it, null with `folders`. One that is in
- * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. `about` and `about_file`: as in
- * `TreeFolder`. */
+ * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. A planned name that matches no
+ * file, folder or part of the main branch is not shown. `unread`: tasks that could not be read, null with `folders`; when non-empty, empty
+ * `running` or `planned` does not mean nothing touches this level. `about` and `about_file`: as in `TreeFolder`. */
 export type TreeLevel = {
   stamp: string;
   path: string;
@@ -438,6 +445,7 @@ export type TreeLevel = {
   files: TreeFile[] | null;
   running: number[] | null;
   planned: number[] | null;
+  unread: TreeUnread[] | null;
   reading: boolean;
   why: string | null;
   behind: boolean | null;
