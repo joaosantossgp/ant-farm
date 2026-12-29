@@ -134,14 +134,25 @@ class Api:
         return self._tree(asked.get("project") or 0).file(asked["path"])
 
     def management(self, asked: dict) -> dict:
-        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it, and `useful`, what the person said of it, as `sums` in
-        ant_farm/verdicts.py; None: it cannot be read. The page asks when the person opens it. Raises when the kept table is broken."""
+        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it, with the titles the window knows for `tasks`,
+        and `useful`, what the person said of it, as `sums` in ant_farm/verdicts.py; None: it cannot be read.
+        The page asks when the person opens it. Raises when the kept table is broken."""
         from ant_farm import measures  # its memory is paid only by who opens the panel, or has kept rows
 
         projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
-        found = measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        project, live = projects[asked["project"]], self._projects[asked["project"]]
+        found = measures.lately(projects, project, datetime.now().astimezone())
         try:
-            return found | {"useful": verdicts.sums(projects[asked["project"]].config["repo"])}
+            ledger, _ = project._ledger()
+        except OSError:
+            ledger = []
+        listed, gh = live.listed or {}, live.github
+        known = (*ledger, *(listed.get("done") or ()), *(listed.get("open") or ()),
+                 *((*gh["issues"].values(), *gh["ready"], *gh["waiting"]) if gh else ()))
+        titles = {one["issue"]: one["title"] for one in known if one.get("title")}
+        found["tasks"] = [live.titled(task | {"title": titles.get(task["issue"])}) for task in found["tasks"]]
+        try:
+            return found | {"useful": verdicts.sums(project.config["repo"])}
         except (OSError, ValueError) as exc:  # the measures still hold
             failures.caught(exc)
             return found | {"useful": None}

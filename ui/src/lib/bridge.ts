@@ -352,12 +352,24 @@ export type Measured = { tasks: number; days: Record<string, number> } & ({ enou
   /** Minutes from ready to in, of the ones that waited for the person, among the `of` that say whether they did. */
   waited: Spread & { of: number };
 });
+/** One finished task of the last 30 days, for "Gestão". `points_five_hour` is null too when another task ran beside it, or when that is not known. */
+export type MeasuredTask = MaybeTitled & {
+  issue: number;
+  minutes: number | null;
+  points_five_hour: number | null;
+  corrected: boolean | null;
+  started_again: boolean | null;
+};
 /** `last`: the last 30 days, up to `at`; `before`: the 30 before them. `stages`: the name of each, by its number, as the driver wrote it. `problems`: what
  * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside.
- * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read. */
+ * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read.
+ * `tasks`: the finished tasks of the last 30 days, with the titles the window knows (the table keeps none).
+ * `months`: by month ("2030-01"), up to the newest 12 that have rows. */
 export type Management = {
   at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[];
   useful: { parts: (Tally & Pick<Verdict, "part">)[]; makers: (Tally & Pick<Verdict, "ai" | "effort">)[] } | null;
+  tasks: MeasuredTask[];
+  months: Record<string, Measured>;
 };
 export type Tally = { useful: number; of: number };
 

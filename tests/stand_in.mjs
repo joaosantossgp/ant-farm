@@ -123,7 +123,16 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   });
   const others = {
     tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
-    management: () => ({ at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [], useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] } }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
+    management: () => ({
+      at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [],
+      useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] },
+      tasks: [
+        { issue: 37, title: "Fotos maiores na página do produto", original: null, minutes: 52, points_five_hour: 9, corrected: true, started_again: false },
+        { issue: 31, title: "Filtro por cor", original: null, minutes: 18, points_five_hour: 4, corrected: false, started_again: false },
+        { issue: 29, title: null, original: null, minutes: null, points_five_hour: null, corrected: false, started_again: true },
+      ],
+      months: { "2030-01": month(34), "2029-12": month(41), "2029-11": { tasks: 3, enough: false, days: {} } },
+    }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
   };
   const acts = [];
   const act = (deed) => { // an answer, and its undoing

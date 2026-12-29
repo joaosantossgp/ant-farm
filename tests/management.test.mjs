@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { gapsOf, linesOf } from "../ui/src/lib/management.ts";
+import { gapsOf, INITIAL_SORT, linesOf, monthsOf, monthsSummaryOf, nextSort, tasksOf, tasksSummaryOf } from "../ui/src/lib/management.ts";
 
 const spread = (tasks, p25 = null, median = null, p75 = null) => ({ tasks, p25, median, p75 });
 const full = (more) => ({
@@ -12,7 +12,7 @@ const full = (more) => ({
 });
 const small = (tasks, days = {}) => ({ tasks, enough: false, days });
 const STAGES = { 1: "Check the machine", 4: "Author session", 7: "Wait for the checks and the review", 8: "Act on the result", 9: "Merge" };
-const heard = (last, more) => ({ at: "2030-01-08T23:50:00-03:00", last, before: small(3), stages: STAGES, problems: [], others: [], useful: { parts: [], makers: [] }, ...more });
+const heard = (last, more) => ({ at: "2030-01-08T23:50:00-03:00", last, before: small(3), stages: STAGES, problems: [], others: [], useful: { parts: [], makers: [] }, tasks: [], months: {}, ...more });
 const lines = (...given) => linesOf(heard(...given)).slice(0, 6), served = (useful) => linesOf(heard(full(), { useful }))[6], says = (...given) => lines(...given).map((line) => line.says), plain = (words) => words.replace(/ /g, " ");
 
 test("enough tasks: six lines in their order, each with its figure and its usual range", () => {
@@ -103,4 +103,73 @@ test("nothing at all: a zero only where the records were read", () => {
   const unread = lines(small(0), { ...empty, problems: ["its records could not be read: denied"] });
   assert.deepEqual(unread.map(({ says, known }) => [says, known]), [["Não lidas em 30 dias", false], ...Array(5).fill(["Não lido", false])]);
   assert.ok(unread[0].days.every(({ count }) => count === null));
+});
+
+test("tasks of the last 30 days: time first, sortable by any column, missing says não medido and always goes last", () => {
+  const one = (issue, title, minutes, points_five_hour, corrected, started_again, original = null) => ({ issue, title, original, minutes, points_five_hour, corrected, started_again });
+  const tasks = [
+    one(10, "Botão maior", 0.4, 0, false, false),
+    one(11, null, 45, 8, true, true),
+    one(12, "Cor da porta", 12, null, false, true, "Door color"),
+    one(13, "Aviso", null, 3, true, false),
+    one(14, "Sem registro", null, null, null, false),
+  ];
+  const sample = heard(full(), { tasks });
+
+  // Default order: longest time first, missing last, unknown title becomes its number.
+  const byTime = tasksOf(sample);
+  assert.deepEqual(byTime.map(({ issue, title, original, minutes, share, rework, reworkSays }) => [issue, title, original, minutes, share, rework, reworkSays]), [
+    [11, "Tarefa 11", null, "45 min", "8%", "both", "correção e recomeço"],
+    [12, "Cor da porta", "Door color", "12 min", "não medido", "again", "recomeçou"],
+    [10, "Botão maior", null, "menos de 1 min", "menos de 1%", "none", ""],
+    [13, "Aviso", null, "não medido", "3%", "corrected", "correção"],
+    [14, "Sem registro", null, "não medido", "não medido", null, "não medido"],
+  ]);
+
+  // Flipping time to ascending: missing still goes last, 0.4 min comes first.
+  const timeAsc = nextSort(INITIAL_SORT, "minutes");
+  assert.deepEqual(timeAsc, { by: "minutes", dir: "asc" });
+  assert.deepEqual(tasksOf(sample, timeAsc).map(({ issue }) => issue), [10, 12, 11, 13, 14]);
+
+  // Share of 5 hours: highest first, then lowest first; missing always last, 0 points is "menos de 1%" and before missing.
+  const shareDesc = nextSort(timeAsc, "share"), shareAsc = nextSort(shareDesc, "share");
+  assert.deepEqual([shareDesc, shareAsc], [{ by: "share", dir: "desc" }, { by: "share", dir: "asc" }]);
+  assert.deepEqual(tasksOf(sample, shareDesc).map(({ issue }) => issue), [11, 13, 10, 12, 14]);
+  assert.deepEqual(tasksOf(sample, shareAsc).map(({ issue }) => issue), [10, 13, 11, 12, 14]);
+
+  // Rework: both > corrected > again > none, missing always last in both orders.
+  const reworkDesc = nextSort(shareAsc, "rework"), reworkAsc = nextSort(reworkDesc, "rework");
+  assert.deepEqual(tasksOf(sample, reworkDesc).map(({ issue }) => issue), [11, 13, 12, 10, 14]);
+  assert.deepEqual(tasksOf(sample, reworkAsc).map(({ issue }) => issue), [10, 12, 13, 11, 14]);
+
+  // Title: A to Z first, then Z to A.
+  const titleAsc = nextSort(reworkAsc, "title"), titleDesc = nextSort(titleAsc, "title");
+  assert.deepEqual([titleAsc, titleDesc], [{ by: "title", dir: "asc" }, { by: "title", dir: "desc" }]);
+  assert.deepEqual(tasksOf(sample, titleAsc).map(({ title }) => title), ["Aviso", "Botão maior", "Cor da porta", "Sem registro", "Tarefa 11"]);
+  assert.deepEqual(tasksOf(sample, titleDesc).map(({ title }) => title), ["Tarefa 11", "Sem registro", "Cor da porta", "Botão maior", "Aviso"]);
+
+  // Summary wording for normal, empty, and unread.
+  assert.deepEqual(tasksSummaryOf(sample), { says: "5 tarefas nos últimos 30 dias", note: "", known: true });
+  assert.deepEqual(tasksSummaryOf(heard(small(0))), { says: "Nenhuma nos últimos 30 dias", note: "", known: true });
+  assert.deepEqual(tasksSummaryOf(heard(small(0), { problems: ["its records could not be read: denied"] })), { says: "Não lido", note: "", known: false });
+  assert.deepEqual(tasksSummaryOf(heard(full(), { tasks: tasks.slice(0, 1), problems: ["its ledger has lines that cannot be read, left out: 1"] })), { says: "Pelo menos 1 tarefa nos últimos 30 dias", note: "", known: true });
+});
+
+test("months: newest first, up to 12, under 5 shows count only, missing says não medido", () => {
+  const months = Object.fromEntries(Array.from({ length: 14 }, (_, at) => {
+    const year = 2029 + Math.floor(at / 12), month = String((at % 12) + 1).padStart(2, "0");
+    return [`${year}-${month}`, at === 13 ? small(3) : at === 12 ? full({ tasks: 7, minutes: spread(0), points_five_hour: { ...spread(2), per_task: null }, corrected: { tasks: 0, of: 0 } }) : full({ tasks: 5 + at })];
+  }));
+  months["2028-12"] = small(0); // empty months are left out
+  const sample = heard(full(), { months }), found = monthsOf(sample);
+
+  assert.equal(found.length, 12);
+  assert.deepEqual([found[0].month, found[0].name, found[0].tasks, found[0].enough], ["2030-02", "fev 2030", 3, false]);
+  assert.equal(found[0].note, "poucas para dizer");
+  assert.deepEqual(found[1], { month: "2030-01", name: "jan 2030", tasks: 7, enough: true, minutes: "não medido", minutesKnown: false, share: "não medido", shareKnown: false, corrected: "não medido", correctedKnown: false });
+  assert.deepEqual(found[2], { month: "2029-12", name: "dez 2029", tasks: 16, enough: true, minutes: "18 min", minutesKnown: true, share: "3%", shareKnown: true, corrected: "4 de 20", correctedKnown: true });
+  assert.equal(found.at(-1).month, "2029-03"); // oldest two months were left out by the 12-month cap
+  assert.deepEqual(monthsSummaryOf(sample), { says: "12 meses", note: "mar 2029 a fev 2030", known: true });
+  assert.deepEqual(monthsSummaryOf(heard(small(0))), { says: "Nenhum mês ainda", note: "", known: true });
+  assert.deepEqual(monthsSummaryOf(heard(small(0), { problems: ["its records could not be read: denied"] })), { says: "Não lido", note: "", known: false });
 });

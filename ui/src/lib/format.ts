@@ -1,5 +1,5 @@
 /** Dates and times in words, in the time of this computer. */
-const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+export const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const two = (value: number) => String(value).padStart(2, "0");
 
 /** "19:17". */
