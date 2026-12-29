@@ -14,7 +14,7 @@ export type Line = { name: string; says: string; note: string; known: boolean; d
 type Full = Extract<Measured, { enough: true }>;
 type Said = Pick<Line, "says" | "note" | "known" | "parts">;
 
-const FEW = 5, BARS = 14, LONGEST = 3, MAX_MONTHS = 12;
+const FEW = 5, BARS = 14, LONGEST = 3;
 const MISSING = "não medido";
 const GONE = "o registro foi apagado, ou está pela metade";
 const NAMES = new Intl.ListFormat("pt-BR"), SHORT = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumSignificantDigits: 2 });
@@ -185,7 +185,7 @@ function byNumber(a: number | null, b: number | null, dir: "asc" | "desc"): numb
 
 /** The finished tasks of the last 30 days, in the requested order. Missing values say "não medido" and go last. */
 export function tasksOf(heard: Management, sort: TaskSort = INITIAL_SORT): TaskRow[] {
-  const rank = (task: MeasuredTask) => { const kind = reworkOf(task); return kind === null ? null : REWORK_RANK[kind]; };
+  const rank = (task: MeasuredTask) => { const kind = reworkOf(task); return kind === null || (kind === "again" && task.corrected === null) ? null : REWORK_RANK[kind]; };
   const compare = (a: MeasuredTask, b: MeasuredTask) => (
     sort.by === "minutes" ? byNumber(a.minutes, b.minutes, sort.dir)
       : sort.by === "share" ? byNumber(a.points_five_hour, b.points_five_hour, sort.dir)
@@ -198,7 +198,7 @@ export function tasksOf(heard: Management, sort: TaskSort = INITIAL_SORT): TaskR
       issue: task.issue, title: titleOf(task), original: task.original,
       minutes: task.minutes === null ? MISSING : timeOf(task.minutes), minutesKnown: task.minutes !== null,
       share: task.points_five_hour === null ? MISSING : pointsOf(task.points_five_hour), shareKnown: task.points_five_hour !== null,
-      rework, reworkSays: rework === null ? MISSING : REWORK_SAYS[rework],
+      rework, reworkSays: rework === null ? MISSING : rework === "again" && task.corrected === null ? "recomeçou, correção não medida" : REWORK_SAYS[rework],
     };
   });
 }
@@ -217,18 +217,17 @@ function monthName(ym: string): string {
   const [year, month] = ym.split("-"), label = MONTHS[Number(month) - 1];
   return label ? `${label} ${year}` : ym;
 }
-/** Each month that has rows, up to the newest 12, newest first. Under 5 tasks: count only, no medians. */
+const medianOf = (spread: Spread, say: (value: number) => string) => (spread.median !== null ? say(spread.median) : spread.tasks > 0 ? "poucas" : MISSING);
+/** Each month Python sent, newest first. Under 5 tasks: count only, no medians. */
 export function monthsOf(heard: Management): MonthRow[] {
   return Object.entries(heard.months)
-    .filter(([, group]) => group.tasks > 0)
     .sort(([a], [b]) => b.localeCompare(a))
-    .slice(0, MAX_MONTHS)
     .map(([month, group]) => (!group.enough
       ? { month, name: monthName(month), tasks: group.tasks, enough: false, note: "poucas para dizer" }
       : {
           month, name: monthName(month), tasks: group.tasks, enough: true,
-          minutes: group.minutes.median === null ? MISSING : timeOf(group.minutes.median), minutesKnown: group.minutes.median !== null,
-          share: group.points_five_hour.median === null ? MISSING : pointsOf(group.points_five_hour.median), shareKnown: group.points_five_hour.median !== null,
+          minutes: medianOf(group.minutes, timeOf), minutesKnown: group.minutes.median !== null,
+          share: medianOf(group.points_five_hour, pointsOf), shareKnown: group.points_five_hour.median !== null,
           corrected: group.corrected.of === 0 ? MISSING : `${group.corrected.tasks} de ${group.corrected.of}`, correctedKnown: group.corrected.of > 0,
         }));
 }

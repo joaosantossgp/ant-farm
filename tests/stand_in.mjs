@@ -56,6 +56,17 @@ export const STATES = [
   { name: "more-with-no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"], then: [{ click: "Mais", words: ["O que cada formiga faz"], seen: "Quem é quem" }] },
   { name: "sheet-closed", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "l", on: "", words: ["Em ordem"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: [], gone: "Em ordem" }] },
   { name: "management", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
+  { name: "management-tasks", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] },
+    { click: "Tarefas", words: ["Fotos maiores na página do produto", "Tarefa 29", "não medido"] },
+    { click: "5 h", words: ["12%", "9%"] },
+    { click: "Fotos maiores na página do produto", words: ["Pronta há", "Não serviu"], gone: "Para onde vai o tempo" },
+    { press: "Escape", on: "", words: ["Fotos maiores na página do produto", "não medido"], gone: "Não serviu" },
+  ] },
+  { name: "management-months", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] },
+    { click: "Meses", words: ["jan 2030", "dez 2029", "poucas para dizer"] },
+  ] },
   { name: "management-what-was-useful", wide: true, find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Telas acerta 9 de 10", "Dados: 3 respostas"] }, { click: "Serviram para você", words: ["IA não informada: 3 respostas"] }] }, // by an older driver, which names no AI
   { name: "delivered-and-useful", find: "Fotos maiores na página do produto", at: "nest", words: ["Pronta há", "Não serviu"], then: [{ click: "Serviu", words: ["Desfazer"] }] },
   { name: "delivered-and-not-useful", wide: true, find: "Tempo de forno ao lado do nome", at: "nest", words: ["Pronta há", "Desfazer", "Virar ideia"] }, // with a long text
@@ -128,7 +139,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
       useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] },
       tasks: [
         { issue: 37, title: "Fotos maiores na página do produto", original: null, minutes: 52, points_five_hour: 9, corrected: true, started_again: false },
-        { issue: 31, title: "Filtro por cor", original: null, minutes: 18, points_five_hour: 4, corrected: false, started_again: false },
+        { issue: 31, title: "Filtro por cor", original: null, minutes: 18, points_five_hour: 12, corrected: false, started_again: false },
         { issue: 29, title: null, original: null, minutes: null, points_five_hour: null, corrected: false, started_again: true },
       ],
       months: { "2030-01": month(34), "2029-12": month(41), "2029-11": { tasks: 3, enough: false, days: {} } },
