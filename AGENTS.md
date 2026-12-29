@@ -1,11 +1,10 @@
 # Ant Farm
 
-Lets one person deliver much more with autonomous agents: manage projects, hand agents the making and
-the running of the work, and see what is happening and what was delivered. A new feature must pass the
-question in `README.md`. A Python process reads records on disk and GitHub and does what the person
-clicks; a page in a WebView2 window shows it. Personal tool: no installer, updater or accounts.
+Lets one person deliver much more with autonomous agents: manage projects, hand agents the making and the running of the work,
+and see what is happening and what was delivered. A new feature must pass the question in `README.md`. A Python process reads
+records on disk and GitHub and does what the person clicks; a page in a WebView2 window shows it. Personal tool: no installer, updater or accounts.
 
-Read the `AGENTS.md` of a folder before you change it. This file only routes.
+Read the `AGENTS.md` of a folder before you change it. This file only routes: tasks and their state live in the GitHub issues.
 
 | To do this | Go to |
 |---|---|
@@ -56,5 +55,6 @@ From the root. Setup and how to open the window: `README.md`.
 7. **A program before an AI.** When a task is planned or run, look first whether a rule, a script or a calculation
    can do it, whole or in part. An AI gets only what has to be understood, created or judged, and a program checks
    what it made. It holds for this window, for its driver and for the agents a person creates.
-
-Tasks and their state live in the GitHub issues, not here.
+8. **The ants always do what ants really do, and live where they really live, the way it really is.** Something may be
+   stylised, as the sizes are, so that they can be seen; in general the scene follows what is real. Whoever adds a behaviour or
+   a place gives its source and what is stylised in "As in nature" of `docs/design.md`.

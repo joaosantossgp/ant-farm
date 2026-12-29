@@ -1,6 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { callWords } from "@/lib/day";
 
 import { Key } from "./OutlineButton";
+import { useFocusBack } from "./useFocusBack";
 
 type Props = {
   open: boolean;
@@ -8,14 +11,21 @@ type Props = {
   onOpen: (open: boolean) => void;
   /** Opened by a key or by the list: the pointer that passes does not close it. */
   held?: boolean;
-  /** How many projects wait for the person. */
-  waits: number;
+  /** How many things wait for the person, and whether more may, where nobody read it. */
+  waits: number; unknown: boolean;
   /** The drawing of all the projects. It says its own size. */
   children: ReactNode;
 };
 
+/** The open map takes the keyboard, or the arrows and Enter go on in what is under it. Not from a field, when only the pointer passes over the pin. */
+function Unfolded({ held, children }: { held: boolean; children: ReactNode }) {
+  const [typing] = useState(() => !held && Boolean(document.activeElement?.matches("input, textarea"))), frame = useRef<HTMLElement>(null);
+  useFocusBack(frame);
+  return <section ref={typing ? undefined : frame} tabIndex={-1} aria-label="Mapa" className="overflow-hidden rounded-[0.8rem] border border-edge bg-ground shadow-panel outline-none!">{children}</section>;
+}
+
 /** All the projects, small: a pin that opens into the map. The frame only; the drawing belongs to the scene. */
-export function SmallMap({ open, onOpen, held = false, waits, children }: Props) {
+export function SmallMap({ open, onOpen, held = false, waits, unknown, children }: Props) {
   const closing = useRef(0);
   useEffect(() => () => window.clearTimeout(closing.current), []);
   return (
@@ -25,7 +35,7 @@ export function SmallMap({ open, onOpen, held = false, waits, children }: Props)
       onPointerLeave={(event) => { if (event.pointerType === "mouse" && !held) closing.current = window.setTimeout(() => onOpen(false), 180); }}
     >
       <button
-        type="button" aria-expanded={open} aria-label={waits ? `Mapa, ${waits} ${waits === 1 ? "espera" : "esperam"} você` : "Mapa"}
+        type="button" aria-expanded={open} aria-label={waits || unknown ? `Mapa, ${callWords(waits, unknown)}` : "Mapa"}
         onClick={(event) => { if (event.detail === 0 || !open || held) onOpen(!open); }} // the pointer that clicks has opened it already, unless it was held
         className="relative flex h-control items-center gap-[0.6em] rounded-control border border-edge bg-cave pl-[0.5rem] pr-[0.7rem] transition-colors hover:border-line aria-expanded:border-hot aria-expanded:text-hot"
       >
@@ -34,11 +44,11 @@ export function SmallMap({ open, onOpen, held = false, waits, children }: Props)
           <ellipse className="fill-hot" cx="9" cy="16" rx="2.6" ry="2" /><ellipse className="fill-hot" cx="22" cy="8" rx="2" ry="1.5" /><ellipse className="fill-need" cx="32" cy="18" rx="3.2" ry="2.5" />
         </svg>
         <Key>M</Key>
-        {waits ? <b className="absolute -right-[7px] -top-[8px] h-[1.5rem] min-w-[1.5rem] rounded-full bg-need px-[0.35rem] text-center text-note/[1.5rem] font-bold text-on-need">{waits}</b> : null}
+        {waits || unknown ? <b className="absolute -right-[7px] -top-[8px] h-[1.5rem] min-w-[1.5rem] rounded-full bg-need px-[0.35rem] text-center text-note/[1.5rem] font-bold text-on-need">{waits || "?"}</b> : null}
       </button>
       {open ? (
         <div className="absolute right-0 top-full z-20 origin-[calc(100%-40px)_0] pt-[8px] transition-[scale,opacity] duration-200 starting:scale-[0.14] starting:opacity-0">
-          <div className="overflow-hidden rounded-[0.8rem] border border-edge bg-ground shadow-panel">{children}</div>
+          <Unfolded held={held}>{children}</Unfolded>
         </div>
       ) : null}
     </div>

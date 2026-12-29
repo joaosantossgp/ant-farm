@@ -43,13 +43,13 @@ class Habits(Shared):
     def test_it_starts_on_and_counts_by_day_project_and_name(self):
         self.assertEqual(habits.every(), {"on": True, "days": {}})
         for _ in range(2):
-            self.note("panel_opened", "ideas", REPO)
-        self.note("panel_opened", "ideas")
+            self.note("panel_opened", "queue", REPO)
+        self.note("panel_opened", "queue")
         self.note("search_empty", day=DAY + timedelta(days=1))
         days = self.days()
         project = next(iter(days["2030-01-08"]))
         self.assertRegex(project, "^[0-9a-f]{8}$")
-        self.assertEqual(days, {"2030-01-08": {project: {"panel_opened ideas": 2}, "none": {"panel_opened ideas": 1}}, "2030-01-09": {"none": {"search_empty": 1}}})
+        self.assertEqual(days, {"2030-01-08": {project: {"panel_opened queue": 2}, "none": {"panel_opened queue": 1}}, "2030-01-09": {"none": {"search_empty": 1}}})
 
     def test_every_note_of_the_list_can_be_kept(self):
         for name, which in ALL:
@@ -67,7 +67,7 @@ class Habits(Shared):
         for field in ("title", "search", "answer", "issue", "path", "at", "day", "times"):
             with self.subTest(field), self.assertRaises(TypeError):
                 habits.note("search_empty", **{field: "x"})
-        for wrong in (("search_empty", "ideas"), ("panel_opened", None), ("panel_opened", "read"), ("call_failed", "running"), ("act_refused", "read")):
+        for wrong in (("search_empty", "queue"), ("panel_opened", None), ("panel_opened", "read"), ("call_failed", "running"), ("act_refused", "read")):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 habits.note(*wrong)
         self.settle()
@@ -85,8 +85,8 @@ class Habits(Shared):
         refusal = (ui / "lib/bridge.ts").read_text(encoding="utf-8").split("type Refusal =")[1].split("export type Act ")[0]
         self.assertCountEqual(habits.CODES, {code for codes in re.findall(r"code: ([^;}]+)", refusal) for code in re.findall(r'"(\w+)"', codes)})
         home = (ui / "screens/Home.tsx").read_text(encoding="utf-8").split("const [open, setOpen] = useState<")[1].split(">(")[0]
-        nest = (ui / "screens/NestBar.tsx").read_text(encoding="utf-8").split("export type PanelName =")[1].split(";")[0]
-        self.assertCountEqual(habits.PANELS, re.findall(r'"(\w+)"', home + nest))
+        sheet = (ui / "lib/sheet.ts").read_text(encoding="utf-8").split("export type SheetName =")[1].split(";")[0]
+        self.assertCountEqual(habits.PANELS, re.findall(r'"(\w+)"', home + sheet))
 
     def test_what_is_older_than_90_days_goes_at_the_next_note(self):
         for ago in (91, 90, 0):

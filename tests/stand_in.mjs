@@ -1,7 +1,16 @@
 /** What tests/pictures.mjs puts in the place of Python, and what it counts as an error of the page. Apart from it, so that a test needs no browser. */
 
+/** The land with a question that has every part: of something seen, with its pictures. */
+const whole = (land) => ({ ...land, projects: land.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, lacks: [], questions: [wait.questions[0]] })) })) });
+
+/** The same, of what cannot be undone, with this question. */
+const final = (text) => (land) => { const all = whole(land); return { ...all, projects: all.projects.map((one) => (one.name !== "Loja" ? one : { ...one, waits: one.waits.map((wait) => ({ ...wait, version: text, questions: [{ ...wait.questions[0], text, kind: "final" }] })) })) }; };
+
+/** The land where nothing waits, failed or runs, and with `more` in each project. */
+const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
+
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -10,10 +19,47 @@ export const STATES = [
     name: "github-silent-and-old", words: ["GitHub não respondeu: sem internet, visto há 3 h"], // with only some of them silent, it says how many
     change: (land) => { const { github } = land.projects.find((one) => one.github.failed); return { ...land, projects: land.projects.map((one) => ({ ...one, github })) }; },
   },
-  { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Qual cor fica no botão de comprar?", "recomendada", "Laranja"] },
-  { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A capa mostra o prato do dia.", "Pode entrar"] },
+  { name: "day-with-nothing", change: still(), words: ["Nada espera você agora", "Nada roda agora", "Nada ainda"] },
+  { name: "day-that-nobody-read", change: still({ driver: "unreadable", problem: "The records folder does not exist", queued: null, today: null }), words: ["Não se sabe tudo o que espera você em 12 projetos", "As entregas não foram lidas"] },
+  { name: "day-opened-by-its-key", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "d", on: "Qual cor fica", words: ["Entregue hoje"] }, { press: "ArrowDown", on: "mais 5 em", words: [] }] },
+  { name: "day-with-nothing-by-its-key", change: still(), words: ["Nada espera você agora"], then: [{ press: "d", on: "Com você", words: [] }, { press: "ArrowDown", on: "", words: [] }] },
+  { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
+  { name: "another-answer-and-the-next", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Azul", words: ["Pergunta 2 de 3"] }, { click: "Anterior", words: ["Pergunta 1 de 3"] }, { click: "Outra resposta", words: ["Próxima"], gone: "Laranja" },
+    { click: "Próxima", words: ["Pergunta 2 de 3", "Recomendada."] },
+  ] },
+  { name: "stopped-with-no-words", find: "Juntar as duas agendas", at: "nest", words: ["Falta explicação.", "Pedir para explicar melhor", "Tentar de novo"] },
+  { name: "question-whole", change: whole, find: "Escolher a cor do botão de comprar", at: "nest", words: ["O que muda para você", "Recomendada.", "Um clique chega perto"] },
+  { name: "question-on-the-desk", change: whole, chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir", "Falta explicação", "Recomendada.", "Um clique chega perto"] },
+  { name: "request-that-changed", change: final("Qual cor fica no botão?"), chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir", "Qual cor fica no botão?"], then: [
+    { click: "Azul", words: ["isto não tem volta. É isso mesmo?"] },
+    { change: final("Apagar as cores antigas?"), words: ["O pedido mudou enquanto estava aberto", "Qual cor fica no botão?"] }, // and nothing of the new one is under the pointer
+    { click: "Ver o pedido novo", words: ["Apagar as cores antigas?", "Recomendada."], gone: "É isso mesmo?" },
+  ] },
+  { name: "answer-called-back", change: whole, chosen: { desk: true }, find: "Escolher a cor do botão de comprar", at: "nest", words: ["Prontos para decidir"], then: [
+    { click: "Azul", words: ["Resposta dada, vai em instantes", "Desfazer"] },
+    { click: "Desfazer", words: ["Resposta desfeita, nada foi enviado", "Recomendada."] },
+  ] },
+  { name: "ready-to-let-in", find: "Capa nova do caderno", at: "nest", words: ["Pronta para entrar", "A primeira página que abre passa a ter foto.", "Um clique chega perto", "Pode entrar"] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
-  { name: "list", find: "Lista de projetos", words: ["Entregou", "Trocar xícaras por gramas"] },
+  { name: "list", find: "Projetos", words: ["Em ordem: Quem precisa de você", "Próxima: Trocar xícaras por gramas"] },
+  { name: "limit", find: "Limite", words: ["Quem usou a semana", "Livre"] },
+  { name: "who-is-who", find: "Quem é quem", words: ["Na natureza", "O jardim"] },
+  { name: "queue", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "d", on: "Qual cor", words: ["Andando"] }, { click: "Guardar o carrinho", words: ["é a próxima"], gone: "Pergunta 1 de 3" }] },
+  { name: "back-step-by-step", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Mais", words: ["Quem é quem", "Gestão"] }, { click: "Todas as tarefas", words: ["Sem plano ainda"] }, { press: "ArrowDown", on: "", words: [] }, { press: "Enter", on: "", words: ["Pergunta 1 de 3"], gone: "Sem plano ainda" },
+    { press: "Escape", on: "", words: ["Sem plano ainda"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "Todas as tarefas", words: ["Quem é quem"] },
+  ] },
+  { name: "map-over-a-sheet", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { press: "d", on: "Qual cor", words: ["Andando"] }, { click: "Guardar o carrinho", words: ["é a próxima"] }, { press: "ArrowDown", on: "Guardar o carrinho", words: [] }, { press: "m", on: "Mapa", words: [] }, { press: "ArrowDown", on: "Mapa", words: ["é a próxima"] },
+  ] },
+  { name: "more-with-no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"], then: [{ click: "Mais", words: ["O que cada formiga faz"], seen: "Quem é quem" }] },
+  { name: "sheet-closed", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "l", on: "", words: ["Em ordem"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: [], gone: "Em ordem" }] },
+  { name: "management", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
+  { name: "management-what-was-useful", wide: true, find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Telas acerta 9 de 10", "Dados: 3 respostas"] }, { click: "Serviram para você", words: ["IA não informada: 3 respostas"] }] }, // by an older driver, which names no AI
+  { name: "delivered-and-useful", find: "Fotos maiores na página do produto", at: "nest", words: ["Pronta há", "Não serviu"], then: [{ click: "Serviu", words: ["Desfazer"] }] },
+  { name: "delivered-and-not-useful", wide: true, find: "Tempo de forno ao lado do nome", at: "nest", words: ["Pronta há", "Desfazer", "Virar ideia"] }, // with a long text
+  { name: "research", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Pesquisas"] }, { click: "Pesquisas", words: ["Como outras lojas mostram o frete"] }, { click: "Como outras lojas", words: ["Próximos passos", "Virar tarefa"] }] },
   { name: "search-found", typed: "foto", words: ["Projetos", "Tarefas", "Entregas", "Girar a foto deitada", "Fotos maiores na página do produto"] },
   {
     name: "settings-not-kept", find: "Do seu jeito", words: ["Corrija ou apague o arquivo settings.local.json"],
@@ -22,8 +68,8 @@ export const STATES = [
 ];
 
 /** Runs in the page, before it, sent as text: it can use nothing of this file. Python, the hour of the examples, and `resting()`, true
- * when the drawing has nothing left to do since `stir()`. `fails`: as in STATES. */
-export function standIn(land, parts, hour, fails = {}) {
+ * when the drawing has nothing left to do since `stir()`. `fails`, `chosen`: as in STATES. */
+export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   const shift = Date.parse(hour) - Date.now(), { Date: RealDate, Worker: RealWorker } = window;
   window.Date = class extends RealDate {
     constructor(...given) { super(...(given.length ? given : [RealDate.now() + shift])); }
@@ -54,7 +100,41 @@ export function standIn(land, parts, hour, fails = {}) {
       quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: null, problem: null } : null, replay: null, parts: { ...parts, tasks, done: [] },
     };
   };
-  const answers = { settings: () => ({}), land: () => land, read, acts: () => [], note_failure: () => null };
+  const picture = ({ name }) => { // a page of a shop: its bar, a door and a button, where the `spot` of the examples is
+    const canvas = document.createElement("canvas"), c = canvas.getContext("2d");
+    Object.assign(canvas, { width: 1280, height: 800 });
+    for (const [color, ...box] of [["#efe6d8", 0, 0, 1280, 800], ["#6b4a34", 0, 0, 1280, 90], [name.includes("antes") ? "#a9b4bd" : "#3d6f9e", 320, 150, 330, 560], ["#8d8d8d", 768, 560, 384, 96]]) { c.fillStyle = color; c.fillRect(...box); }
+    return { picture: canvas.toDataURL() };
+  };
+  const ideas = ({ project }) => (project ? [] : [{ id: "1", repo: land.projects[0].repo, text: "Mostrar a porta aberta e fechada", at: hour, became: null, ended: null }]);
+  const ago = (days) => new Date(Date.parse(hour) - days * 864e5).toISOString(), task = (issue, title, group, days, why = null) => ({ issue, title, original: null, group, at: days === null ? null : ago(days), why });
+  const tasks = ({ project }) => {
+    const { waits, running, next } = land.projects[project], known = [...waits.map((one) => ["waits", one]), ...running.map((one) => ["runs", one]), ...(next ? [["queue", next]] : [])].map(([group, { issue, title }]) => task(issue, title, group, null));
+    return { stamp: "invented", at: ago(0), failed: null, why: null, reading: false, goals: 2, done: ago(0), tasks: [
+      ...known, task(60, "Aviso quando a porta volta ao estoque", "queue", null, "blocked by #42"), task(61, "Medidas da porta em centímetros e em polegadas", "unplanned", 3), task(62, "Página de quem somos", "unplanned", 12),
+      ...["Foto maior na lista", "Filtro por cor", "Endereço pelo CEP", "Porta aberta na foto"].map((title, place) => task(30 + place, title, "done", 1 + place * 5)),
+    ] };
+  };
+  const steps = [{ title: "Frete na lista de portas", changes: "o preço já vem com ele", mark: "m1" }], study = (name, title, more) => ({ name, date: hour.slice(0, 10), title, original: null, question: null, steps: null, why: null, ...more });
+  const list = [study("a.md", "Como outras lojas mostram o frete", { steps, question: { text: "Onde mostrar o frete?", options: [{ name: "Na lista", meaning: "Aparece antes de abrir a porta" }, { name: "No fim", meaning: "Só no carrinho, como hoje" }], recommended: "Na lista", why: "Quem compra desiste menos." } }), study("b.md", "Fotos que pesam menos")];
+  const spread = (median) => ({ tasks: 12, p25: median * 0.7, median, p75: median * 1.6 }), month = (of) => ({
+    tasks: 12, enough: true, days: Object.fromEntries([2, 0, 3, 1, 4, 2].map((count, back) => [ago(back).slice(0, 10), count])), minutes: spread(of), input: spread(1), cache_read: spread(1), cache_write: spread(1), output: spread(1), points_five_hour: { ...spread(6), tasks: 10, per_task: 6 },
+    beside: 2, stages: { tasks: 12, parts: { 4: 0.62, 7: 0.28, 9: 0.1 }, minutes: of }, corrected: { tasks: 3, of: 12 }, started_again: { tasks: 1, of: 12 }, waited: { ...spread(90), of: 12 },
+  });
+  const others = {
+    tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
+    management: () => ({ at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [], useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] } }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
+  };
+  const acts = [];
+  const act = (deed) => { // an answer, and its undoing
+    if (deed.kind === "answer") acts.unshift({ id: `${acts.length}`, project: deed.project, issue: deed.issue, kind: "answer", at: new Date().toISOString(), state: "sent", why: { code: "held" }, unsaid: false, mark: null });
+    else acts[0] = { ...acts[0], state: "refused", why: { code: "taken_back" } };
+    return acts[0];
+  };
+  const judge = ({ project, issue, useful, missing = null, idea = null }) => (useful === null ? null : { repo: land.projects[project].repo, issue, useful, part: "Telas", ai: "Demo A", effort: "high", missing, idea, at: hour });
+  const verdict = ({ project, issue }) => (issue !== 97 ? null : judge({ project, issue, useful: false, missing: "O tempo aparece ao lado do nome, mas some quando a receita tem duas fornadas, e na folha impressa fica embaixo da foto. Também faltou dizer se o forno precisa esquentar antes, porque quem começa pela lista só descobre isso quando a massa já está pronta e não dá mais para esperar." }));
+  window.turn = (other) => { land = other; };
+  const answers = { request_picture: picture, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, verdict, judge, note_failure: () => null, ...others };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);

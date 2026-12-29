@@ -333,6 +333,8 @@ test("the rest is decided only where each open question has a recommendation, an
   assert.deepEqual(saidOf(rest, three).map(({ picked, taken }) => [picked, taken]), [["Red", false], ["Blue", true], ["Blue", true]]);
   assert.match(textOf(rest, three), /C\?\n\nBlue\n\n---\n\nTaken from the recommendation, and not chosen by the person: the option of question 2, 3\.$/);
   assert.equal(decideRest(rest, three), null); // nothing is open
+  const final = asks([question("A?"), { ...question("B?"), kind: "final" }, question("C?")]), left = decideRest(UNSAID, final);
+  assert.deepEqual([saidOf(left, final).map(({ picked }) => picked), placeOf(left, final), textOf(left, final), decideRest(left, final)], [["Blue", null, "Blue"], 1, null, null]); // what cannot be undone is the person's
   assert.match(textOf(pick(rest, three, "Blue"), three), /the option of question 2\.$/); // a click on one that was taken makes it theirs
   const lacks = asks([question("A?", null), question("B?")]);
   assert.equal(decideRest(UNSAID, lacks), null);

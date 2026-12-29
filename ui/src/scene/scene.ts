@@ -34,7 +34,7 @@ export class Scene {
     this.#land.onPaint = () => this.#map.loop.wake();
     const { signal } = this.#listening;
     stage.classList.add("scene");
-    stage.addEventListener("wheel", (e) => { if (!this.#land.away) return; e.preventDefault(); this.#land.wheeled = performance.now(); this.#nest.turn(e.deltaY); }, { signal, passive: false });
+    stage.addEventListener("wheel", (e) => { if (!this.#land.away) return; e.preventDefault(); this.#land.wheeled = performance.now(); this.#nest.turn(e); }, { signal, passive: false });
     // the machine let go of the pictures: all of them again
     let again = 0;
     for (const [canvas, on] of [[land, events.land], [nest, events.nest]] as const) {

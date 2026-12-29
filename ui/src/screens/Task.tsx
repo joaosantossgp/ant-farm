@@ -3,14 +3,18 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { Failure } from "@/components/Failure";
 import { Icon, type IconName } from "@/components/Icon";
 import { OutlineButton } from "@/components/OutlineButton";
-import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
-import { changeOf, isOpen, oneClick } from "@/lib/acts";
-import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Question, type Running, type TaskText } from "@/lib/bridge";
+import { Sheet } from "@/components/Sheet";
+import { useFocusKept } from "@/components/useFocusBack";
+import { changeOf, isOpen } from "@/lib/acts";
+import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, type Listed, type Need, type Running, type TaskText } from "@/lib/bridge";
 import { formatDateTime } from "@/lib/format";
-import { move, pick, placeOf, saidOf } from "@/lib/interview";
+import { decideRest, move, placeOf, saidOf, versionOf } from "@/lib/interview";
+import { KINDS, requestOf } from "@/lib/request";
 import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
 
-import { Deeds, Ended, idOf, Quiet, useDraft, type Writing } from "./Deeds";
+import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
+import { Choices, Explained, KindLine, TIGHTEST } from "./Request";
+import { Useful } from "./Useful";
 
 const Steps = lazy(() => import("./Steps")); // it brings assistant-ui, so only a task that is open asks for it
 
@@ -59,53 +63,20 @@ function Text({ land, issue, onRead }: { land: Land; issue: number; onRead: (rea
   );
 }
 
-/** The options of a question. `onPick` hears each click, also on the one that is picked. `whole`, `tight` and `held`: as in `Asked`. */
-export function Options({ question, picked, whole, tight = 0, held, onPick }: { question: Question; picked: string | null; whole: boolean; tight?: number; held?: boolean; onPick: (name: string) => void }) {
-  return (
-    <ul aria-label="Opções" className="grid gap-[0.5rem]">
-      {question.options.map(({ name, meaning }) => (
-        <li key={name}>
-          <button type="button" aria-pressed={name === picked} disabled={held} onClick={oneClick(() => onPick(name))} className="flex w-full items-start gap-[0.7rem] rounded-control border border-frame px-[0.9rem] py-[0.5rem] text-left wrap-anywhere transition-colors enabled:hover:border-line aria-pressed:border-hot aria-pressed:bg-chosen">
-            <i aria-hidden="true" className={`mt-[0.3em] grid h-[0.95rem] w-[0.95rem] shrink-0 place-items-center rounded-full border ${name === picked ? "border-hot" : "border-edge"}`}>{name === picked ? <i className="h-[0.45rem] w-[0.45rem] rounded-full bg-hot" /> : null}</i>
-            <span className="min-w-0"><b className="font-semibold">{name}</b>{name === question.recommended ? <span className="text-hot"> · recomendada</span> : null}
-              {meaning && (whole || tight < 2) ? <span className={`text-soft ${whole ? "block" : tight ? "line-clamp-1" : "line-clamp-2"}`}>{meaning}</span> : null}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const LINES = ["line-clamp-3", "line-clamp-2", "line-clamp-2"];
-/** What waits for the person, at a glance, or `whole`: of several questions, one. A click on an option picks it for the answer. `tight`: how much less room there is, 0 to 2.
- * `read`: the text of the task and its comments are below, whole, so they are not here. `held`: an act is on its way, and nothing can be said until it ends. */
-function Asked({ land, board, issue, whole, read, tight, held, now, writing: { draft, write } }: { land: Land; board: Board | null; issue: number; whole: boolean; read: boolean; tight: number; held: boolean; now: Date; writing: Writing }) {
-  const wait = land.waits.find((task) => task.issue === issue)!, need = needOf(board, issue), place = placeOf(draft, wait), question = wait.questions[place], { picked, taken } = saidOf(draft, wait)[place], lines = whole ? "" : LINES[tight];
-  if (question) {
-    return (
-      <>
-        {wait.questions.length > 1 ? <div className="flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {wait.questions.length}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => write(move(draft, wait, -1))}>Anterior</Quiet> : null}</div> : null}
-        <h3 className={`select-text text-[1.5rem]/[1.25] font-semibold wrap-anywhere ${lines}`}>{question.text}</h3>
-        <Options key={place} question={question} picked={picked} whole={whole} tight={tight} held={held} onPick={(name) => write(pick(draft, wait, name))} />
-        {question.why && whole ? <Said>{question.why}</Said> : null}
-      </>
-    );
-  }
-  const said = leadOf(need?.comment?.text ?? ""), change = need?.change && changeOf(need.change, leadOf(need.change.body));
+/** What is behind a request, only when the person asks for it: the name on GitHub, the numbers, the words of the driver and of the agent.
+ * `read`: the text of the task and its comments are below, whole, so they are not here. */
+function Behind({ wait, need, title, foreign, read, now }: { wait: Land["waits"][number]; need: Need | undefined; title: string | null; foreign: string | null; read: boolean; now: Date }) {
+  const change = need?.change && changeOf(need.change, leadOf(need.change.body));
   return (
     <>
-      <h3 className="text-[1.5rem]/[1.25] font-semibold">{{ question: "Pergunta sem texto", green: "Pronta para entrar", stopped: "Parou e espera você", label: "Marcada para você" }[wait.kind]}</h3>
-      {wait.kind !== "green" ? null : (
-        <>
-          {change ? <p className={`select-text text-lead wrap-anywhere ${whole ? "" : "line-clamp-4"}`}>{change.says}</p> : <p className="text-soft">{wait.commit ? "O que mudou não foi lido, ou veio de fora do projeto: não entra por aqui." : "Falta ler o GitHub para poder entrar."}</p>}
-          <p className="text-note text-soft">{[wait.pr ? `Pull request ${wait.pr}` : "Sem pull request", wait.commit ? `commit ${wait.commit.slice(0, 7)}` : "commit não lido", change ? change.pictures ? `${change.pictures === 1 ? "1 imagem" : `${change.pictures} imagens`} no GitHub` : "sem imagens" : ""].filter(Boolean).join(" · ")}</p>
-        </>
-      )}
-      {need?.why ? <Why why={need.why} held={wait.kind === "green"} whole={whole} /> : null}
-      {!read && need?.comment && (whole || said) ? <div><p className="text-note text-soft">{byOf({ ...need.comment, outside: false })}, {formatDateTime(need.comment.at)}</p>{whole ? <Whole text={need.comment.text} /> : <Said className={lines}>{said}</Said>}</div> : null}
-      {whole && need?.change?.body ? <Whole text={need.change.body} /> : null}
+      <p className="border-t border-rule pt-[0.5rem] text-soft">{title ? <b className="block select-text font-semibold wrap-anywhere text-line">{title}</b> : null}{[`Tarefa ${wait.issue}`, wait.pr ? `pull request ${wait.pr}` : "", wait.kind !== "green" ? "" : wait.commit ? `commit ${wait.commit.slice(0, 7)}` : "commit não lido", change?.pictures ? `${change.pictures === 1 ? "1 imagem" : `${change.pictures} imagens`} no GitHub` : ""].filter(Boolean).join(" · ")}</p>
+      {foreign ? <Said>{foreign}</Said> : null}
+      {wait.why ? <Said>{whyOf(wait.why)}</Said> : null}
+      {change ? <p className="select-text wrap-anywhere">{change.says}</p> : null}
+      {need?.change?.body ? <Whole text={need.change.body} /> : null}
+      {!read && need?.comment ? <div><p className="text-note text-soft">{byOf({ ...need.comment, outside: false })}, {formatDateTime(need.comment.at)}</p><Whole text={need.comment.text} /></div> : null}
       {!read && need?.outsider ? <p className="text-note text-soft">{need.outsider.by ?? "Alguém"}, de fora do projeto, também comentou {agoOf(need.outsider.at, now)}.</p> : null}
-      {read || need?.kind !== "label" ? null : whole ? <Whole text={need.body ?? ""} /> : said ? null : <Said className={lines}>{need.says ?? (leadOf((need.body ?? "").split("\n").filter((line) => !need.original || line.trim() !== need.title).join("\n")) || "A tarefa não tem texto.")}</Said>}
+      {!read && need?.kind === "label" ? <Whole text={need.body ?? ""} /> : null}
     </>
   );
 }
@@ -136,10 +107,11 @@ function Progress({ running, stages }: { running: Running; stages: number }) {
   );
 }
 
-const LOOK: Record<string, { icon: IconName; color: string; edge: string }> = {
-  waits: { icon: "bell", color: "text-need", edge: "border-need" }, failed: { icon: "alert", color: "text-bad", edge: "border-bad" }, runs: { icon: "ant", color: "text-hot", edge: "border-frame" },
-  queued: { icon: "leaf", color: "text-soft", edge: "border-frame" }, unplanned: { icon: "minus", color: "text-soft", edge: "border-frame" }, done: { icon: "check", color: "text-soft", edge: "border-frame" }, gone: { icon: "minus", color: "text-soft", edge: "border-frame" },
+const LOOK: Record<ReturnType<typeof stateOfTask>, { icon: IconName; color: string; edge?: string; says: string }> = {
+  waits: { icon: "bell", color: "text-need", edge: "border-need", says: "Tarefa que espera você" }, failed: { icon: "alert", color: "text-bad", edge: "border-bad", says: "Tarefa que falhou" }, runs: { icon: "ant", color: "text-hot", says: "Tarefa rodando" },
+  queued: { icon: "leaf", color: "text-soft", says: "Tarefa na fila" }, unplanned: { icon: "minus", color: "text-soft", says: "Tarefa sem plano" }, done: { icon: "check", color: "text-soft", says: "Tarefa pronta" }, gone: { icon: "minus", color: "text-soft", says: "Tarefa" },
 };
+const GAP = "gap-[calc(0.5rem+0.3rem*var(--air))]";
 
 type Props = {
   land: Land;
@@ -151,55 +123,75 @@ type Props = {
   /** When that list was read. null: it was not, and what the board knows stands in its place. */
   listedAt?: string | null;
   now: Date;
-  /** The person asked for this task: its steps are here too, and it can be closed. */
-  onClose?: () => void;
+  /** The person asked for this task: its steps are here too. */
+  steps?: boolean;
   /** What the person asked for before, and why it could not be read. */
   acts: Act[];
   unread: string | null;
   onAct: (issue: number, deed: Deed) => Promise<Act>;
   /** The person went to GitHub, and may answer there. */
   onAway: () => void;
-  /** At the foot: which of the questions this is. */
-  children?: ReactNode;
+  /** Alone on the "Mesa", with room, in place of in the sheet. */
+  big?: boolean;
+  /** Leave it for later: the next one that waits comes in its place. */
+  onLater?: () => void;
+  /** What waits now in place of the one on the card, or after it. Without it, this same task as it is by now. */
+  onMoved?: () => void;
+  /** See it on the "Mesa", and from then on the others too. */
+  onDesk?: () => void;
+  /** How many more wait in this project. */
+  others?: number;
 };
 
-/** The card beside the nest: one task, whole. */
-export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, onClose, onAway, children }: Props) {
-  const ref = useRef<HTMLElement>(null), none = useRef<HTMLElement>(null);
-  useFocusBack(onClose ? ref : none);
+/** One task, whole, in the sheet or on the "Mesa". */
+export function Task({ land, lands, board, issue, listed, listedAt, now, acts, unread, onAct, steps = false, onAway, big = false, onLater, onMoved, onDesk, others = 0 }: Props) {
   const of = <T extends { issue: number }>(list: T[] | null | undefined) => list?.find((task) => task.issue === issue);
-  const wait = of(land.waits), failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
-  const running = of(board?.running), opened = onClose && board?.opened?.issue === issue ? board.opened : null;
-  const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
+  const waits = of(land.waits), shown = useRef(waits), [, draw] = useState(0);
+  // What the person reads stays under the pointer: only a click brings another request, also of the same task.
+  const left = shown.current !== undefined && (!waits || versionOf(waits) !== versionOf(shown.current));
+  if (!left) shown.current = waits;
+  const wait = shown.current, moved = !left ? null : { says: waits ? "O pedido mudou enquanto estava aberto. Este não espera mais você." : "Este pedido não espera mais você.",
+    goes: waits ? "Ver o pedido novo" : onMoved ? "Continuar" : "Ver como está", onGo: onMoved ?? (() => { shown.current = waits; setWhole(false); draw((times) => times + 1); }) };
+  const failure = of(land.failed), live = board?.replay ? undefined : of(land.running), queued = of(board?.next), next = queued ?? (land.next?.issue === issue ? land.next : undefined), delivered = of(board?.delivered), ready = delivered ?? (land.last?.issue === issue ? land.last : listed?.group === "done" && listed.at ? { ...listed, at: listed.at } : undefined);
+  const running = of(board?.running), opened = steps && board?.opened?.issue === issue ? board.opened : null;
+  const state = stateOfTask(land, board, issue, listed), why = queued?.why ?? (queued ? null : listed?.why), { icon, color, edge, says } = LOOK[state], pr = wait?.pr ?? delivered?.pr;
   const named = [wait, failure, live, running, next, ready, listed, opened].find((task) => task?.title), last = useRef(named);
   if (named) last.current = named; // one that leaves the lists while it is open keeps its name
   const title = titleOf({ issue, title: last.current?.title ?? null }), original = last.current?.original;
-  const stages = opened?.view?.stages ?? [], [whole, setWhole] = useState(false), [read, setRead] = useState(false), words = useRef<HTMLDivElement>(null);
-  const writing = useDraft(idOf(land, issue)), place = wait ? placeOf(writing.draft, wait) : 0, [less, setLess] = useState({ place, by: 0 }), tight = less.place === place ? less.by : 0; // each question has its own room
+  const [whole, setWhole] = useState(false), stages = wait && !whole ? [] : opened?.view?.stages ?? [], [read, setRead] = useState(false), words = useRef<HTMLDivElement>(null);
+  const writing = useDraft(idOf(land, issue)), place = wait ? placeOf(writing.draft, wait) : 0, [less, setLess] = useState({ place, by: 0 }), tight = !whole && less.place === place ? less.by : 0; // each question has its own room
   const can = state === "queued" && why === null, first = (board?.next.find(({ why }) => why === null) ?? land.next)?.issue === issue;
   const going = acts.some((act) => act.project === land.index && act.issue === issue && isOpen(act)); // and then it can be taken out of the line, whatever the task is by now
   const acting = !board?.replay && issue > 0 && (going || (wait ? land.can_start || wait.conversation === null : state === "queued" ? can : land.can_start && (state === "runs" || state === "failed")));
   useLayoutEffect(() => { // at a glance nothing scrolls: in a low window, or with large letters, less of it shows
-    if (wait && !whole && tight < 2 && words.current!.scrollHeight > words.current!.clientHeight + 1) setLess({ place, by: tight + 1 });
+    if (wait && !whole && tight < TIGHTEST && words.current!.scrollHeight > words.current!.clientHeight + 1) setLess({ place, by: tight + 1 });
   });
   useLayoutEffect(() => { words.current!.scrollTop = 0; }, [place]);
   useFocusKept(words); // the option that was clicked goes away with its question
+  const need = needOf(board, issue), held = going || writing.sending || left;
+  const ask = wait ? requestOf(wait, { name: wait.named ? wait.title : null, says: need?.says, place, can: { start: land.can_start, letIn: land.can_start && Boolean(need?.change && wait.pr && wait.commit), answer: land.can_start || wait.conversation === null } }) : null;
+  const asked = wait?.explained ?? null, many = wait?.questions.length ?? 0, rest = wait && decideRest(writing.draft, wait), taken = wait && many ? saidOf(writing.draft, wait)[place].taken : false;
   const see = (
     <>
-      <OpenOnGitHub quiet={acting} onAway={onAway} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />
-      {issue ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
+      {wait && onLater ? <Quiet onClick={onLater}>Deixar para depois</Quiet> : null}
+      {ask && acting && !whole ? null : <OpenOnGitHub quiet={acting} onAway={onAway} path={`${land.repo}/${pr ? `pull/${pr}` : `issues/${issue}`}`} />}
+      {issue ? <button type="button" aria-expanded={whole} onClick={() => setWhole(!whole)} className="min-h-[max(24px,2.4rem)] text-hot underline underline-offset-[3px]">{ask ? whole ? "Fechar os detalhes" : "Detalhes" : whole ? "Fechar o texto" : "Ver o texto todo"}</button> : null}
+      {wait && onDesk ? <Quiet onClick={onDesk}>Na mesa</Quiet> : null}
     </>
   );
-  return (
-    <section ref={ref} tabIndex={onClose ? -1 : undefined} aria-label={title} className={`part scroll-thin flex min-h-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto rounded-panel border bg-cave p-panel shadow-panel outline-none! ${edge}`}>
-      <header className={`flex shrink-0 items-start gap-[0.55rem] ${color}`}>
-        <Icon name={live?.work ? WORKS[live.work].icon : icon} />
-        <h2 className="line-clamp-3 min-w-0 flex-1 font-semibold wrap-anywhere" title={underOf(title, original)}>{title}</h2>
-        {onClose ? <button type="button" aria-label="Fechar a tarefa" onClick={onClose} className="grid h-[max(24px,2rem)] w-[max(24px,2rem)] place-items-center rounded-control text-soft hover:text-line"><Icon name="x" /></button> : null}
-      </header>
+  const inner = (
+    <>
+      {ask ? null : <h3 className="line-clamp-3 shrink-0 text-lead/[1.25] font-semibold wrap-anywhere" title={underOf(title, original)}>{title}</h3>}
       {/* In a low window these words give their room to the steps, but not a question nor the whole text: then the card scrolls. */}
       <div ref={words} className={`scroll-thin flex flex-col empty:hidden *:shrink-0 gap-[calc(0.5rem+0.3rem*var(--air))] overflow-y-auto ${!stages.length ? "min-h-0" : wait || whole ? "max-h-[45%] shrink-0" : "max-h-[45%] min-h-[1.4rem]"}`} tabIndex={whole ? 0 : wait && wait.questions.length > 1 ? -1 : undefined}>
-        {wait ? <Asked land={land} board={board} issue={issue} whole={whole} read={read} tight={tight} held={going || writing.sending} now={now} writing={writing} /> : null}
+        {wait && ask ? (
+          <>
+            {many > 1 ? <div className="-my-[0.5rem] flex flex-wrap items-center gap-x-[1rem] text-note text-soft"><p role="status">Pergunta {place + 1} de {many}{taken ? ", pela recomendação" : ""}</p>{place && !held ? <Quiet onClick={() => writing.write(move(writing.draft, wait, -1))}>Anterior</Quiet> : null}{rest && acting && !held ? <Quiet onClick={() => writing.write(rest)}>Decidir o resto</Quiet> : null}</div> : null}
+            <Explained ask={ask} of={{ project: land.index, issue }} big={big} tight={tight} />
+            {wait.kind === "green" && land.can_start && !need?.change ? <p className="text-soft">Ainda não dá para deixar entrar: {board ? "o que mudou não foi lido, ou veio de fora do projeto." : "lendo o que mudou."}</p> : null}
+            {whole ? <Behind wait={wait} need={need} title={wait.original ?? wait.title} foreign={wait.lacks.includes("text") ? wait.questions[place]?.text ?? null : null} read={read} now={now} /> : null}
+          </>
+        ) : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
         {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
@@ -210,18 +202,27 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
         {state === "done" && ready ? <p className="text-soft">Pronta {agoOf(ready.at, now)}{delivered ? { yes: ", publicada", no: ", ainda não publicada", unknown: "" }[delivered.published.state] : ""}</p> : null}
         {state === "gone" ? <p className="text-soft">Não está entre as tarefas lidas aqui: pode ser nova e ainda sem plano, ou já respondida, fechada ou antiga. O GitHub diz como está.</p> : null}
         {listed && listedAt && stateOfTask(land, board, issue) === "gone" ? <p className="text-note text-soft">Pela lista lida {agoOf(listedAt, now)}</p> : null}
-        {whole && original ? <p className="select-text wrap-anywhere text-note text-soft">No GitHub: {original}</p> : null}
+        {whole && original && !ask ? <p className="select-text wrap-anywhere text-note text-soft">No GitHub: {original}</p> : null}
         {whole ? <Text land={land} issue={issue} onRead={setRead} /> : null}
       </div>
       <div className="flex shrink-0 flex-col gap-[calc(0.5rem+0.3rem*var(--air))]">
-        {acting ? <Deeds land={land} lands={lands} issue={issue} state={state} wait={wait} ready={can} shown={Boolean(needOf(board, issue)?.change)} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
-          : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
-        {children}
+        {state === "done" && board && delivered && land.driver !== "none" && !board.replay ? <Useful key={issue} land={land} issue={issue} title={title} reading={board.parts.reading} /> : null}
+        {acting || moved ? <Deeds moved={moved} land={land} lands={lands} issue={issue} state={moved ? "waits" : state} wait={wait} ask={ask} askedAt={asked} big={big} tight={tight} ready={can} first={first} acts={acts} unread={unread} writing={writing} now={now} onAct={onAct}>{see}</Deeds>
+          : <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">{wait || board?.replay ? null : <div className="w-full empty:hidden"><Ended land={land} lands={lands} board={board} issue={issue} acts={acts} now={now} done={state === "done"} /></div>}{ask?.choices.length ? <div className="w-full"><Choices ask={ask} of={{ project: land.index, issue }} picked={null} big={big} tight={tight} held onPick={() => {}} /></div> : null}{see}{wait ? <p className="w-full text-note text-soft">A resposta é dada lá.</p> : null}</div>}
       </div>
-      {!onClose ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
+      {!steps || wait && !whole ? null : !opened ? <p role="status" className="text-note text-soft">{board ? "Lendo os passos" : "Os passos ainda não foram lidos"}</p>
         : opened.problem ? <div role="alert"><p className="flex items-center gap-[0.5rem] text-bad"><Icon name="alert" />Os passos não foram lidos</p><Said>{opened.problem}</Said></div>
         : stages.length ? <Failure key={issue}><Suspense fallback={<p role="status" className="text-note text-soft">Lendo os passos</p>}><Steps stages={stages} /></Suspense></Failure>
         : state === "gone" || state === "unplanned" || (state === "queued" && acting) ? null : <p className="text-note text-soft">{land.driver === "none" ? "Nenhum agente trabalha aqui, então não há passos." : state === "queued" ? "Nenhum agente começou esta tarefa ainda." : "Os passos dela não estão guardados."}</p>}
+    </>
+  );
+  const beside = wait ? [wait.since ? agoOf(wait.since, now) : "", others > 0 ? `mais ${others} aqui` : ""] : [];
+  return big ? (
+    <section aria-label={ask?.title ?? title} className={`part scroll-thin flex h-full min-h-0 flex-col overflow-y-auto bg-cave px-[2rem] py-[1.2rem] outline-none! ${GAP}`}>
+      <header className="flex shrink-0 items-start">{ask ? <KindLine ask={ask} beside={[land.name, ...beside]} /> : <p className={`flex items-center gap-[0.55rem] text-note ${color}`}><Icon name={icon} />{says}</p>}</header>
+      {inner}
     </section>
+  ) : (
+    <Sheet title={ask ? KINDS[ask.kind].name : says} icon={ask ? KINDS[ask.kind].icon : live?.work ? WORKS[live.work].icon : icon} look={color} edge={edge} beside={ask ? [ask.time, ...beside].filter(Boolean).join(" · ") : ""} inner={`flex flex-col p-panel ${GAP}`}>{inner}</Sheet>
   );
 }

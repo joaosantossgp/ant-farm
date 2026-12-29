@@ -51,12 +51,14 @@ export const LEAF = "#8fb04e";
 
 /** What lives in a chamber keeps the dark of the inside of the ground in both modes. */
 export const INSIDE = { line: "232,212,184", cut: "#1a100a", hot: "255,184,92", need: "255,138,101", failed: "236,84,62" };
+/** The light inside a nest, as red, green and blue: the day that comes in, and the lamp of a chamber that works, calls for the person, or failed. */
+export const colorsOf = (light: boolean) => ({ day: light ? [1.04, 1, 0.96] : [0.74, 0.69, 0.66], runs: [1.32, 0.96, 0.66], waits: [1.6, 0.8, 0.56], failed: [1.5, 0.42, 0.32] });
 /** Leaves and gardens of a nest. `greens`: one for each task, on the ground, on the way and in its chamber; `deep` is for a pale ground.
  * It is a help, and never says a state. `flesh`: of a garden, from its top to its foot. */
 export const GARDEN = {
   greens: ["166,196,104", "118,186,140", "206,204,104", "132,176,178", "190,214,150", "142,168,84", "110,196,112"],
   deep: ["98,130,52", "44,118,78", "128,118,20", "52,108,112", "106,136,60", "84,104,34", "38,124,46"],
-  pulp: "236,228,208", flesh: ["#dfe3c2", "#efe6cd", "#dcc8a0", "#a98a5f"], fuzz: "255,250,236", hole: "#4a321d", vein: "26,16,10",
+  pale: "236,228,208", flesh: ["#dfe3c2", "#efe6cd", "#dcc8a0", "#a98a5f"], fuzz: "255,250,236", hole: "#4a321d", vein: "26,16,10",
   grain: "#e9d9ae", fresh: "#fff6dc", rim: "rgba(60,38,20,.85)",
 };
 /** Over a hill lit in the light mode: brighter than the light inside, or a pale ground would swallow it. */

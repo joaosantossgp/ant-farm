@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chance } from "../ui/src/scene/math.ts";
-import { placeNest, smaller, type NestPlan } from "../ui/src/scene/nestPlaces.ts";
+import { placeNest, shift, smaller, type NestPlan } from "../ui/src/scene/nestPlaces.ts";
 import { placeWords, type Rect, type Spot } from "../ui/src/scene/nestTags.ts";
 import { farness, FEW, placeLand, ROOM } from "../ui/src/scene/places.ts";
 
@@ -74,6 +74,16 @@ test("nest: parts that come and go leave the others where they are", () => {
     for (const room of then.rooms) if (old.has(room.id)) assert.deepEqual([room.x, room.y], old.get(room.id));
     plan = then;
   }
+});
+
+test("nest: beside what covers the left it is the same nest, and it comes back whole", () => {
+  const plan = placeNest(chambers(5), 700, 660, 140), there = shift(plan, 313), at = (one: NestPlan) => [one.mouth, ...one.rooms.flatMap(({ x, branch }) => [x, branch.line[0][0]]), one.spots[4].x, one.tunnels[0].line[9][0]];
+  assert.deepEqual([there.left, there.width, there.rooms.map(({ y, half }) => [y, half])], [313, 700, plan.rooms.map(({ y, half }) => [y, half])]);
+  at(there).forEach((x, i) => assert.ok(Math.abs(x - 313 - at(plan)[i]) < 1e-9));
+  assert.ok(there.rooms.every(({ x, half }) => x - half > 313 && x + half < 1013));
+  assert.equal(shift(there, 313), there);
+  const back = where(shift(there, 0));
+  for (const [id, [x, y]] of where(plan)) assert.ok(Math.abs(back.get(id)![0] - x) < 1e-9 && back.get(id)![1] === y);
 });
 
 // ---- The words of a nest

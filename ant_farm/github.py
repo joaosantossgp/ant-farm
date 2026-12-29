@@ -3,6 +3,7 @@ one task, `filed` for the one that a step of a research became. What does change
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import re
 import subprocess
@@ -10,19 +11,21 @@ from collections.abc import Iterable, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from ant_farm import failures
+from ant_farm import asking, failures
 
 LIMIT = 100  # what one page of the query holds
 LIST_S = 60  # for each of the two lists; each page of 100 takes 0.5 to 0.8 s
 DONE_DAYS = 30
-CALL_S = 20  # for each of the three calls. All three together take 2 to 3 s; the rest is for a slow network and many pages
+OURS = "<!-- ant-farm:"  # how each comment that this window writes begins
+CALL_S = 20  # for each call. The three of a board together take 2 to 3 s; the rest is for a slow network and many pages
+ASKED = 300  # issues and pull requests in one question: each takes up to some 85 characters, and Windows refuses a command over 32,767
 
 _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name target { oid } }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
       totalCount
-      nodes { ...facts comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }
+      nodes { ...facts comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }
               timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } } }
     }
     ready: issues(first: 100, states: OPEN, labels: $ready, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -44,9 +47,13 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
 _FACTS = """fragment facts on Issue {
   number title state body labels(first: 50) { nodes { name } } blockedBy(first: 20) { nodes { number state } }
 }"""
+_PULL = "fragment pull on PullRequest { number state mergedAt baseRefName headRefOid mergeCommit { oid } }"
+_CLOSES = "fragment closes on PullRequest { closingIssuesReferences(first: 10) { nodes { number body } } }"
+_MORE = "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { %s } }"  # what did not fit in `_QUERY`
+_COMMENTED = "comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }"
 _LABELLED = "timelineItems(last: 20, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt label { name } } } }"
 _TASK = """query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) { nameWithOwner issue(number: %d) { ...facts """ + _LABELLED + """
+  repository(owner: $owner, name: $name) { nameWithOwner issue(number: %d) { ...facts """ + f"{_LABELLED} {_COMMENTED}" + """
     closers: closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state repository { nameWithOwner } } } } %s }
 }
 """
@@ -63,14 +70,13 @@ _NAME = re.compile(r"`([^`\n]+)`|((?<![\w.@-])[\w.@-]*[\\/][\w.@\\/*-]*)")  # wi
 NAMES = 100  # shortcut: the files read of one issue; more when a task really names so many
 WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment on a public repository, and nothing more
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt headRefOid } }"
-_CLOSES = " closingIssuesReferences(first: 10) { nodes { number body } }"
 
 
-def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **place) -> str:
-    """What the command says to `said`, its input. `place`: its `cwd` and `env`, if not ours. At the limit it is ended with all it started.
+def run(command: list[str], timeout: float = CALL_S, said: str | bytes | None = None, raw: bool = False, **place) -> str | bytes:
+    """What the command says to `said`, its input. `raw`: both are bytes. `place`: its `cwd` and `env`, if not ours. At the limit it is ended with all it started.
     `subprocess.run` ends only the command, and then waits without a limit for whoever else holds its output."""
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL if said is None else subprocess.PIPE,
-                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW, **place)
+                             encoding=None if raw else "utf-8", errors=None if raw else "replace", creationflags=subprocess.CREATE_NO_WINDOW, **place)
     try:
         answer, wrong = child.communicate(said, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -81,6 +87,7 @@ def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **
         child.kill()
         raise RuntimeError(f"{command[0]} timed out after {timeout:g} s") from None
     if child.returncode:
+        wrong = wrong.decode("utf-8", errors="replace") if raw else wrong
         raise RuntimeError(f"{command[0]} exited with {child.returncode}: {wrong.strip()[:500]}")
     return answer
 
@@ -103,12 +110,15 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     person say. `unnamed`: of some of the pull requests, the issue whose name is asked for too. Raises when a call fails."""
     at = datetime.now().astimezone()
     asked = [f"i{number}: issue(number: {number}) {{ ...facts }}" for number in sorted(issues)] + [
-        f"p{number}: pullRequest(number: {number}) {{ number state mergedAt baseRefName headRefOid mergeCommit {{ oid }}{' title body isCrossRepository' if number in held else ''}{_CLOSES if number in unnamed else ''} }}"
+        f"p{number}: pullRequest(number: {number}) {{ ...pull{' ...closes' if number in unnamed else ''}{' title body isCrossRepository' if number in held else ''} }}"
         for number in sorted(prs)] + ([] if project.get("records") else [_MERGED])  # with a driver, its ledger says it
-    labels = project["labels"]
-    raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_QUERY % ' '.join(asked)}{_FACTS}", *_names(project),
-                          "-f", f"waits[]={labels['waits']}", "-f",
-                          f"ready[]={labels['ready']}"]))["data"]["repository"]
+    labels, raw = project["labels"], {}
+    for start in range(0, len(asked) or 1, ASKED):
+        query = (_MORE if start else _QUERY) % " ".join(asked[start:start + ASKED])
+        # GitHub refuses a question with a fragment or a variable that it does not use.
+        query += "".join(text for name, text in (("...facts", _FACTS), ("...pull", _PULL), ("...closes", _CLOSES)) if name in query)
+        chosen = [] if start else ["-f", f"waits[]={labels['waits']}", "-f", f"ready[]={labels['ready']}"]
+        raw |= json.loads(run(["gh", "api", "graphql", "-f", f"query={query}", *_names(project), *chosen]))["data"]["repository"]
     base = raw["defaultBranchRef"]["name"]
     release = next((found for found in raw["releases"]["nodes"] if not found["isDraft"] and found["tagCommit"]), None)
     unreleased = None if release is None else set(run([
@@ -121,16 +131,17 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
     return {
         "at": at, "base": base, "head": raw["defaultBranchRef"]["target"]["oid"], "unreleased": unreleased,
         "release": release and {"tag": release["tagName"], "pre": release["isPrerelease"]},
-        "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node)
+        "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node, _labelled(node, labels["waits"]))
                     for node in raw["waiting"]["nodes"]],
         "ready": [task(node) for node in raw["ready"]["nodes"]],
         "issues": {number: task(raw[f"i{number}"]) for number in issues},
-        "prs": {number: raw[f"p{number}"] for number in prs},
+        "prs": {number: _pr(raw[f"p{number}"], number in held) for number in prs},
         "names": {issue: next((called(node["body"])[0] for node in raw[f"p{pr}"]["closingIssuesReferences"]["nodes"] if node["number"] == issue), None)
                   for pr, issue in unnamed.items()}
         | {node["number"]: called(node["body"])[0] for node in (*raw["waiting"]["nodes"], *raw["ready"]["nodes"], *(raw[f"i{number}"] for number in issues))},
-        "merged": [{"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
-                   for pr in raw.get("merged", {"nodes": []})["nodes"]],
+        "merged": [] if project.get("records") else [
+            {"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
+            for pr in raw["merged"]["nodes"]],
         "closing": {closed["number"]: pr["number"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "heads": {closed["number"]: pr["headRefOid"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
@@ -243,7 +254,8 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
     """One task as it is on GitHub now, and a pull request. `fork`: it comes from another repository, which is anyone's. `merged`: the
     task is closed, and a pull request of the project that closes it was merged. Raises when either is not there."""
     raw = json.loads(run(["gh", "api", "graphql", "-f", f"query={_TASK % (issue, _PR % pr if pr else '')}{_FACTS}", *_names(project)]))["data"]["repository"]
-    found = _issue(raw["issue"]) | {"since": _labelled(raw["issue"], project["labels"]["waits"]), "pr": None}
+    since = _labelled(raw["issue"], project["labels"]["waits"])
+    found = _issue(raw["issue"]) | {"since": since, "version": _comments(raw["issue"], since)["version"], "pr": None}
     found["merged"] = not found["open"] and any(
         (one["state"], one["repository"]["nameWithOwner"]) == ("MERGED", raw["nameWithOwner"]) for one in raw["issue"]["closers"]["nodes"])
     if pr:
@@ -252,6 +264,13 @@ def look(project: dict, issue: int, pr: int | None = None) -> dict:
         found["pr"] = {"title": raw["pr"]["title"], "state": raw["pr"]["state"], "fork": raw["pr"]["isCrossRepository"], "commit": raw["pr"]["headRefOid"],
                        "checks": checks if last["oid"] == raw["pr"]["headRefOid"] else "pending"}
     return found
+
+
+def _pr(node: dict, held: bool) -> dict:
+    commit = node["mergeCommit"]
+    found = {key: node[key] for key in ("number", "state", "mergedAt", "baseRefName", "headRefOid")} | {
+        "mergeCommit": None if commit is None else {"oid": commit["oid"]}}
+    return found | {key: node[key] for key in ("title", "body", "isCrossRepository")} if held else found
 
 
 def _issue(node: dict) -> dict:
@@ -266,13 +285,32 @@ def _labelled(node: dict, label: str) -> datetime | None:
     return datetime.fromisoformat(found[-1]).astimezone() if found else None
 
 
-def _comments(node: dict) -> dict:
-    """The last comment by somebody of the repository, and who wrote a newer one from outside, if anyone did: its text is not what
-    the task asks."""
-    def short(found: dict) -> dict:
-        return {"at": datetime.fromisoformat(found["createdAt"]).astimezone(), "by": found["author"] and found["author"]["login"]}
+def _comments(node: dict, since: datetime | None = None) -> dict:
+    """The last comment by somebody of the repository, but the answers of this window, which ask nothing, and who wrote a newer one from outside, if anyone did: its text is not what
+    the task asks. `explained`: when the person asked after it for a better request, which is no question and hides none. `version`: the mark
+    of its text, for an answer to say which one it is for. `since`: when the label that waits came. One that was answered before that asks nothing.
+    An edit brings a comment forward only after such an answer: until then the newest one written is what the task asks."""
+    def written(found: dict) -> datetime:
+        return datetime.fromisoformat(found["createdAt"]).astimezone()
+
+    def edited(found: dict) -> datetime:
+        return datetime.fromisoformat(found["lastEditedAt"] or found["createdAt"]).astimezone()
+
+    def short(found: dict, at: datetime) -> dict:
+        return {"at": at, "by": found["author"] and found["author"]["login"]}
 
     newest = node["comments"]["nodes"][::-1]
-    ours = next((found for found in newest if found["authorAssociation"] in WRITERS), None)
-    return {"comment": ours and short(ours) | {"text": ours["body"]},
-            "outsider": short(newest[0]) if newest and newest[0] is not ours else None}
+    inside = [found for found in newest if found["authorAssociation"] in WRITERS]
+    asks = [found for found in inside if not found["body"].startswith(OURS)]
+    ours = asks[0] if asks else None
+    answers = [written(found) for found in inside[:inside.index(ours)] if asking.EXPLAIN not in found["body"]] if ours else []
+    if answers:
+        before = [at for at in answers if since and at < since]
+        again = [found for found in asks if edited(found) > max(before or answers)]
+        ours = max(again, key=edited) if again else None if before else ours  # None: the label came back, and nobody wrote what it asks now
+    last = newest[0] if newest and (not ours or written(newest[0]) > edited(ours)) else None
+    explains = inside[0] if inside and (not ours or written(inside[0]) > edited(ours)) else None
+    return {"comment": ours and short(ours, edited(ours)) | {"text": ours["body"]},
+            "version": ours and hashlib.sha256(ours["body"].encode()).hexdigest()[:16],
+            "explained": written(explains) if explains and explains["body"].startswith(OURS) and asking.EXPLAIN in explains["body"] else None,
+            "outsider": short(last, written(last)) if last and last["authorAssociation"] not in WRITERS else None}

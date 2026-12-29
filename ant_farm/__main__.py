@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, failures, github, ideas, land, reports, settings, shared
+from ant_farm import acts, failures, github, ideas, land, records, reports, settings, shared, verdicts
 from ant_farm.board import Project
 from ant_farm.parts import wrong
 from ant_farm.usage import Usage
@@ -38,6 +38,7 @@ class Api:
     def __init__(self, config: Path) -> None:
         self._config = config
         self._projects: list[Project] = []
+        self._trees: dict[int, object] = {}
         self._problem = None
         self._replay = None
         self._replayed = 0  # the project of the replay
@@ -102,6 +103,11 @@ class Api:
         """What the task `issue` says and its last comments, read from GitHub now. Raises when it does not answer."""
         return github.text(self._projects[asked.get("project") or 0].config, asked["issue"])
 
+    def request_picture(self, asked: dict) -> dict:
+        """A picture of what the task `issue` asks, as `data:`. None: it cannot be shown."""
+        folder = self._projects[asked["project"]].folder
+        return {"picture": folder and records.picture(folder, asked["issue"], asked["name"])}
+
     def researches(self, asked: dict) -> dict:
         """The researches of `project`, as `every` in ant_farm/reports.py says them. The page asks when the person opens them."""
         return reports.every(self._projects[asked["project"]].config["root"])
@@ -110,13 +116,35 @@ class Api:
         """The one that the list calls `name`, whole."""
         return reports.whole(self._projects[asked["project"]].config["root"], asked["name"])
 
+    def _tree(self, index: int):
+        if index not in self._trees:
+            from ant_farm.tree import Tree  # loaded only when somebody opens the tree
+            self._trees[index] = Tree(self._projects[index])
+        return self._trees[index]
+
+    def tree(self, asked: dict) -> dict:
+        """One level of `project`'s tree from the main branch, read in the background only while looked at. Only {"stamp"} when unchanged."""
+        index = asked.get("project") or 0
+        tree = self._tree(index)
+        tree.look()
+        return _stamped(tree.level(asked.get("path") or "", asked.get("part")), asked)
+
+    def tree_file(self, asked: dict) -> dict:
+        """One text file of `project`'s main branch, up to its size limit."""
+        return self._tree(asked.get("project") or 0).file(asked["path"])
+
     def management(self, asked: dict) -> dict:
-        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it. The page asks when the person opens it. Raises when the kept
-        table is broken."""
+        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it, and `useful`, what the person said of it, as `sums` in
+        ant_farm/verdicts.py; None: it cannot be read. The page asks when the person opens it. Raises when the kept table is broken."""
         from ant_farm import measures  # its memory is paid only by who opens the panel, or has kept rows
 
         projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
-        return measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        found = measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        try:
+            return found | {"useful": verdicts.sums(projects[asked["project"]].config["repo"])}
+        except (OSError, ValueError) as exc:  # the measures still hold
+            failures.caught(exc)
+            return found | {"useful": None}
 
     def refresh_limit(self, _: dict) -> None:
         """Ask the AI again how much of the plan is used."""
@@ -179,6 +207,14 @@ class Api:
     def put_away_idea(self, asked: dict) -> None:
         """The person wants the idea `id` no more. Raises when it does not wait."""
         ideas.end(asked["id"], None)
+
+    def verdict(self, asked: dict) -> dict | None:
+        """What the person said of the delivered task `issue`: was it useful. None: nothing yet. Raises when the file is broken."""
+        return verdicts.of(self._projects[asked["project"]].config["repo"], asked["issue"])
+
+    def judge(self, asked: dict) -> dict | None:
+        """Keep on this computer whether the task `issue` was `useful`; None takes it back. Raises when it was not delivered or cannot be kept."""
+        return verdicts.judge(self._projects[asked["project"]], asked["issue"], asked["useful"], asked.get("missing"), asked.get("idea"))
 
     def open_link(self, asked: dict) -> None:
         """Open a page of GitHub in the person's browser. No other address."""
@@ -370,11 +406,13 @@ def main() -> None:
     window.events.before_show += guard
     folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
     threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()
-    threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True).start()
+    tending = threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True)
+    tending.start()
     webview.start()
     closed.set()
     shutil.rmtree(folder, ignore_errors=True)
     api.replay_stop({})
+    acts.close(api._projects, tending)
 
 
 if __name__ == "__main__":

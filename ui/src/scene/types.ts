@@ -96,7 +96,7 @@ export interface LandView {
   stop(): void;
 }
 export interface NestView {
-  /** At the right and at the bottom the soil goes on, but nothing is dug there. */
+  /** At the left, at the right and at the bottom the soil goes on, but nothing is dug there. */
   margin: Margin;
   /** Digs it ahead when nobody is inside yet. */
   show(plot: Plot, inside: Inside, look: Look): void;
@@ -104,6 +104,8 @@ export interface NestView {
   focus(id: number | null): void;
   /** Lights a task wherever it is, as the pointer does. */
   point(id: number | null): void;
+  /** Goes near the chamber of a part, by its id, null for what belongs nowhere; without one, back to all of the nest. `right`: what the page has there meanwhile. */
+  near(part?: string | null, right?: number): void;
   /** The page wrote the words in their boxes: puts each where it has room. */
   fit(): void;
   stop(): void;

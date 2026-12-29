@@ -7,8 +7,10 @@ The records folder of a project holds:
                           Not there until the first run ends
   runs/<issue>/run.log    "HH:MM:SS text" lines; each start opens with "HH:MM:SS --- YYYY-MM-DD, issue #N"
   runs/<issue>/state.json a run that is not over: stage, pr, stopped, stopped_machine, held, owner_asked, worktree,
-                          question {"text", "options": [{"name", "meaning"}], "recommended", "why"}, conversation: the id of
-                          the newest one with the agent
+                          question {"text", "options": [{"name", "meaning"}], "recommended", "why"} or request {"recommended", "why"}, each with
+                          "what", "changes", "otherwise", "seen", "pictures", "kind"; conversation: the id of the newest
+                          one with the agent
+  pictures/<issue>/<file> what a request shows
   run.lock                {"pid", "issue"} while the driver works; issue 0 while it picks the next one
   run-<number>.lock       the same, of each further run at the same time
   queue.log               "--- <instant>" and then how that queue ended, a line each
@@ -18,6 +20,7 @@ The records folder of a project holds:
 from __future__ import annotations
 
 import ast
+import base64
 import ctypes
 import json
 import msvcrt
@@ -27,6 +30,8 @@ from collections.abc import Callable, Iterable
 from ctypes import wintypes
 from datetime import datetime, time, timedelta
 from pathlib import Path
+
+from ant_farm import asking
 
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 _kernel.CreateFileW.restype = wintypes.HANDLE
@@ -40,8 +45,8 @@ _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 VERSION = 1  # of the standard in docs/driver.md
 UNTIL = ("stopped", "limit")  # until when a queue goes on
 DOING = ("works", "nothing_ready", "limit", "machine")  # what a queue says that it does
-QUESTIONS = 8  # the most that one comment can ask
 ASKED_LIMIT = 8_000  # characters of their texts together: the answer quotes them, and must fit in TEXT_LIMIT of acts.py
+PICTURE_LIMIT = 4_000_000  # bytes: the page holds it whole
 DAYS = 7  # what "of the week" and "recent" mean: today and the days before it
 WINDOWS = {"five_hour": timedelta(hours=5), "seven_day": timedelta(days=7)}
 START_STAGE = 3  # makes the branch and the work folder, once for each run: one that goes on does not pass it again
@@ -60,14 +65,18 @@ _REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
 _NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}
 
 
-def read_text(path: Path | str) -> str:
-    """The text of a file, without getting in the driver's way: a plain `open` makes a deletion by another process
+def read_bytes(path: Path | str) -> bytes:
+    """What a file holds, without getting in the driver's way: a plain `open` makes a deletion by another process
     fail while it lasts."""
     handle = _kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0x80, None)  # read; share read, write and delete
     if handle == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
     with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY), "rb") as file:
-        return file.read().decode("utf-8", errors="replace").replace("\r\n", "\n")
+        return file.read()
+
+
+def read_text(path: Path | str) -> str:
+    return read_bytes(path).decode("utf-8", errors="replace").replace("\r\n", "\n")
 
 
 def reason(exc: OSError) -> str:
@@ -188,6 +197,28 @@ def read_queue(folder: Path) -> dict:
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {"state": "unreadable"}
     return {"state": "alive" if still_there(pid, since) else "dead", "doing": found["doing"], "since": since, "again": again, "why": why}
+
+
+def asks_whole(folder: Path) -> bool:
+    """Whether its driver writes every part of a request. If not, what a request lacks is no fault of it."""
+    try:
+        return _dict(json.loads(read_text(folder / "standard.json"))).get("requests") == 1
+    except (OSError, ValueError):
+        return False
+
+
+def picture(folder: Path, issue: int, name: str) -> str | None:
+    """A picture of a request, for a page that opens no file. None: it is not there, or is too large."""
+    if not asking.PICTURE.fullmatch(name):
+        raise ValueError("this is no name of a picture")
+    path = folder / "pictures" / str(int(issue)) / name
+    try:
+        if path.stat().st_size > PICTURE_LIMIT:
+            return None
+        kind = {"jpg": "jpeg"}.get(end := path.suffix[1:].lower(), end)
+        return f"data:image/{kind};base64,{base64.b64encode(read_bytes(path)).decode()}"
+    except OSError:
+        return None
 
 
 def instant(text: str) -> datetime:
@@ -444,6 +475,12 @@ def queue_end(text: str) -> dict | None:
         return None
 
 
+def made_by(rows: list[dict], lines: list[dict]) -> dict:
+    """The last AI that did a task, by its lines of the ledger or its log, and its last effort. None: neither says it."""
+    efforts = [session[3] for line in lines if (session := _SESSION.match(line["text"])) and session[3]]
+    return {"ai": next((row["ai"] for row in reversed(rows) if row["ai"]), None) or run_view(lines, None)["ai"], "effort": efforts[-1] if efforts else None}
+
+
 def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees: str = "") -> dict:
     """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named."""
     stages: list[dict] = []
@@ -512,6 +549,20 @@ def shorten(text: str, root: str, worktrees: str) -> str:
     return re.sub(rf"{base}(?!\.?[\w-])(?:[\\/]{trees}[\\/][^\\/\s\"']+)?[\\/]?", "", text, flags=re.IGNORECASE)
 
 
+def _parts(asked: dict) -> dict:
+    """What a request says beside its question (`ant_farm/asking.py`). None: it does not say it, or not in a way that can be shown."""
+    says = {key: asked[key].strip() if isinstance(asked.get(key), str) and asked[key].strip() else None for key in ("what", "changes", "otherwise")}
+    return says | {"seen": asked.get("seen") if type(asked.get("seen")) is bool else None, "pictures": asking.pictures(asked.get("pictures")),
+                   "kind": asked.get("kind") if asked.get("kind") in asking.KINDS else None}
+
+
+def _request(asked: object) -> dict | None:
+    """What a run says of itself that waits for the yes, or stopped with a doubt no option settles."""
+    asked = _dict(asked)
+    return _parts(asked) | {"recommended": asked["recommended"] if asked.get("recommended") in asking.OWN else None,
+                            "why": asked["why"] if isinstance(asked.get("why"), str) and asked["why"].strip() else None} if asked else None
+
+
 def _question(asked: object) -> dict | None:
     """What a blocked run asks the person, when it is whole: a question that lost an option must not be answered."""
     found = {key: _dict(asked).get(key) for key in ("text", "options", "recommended", "why")}
@@ -521,21 +572,42 @@ def _question(asked: object) -> dict | None:
         return None
     if found["recommended"] not in (None, *(option["name"] for option in options)) or not isinstance(found["why"], str | None):
         return None
-    return found | {"options": [{"name": option["name"], "meaning": option["meaning"]} for option in options]}
+    return found | _parts(asked) | {"lacks": asking.lacks(asked), "options": [{"name": option["name"], "meaning": option["meaning"], "picture": _picture(option)} for option in options]}
 
 
-def written_questions(comment: str) -> list[dict]:
-    """The questions in a comment, as docs/driver.md writes them, when their block is there once, each one is whole and an answer can quote them."""
+def _picture(option: dict) -> str | None:
+    return next((one["file"] for one in asking.pictures([{"file": option.get("picture")}])), None)
+
+
+def _written(comment: str) -> list | None:
+    """What the block of a comment holds. None: there is none, or it cannot be read."""
     lines = [line.rstrip() for line in comment.split("\n")]  # what is indented stays so: GitHub draws it as an example
     if lines.count("```question") != 1:
-        return []
+        return None
     block = lines[lines.index("```question") + 1:]
     try:
         asked = json.loads("\n".join(block[:block.index("```")]))
     except (ValueError, RecursionError):  # it never ends, or it is no JSON
-        return []
-    found = [_question(one) for one in (asked if isinstance(asked, list) else [asked])]
-    return found if len(found) <= QUESTIONS and all(found) and sum(len(one["text"]) for one in found) <= ASKED_LIMIT else []
+        return None
+    return asked if isinstance(asked, list) else [asked]
+
+
+def written_questions(comment: str) -> list[dict]:
+    """The questions in a comment, as docs/driver.md writes them, when their block is there once, each one is whole and an answer can quote them."""
+    found = [_question(one) for one in _written(comment) or ()]
+    return found if len(found) <= asking.MOST and all(found) and sum(len(one["text"]) for one in found) <= ASKED_LIMIT else []
+
+
+def written_lacks(comment: str) -> list[str]:
+    """What the questions in a comment lack, by `ant_farm/asking.py`. Every part, when there are none."""
+    asked = _written(comment) or None
+    return _lacks(asked, bool(written_questions(comment)))
+
+
+def _lacks(asked: object, shown: bool) -> list[str]:
+    """The same, and the question itself when it was written and cannot be shown."""
+    found = asking.lacks(asked)
+    return found if shown or not asked or "text" in found else ["text", *found]
 
 
 def run_folders(folder: Path) -> dict[int, str]:
@@ -557,9 +629,12 @@ def kept_runs(folder: Path, files: Files, running: Iterable[int]) -> tuple[list[
         path = f"{run}/state.json"
         try:
             state = files.get(path, json.loads)
+            question, held = _question(state.get("question")), state.get("held")  # a held one shows its request, whatever it asked before
+            asked = None if held else state.get("question")
             found.append({key: state.get(key) for key in ("title", "stage", "pr", "stopped", "stopped_machine", "held",
                                                           "owner_asked", "worktree", "conversation")}
-                         | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": _question(state.get("question"))})
+                         | {"issue": int(state["issue"]), "saved": os.stat(path).st_mtime, "question": question,
+                            "request": _request(state.get("request")), "lacks": _lacks(asked, question is not None) if asked else asking.lacks(state.get("request"))})
         except FileNotFoundError:
             continue  # this run is over
         except (OSError, ValueError, KeyError, TypeError, AttributeError):

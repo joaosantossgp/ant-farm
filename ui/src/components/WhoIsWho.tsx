@@ -4,8 +4,7 @@ import type { Work } from "@/lib/bridge";
 import { WORKS } from "@/lib/projects";
 
 import { Icon } from "./Icon";
-import { Modal } from "./Modal";
-import { OutlineButton } from "./OutlineButton";
+import { Sheet } from "./Sheet";
 
 /** `head`: width in mm, to draw the ruler; null where nobody measured one. */
 type Who = { work: Work | null; name: string; head: number | null; measure: string; nature: string; does: string; here: string };
@@ -63,14 +62,13 @@ type Props = {
   draw: (context: CanvasRenderingContext2D, figure: Figure) => void;
   /** Little motion: the figures stand still. */
   still: boolean;
-  onClose: () => void;
 };
 
-/** "Quem é quem no formigueiro": the four ants in their real scale and the garden, what each does in nature and here. Arrows choose, Esc closes. */
-export function WhoIsWho({ draw, still, onClose }: Props) {
+/** "Quem é quem": the four ants in their real scale and the garden, one under the other, and of the chosen one what it does in nature and here. Arrows choose. */
+export function WhoIsWho({ draw, still }: Props) {
   const [at, setAt] = useState(() => ALL.findIndex((who) => who.work === "carrier"));
   const [sources, setSources] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null), names = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), names = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), first = useRef<HTMLButtonElement>(null);
   const shown = useRef({ at, draw }); // the frames read the newest without starting again
   shown.current = { at, draw };
 
@@ -83,24 +81,21 @@ export function WhoIsWho({ draw, still, onClose }: Props) {
       if (!view || !context || !width || !height) return;
       const passed = Math.min(0.05, Math.max(0.001, (stamp - before) / 1000)), density = Math.min(2, window.devicePixelRatio || 1);
       before = stamp;
+      const rows = [...names.current!.querySelectorAll("button")].map((row) => ({ top: row.parentElement!.offsetTop, tall: row.offsetHeight }));
       const { color: line, backgroundColor: inside } = getComputedStyle(view), key = [shown.current.at, width, height, density, line].join();
       if (quiet && key === last) return; // nothing moves, nothing is drawn
       last = key;
       if (!quiet) time += passed;
       if (view.width !== Math.round(width * density) || view.height !== Math.round(height * density)) Object.assign(view, { width: Math.round(width * density), height: Math.round(height * density) });
-      const ground = height - 16, column = width / ALL.length, scale = Math.min(column / 172, height / 150);
+      const scale = Math.min(width / 172, rows[0].tall / 128);
       context.setTransform(density, 0, 0, density, 0, 0);
       context.clearRect(0, 0, width, height);
-      Object.assign(context, { lineCap: "round", lineJoin: "round", strokeStyle: line, lineWidth: 1.1, globalAlpha: 0.7 });
-      context.beginPath();
-      for (let x = 0; x <= width; x += 6) context.lineTo(x, ground + Math.sin(x * 0.013) * 1.6 + 1);
-      context.stroke();
-      context.globalAlpha = 1;
+      Object.assign(context, { lineCap: "round", lineJoin: "round", strokeStyle: line, lineWidth: 1.1 });
       ALL.forEach(({ work }, place) => {
         const goal = Number(place === shown.current.at);
         chosen[place] = quiet ? goal : chosen[place] + (goal - chosen[place]) * (1 - Math.exp(-passed * 10));
         context.save();
-        const spot = { x: column * (place + 0.5), ground, scale: scale * (1 + 0.16 * chosen[place]), chosen: chosen[place], time };
+        const spot = { x: width / 2, ground: rows[place].top + rows[place].tall - 10, scale: scale * (1 + 0.16 * chosen[place]), chosen: chosen[place], time };
         if (work) shown.current.draw(context, { work, ...spot });
         else drawGarden(context, spot, inside);
         context.restore();
@@ -118,36 +113,28 @@ export function WhoIsWho({ draw, still, onClose }: Props) {
     choose(at + step);
     names.current?.querySelectorAll("button")[(at + step + ALL.length) % ALL.length].focus();
   };
-  const who = ALL[at];
   return (
-    <Modal label="Quem é quem no formigueiro" onClose={onClose} onKey={onKey} className="bg-cave">
-      <div className="grid h-full grid-rows-[auto_minmax(0,1.5fr)_auto_auto_minmax(0,1fr)] overflow-y-auto px-[max(24px,5vw)] pb-[14px] pt-[16px]">
-        <header className="flex items-center justify-between">
-          <h2 className="text-title font-semibold">Quem é quem no formigueiro</h2>
-          <OutlineButton icon="x" hotkey="Esc" aria-label="Fechar" onClick={onClose} />
-        </header>
-        <canvas ref={canvas} aria-hidden="true" onClick={(event) => choose(Math.floor((event.nativeEvent.offsetX / event.currentTarget.clientWidth) * ALL.length))} className="h-[min(100%,320px)] w-full bg-cave cursor-pointer self-end" />
-        <div ref={names} className="grid grid-cols-5">
-          {ALL.map((one, place) => (
-            <button key={one.name} type="button" data-first={place === at || undefined} aria-pressed={place === at} onClick={() => choose(place)} className="group grid content-start justify-items-center gap-[0.3rem] rounded-control py-[0.6rem] text-soft">
-              <span className="text-lead group-aria-pressed:font-semibold group-aria-pressed:text-hot">{one.name}</span>
-              <span className="flex min-h-[1.4rem] items-center gap-[0.6rem] text-note">{one.head ? <i className="h-[6px] border border-t-0 border-line" style={{ width: one.head * 13 }} /> : null}{one.measure}</span>
-            </button>
-          ))}
-        </div>
-        <div aria-live="polite" className="mx-auto my-[1.2rem] grid min-h-[8.5rem] w-full max-w-[72rem] grid-cols-2 gap-[4rem] text-lead">
-          <div><h3 className="mb-[0.4rem] text-read text-soft">Na natureza</h3><p>{who.nature}</p></div>
-          <div>
-            <h3 className="mb-[0.4rem] text-read text-soft">Aqui no app</h3>
-            <p><b className="font-semibold text-hot"><Icon name={who.work ? WORKS[who.work].icon : "check"} className="mr-[0.4em] inline-block align-[-0.25em]" />{who.does}.</b> {who.here}</p>
-          </div>
-        </div>
-        <footer className="flex min-h-[3.2rem] flex-wrap items-baseline justify-center gap-x-[1.2rem] gap-y-[0.3rem] self-end text-soft">
-          O corpo é de verdade. A cor é invenção nossa: ela diz qual IA está trabalhando.
-          <button type="button" aria-expanded={sources} onClick={() => setSources(!sources)} className="min-h-[24px] underline underline-offset-[3px] hover:text-line">Fontes</button>
-          {sources ? <span className="basis-full select-text text-center">Wilson 1980, link.springer.com/doi/10.1007/BF00299520. Atta sexdens, en.wikipedia.org/wiki/Atta_sexdens.</span> : null}
-        </footer>
+    <Sheet title="Quem é quem" icon="users" beside="no formigueiro" body={body} first={first} onKeyDown={onKey} inner="px-[0.5rem] py-[0.4rem]">
+      <div ref={names} className="relative">
+        <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute left-[0.3rem] top-0 h-full w-[8.6rem] bg-cave" />
+        {ALL.map((one, place) => {
+          const on = place === at;
+          return (
+            <div key={one.name} className={`relative rounded-control ${on ? "bg-chosen" : ""}`}>
+              <button ref={on ? first : undefined} type="button" aria-expanded={on} onClick={() => choose(place)} className="grid min-h-[5.6rem] w-full content-center justify-items-start gap-[0.1rem] rounded-control py-[0.3rem] pl-[9.4rem] pr-[0.6rem] text-left -outline-offset-2!">
+                <b className={`text-name font-semibold ${on ? "text-hot" : ""}`}>{one.name}</b>
+                <span className="flex items-center gap-[0.5rem]"><Icon name={one.work ? WORKS[one.work].icon : "check"} className="shrink-0 text-soft" />{one.does}</span>
+                <span className="flex items-center gap-[0.6rem] text-note text-soft empty:hidden">{one.head ? <i className="h-[6px] border border-t-0 border-line" style={{ width: one.head * 13 }} /> : null}{one.measure}</span>
+              </button>
+              {on ? <div className="grid gap-[0.3rem] px-[0.8rem] pb-[0.7rem] pt-[0.3rem]"><p>{one.here}</p><p><span className="text-note text-soft">Na natureza: </span>{one.nature}</p></div> : null}
+            </div>
+          );
+        })}
       </div>
-    </Modal>
+      <p className="px-[0.8rem] py-[0.6rem] text-note text-soft">
+        O corpo é de verdade. A cor é invenção nossa: ela diz qual IA está trabalhando. <button type="button" aria-expanded={sources} onClick={() => setSources(!sources)} className="min-h-[24px] underline underline-offset-[3px] hover:text-line">Fontes</button>
+        {sources ? <span className="block select-text wrap-anywhere">Wilson 1980, link.springer.com/doi/10.1007/BF00299520. Atta sexdens, en.wikipedia.org/wiki/Atta_sexdens.</span> : null}
+      </p>
+    </Sheet>
   );
 }

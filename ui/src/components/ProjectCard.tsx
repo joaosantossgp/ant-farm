@@ -1,5 +1,5 @@
 import type { Land } from "@/lib/bridge";
-import { agoOf, lastOf, nextOf, nowOf, runningOf, shareBasis, shareWords, staleOf, stateOf, underOf, unreadOf, waitOf, weekOf } from "@/lib/projects";
+import { agoOf, lastOf, nextOf, nowOf, runningOf, sentBack, shareBasis, shareWords, staleOf, stateOf, underOf, unreadOf, waitOf, weekOf } from "@/lib/projects";
 
 import { Icon, type IconName } from "./Icon";
 
@@ -50,7 +50,7 @@ type Props = {
 
 /** What there is to know about a project before going in: beside its nest, few words, never its tasks one by one. Its name is on the land. */
 export function ProjectCard({ land, now, onEnter }: Props) {
-  const state = stateOf(land), [wait, ...others] = land.waits, unread = unreadOf(land), stale = staleOf(land, now), share = land.spent.week_share, running = runningOf(land), last = lastOf(land, now);
+  const state = stateOf(land), [wait, ...others] = land.waits.filter((one) => !sentBack(one)), unread = unreadOf(land), stale = staleOf(land, now), share = land.spent.week_share, running = runningOf(land), last = lastOf(land, now);
   const about = land.about ?? "Ainda sem descrição";
   return (
     <article aria-label={land.name} className={`part relative grid w-[min(268px,18.6rem)] grid-cols-[minmax(0,1fr)] gap-card-line rounded-[9px] border bg-cave px-[0.85rem] pb-[0.64rem] pt-[0.64rem] ${{ waits: "border-need", failed: "border-bad", runs: "border-frame", quiet: "border-frame" }[state]}`}>

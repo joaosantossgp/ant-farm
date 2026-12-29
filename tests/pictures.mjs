@@ -1,7 +1,7 @@
 /** Takes pictures of the built page in the Edge that Windows has, with no window: node tests/pictures.mjs
  *
  * The land, the land from near and a nest with its card open, in both modes and two sizes, in ui/dist/pictures; and each of the STATES of tests/stand_in.mjs, in both
- * modes and the smallest size: one that does not show its words fails it. When time runs out, light ones are left out, and after a fault the dark ones too, and it says which. Python is a stand-in
+ * modes and the smallest size, or the usual one where it is `wide`: one that does not show its words fails it. When time runs out, light ones are left out, and after a fault the dark ones too, and it says which. Python is a stand-in
  * that answers with the invented projects of ui/src/lib/land.example.json, and the parts of ui/src/lib/parts.example.json. An error in the page or in its worker fails it. Beside
  * each picture, a file of the same name has what tests/eye.mjs found in that view, which fails nothing. Build the page before.
  * GitHub runs it (.github/workflows/pictures.yml). It is not the real window: docs/workflow.md says what is looked at there. */
@@ -25,7 +25,7 @@ const PATIENCE_MS = 20_000;
 const LATE_MS = 150_000;
 const read = (name) => JSON.parse(readFileSync(join(UI, "src/lib", name), "utf8")), HOUR = "2030-01-08T15:00:00-03:00";
 const LAND = read("land.example.json"), PARTS = read("parts.example.json").read;
-const standInOf = ({ change, fails = {} } = {}) => `(${standIn})(${JSON.stringify(change ? change(LAND) : LAND)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails)})`;
+const standInOf = ({ change, fails = {}, chosen = {} } = {}) => `(${standIn})(${JSON.stringify(change ? change(LAND) : LAND)}, ${JSON.stringify(PARTS)}, "${HOUR}", ${JSON.stringify(fails)}, ${JSON.stringify(chosen)})`;
 
 /** The browser, by its own protocol: `send` asks, and `faults` has every error that a page or a worker had. */
 async function openEdge(folder) {
@@ -86,7 +86,7 @@ async function tryTheNet(edge) {
 }
 
 /** Opens what the state is about, by the search, and waits for the words that prove it. */
-async function goTo({ find, typed = find, at = "land", words }, { run, until }) {
+async function goTo({ find, typed = find, at = "land", words, then = [] }, { tell, run, until }) {
   if (typed) {
     await run(`dispatchEvent(new KeyboardEvent("keydown", { key: "/" }))`);
     await until("the search", () => run(`document.querySelector("dialog input") !== null`));
@@ -98,7 +98,18 @@ async function goTo({ find, typed = find, at = "land", words }, { run, until }) 
     await until(`"${find}" in the search`, () => run(`${found} !== undefined`));
     await run(`${found}.click()`);
   }
-  for (const some of words) await until(`the words "${some}"`, () => run(`document.body.innerText.includes(${JSON.stringify(some)})`));
+  const says = (some) => run(`document.body.innerText.includes(${JSON.stringify(some)})`);
+  for (const some of words) await until(`the words "${some}"`, () => says(some));
+  for (const { click, press, on, change, words, gone, seen } of then) {
+    if (change) await run(`turn(${JSON.stringify(change(LAND))})`);
+    else if (press) for (const type of ["rawKeyDown", "keyUp"]) await tell("Input.dispatchKeyEvent", { type, key: press });
+    else await run(`[...document.querySelectorAll("button")].findLast((one) => !one.disabled && one.textContent.startsWith(${JSON.stringify(click)})).click()`);
+    for (const some of words) await until(`the words "${some}"`, () => says(some));
+    if (press) await until(`the focus on "${on}"`, () => run(`document.activeElement !== document.body && (document.activeElement.textContent || document.activeElement.ariaLabel || "").startsWith(${JSON.stringify(on)})`));
+    // what is under another part has its words in the page, and the person does not see them
+    if (seen) await until(`"${seen}" to be on top`, () => run(`(() => { const one = [...document.querySelectorAll("button")].find((some) => some.textContent.startsWith(${JSON.stringify(seen)})), { x, y, width, height } = one.getBoundingClientRect(); return one.contains(document.elementFromPoint(x + width / 2, y + height / 2)); })()`));
+    if (gone) await until(`"${gone}" to go`, async () => !(await says(gone)));
+  }
   await run("stir()");
   await until(`the ${at} to rest`, () => run(`document.querySelector(".scene").dataset.at === "${at}" && resting()`));
 }
@@ -128,7 +139,7 @@ async function photograph(edge, address, mode, size, state) {
     await run(`dispatchEvent(new KeyboardEvent("keydown", { key: "l" }))`);
     await until("the list", () => run(`document.querySelector('[role="option"]') !== null`));
     await run(`document.querySelector('[role="option"][id$="-0"]').click(); stir()`); // the project 0, which has a question
-    await until("the nest and its card", () => run(`document.querySelector(".scene").dataset.at === "nest" && document.querySelector("aside h2") !== null && resting()`));
+    await until("the nest and its card", () => run(`document.querySelector(".scene").dataset.at === "nest" && document.querySelector("aside[aria-live] h2") !== null && resting()`));
     await take("3-nest");
   } catch (error) {
     const fault = `${mode}, ${size.join("x")}${state ? `, ${state.name}` : ""}: ${error.message}`;
@@ -151,7 +162,7 @@ const edge = await openEdge(folder);
 try {
   await tryTheNet(edge);
   const address = `http://127.0.0.1:${server.httpServer.address().port}/`, left = [];
-  for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.map((state) => [SIZES[0], state])]) { // every dark one before the first light one
+  for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.map((state) => [SIZES[state.wide ? 1 : 0], state])]) { // every dark one before the first light one
     if (performance.now() > LATE_MS && (mode === "light" || edge.faults.length)) left.push(`${mode} ${state?.name ?? size.join("x")}`);
     else await photograph(edge, address, mode, size, state);
   }

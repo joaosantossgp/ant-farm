@@ -353,3 +353,17 @@ What both sides owe: `docs/driver.md`.
 - **A process counts only when it began before the queue says it did.** The wish stays on when the computer restarts, and the old number can then be of any
   program: the window would say "works" for good.
 - **A change of number never turns a queue on.** Another window may have turned it off meanwhile.
+
+## 2026-12-28: the nest is painted once, by the helper
+
+The owner chose the painted nest with depth (#65, #151) over the flat cut.
+
+- **Ground, walls, roots and gardens are pictures.** The helper paints them when a nest is dug, and the page only lays them. What moves is drawn over
+  them, and only where it moved. Painting them again at each frame is out of reach without a graphics card.
+- **Twice, the first time with half the points in each direction.** The drawer opens on the first one, and the sharp one takes its place. Painted once
+  and sharp, a click waited more than a second for anything to be seen.
+- **One chamber from near is a second pair of pictures**, painted when somebody goes there and let go when they come back. Until it is there the page
+  draws the first pair larger.
+- **No picture has more than 2.1 million points**, whatever the window: a large one would pass the limit of memory.
+- **Fewer carriers for each task as more tasks run**, from four to one, and all ants larger. So a tunnel is never a crowd, and a walk can be followed.
+- **Real 3D (WebGL) stays out.** The same chamber took 385 to 405 MB and gave 15 to 17 frames a second without a graphics card, with 8 ants (#146).

@@ -400,7 +400,8 @@ class Folder(Demo):
         kept, bad = records.kept_runs(self.records, records.Files(), [])
         found = {run["issue"]: run["question"] for run in kept}
         self.assertEqual((bad, len(kept)), ([], 13))
-        self.assertEqual(found.pop(1), {key: good[key] for key in ("text", "options", "recommended", "why")})
+        self.assertEqual({key: found[1][key] for key in ("text", "recommended", "why")}, {key: good[key] for key in ("text", "recommended", "why")})
+        self.assertEqual(found.pop(1)["options"], [option | {"picture": None} for option in good["options"]])
         self.assertEqual((found[2]["recommended"], found.pop(2)["why"]), (None, None))
         self.assertEqual(set(found.values()), {None})
 
@@ -422,7 +423,8 @@ class Folder(Demo):
         self.github(labels={1: ["mine", "size:s"], 2: ["mine", "size:s"], 3: ["size:s"], 4: ["mine"], 5: ["size:s"]},
                     prs={104: {"state": "MERGED", "mergedAt": "2030-01-02T10:00:00Z", "baseRefName": "main",
                                "mergeCommit": {"oid": "abc"}},
-                         101: {"state": "OPEN", "title": "Blue doors", "body": "Every door is blue.", "isCrossRepository": False}},
+                         101: {"state": "OPEN", "title": "Blue doors", "body": "Every door is blue.", "isCrossRepository": False},
+                         103: {"state": "OPEN"}, 105: {"state": "OPEN"}},
                     waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
         (self.records / "ledger.jsonl").write_text("", encoding="utf-8")
         board = self.project.board()
@@ -484,6 +486,33 @@ class Folder(Demo):
         board = self.project.board()
         self.assertEqual([notice["title"] for notice in board["notices"]], ["GitHub could not be read"])
         self.assertEqual(len(board["next"]), 1)
+
+    def test_a_pull_request_or_delivery_that_was_not_read_is_never_assumed(self):
+        self.save(1, stopped="the disk is full", stopped_machine=True)
+        self.save(2, stopped="the disk is full", stopped_machine=True)
+        self.save(3, stopped="look at it", held=True)
+        self.save(4, stopped="look at it", held=True)
+        self.github(labels={1: ["size:s"], 2: ["size:s"], 3: ["mine", "size:s"], 4: ["mine", "size:s"]}, prs={102: {}, 104: {}})
+        board = self.project.board()
+        self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, "?"), (2, "?"), (3, "waits for you"), (4, "waits for you")])
+        self.assertEqual([item["issue"] for item in board["needs"]], [3, 4])
+        short = lambda: window.land.every([self.project], datetime.now().astimezone())["projects"][0]
+        self.assertEqual((short()["queued"], short()["next"]), (None, None))  # one of them may be able to start
+        self.project.github["prs"] |= {101: {"state": "OPEN"}}
+        self.assertEqual((short()["queued"], short()["next"]["issue"]), (1, 1))
+        self.project.github["prs"] |= {101: {"state": "CLOSED"}, 102: {"state": "CLOSED"}}
+        self.assertEqual((short()["queued"], short()["next"]), (0, None))
+        plain = Project({key: value for key, value in self.project.config.items() if key not in ("records", "worktrees", "stages")})
+        answer = {"defaultBranchRef": {"name": "main", "target": {"oid": "a" * 40}}, "waiting": {"totalCount": 0, "nodes": []},
+                  "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 0, "nodes": []},
+                  "refs": {"totalCount": 0, "nodes": []}, "releases": {"nodes": []}}  # lacks `merged`
+        with mock.patch("ant_farm.github.run", lambda command: "" if command[0] == "git" else json.dumps({"data": {"repository": answer}})):
+            plain._fetch()
+        shown = plain.board()
+        self.assertIsNone(shown["delivered"])
+        self.assertIn("GitHub could not be read", [notice["title"] for notice in shown["notices"]])
+        found, = window.land.every([plain], datetime.now().astimezone())["projects"]
+        self.assertEqual(found["week"], [None] * 7)
 
 
 if __name__ == "__main__":
