@@ -46,10 +46,17 @@ export function Queue({ land, board, now, onTask, onFirst }: { land: Land; board
 
 const SHOWN = 30, ICON = { waits: "bell", failed: "alert", runs: "ant", called: "leaf", queued: "leaf", done: "check" } as const;
 /** What is in one part: who is there now, the ones that need the person first, and what was let in. */
-export function PartPanel({ part: { name, delivered, here, done, behind }, driver, now, onTask }: { part: ReturnType<typeof partOf>; driver: Land["driver"]; now: Date; onTask: OnTask }) {
+export function PartPanel({ part: { name, delivered, here, done, behind }, driver, now, onTask, onStructure }: { part: ReturnType<typeof partOf>; driver: Land["driver"]; now: Date; onTask: OnTask; onStructure?: () => void }) {
   const shown = done?.slice(0, SHOWN) ?? [];
+  const foot = onStructure ? (
+    <div className="shrink-0 border-t border-rule px-panel py-[0.5rem]">
+      <button type="button" onClick={onStructure} className="flex min-h-[max(24px,2.2rem)] items-center gap-[0.5rem] text-hot underline underline-offset-[3px]">
+        <Icon name="rows" />Ver pastas e arquivos
+      </button>
+    </div>
+  ) : undefined;
   return (
-    <Sheet title={name} icon="nest" walks beside={delivered === null ? "" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`}>
+    <Sheet title={name} icon="nest" walks beside={delivered === null ? "" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`} foot={foot}>
       {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} original={leaf.original} beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
       {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} original={task.original} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}

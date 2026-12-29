@@ -31,11 +31,12 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
 
 - **One looks into it through a glass:** chambers and tunnels go back from the cut, with walls, roots, stones and a garden like a sponge. Day comes
   in by the mouth and is soon gone; a chamber where somebody works has a lamp, and its light says what goes on there. The lines stay fine.
-- **From afar and from near.** All of the nest is seen at once. A click on a chamber or its name, or the wheel over it, goes near, beside the sheet at the
+- **From afar and from near.** All of the nest is seen at once. A click on a chamber, or the wheel over it, goes near, beside the sheet at the
   right with what the part has; the same click, Esc or the wheel goes back. In a window without room for both, only what the part has opens.
 - **A chamber is a part of the project**, there also when nothing runs, with its name. Its size is how big the part is. The garden in
-  it is what was delivered: each task let in is a grain, counted one by one up to 24, and after that the garden grows. A click on the name
+  it is what was delivered: each task let in is a grain, counted one by one up to 24, and after that the garden grows. A click on the chamber
   shows who is there and what was let in: the figure is of pull requests, the rows are tasks, and a line says when the list is not all of them.
+  A click on its name opens "Estrutura" at that part, with its folders and files; "Sem lugar certo" has none, and its name does what the chamber does.
 - **A task is a leaf.** It lies outside in its order. Ants cut it and carry it in, it is worked in its chamber, and let in it is a grain.
 - **The place says the kind**, as in a real leafcutter nest, so the four are told apart without reading a name:
 
@@ -118,7 +119,8 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 - **What a click opens comes in one sheet at the right** (`ui/src/components/Sheet.tsx`): a task and its request, the queue, the limit, a part of the nest, all the tasks, the
   researches, "Gestão", the projects, who is who and the settings. One at a time, always 30 letters wide, and as tall as what it holds, up to the window. Its head is one line:
   what it is, a few quiet words, and how to close it. What was opened from inside it keeps the one before under it, and Esc or the arrow goes back there; × closes all.
-  Only the search and the dialog of Windows open outside it.
+  Only the search, "Estrutura" and the dialog of Windows open outside it. "Estrutura" (`ui/src/screens/Structure.tsx`) covers the window, as a file is read
+  there beside the list, and closing it goes back to the same place.
 - **What is seldom opened is under one button, "Mais"**, and nowhere else in the header but there: all the tasks, the researches, "Gestão", the projects, who is who and the
   settings. The header has where the person is, the limit, the search, "Mais" and the map. No place is more than two clicks away.
 - **In a nest, what waits for the person opens the sheet by itself** once, without taking the keyboard. After the person opens or closes something there, only a click does.

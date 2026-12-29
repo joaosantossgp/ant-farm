@@ -21,7 +21,7 @@ from ant_farm import failures, kept, shared
 
 KEEP = timedelta(days=90)
 # A test compares the three lists with the app: what can be `open` in ui/src/screens/Home.tsx and what the sheet can hold, `SheetName` in ui/src/lib/sheet.ts,
-PANELS = ("day", "limit", "list", "management", "more", "part", "queue", "reports", "research", "search", "settings", "task", "tasks", "unread", "waiting", "who")
+PANELS = ("day", "limit", "list", "management", "more", "part", "queue", "reports", "research", "search", "settings", "structure", "task", "tasks", "unread", "waiting", "who")
 # the codes of `Refusal` in ui/src/lib/bridge.ts, and the methods of `Api` in __main__.py.
 CODES = ("asking", "asks", "cannot_start", "changed", "disk", "driver_died", "driver_refused", "from_fork", "github", "held", "limit_far", "merged",
          "no_driver", "no_git", "no_session", "no_text", "not_green", "not_held", "not_in_queue", "not_open", "not_ready", "not_running", "not_sent", "not_waiting",

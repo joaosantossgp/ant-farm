@@ -29,7 +29,7 @@ const ran = (answer) => (land) => {
 };
 
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
- * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
+ * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, what to `write` where the focus is, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
   { name: "no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"] },
   { name: "one-project", change: (land) => ({ ...land, projects: land.projects.slice(0, 1) }), words: ["Vende portas pintadas à mão"] }, // on its card: from afar only a few have theirs open
@@ -97,6 +97,18 @@ export const STATES = [
   { name: "delivered-and-useful", find: "Fotos maiores na página do produto", at: "nest", words: ["Pronta há", "Não serviu"], then: [{ click: "Serviu", words: ["Desfazer"] }] },
   { name: "delivered-and-not-useful", wide: true, find: "Tempo de forno ao lado do nome", at: "nest", words: ["Pronta há", "Desfazer", "Virar ideia"] }, // with a long text
   { name: "research", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Pesquisas"] }, { click: "Pesquisas", words: ["Como outras lojas mostram o frete"] }, { click: "Como outras lojas", words: ["Próximos passos", "Virar tarefa"] }] },
+  { name: "structure", wide: true, change: (land) => ({ ...land, unread: [{ kind: "saved", issue: 42 }] }), find: "Loja", at: "nest", words: ["Telas", "Relatórios"], then: [
+    { click: "Telas", words: ["Estrutura", "tela-1.tsx", "Não dá para saber se", "fila não lida"] }, { click: "Ver no ninho", words: ["Ver pastas e arquivos"], seen: "Ver pastas e arquivos" }, { click: "Ver pastas e arquivos", words: ["tela-1.tsx"] },
+    { click: "Ver no ninho", words: [], seen: "Ver pastas e arquivos" }, { click: "Ver pastas e arquivos", words: ["tela-1.tsx"] }, // and the panel that was open already stays
+    { press: "End", on: "README.md", words: [] }, { press: "ArrowUp", on: "Avisos", words: ["não é uma pasta só"] }, { press: "Home", on: "Telas", words: [] }, { press: "ArrowLeft", on: "Telas", words: [], gone: "tela-1.tsx" },
+    { change: (land) => ({ ...land, grew: true, unread: [{ kind: "saved", issue: 42 }] }), words: [] }, // one more file, while its folder is closed: only `tree` reads it
+    { press: "ArrowRight", on: "Telas", words: ["tela-1.tsx"] }, { press: "End", on: "README.md", words: ["porta-nova.tsx"] }, { press: "Home", on: "Telas", words: [] }, { press: "ArrowDown", on: "tela-1.tsx", words: [] }, { press: "Enter", on: "tela-1.tsx", words: ["A porta vista de perto"] },
+  ] },
+  { name: "structure-searched-too-soon", change: (land) => ({ ...land, slow: true }), find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [ // and then the folders beside an open file
+    { press: "/", on: "Procurar em tudo", words: [] }, { write: "Estrutura", words: ["Estrutura"] }, { press: "Enter", on: "Voltar", words: ["Lendo a estrutura do projeto"] }, { press: "/", on: "Procurar um nome", words: [] }, { write: "tela-299", words: ["Procurando em todas as pastas"] },
+    { change: (land) => ({ ...land, unread: [{ kind: "saved", issue: 42 }] }), words: ["tela-299.tsx"], gone: "Procurando em todas as pastas" }, { press: "Enter", on: "Voltar", words: ["A porta vista de perto"] },
+    { press: "Home", on: "Telas", words: [] }, { press: "ArrowLeft", on: "Telas", words: ["Pedir descrição"], gone: "tela-1.tsx" },
+  ] },
   { name: "search-found", typed: "foto", words: ["Projetos", "Tarefas", "Entregas", "Girar a foto deitada", "Fotos maiores na página do produto"] },
   {
     name: "settings-not-kept", find: "Do seu jeito", words: ["Corrija ou apague o arquivo settings.local.json"],
@@ -164,8 +176,18 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     tasks: 12, enough: true, days: Object.fromEntries([2, 0, 3, 1, 4, 2].map((count, back) => [ago(back).slice(0, 10), count])), minutes: spread(of), input: spread(1), cache_read: spread(1), cache_write: spread(1), output: spread(1), points_five_hour: { ...spread(6), tasks: 10, per_task: 6 },
     beside: 2, stages: { tasks: 12, parts: { 4: 0.62, 7: 0.28, 9: 0.1 }, minutes: of }, corrected: { tasks: 3, of: 12 }, started_again: { tasks: 1, of: 12 }, waited: { ...spread(90), of: 12 },
   });
+  const tree = ({ project, path = "", part = null, stamp }) => { // the first part has more files than fit, and one more once the land `grew`; the last is not one folder
+    const { name, running } = land.projects[project], first = parts.list[0].id, inside = part === first, now = `invented ${project} ${part} ${path} ${inside && land.grew} ${land.unread?.length ?? 0}`, runs = running.map(({ issue }) => issue);
+    const file = (path, more) => ({ name: path.split("/").at(-1), path, size: 1200, changed_week: false, running: [], planned: [], sensitive: [], ...more });
+    const folders = part !== null ? [] : parts.list.map(({ id, name, size }, place) => ({ name, path: id === parts.list.at(-1).id ? "" : id, part: id, files: place ? size : 300, size: size * 1200, changed_week: place, about: place ? null : "O que a pessoa vê e toca", about_file: null, running: place ? [] : runs, planned: [], sensitive: place ? 0 : 1 }));
+    const files = part === null ? [file("README.md")] : !inside ? [] : [
+      ...Array.from({ length: 300 }, (_, at) => file(`${first}/tela-${at + 1}.tsx`, at ? {} : { changed_week: true, running: runs, sensitive: [{ rule: "frequent", count: 5, of: 20 }] })), ...(land.grew ? [file(`${first}/porta-nova.tsx`)] : []),
+    ];
+    if (land.slow) return { stamp: "invented slow", path, part, name, about: null, about_file: null, folders: null, files: null, running: null, planned: null, unread: null, reading: true, why: null, behind: null, github: true, driver: true }; // its first reading did not end
+    return stamp === now ? { stamp } : { stamp: now, path: path || part || "", part, name: part ?? name, about: inside ? "O que a pessoa vê e toca" : null, about_file: null, folders, files, running: [], planned: [], unread: land.unread ?? [], reading: false, why: null, behind: false, github: true, driver: true };
+  };
   const others = {
-    tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
+    tree, tree_file: ({ path }) => ({ path, size: 1200, limit: 262144, text: "// A porta vista de perto, com a maçaneta.\nexport const porta = 1;", why: null, said: null }), tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
     management: () => ({
       at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [],
       useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] },
