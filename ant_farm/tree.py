@@ -46,10 +46,17 @@ def is_text(data: bytes) -> str | None:
 
 def first_line(text: str) -> str | None:
     """The first line of an AGENTS.md or README.md that says what a folder is for, as GitHub shows it, or None when nobody wrote one."""
-    heading = None
+    heading, fence = None, None
     for raw in _TAG.sub("", github.HIDDEN.sub(r"\1", _META.sub("", text))).splitlines():
         line = raw.strip()
-        if not line.strip("-*_= ") or _IMAGES.fullmatch(line):
+        if fence:
+            if line.startswith(fence) and not line.strip(fence[0]):
+                fence = None
+            continue
+        if opened := github.FENCE.match(raw):
+            fence = opened[1]
+            continue
+        if raw.expandtabs(4).startswith("    ") or not line.strip("-*_= ") or _IMAGES.fullmatch(line):
             continue
         if line.startswith("#"):
             heading = heading or line.lstrip("#").strip() or None
@@ -228,33 +235,36 @@ class Tree:
         self._tried = float("-inf")
         self._lock = threading.Lock()
 
-    def look(self, now: datetime | None = None) -> None:
+    def look(self) -> None:
         """Refresh in the background when git, GitHub or active runs changed."""
         gh = self.project.github
-        locks, kept, _, unlisted = self.project._saved_runs()
+        locks, kept, bad, unlisted = self.project._saved_runs()
         active = tuple(sorted(board._active(locks)))
         kept_ids = tuple(sorted(run["issue"] for run in kept))
+        bad_ids = tuple(sorted(bad))
+        unread_lock = any(lock["state"] == "unreadable" for lock in locks)
         branch_mtimes = tuple(
             parts._changed(f".git/refs/heads/{gh['branches'][issue]}", self.root)
             for issue in active if gh and issue in gh["branches"]
         )
         mark = (
-            gh and gh["at"], active, kept_ids, unlisted,
+            gh and gh["at"], active, kept_ids, bad_ids, unread_lock, unlisted,
             *map(parts._changed, (".git/refs/remotes/origin", ".git/packed-refs", ".git/shallow", ".git/refs/heads"), (self.root,) * 4),
             branch_mtimes,
         )
+        unknown = any(not gh or issue not in gh["branches"] for issue in active)
         with self._lock:
-            if self.reading or mark == self._mark and (self.why is None or time.monotonic() - self._tried < parts.AGAIN_S):
+            if self.reading or mark == self._mark and (self.why is None and not unknown or time.monotonic() - self._tried < parts.AGAIN_S):
                 return
             self.reading, self._mark, self._tried = True, mark, time.monotonic()
-        threading.Thread(target=self._look, args=(gh, locks, kept, unlisted), daemon=True).start()
+        threading.Thread(target=self._look, args=(gh, locks, kept, bad, unlisted), daemon=True).start()
 
-    def _look(self, gh: dict | None, locks: list[dict], kept: list[dict], unlisted: str | None) -> None:
+    def _look(self, gh: dict | None, locks: list[dict], kept: list[dict], bad: list[int], unlisted: str | None) -> None:
         why = None
         try:
             main = f"origin/{gh['base']}" if gh else "origin/HEAD"
             base = self._read_base(main)
-            overlay = self._read_overlay(base, gh, locks, kept, unlisted)
+            overlay = self._read_overlay(base, gh, locks, kept, bad, unlisted)
             behind = self.project.parts.is_behind(gh["head"], base["head"]) if gh else None
             with self._lock:
                 self._base, self._overlay, self.behind = base, overlay, behind
@@ -345,39 +355,49 @@ class Tree:
             "last_changed": last_changed, "frequent": frequent,
         }
 
-    def _running_diff(self, head: str, gh: dict | None, active: list[int]) -> dict[int, list[str]]:
-        """Changed files on the branch of each running task, relative to `head`."""
+    def _running_diff(self, head: str, gh: dict | None, active: list[int]) -> tuple[dict[int, list[str]], list[int]]:
+        """Changed files on the branch of each running task, relative to `head`, and the running tasks whose git lookup or every diff failed."""
         if not active:
-            return {}
+            return {}, []
         heads = self.project._heads(gh) if gh else {}
         missing = [issue for issue in active if issue not in heads]
+        failed: list[int] = []
         if missing:
             try:
                 refs = parts.git(self.root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes/origin").splitlines()
-            except RuntimeError:
-                refs = []
-            local: dict[int, list[str]] = defaultdict(list)
-            for ref in refs:
-                short_ref = ref.removeprefix("origin/")
-                if found := _BRANCH.match(short_ref):
-                    local[int(found[1])].append(ref)
-            for issue in missing:
-                if issue in local:
-                    heads[issue] = local[issue]
+            except (RuntimeError, OSError):
+                failed.extend(missing)
+            else:
+                local: dict[int, list[str]] = defaultdict(list)
+                for ref in refs:
+                    short_ref = ref.removeprefix("origin/")
+                    if found := _BRANCH.match(short_ref):
+                        local[int(found[1])].append(ref)
+                for issue in missing:
+                    if issue in local:
+                        heads[issue] = local[issue]
         diffs: dict[int, list[str]] = {}
         for issue in active:
             ours = gh and gh["branches"].get(issue)  # the branch here goes first: it can have work that the pull request has not
-            for ref in sorted(heads.get(issue, ()), key=lambda ref: ref != ours):
+            refs = sorted(heads.get(issue, ()), key=lambda ref: ref != ours)
+            if not refs:
+                continue
+            ok = False
+            for ref in refs:
                 try:
-                    if changed := parts.git(self.root, "diff", "--name-only", "--no-renames", f"{head}...{ref}", "--").splitlines():
+                    changed = parts.git(self.root, "diff", "--name-only", "--no-renames", f"{head}...{ref}", "--").splitlines()
+                    ok = True
+                    if changed:
                         diffs[issue] = changed
                         break
                 except (RuntimeError, OSError):
                     continue
-        return diffs
+            if not ok:
+                failed.append(issue)
+        return diffs, failed
 
-    def _read_overlay(self, base: dict, gh: dict | None, locks: list[dict], kept: list[dict], unlisted: str | None) -> dict:
-        """Compute running diffs, planned line tasks, and shared sensitivity over `base`."""
+    def _read_overlay(self, base: dict, gh: dict | None, locks: list[dict], kept: list[dict], bad: list[int], unlisted: str | None) -> dict:
+        """Compute running diffs, planned line tasks, shared sensitivity and unreadable tasks over `base`."""
         active = board._active(locks)
         has_driver = self.project.folder is not None and not unlisted and self.project.folder.is_dir()
         files, folders, find = base["files"], base["folders"], base["find"]
@@ -385,7 +405,8 @@ class Tree:
         run_file: dict[str, set[int]] = defaultdict(set)
         run_folder: dict[tuple[str | None, str], set[int]] = defaultdict(set)
         run_part: dict[str | None, set[int]] = defaultdict(set)
-        for issue, changed in self._running_diff(base["head"], gh, active).items():
+        diffs, diff_failed = self._running_diff(base["head"], gh, active)
+        for issue, changed in diffs.items():
             for path in changed:
                 owner = find(path)
                 if path in files:
@@ -435,11 +456,16 @@ class Tree:
                         open_file[matched_file].add(issue)
 
         shared = {path: len(issues) for path, issues in open_file.items() if len(issues) >= SHARED_OPEN}
+        unread = (
+            ([{"kind": "lock", "issue": None}] if any(lock["state"] == "unreadable" for lock in locks) else [])
+            + [{"kind": "running", "issue": issue} for issue in sorted(set(diff_failed))]
+            + [{"kind": "saved", "issue": issue} for issue in sorted(set(bad))]
+        )
         return {
             "has_github": gh is not None, "has_driver": has_driver,
             "run_file": run_file, "run_folder": run_folder, "run_part": run_part,
             "plan_file": plan_file, "plan_folder": plan_folder, "plan_part": plan_part,
-            "shared": shared,
+            "shared": shared, "unread": unread,
         }
 
     def level(self, path: str = "", part: str | None = None, now: datetime | None = None) -> dict:
@@ -531,6 +557,7 @@ class Tree:
                 "path": "", "part": None, "name": self.project.config["name"],
                 "about": about, "about_file": about_file,
                 "folders": folder_nodes, "files": [file_item(f) for f in root_files], **touching("", None),
+                "unread": overlay["unread"],
                 "reading": reading, "why": effective_why, "behind": behind,
                 "github": overlay["has_github"], "driver": overlay["has_driver"],
             }
@@ -550,6 +577,7 @@ class Tree:
                 "path": target, "part": part, "name": name, "about": about, "about_file": about_file,
                 "folders": [folder_item(d.rpartition("/")[2], d, part, entry["under"].get(d, [])) for d in sub_dirs],
                 "files": [file_item(f) for f in sub_files], **touching(target, part),
+                "unread": overlay["unread"],
                 "reading": reading, "why": effective_why, "behind": behind,
                 "github": overlay["has_github"], "driver": overlay["has_driver"],
             }
@@ -570,6 +598,7 @@ class Tree:
             "path": clean, "part": scope_part, "name": name, "about": about, "about_file": about_file,
             "folders": [folder_item(d.rpartition("/")[2], d, scope_part, under.get(d, [])) for d in sub_dirs],
             "files": [file_item(f) for f in sub_files], **touching(clean, scope_part),
+            "unread": overlay["unread"],
             "reading": reading, "why": effective_why, "behind": behind,
             "github": overlay["has_github"], "driver": overlay["has_driver"],
         }
@@ -581,14 +610,15 @@ class Tree:
         with self._lock:
             base = self._base
         if base is not None:
-            return _read_blob(self.root, path, base["files"].get(path))
+            entry = base["files"].get(path) or (("", None, "040000") if path in base["folders"] else None)
+            return _read_blob(self.root, path, entry)
         gh = self.project.github
         return read_file(self.root, path, f"origin/{gh['base']}" if gh else "origin/HEAD")
 
     def _empty(self, path: str, part: str | None, reading: bool = False, why: str | None = None, behind: bool | None = None, overlay: dict | None = None) -> dict:
         return {
             "path": path, "part": part, "name": self.project.config["name"] if not path and part is None else (path.rpartition("/")[2] or part or ""),
-            "about": None, "about_file": None, "folders": None, "files": None, "running": None, "planned": None,
+            "about": None, "about_file": None, "folders": None, "files": None, "running": None, "planned": None, "unread": None,
             "reading": reading, "why": why, "behind": behind,
             "github": bool(overlay["has_github"]) if overlay else self.project.github is not None,
             "driver": bool(overlay["has_driver"]) if overlay else self.project.folder is not None,

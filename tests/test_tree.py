@@ -25,9 +25,11 @@ TREE_FILE = {
     "name": str, "path": str, "size": MAYBE_COUNT, "changed_week": (bool, None),
     "running": [int], "planned": [int], "sensitive": [SENSITIVE_RULE],
 }
+TREE_UNREAD = ({"kind": {"lock"}, "issue": None}, {"kind": {"running", "saved"}, "issue": int})
 TREE_LEVEL = {
     "path": str, "part": MAYBE_TEXT, "name": str, "about": MAYBE_TEXT, "about_file": MAYBE_TEXT,
     "folders": ([TREE_FOLDER], None), "files": ([TREE_FILE], None), "running": ([int], None), "planned": ([int], None),
+    "unread": ([TREE_UNREAD], None),
     "reading": bool, "why": MAYBE_TEXT, "behind": (bool, None), "github": bool, "driver": bool,
 }
 TREE_FILE_TEXT = {
@@ -212,6 +214,14 @@ class Structure(GitProject):
             ("![Logo](a.png) Sells books.\n", "![Logo](a.png) Sells books."),
             ("# Shop\n<!-- nothing yet -->\n", "Shop"),
             ("<!-- nothing yet -->\n", None),
+            ("# Shop\n\n```sh\nnpm run build\n```\n\nSells books.\n", "Sells books."),
+            ("~~~python\n# not a heading\nprint(1)\n~~~\nSells books.\n", "Sells books."),
+            ("# Shop\n\n```python\n# comment\nx = 1\n```\n", "Shop"),
+            ("```python\nx = 1\n```\n", None),
+            ("```python\nunclosed code\n", None),
+            ("    indented_code()\n\nSells books.\n", "Sells books."),
+            ("    indented_code()\n", None),
+            ("# Shop\n\n`code` sells books.\n", "`code` sells books."),
         ):
             with self.subTest(text):
                 self.assertEqual(tree.first_line(text), said)
@@ -311,6 +321,79 @@ class TouchesAndSensitivity(GitProject):
         ])
         self.assertEqual(files["calm.py"]["sensitive"], [])
 
+    def test_unread_tasks_are_named_on_every_level_and_refresh_when_fixed(self):
+        self.commit("Initial", {"shop/a.py": "a = 1\n"})
+        self.commit("Good branch", {"shop/a.py": "a = 2\n"}, branch="feat/11-good", fetched=False)
+        self.commit("Empty branch", {}, branch="feat/12-empty", fetched=False)
+        # Unreadable lock, running task #10 whose every git diff fails (unknown commit), running #11 (good) and #12 (empty diff),
+        # and unreadable saved run #14.
+        (self.project.folder / "run.lock").write_text("{broken", encoding="utf-8")
+        for issue in (10, 11, 12):
+            self.lock(os.getpid(), issue, f"run-{issue}.lock")
+        bad_run = self.project.folder / "runs" / "14"
+        bad_run.mkdir(parents=True)
+        (bad_run / "state.json").write_text("{broken", encoding="utf-8")
+        self.github([], branches={11: "feat/11-good", 12: "feat/12-empty"}, heads={10: "0" * 40, 11: "0" * 40})
+
+        t = self.read_tree()
+        root = t.level("", None, now=NOW)
+        shop = t.level("shop", "shop", now=NOW)
+        self.assertEqual(misfits(root, TREE_LEVEL), [])
+        self.assertEqual(misfits(shop, TREE_LEVEL), [])
+        expected_unread = [
+            {"kind": "lock", "issue": None},
+            {"kind": "running", "issue": 10},
+            {"kind": "saved", "issue": 14},
+        ]
+        self.assertEqual(root["unread"], expected_unread)
+        self.assertEqual(shop["unread"], expected_unread)
+        # Task #11 had a failing PR commit but a readable local branch; task #12 had a readable empty diff: neither is unread.
+        self.assertEqual(shop["running"], [11])
+
+        # Fixing the unreadable lock and saved run triggers a refresh on the next look().
+        (self.project.folder / "run.lock").unlink()
+        (bad_run / "state.json").unlink()
+        t.look()
+        until = time.monotonic() + 30
+        while t.reading and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertEqual(t.level("", None, now=NOW)["unread"], [{"kind": "running", "issue": 10}])
+
+    def test_running_task_without_known_branch_is_looked_for_again_each_minute(self):
+        self.commit("Initial", {"shop/a.py": "a = 1\n"})
+        # Create another feat/* branch first so .git/refs/heads/feat already exists and .git/refs/heads mtime stays unchanged.
+        self.commit("Other", {"shop/a.py": "a = 2\n"}, branch="feat/9-other", fetched=False)
+        self.lock(os.getpid(), 10, "run-10.lock")
+        self.github([])
+
+        t = self.read_tree()
+        self.assertEqual(t.level("", None, now=NOW)["running"], [])
+        self.assertEqual(t.level("", None, now=NOW)["unread"], [])
+
+        # Branch appears later without changing .git/refs/heads or GitHub.
+        self.commit("Late work", {"shop/a.py": "a = 3\n"}, branch="feat/10-late", fetched=False)
+        t.look()
+        self.assertFalse(t.reading)
+        self.assertEqual(t.level("", None, now=NOW)["running"], [])
+
+        # One minute later, look() retries and picks up the new branch.
+        t._tried -= parts.AGAIN_S
+        t.look()
+        until = time.monotonic() + 30
+        while t.reading and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertEqual(t.level("", None, now=NOW)["running"], [10])
+
+        # Once the branch is known from GitHub, nothing unchanged triggers a minute retry.
+        self.github([], branches={10: "feat/10-late"})
+        t.look()
+        until = time.monotonic() + 30
+        while t.reading and time.monotonic() < until:
+            time.sleep(0.005)
+        t._tried -= parts.AGAIN_S
+        t.look()
+        self.assertFalse(t.reading)
+
 
 class FileReading(GitProject):
     def test_text_file_reading_and_security_boundaries(self):
@@ -328,40 +411,56 @@ class FileReading(GitProject):
         (self.root / "untracked.txt").write_text("local only", encoding="utf-8")
         (self.root.parent / "outside.txt").write_text("outside", encoding="utf-8")
 
-        t = self.read_tree()
+        before = tree.Tree(self.project)
+        after = self.read_tree()
+
+        def both(path: str) -> dict:
+            cold, warm = before.file(path), after.file(path)
+            self.assertEqual(misfits(cold, TREE_FILE_TEXT), [])
+            self.assertEqual(misfits(warm, TREE_FILE_TEXT), [])
+            self.assertEqual(cold, warm)
+            return warm
 
         # Valid UTF-8 text (BOM stripped, CRLF normalized) and empty file.
-        ok = t.file("shop/hello.py")
-        self.assertEqual(misfits(ok, TREE_FILE_TEXT), [])
+        ok = both("shop/hello.py")
         self.assertEqual((ok["why"], ok["text"]), (None, "# Olá\nprint('ok')\n"))
-        empty = t.file("shop/empty.txt")
+        empty = both("shop/empty.txt")
         self.assertEqual((empty["why"], empty["text"], empty["size"]), (None, "", 0))
 
         # Climbing, absolute, backslash and empty paths are refused as invalid (both file and level).
         for bad in ("../outside.txt", "shop/../../outside.txt", "shop/../shop/hello.py", "/etc/passwd", "C:/Windows/win.ini", "shop\\hello.py", "./shop/hello.py", "", "a\x00b"):
             with self.subTest(bad):
-                ans = t.file(bad)
-                self.assertEqual(misfits(ans, TREE_FILE_TEXT), [])
+                ans = both(bad)
                 self.assertEqual((ans["why"], ans["text"]), ("invalid", None))
                 if bad:
-                    self.assertEqual(t.level(bad, None, now=NOW)["why"], "invalid")
+                    self.assertEqual(after.level(bad, None, now=NOW)["why"], "invalid")
 
         # Ignored, untracked, and missing files are not found.
         for missing in ("secret.local.txt", "untracked.txt", "shop/missing.py"):
-            ans = t.file(missing)
+            ans = both(missing)
             self.assertEqual((ans["why"], ans["text"]), ("not_found", None))
 
-        # Symlink is refused as not_file.
-        self.assertEqual(t.file("shop/link")["why"], "not_file")
+        # Symlink and directory are refused as not_file.
+        self.assertEqual(both("shop/link")["why"], "not_file")
+        self.assertEqual(both("shop")["why"], "not_file")
 
         # Binary files (null byte and invalid UTF-8) are refused as binary.
         for binary in ("shop/pic.png", "shop/raw.bin"):
-            ans = t.file(binary)
+            ans = both(binary)
             self.assertEqual((ans["why"], ans["text"]), ("binary", None))
 
         # Oversized file is refused with its size and limit.
-        huge = t.file("shop/huge.txt")
+        huge = both("shop/huge.txt")
         self.assertEqual((huge["why"], huge["text"], huge["size"], huge["limit"]), ("too_large", None, tree.FILE_LIMIT + 1, tree.FILE_LIMIT))
+
+    def test_file_reader_without_origin_main_reports_no_branch(self):
+        self.commit("Local only", {"shop/hello.py": "print('hi')\n"}, fetched=False)
+        before = tree.Tree(self.project)
+        after = self.read_tree()
+        cold, warm = before.file("shop/hello.py"), after.file("shop/hello.py")
+        self.assertEqual(misfits(cold, TREE_FILE_TEXT), [])
+        self.assertEqual(cold, warm)
+        self.assertEqual((cold["why"], cold["text"]), ("no_branch", None))
 
     def test_shallow_clone_marks_changed_week_unknown(self):
         self.commit("One", {"shop/a.py": "a = 1\n"})
@@ -417,7 +516,7 @@ class BridgeAndScale(GitProject):
         _ = t.level("", None, now=NOW)
         sub = t.level("part0", "part0", now=NOW)
         deep = t.level("part0/sub0", "part0", now=NOW)
-        t._look(self.project.github, [], [], None)  # re-checks head (unchanged) + rebuilds overlay
+        t._look(self.project.github, [], [], [], None)  # re-checks head (unchanged) + rebuilds overlay
         elapsed = time.perf_counter() - start
 
         self.assertEqual(len(sub["folders"]), 10)
