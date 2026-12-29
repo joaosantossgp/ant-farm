@@ -383,6 +383,21 @@ Measured on 2026-12-28 on three projects of 19, 529 and 864 changes, on a laptop
 files at hand; the ones after it, 0.2 to 2.2 s, most of it one `git` for each task with a branch. Each `git` reserves 36 MB while it lasts, one at a
 time, and what is kept takes 0.1 to 1.9 MB. The board took as long as before.
 
+## The tree of a project
+
+`tree` and `tree_file` (`ant_farm/tree.py`), read from the main branch **as this computer last fetched it**, without the network and
+without opening files on disk. Loaded and read only while somebody opens it, in the background off the window thread, and cached by the commit of
+the main branch so levels after the first read answer from memory.
+
+| What | From | When it is not known |
+|---|---|---|
+| Levels, file count, size | `git ls-tree` of the main branch, served one folder at a time. The first level puts the parts of `ant_farm/parts.py` first in the same order and with the same file counts, then any folders outside them and root files | `folders` and `files` are null while reading for the first time, or when git failed (`why`). File size is null on a clone without its files |
+| What a folder is for (`about`) | First descriptive line of its own `AGENTS.md`, or else `README.md`, read from git (skipping leading headings, blank lines, hidden comments, a block of metadata, lines that begin with a tag, and lines with only images; falls back to the heading when there is no other line). Never inherited and never invented | null: nobody wrote one, or the part of the config spans more than one folder. null with an `about_file`: that file is there and could not be read (over 256 KB, not a text, a link, or a clone without its files) |
+| Changed this week (`changed_week`) | `git log` of the main branch, by the same reading as the parts (`Parts.read` in `ant_farm/parts.py`): count of files changed in the last 7 days per folder, and true or false per file | null on a shallow clone (`why` says so) |
+| What touches it (`running`, `planned`) | Kept apart. `running`: tasks with a live lock whose branch diff against the main branch touches the file or folder (including new files not on main yet), by the branch on this computer first, and then by its pull request. Each level also has its own two lists, with the tasks that none of its folders and files shows, such as one that adds a file at the root. `planned`: tasks of the line (saved runs and ready issues) whose "Files it touches" names the file, folder, a unique path suffix, or a new file inside it. Ambiguous suffixes and tasks without that section are never guessed | `driver` false when there is no readable driver; `github` false while GitHub was not read |
+| Sensitive files (`sensitive`) | Counted rules on each file, and how many sensitive files lie inside each folder. `frequent`: changed in at least 4 of the last 20 changes on the main branch (`RECENT_TASKS`, `FREQUENT_CHANGES`). `shared`: named in "Files it touches" by 2 or more open tasks known from GitHub (`SHARED_OPEN`). Each entry names the rule and its count | Empty when no rule is met; `shared` waits for GitHub |
+| Reading a file (`tree_file`) | One regular file of the main branch from git, UTF-8 text up to 256 KB (`FILE_LIMIT`). Files git ignores, untracked files, symlinks, paths outside the project or with `..`, backslashes or a root prefix are refused | `why`: `invalid`, `not_found`, `not_file`, `too_large`, `binary`, `no_branch` or `failed` |
+
 ## What the AI says of its own limit
 
 The app starts Claude's own program with `/usage` and nothing else, without tools or a saved session (`ant_farm/usage.py`). It signs in by itself: the app reads no token, cookie or file of it. It answers in
