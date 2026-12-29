@@ -116,6 +116,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | Questions | Cards to click, one question at a time | | 2026-12-28 | #46 |
 | Where a request opens | "No lugar", in the nest, beside its chamber. "Mesa", the list at the left and one open, is an option one click away, and it stays | "Uma de cada vez", the whole window for one request | 2026-12-28 | #206 |
 | A request to the person | One single pattern for each kind of choice. An example never looks like a question. Little text, with the details on demand, and no new place to click | | 2026-12-28 | #206 |
+| Before the yes | In the card, in this order: the pictures, the parts that changed with a thin bar, the checks, the review, and the button last. Few words, the detail with a click | | 2026-12-28 | #250 |
 | Answer | A tap on an answer goes at once, with 10 seconds to call it back | | 2026-12-27 | #3 |
 | What stops | Only what weighs stops for the person. Letting work in asks in a dialog of Windows, with OK and Cancel; no other button asks twice (decisions, "the window acts") | | 2026-12-27 | #3 |
 | Before a "go" | The plan and a preview are shown first | | 2026-12-28 | issue #111 |

@@ -123,6 +123,8 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 - **A request to the person has the same parts in the same places:** the kind, the title, the picture, what it is, why it came, what changes, what
   happens with no choice, and the choices. One click answers. Only the title asks: an example is stated, and a picture says "Só uma foto".
   A part that nobody wrote is said by its name in one box, with "Pedir para explicar melhor", never an empty field.
+- **Before the yes, the proof:** under the picture, each part that changed with a thin bar for how much, one line for the checks and one for the review.
+  The button comes last. The files, each check and each point of the review are under "Detalhes". Failed, still running and noted by nobody never look the same.
 - **A request does not scroll at 1366x720**, in the three sizes of letter: first the picture gets smaller, then the lines are cut, whole under the pointer.
 - **From 900 px up**, the page never scrolls; the list, the sheet and the steps scroll by
   themselves.

@@ -78,6 +78,9 @@ for a shared file or a place, when no task runs there any more, a minute later.
 
 - `stopped`: why it stopped. With `stopped_machine` true nobody has to answer, and a new start goes on. Else it waits for the person.
 - `held`: it is green and only waits for the yes; `pr` is its pull request, from a branch of the repository itself. The window lets in none from a fork.
+- `review`: of a `held` run, what its last review found: `head`, the whole id of the commit that it judged, and `points`, a list with the `text` of each, in
+  plain Portuguese, and `fixed`, true or false. An empty list: it found nothing. The card shows it before the yes. Missing, or with a part missing, it
+  says that nobody noted the review, never that it passed; with a `head` that is not the commit on screen, that it is of before the last change.
 - `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost one of these
   is not shown as a question. The other parts are in "A request", below.
 - `request`: the parts of "A request" for a run without a question, `held` or stopped with a doubt. A `held` run is judged by it alone, whatever `question` still says.
