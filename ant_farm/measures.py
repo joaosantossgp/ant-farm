@@ -23,6 +23,7 @@ from ant_farm.board import Project
 
 FEW = 5  # tasks: under it a summary says nothing
 DAYS = 30  # of `lately`, today included, and of the days before that it is compared with
+MONTHS = 12  # months that `lately` gives, the newest first in the panel
 SLACK = timedelta(minutes=5)  # how long before the end of its run a whole log can have its last line
 AUTHOR = "Author session"
 TOKENS = ("input", "cache_read", "cache_write", "output")
@@ -368,12 +369,26 @@ def summary(rows: list[dict]) -> dict:
             for name, of in (("projects", lambda row: row["project"]), ("months", lambda row: _day(row)[:7]))}
 
 
+def _task(row: dict) -> dict:
+    """One finished task for "Gestão": what was measured, without any title."""
+    return {
+        "issue": row["number"],
+        "minutes": row.get("minutes"),
+        "points_five_hour": row.get("points_five_hour") if row.get("overlapped") is False else None,
+        "corrected": None if row.get("corrections") is None else row["corrections"] > 0,
+        "started_again": None if row.get("starts") is None else row["starts"] > 1,
+    }
+
+
 def lately(projects: list[Project], project: Project, now: datetime) -> dict:
-    """Brings the table up to date, and gives the summary of `project` for the last DAYS days and for the DAYS before. `stages`: their names, by the newest
+    """Brings the table up to date, and gives the summary of `project` for the last DAYS days, for the DAYS before,
+    the finished tasks of the last DAYS days (without titles), and up to MONTHS months with rows. `stages`: their names, by the newest
     log that says each. `problems`: what of its records was not read. `others`: the projects of which nobody knows what ran beside, for the same reason."""
     rows, problems = update(projects)
     rows = [row for row in rows if row["project"] == project.config["repo"]]
     first, before = ((now.date() - timedelta(days=days - 1)).isoformat() for days in (DAYS, 2 * DAYS))
+    recent = [row for row in rows if _day(row) >= first]
+    months = {key: _group([row for row in rows if _day(row)[:7] == key]) for key in sorted({_day(row)[:7] for row in rows})[-MONTHS:]}
     names: dict[str, str] = {}
     for row in rows:
         try:
@@ -382,7 +397,8 @@ def lately(projects: list[Project], project: Project, now: datetime) -> dict:
             continue  # it is gone, or `problems` says why
         names |= {stage[1]: stage[2] for line in lines if (stage := records._STAGE.match(line["text"]))}
     own = f"{project.config['name']}: "
-    return {"at": now.isoformat(), "last": _group([row for row in rows if _day(row) >= first]), "before": _group([row for row in rows if before <= _day(row) < first]),
+    return {"at": now.isoformat(), "last": _group(recent), "before": _group([row for row in rows if before <= _day(row) < first]),
+            "tasks": [_task(row) for row in recent], "months": months,
             "stages": names, "problems": [problem.removeprefix(own) for problem in problems if problem.startswith(own)],
             "others": [name for one in projects if one.folder and (name := one.config["name"]) != project.config["name"]
                        and any(problem.startswith(f"{name}: ") for problem in problems)]}

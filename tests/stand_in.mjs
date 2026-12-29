@@ -56,6 +56,17 @@ export const STATES = [
   { name: "more-with-no-project", change: (land) => ({ ...land, projects: [] }), words: ["Nenhum projeto ainda"], then: [{ click: "Mais", words: ["O que cada formiga faz"], seen: "Quem é quem" }] },
   { name: "sheet-closed", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "l", on: "", words: ["Em ordem"], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: [], gone: "Em ordem" }] },
   { name: "management", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] }] },
+  { name: "management-tasks", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] },
+    { click: "Tarefas", words: ["Fotos maiores na página do produto", "Tarefa 29", "não medido"] },
+    { click: "5 h", words: ["12%", "9%"] },
+    { click: "Fotos maiores na página do produto", words: ["Pronta há", "Não serviu"], gone: "Para onde vai o tempo" },
+    { press: "Escape", on: "", words: ["Fotos maiores na página do produto", "não medido"], gone: "Não serviu" },
+  ] },
+  { name: "management-months", find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Para onde vai o tempo"] },
+    { click: "Meses", words: ["jan 2030", "dez 2029", "poucas para dizer"] },
+  ] },
   { name: "management-what-was-useful", wide: true, find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [{ click: "Mais", words: ["Gestão"] }, { click: "Gestão", words: ["Telas acerta 9 de 10", "Dados: 3 respostas"] }, { click: "Serviram para você", words: ["IA não informada: 3 respostas"] }] }, // by an older driver, which names no AI
   { name: "delivered-and-useful", find: "Fotos maiores na página do produto", at: "nest", words: ["Pronta há", "Não serviu"], then: [{ click: "Serviu", words: ["Desfazer"] }] },
   { name: "delivered-and-not-useful", wide: true, find: "Tempo de forno ao lado do nome", at: "nest", words: ["Pronta há", "Desfazer", "Virar ideia"] }, // with a long text
@@ -138,8 +149,17 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     return stamp === now ? { stamp } : { stamp: now, path: path || part || "", part, name: part ?? name, about: inside ? "O que a pessoa vê e toca" : null, about_file: null, folders, files, running: [], planned: [], reading: false, why: null, behind: false, github: true, driver: true };
   };
   const others = {
-    tree, tree_file: ({ path }) => ({ path, size: 1200, limit: 262144, text: "// A porta vista de perto, com a maçaneta.\nexport const porta = 1;", why: null, said: null }), tasks,researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
-    management: () => ({ at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [], useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] } }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
+    tree, tree_file: ({ path }) => ({ path, size: 1200, limit: 262144, text: "// A porta vista de perto, com a maçaneta.\nexport const porta = 1;", why: null, said: null }), tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
+    management: () => ({
+      at: hour, last: month(34), before: month(41), stages: { 4: "Author session", 7: "Wait for the checks and the review", 9: "Merge" }, problems: [], others: [],
+      useful: { parts: [{ part: "Dados", useful: 2, of: 3 }, { part: "Telas", useful: 9, of: 10 }], makers: [{ ai: "claude-opus-5-6", effort: "high", useful: 9, of: 10 }, { ai: null, effort: null, useful: 2, of: 3 }] },
+      tasks: [
+        { issue: 37, title: "Fotos maiores na página do produto", original: null, minutes: 52, points_five_hour: 9, corrected: true, started_again: false },
+        { issue: 31, title: "Filtro por cor", original: null, minutes: 18, points_five_hour: 12, corrected: false, started_again: false },
+        { issue: 29, title: null, original: null, minutes: null, points_five_hour: null, corrected: false, started_again: true },
+      ],
+      months: { "2030-01": month(34), "2029-12": month(41), "2029-11": { tasks: 3, enough: false, days: {} } },
+    }), dev_picks: () => ({}), task_text: () => ({ by: "ana", outside: false, body: "Trocar a cor do botão.", more: 0, comments: [] }),
   };
   const acts = [];
   const act = (deed) => { // an answer, and its undoing
