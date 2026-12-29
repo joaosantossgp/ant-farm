@@ -21,6 +21,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   read beside it.
 - **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
   read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
+- **The tree of a project:** `Tree` and `read_file` in `tree.py`, loaded lazily and asked only by `Api.tree` and `Api.tree_file`: main branch level by level agreeing with `parts.py`, `AGENTS.md`/`README.md` descriptions, running diffs vs planned "Files it touches", counted sensitivity rules, and bounded UTF-8 file reading from git.
 - **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched, asked by `Api.researches` and `Api.research`, only when the
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
@@ -88,7 +89,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
 - **A step of a research is filed by its mark**, a hash of its words and of the name of the file (`_steps` in `reports.py`). Change how it is made, and every step already filed can be filed again.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
-  imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
+  imported only by `Api.replay_start`, `tree.py` only by `Api._tree`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.
 - **A broken file of ours:** it is reported and left as it is. Never write over it.
 - **The name of a task:** what goes to the page with a `title` passes once through `Project.titled`, at the end: twice, and the title of the issue is lost.
@@ -98,5 +99,5 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 ## Check
 
 `tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
-`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_verdicts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_parts.py`, `tests/test_tree.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_verdicts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

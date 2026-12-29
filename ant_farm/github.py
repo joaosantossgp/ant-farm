@@ -72,11 +72,11 @@ WRITERS = {"OWNER", "MEMBER", "COLLABORATOR"}  # anyone else can write a comment
 _MERGED = "merged: pullRequests(first: 100, states: MERGED, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title mergedAt headRefOid } }"
 
 
-def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **place) -> str:
-    """What the command says to `said`, its input. `place`: its `cwd` and `env`, if not ours. At the limit it is ended with all it started.
+def run(command: list[str], timeout: float = CALL_S, said: str | bytes | None = None, raw: bool = False, **place) -> str | bytes:
+    """What the command says to `said`, its input. `raw`: both are bytes. `place`: its `cwd` and `env`, if not ours. At the limit it is ended with all it started.
     `subprocess.run` ends only the command, and then waits without a limit for whoever else holds its output."""
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL if said is None else subprocess.PIPE,
-                             encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW, **place)
+                             encoding=None if raw else "utf-8", errors=None if raw else "replace", creationflags=subprocess.CREATE_NO_WINDOW, **place)
     try:
         answer, wrong = child.communicate(said, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -87,6 +87,7 @@ def run(command: list[str], timeout: float = CALL_S, said: str | None = None, **
         child.kill()
         raise RuntimeError(f"{command[0]} timed out after {timeout:g} s") from None
     if child.returncode:
+        wrong = wrong.decode("utf-8", errors="replace") if raw else wrong
         raise RuntimeError(f"{command[0]} exited with {child.returncode}: {wrong.strip()[:500]}")
     return answer
 

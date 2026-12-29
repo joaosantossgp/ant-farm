@@ -361,6 +361,76 @@ export type Management = {
 };
 export type Tally = { useful: number; of: number };
 
+/** Why a file is counted as sensitive: changed in at least 4 of the last 20 tasks on the main branch (`frequent`), or named in
+ * "Files it touches" by 2 or more open tasks (`shared`). */
+export type SensitiveRule =
+  | { rule: "frequent"; count: number; of: number }
+  | { rule: "shared"; count: number };
+
+/** One folder (or first-level part of the nest) in the tree of the main branch. `about`: first line of its own AGENTS.md or README.md;
+ * null when nobody wrote one, or for a config part spanning more than one folder. With `about` null, `about_file` is one that is there and
+ * could not be read, and null when there is nothing to read. `changed_week`: files changed in the last 7 days; null
+ * on a shallow clone. `running`: running tasks whose branch diff touches here; `planned`: tasks of the line whose "Files it touches" names
+ * something here. `sensitive`: how many sensitive files are inside. */
+export type TreeFolder = {
+  name: string;
+  path: string;
+  part: string | null;
+  files: number;
+  size: number | null;
+  changed_week: number | null;
+  about: string | null;
+  about_file: string | null;
+  running: number[];
+  planned: number[];
+  sensitive: number;
+};
+
+/** One file in the tree of the main branch. `size`: bytes in git; null when the clone lacks its content. `changed_week`: changed in the
+ * last 7 days; null on a shallow clone. `running` and `planned` stay told apart. `sensitive`: each rule it met. */
+export type TreeFile = {
+  name: string;
+  path: string;
+  size: number | null;
+  changed_week: boolean | null;
+  running: number[];
+  planned: number[];
+  sensitive: SensitiveRule[];
+};
+
+/** One level of a project's tree, read from the main branch in the background only while looked at. `folders` and `files` are null while
+ * `reading` is true for the first time, or when git failed or the path was refused (`why`). `github` and `driver` say whether `planned`/`shared`
+ * and `running` could be read. `running` and `planned`: every task that touches this level or something in it, null with `folders`. One that is in
+ * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. `about` and `about_file`: as in
+ * `TreeFolder`. */
+export type TreeLevel = {
+  stamp: string;
+  path: string;
+  part: string | null;
+  name: string;
+  about: string | null;
+  about_file: string | null;
+  folders: TreeFolder[] | null;
+  files: TreeFile[] | null;
+  running: number[] | null;
+  planned: number[] | null;
+  reading: boolean;
+  why: string | null;
+  behind: boolean | null;
+  github: boolean;
+  driver: boolean;
+};
+
+/** One text file of the main branch, read from git up to `limit` bytes. Nothing outside the project, nothing git ignores, and no climbing path. */
+export type TreeFileText = {
+  path: string;
+  size: number | null;
+  limit: number;
+  text: string | null;
+  why: "invalid" | "not_found" | "not_file" | "too_large" | "binary" | "no_branch" | "failed" | null;
+  said: string | null;
+};
+
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
   act(asked: { project: number; issue: number } & Deed): Act;
@@ -382,6 +452,11 @@ export type Bridge = {
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;
+  /** One level of a project's tree (`path` "" is the first level, which agrees with `Parts`). A folder inside a part is asked with
+   * its `part`. Read in the background only while looked at. */
+  tree(asked: { project: number; path?: string; part?: string | null; stamp?: string | null }): TreeLevel | { stamp: string };
+  /** One text file of the main branch, up to its size limit. */
+  tree_file(asked: { project: number; path: string }): TreeFileText;
   /** Fails when the file is broken, and then the next one fails too: it is never written over. */
   dev_picks(asked: Record<string, never>): Picks;
   /** The person clicked. In place of the pick of before; `variant` null takes it back. All the picks. */
