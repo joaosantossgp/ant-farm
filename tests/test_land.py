@@ -33,7 +33,8 @@ LAND = {
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "named": bool, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
                "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT, "picture": MAYBE_TEXT}],
                                                 "recommended": MAYBE_TEXT, "why": MAYBE_TEXT, "lacks": LACKS} | SAYS],
-               "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None), "returns": bool, "lacks": LACKS, "why": MAYBE_TEXT,
+               "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None),
+               "review": ({"head": TEXT, "points": [{"text": TEXT, "fixed": bool}]}, None), "returns": bool, "lacks": LACKS, "why": MAYBE_TEXT,
                "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT, "version": MAYBE_TEXT, "explained": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
@@ -331,6 +332,16 @@ class Land(Demo):
         self.save(1, stopped="it changes a screen", held=True, request=ready, question=QUESTION)
         self.save(2, stopped="it changes a screen", held=True, question=WHOLE)
         self.assertEqual([item["lacks"][:1] for item in self.land()["waits"]], [[], ["what"]])
+
+    def test_a_review_that_is_not_whole_is_not_known_and_never_one_that_passed(self):
+        point, head = {"text": "The door is cut", "fixed": False}, "a1" * 20
+        good = [{"head": head, "points": points} for points in ([], [point, point | {"fixed": True}])]
+        bad = [None, "passed", {}, {"head": head}, {"points": []}, {"head": None, "points": []}, {"head": head, "points": {}}, {"head": head, "points": [point, "x"]},
+               {"head": head, "points": [{"text": "The door is cut"}]}, {"head": head, "points": [point | {"text": " "}]}, {"head": head, "points": [point | {"fixed": 1}]}]
+        for issue, said in enumerate((*good, *bad), 1):
+            self.save(issue, stopped="it changes a screen", held=True, review=said)
+        self.save(50, stopped="a doubt", review=good[0])  # it waits for no yes
+        self.assertEqual({item["issue"]: item["review"] for item in self.land()["waits"] if item["review"]}, dict(enumerate(good, 1)))
 
     def test_the_driver_can_delete_a_picture_that_is_being_read(self):
         folder = self.records / "pictures/8"

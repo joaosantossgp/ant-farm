@@ -103,6 +103,11 @@ class Api:
         """What the task `issue` says and its last comments, read from GitHub now. Raises when it does not answer."""
         return github.text(self._projects[asked.get("project") or 0].config, asked["issue"])
 
+    def change(self, asked: dict) -> dict:
+        """What the person sees before the yes: the files that `pr` changed up to `commit`, the one on screen, by part, and each check of it.
+        The page asks when the card opens."""
+        return self._projects[asked["project"]].change(asked["pr"], asked["commit"])
+
     def request_picture(self, asked: dict) -> dict:
         """A picture of what the task `issue` asks, as `data:`. None: it cannot be shown."""
         folder = self._projects[asked["project"]].folder

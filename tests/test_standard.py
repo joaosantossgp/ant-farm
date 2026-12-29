@@ -63,6 +63,7 @@ class Example(Demo):
         asks, green = short["waits"]
         self.assertEqual((asks["issue"], asks["kind"], asks["questions"][0]["recommended"], asks["conversation"][-1]), (7, "question", "Blue", "7"))
         self.assertEqual((green["issue"], green["kind"], green["pr"]), (8, "green", 18))
+        self.assertEqual(green["review"], {"head": "8a" * 20, "points": [{"text": "O preço sumia em telas pequenas", "fixed": True}]})
         self.assertEqual([(item["issue"], item["pr"], item["minutes"]) for item in board["delivered"]], [(5, 15, 40)])
         self.assertEqual((short["last"]["title"], short["spent"]["tasks"], board["quota"]["five_hour"]["share"]), ("Sell green doors", 1, 0.1))
         view = project.board(opened=7)["opened"]["view"]

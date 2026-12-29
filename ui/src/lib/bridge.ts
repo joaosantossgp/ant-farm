@@ -143,6 +143,15 @@ export type Question = Explained & Choices<{ name: string; meaning: string; pict
 export type Lacks = ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
 /** Of a run that waits for the yes or stopped with a doubt: what the window offers and the agent recommends, and why. */
 export type Request = Explained & { recommended: "let_in" | "change" | "go_on" | "answer" | "later" | null; why: string | null };
+/** What the last review of a held run found, by its driver: `head` is the commit it judged, and each of the `points` says whether it was corrected. */
+export type Review = { head: string; points: { text: string; fixed: boolean }[] };
+/** What a held run changed, up to the commit on screen. `parts` null: nobody knows the files or the parts; `name` null: the files of no part. `lines` null:
+ * GitHub did not say how many changed; 0: it has none, as a picture. `checks` null: not read; empty: nobody recorded any. `why`: what failed, as it came. */
+export type Change = {
+  parts: { name: string | null; files: { path: string; lines: number | null }[] }[] | null;
+  checks: { name: string; state: "green" | "failed" | "pending" | "skipped" }[] | null;
+  why: string | null;
+};
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
  * every state is in ui/src/lib/land.example.json. */
 export type Land = {
@@ -175,6 +184,8 @@ export type Land = {
     questions: Question[];
     /** Of a saved run without a question. null: its driver wrote none, or there is no run. */
     request: Request | null;
+    /** Of a `green` one. null: nobody noted it, as an older driver. */
+    review: Review | null;
     /** What all of it lacks together: then it is not ready for the person. */
     lacks: Lacks;
     /** Its driver says that it gives such a one back to the agent. If not, nobody writes what lacks before the person asks for it. */
@@ -460,8 +471,10 @@ export type Bridge = {
   tasks(asked: { project: number; stamp: string | null; now?: boolean }): AllTasks | { stamp: string };
   /** Asks GitHub now, and fails when it does not answer. */
   task_text(asked: { project: number; issue: number }): TaskText;
-  /** The newest first. Asked only when the person opens them, as the next one. */
   request_picture(asked: { project: number; issue: number; name: string }): { picture: string | null };
+  /** Asks GitHub now, of a `green` one: `pr` and `commit` as they are in its `waits`, the same that go back in a `let_in`. */
+  change(asked: { project: number; pr: number; commit: string }): Change;
+  /** The newest first. Asked only when the person opens them, as the next one. */
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;

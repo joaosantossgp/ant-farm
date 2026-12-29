@@ -273,6 +273,7 @@ For what is shown: two `gh` calls, read-only, and one local `git` for branches, 
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
 asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
 worst, with one call and 20 seconds more for each 300 tasks and deliveries past the first 300, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+The card of a task that can be let in makes one more call, when it opens and after each new look at GitHub: "Before the yes", below.
 
 | On screen | From |
 |---|---|
@@ -291,6 +292,17 @@ closes comes with its state, in no call of its own, once while the window is ope
 none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Todas as tarefas" reads it. A delivery without a pull request,
 or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
 not a task, and to know its issue would ask for up to 100 more texts at each look.
+
+### Before the yes
+
+What the card shows over the button that lets a task in, always for the commit that the button is about (`change` in `ant_farm/github.py` and in
+`ant_farm/parts.py`; the words are in `ui/src/lib/request.ts`). Kept nowhere. While it is read, the card says "Lendo o que mudou". The button does not wait for it.
+
+| On screen | From | When it is not known |
+|---|---|---|
+| Each part that changed, and a bar | The files of the pull request, by the part of the project they are in; files of no part are "Resto do projeto". The bar is the lines added and removed, against the part with the most. The files are under "Detalhes" | When GitHub does not answer, or the pull request has a newer commit, the files come from the local git, with no bar. When git does not know them either, the card says so |
+| The checks | The newest run of each check of that commit on GitHub: all passed, how many failed, how many still run. Past the first 100, the others count as one | "Ninguém anotou as conferências" when the commit has none; "Conferências não lidas", and why, when GitHub did not answer |
+| The review | `review` in the state of the run (`docs/driver.md`): passed, with how many points corrected, or how many are open | "Ninguém anotou a revisão"; "A revisão é de antes da última mudança" when it judged another commit |
 
 ### All the tasks of a project
 
