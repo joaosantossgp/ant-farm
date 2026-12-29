@@ -38,6 +38,7 @@ class Api:
     def __init__(self, config: Path) -> None:
         self._config = config
         self._projects: list[Project] = []
+        self._trees: dict[int, object] = {}
         self._problem = None
         self._replay = None
         self._replayed = 0  # the project of the replay
@@ -114,6 +115,23 @@ class Api:
     def research(self, asked: dict) -> dict:
         """The one that the list calls `name`, whole."""
         return reports.whole(self._projects[asked["project"]].config["root"], asked["name"])
+
+    def _tree(self, index: int):
+        if index not in self._trees:
+            from ant_farm.tree import Tree  # loaded only when somebody opens the tree
+            self._trees[index] = Tree(self._projects[index])
+        return self._trees[index]
+
+    def tree(self, asked: dict) -> dict:
+        """One level of `project`'s tree from the main branch, read in the background only while looked at. Only {"stamp"} when unchanged."""
+        index = asked.get("project") or 0
+        tree = self._tree(index)
+        tree.look()
+        return _stamped(tree.level(asked.get("path") or "", asked.get("part")), asked)
+
+    def tree_file(self, asked: dict) -> dict:
+        """One text file of `project`'s main branch, up to its size limit."""
+        return self._tree(asked.get("project") or 0).file(asked["path"])
 
     def management(self, asked: dict) -> dict:
         """How the work of `project` goes, as `lately` in ant_farm/measures.py says it, and `useful`, what the person said of it, as `sums` in
