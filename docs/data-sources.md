@@ -155,6 +155,7 @@ What each file and field means: `docs/driver.md`. Their format is at the top of 
 | On screen | From | When it fails |
 |---|---|---|
 | Running now, stage, last step, attempts | `run.lock`, every `run-<number>.lock`, and the log of each issue they name | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known", and the other runs still show |
+| That a step failed, and what its command answered | The line `failed:` of the log (`docs/driver.md`), as the driver cut it. "Depois" is the next command in the log after that line that is not said to have failed or been refused: whether it corrected it, nobody says | No such line, as from an older driver: the step shows like any other. One that names no step, or cannot be read, shows as it was written |
 | Time so far | The log: from the first to the last line of each start, added up; of a live run, up to now. The time between starts is out, and so is a start that never passed stage 2 | "Not known" |
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened. One is left out when GitHub says that its task is closed, or the pull request that waits for the yes, although the driver did not end it yet. An act refused for that reads GitHub again at once | A warning names the issue. While GitHub was not read, none is left out |
@@ -242,6 +243,8 @@ it reads every log of every followed project, to know what ran beside, and keeps
 | Para onde vai o tempo | The part of each stage. The rows have only its number: the name is of the newest log of a finished task that says it | "Etapa 4" for one that no log names |
 | Precisaram de correção | `corrected`, of the tasks with a whole log | "Não lido", and why |
 | Serviram para você | The answers of the person ("Whether a delivery was useful", above), **of any day**: by part, the best share first, and by who did it in the details. Under 5 answers a part, or an AI, has only how many there are | "Nenhuma resposta ainda"; "Não lido" when their file is broken. "Sem lugar certo": nobody knew the part |
+| Tarefas | The rows of the last 30 days, longest first and sortable by column: title from what the window knows (the table keeps none), minutes, share of the 5 hours of the tasks that ran alone, and a sign when it needed a correction or a second start | "Tarefa N" when no title is known; "não medido" (never 0, always last in any order) for any missing figure; when it started again without a whole log, "recomeçou, correção não medida" (also last) |
+| Meses | Up to the newest 12 months that have rows, newest first: tasks finished, middle time, middle share of the 5 hours, and how many needed a correction | Under 5 tasks: count only and "poucas para dizer". In a full month, a time or share with 1 to 4 measured tasks says "poucas", and any figure with none says "não medido" |
 
 Under 5 tasks, in all or behind one figure, it says "Ainda são poucas para dizer" and how many there are. What was not read is named under the lines. When the table is
 broken, or Python does not answer, the panel says why, and the figures of before stay.

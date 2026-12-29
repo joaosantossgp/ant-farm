@@ -10,8 +10,9 @@ import type { Look } from "./look";
  * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. `desk`: true opens what waits for the person on the "Mesa", and not in its place. */
 export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean; desk: boolean }>;
 
-/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through. */
-export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string };
+/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through.
+ * `failed`: what its command answered, "" when nothing, drawn as text; a step whose `id` is above `line` came after it. null: nobody said that it failed. */
+export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string; failed: { answer: string; line: number } | null };
 /** `number` is null for the lines before the first stage of a start. `until` is null while it runs, or when it stopped. */
 export type Stage = { id: string; number: number | null; name: string; at: string; until: string | null; steps: Step[] };
 export type RunFacts = {
@@ -363,12 +364,24 @@ export type Measured = { tasks: number; days: Record<string, number> } & ({ enou
   /** Minutes from ready to in, of the ones that waited for the person, among the `of` that say whether they did. */
   waited: Spread & { of: number };
 });
+/** One finished task of the last 30 days, for "Gestão". `points_five_hour` is null too when another task ran beside it, or when that is not known. */
+export type MeasuredTask = MaybeTitled & {
+  issue: number;
+  minutes: number | null;
+  points_five_hour: number | null;
+  corrected: boolean | null;
+  started_again: boolean | null;
+};
 /** `last`: the last 30 days, up to `at`; `before`: the 30 before them. `stages`: the name of each, by its number, as the driver wrote it. `problems`: what
  * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside.
- * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read. */
+ * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read.
+ * `tasks`: the finished tasks of the last 30 days, with the titles the window knows (the table keeps none).
+ * `months`: by month ("2030-01"), up to the newest 12 that have rows. */
 export type Management = {
   at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[];
   useful: { parts: (Tally & Pick<Verdict, "part">)[]; makers: (Tally & Pick<Verdict, "ai" | "effort">)[] } | null;
+  tasks: MeasuredTask[];
+  months: Record<string, Measured>;
 };
 export type Tally = { useful: number; of: number };
 

@@ -118,7 +118,8 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 - **No promise:** time left is a range with its basis, never one hour.
 - **What is not known is said**, with the age of what is shown in its place.
 - **What the agent says comes before what it does.** The newest sentence is the largest, a thought is lighter, in italics and with its sign, and
-  the commands between two of them are one folded line that still shows a refusal.
+  the commands between two of them are one folded line that still shows a refusal. One that failed has a line of its own, "Falhou", which opens to
+  what it answered and to the command that came next.
 - **Nothing that does nothing:** no disabled button for a feature to come.
 - **A request to the person has the same parts in the same places:** the kind, the title, the picture, what it is, why it came, what changes, what
   happens with no choice, and the choices. One click answers. Only the title asks: an example is stated, and a picture says "Só uma foto".
