@@ -225,6 +225,17 @@ test("the stage where the agent last spoke stays open when a later one begins, w
   assert.match(html, /<button[^>]*data-group="true" aria-expanded="false"/); // how `goesOn` finds a group
 });
 
+test("a step that failed says so and is closed, whether the agent speaks or not, and one that nobody says failed is as any other", { skip }, () => {
+  const at = now.toISOString(), step = (id, kind, failed = null) => ({ id, at, kind, tool: kind === "tool" ? "Bash" : null, text: `<i>${id}</i>`, failed });
+  const see = (...steps) => renderToStaticMarkup(createElement(Steps, { stages: [{ id: "s", number: 4, name: "Stage", at, until: null, steps }] })), failed = { answer: "No brush", line: 3 };
+  for (const more of [[], [step("1", "said")]]) {
+    const html = see(...more, step("2", "tool", failed), step("4", "tool"));
+    assert.match(html, /<button[^>]*data-group="true" aria-expanded="false"[^>]*title="Bash &lt;i&gt;2&lt;\/i&gt;"[^>]*>(<svg.*?<\/svg>)<b[^>]*>Falhou<\/b>/);
+    assert.doesNotMatch(html, /No brush|Depois|<i>/);
+    assert.doesNotMatch(see(...more, step("2", "tool"), step("4", "tool")), /Falhou/);
+  }
+});
+
 test("the list goes on to its end only after a click, with the end in sight and no group open", { skip }, () => {
   const list = (reading, left = 0) => ({ scrollHeight: 200 + left, scrollTop: 0, clientHeight: 200, querySelector: (what) => (reading && what === '[data-group][aria-expanded="true"]' ? {} : null) });
   assert.equal(goesOn(list(true), false), false); // a new stage opens by itself while a group is read
@@ -240,6 +251,29 @@ test("the card of a task with a name in Portuguese: its sentence, and the title 
   assert.match(html({ says: "Você escolhe a cor." }), /Cor da porta<\/h2>.*Você escolhe a cor\./s);
   for (const says of ["Você escolhe a cor.", null]) assert.doesNotMatch(html({ says }), /It is blue|Pick a color/);
   assert.match(html({ says: "<b>x</b>" }), /&lt;b&gt;x&lt;\/b&gt;/);
+});
+
+test("the proof before the yes names the parts and no path, comes before the words and the buttons, and its files are in the details", { skip }, async () => {
+  const { Explained, Proof, ProofWhole } = await vite.ssrLoadModule("/src/screens/Request.tsx"), { requestOf } = await vite.ssrLoadModule("/src/lib/request.ts"), draw = (part, given) => renderToStaticMarkup(createElement(part, given));
+  const parts = ["Telas", "Dados", "Avisos", "Loja", null].map((name, place) => ({ name, files: [{ path: `src/p${place}/a.ts`, lines: 50 - place }] })), head = "a1";
+  const given = { change: { parts, checks: [{ name: "tests", state: "failed" }], why: null }, review: { head, points: [{ text: "<b>x</b>", fixed: false }] }, commit: head, tight: 0 };
+  const short = draw(Proof, given), whole = draw(ProofWhole, given);
+  assert.equal(said(short), "Telas 50 linhas Dados 49 linhas Avisos 48 linhas Loja 47 linhas e mais 1 parte A conferência falhou A revisão deixou 1 ponto em aberto");
+  assert.match(said(draw(Proof, { ...given, tight: 2 })), /^Telas 50 linhas Dados 49 linhas e mais 3 partes /);
+  assert.doesNotMatch(short, /src\//);
+  assert.match(said(whole), /^Telas src\/p0\/a\.ts 50 linhas .*Resto do projeto src\/p4\/a\.ts 46 linhas Conferências tests falhou O que a revisão achou &lt;b&gt;x&lt;\/b&gt; em aberto$/);
+  const silent = draw(Proof, { ...given, change: { parts: null, checks: null, why: "no network" }, review: null });
+  assert.equal(said(silent), "As partes que mudaram não foram lidas Conferências não lidas: GitHub não respondeu Ninguém anotou a revisão");
+  assert.match(silent, /title="Conferências não lidas: GitHub não respondeu\nno network"/); // what is cut is whole under the pointer
+  const green = wait({ kind: "green", pr: 9, commit: head, request: { what: "A porta.", changes: null, otherwise: null, pictures: [{ file: "a.png", name: "Agora", spot: null }] } });
+  const all = (big) => said(draw(Explained, { ask: requestOf(green, { can: {} }), of: { project: 0, issue: 5 }, big, tight: 0, proof: "PROOF" }));
+  for (const big of [true, false]) assert.match(all(big), /Abrindo a foto.*PROOF.*O que é/s);
+});
+
+test("the proof is on its way only where a yes can be given", { skip }, () => {
+  const green = wait({ kind: "green", pr: 9, commit: "a1", review: null }), at = land(60, { waits: [green] }), need = { issue: 5, title: "Paint", kind: "green", change: { title: "Paint", body: "" }, comment: null, outsider: null };
+  const sees = (at, need) => { const html = card(at, { board: board({ needs: [need] }) }); return [html.includes("Lendo o que mudou"), buttons(html).some((words) => words.startsWith("Pode entrar"))]; };
+  assert.deepEqual([sees(at, need), sees(at, { ...need, change: null }), sees(land(60, { waits: [{ ...green, commit: null }] }), need)], [[true, true], [false, false], [false, false]]);
 });
 
 // ---- The words of a nest
@@ -405,18 +439,32 @@ test("what was missing becomes one idea, also when the answer is kept only at th
   assert.deepEqual(judged.map(({ idea }) => idea), ["idea 1", "idea 1", "idea 2"]);
 });
 
-test("the panel of the work of a project: seven lines closed, the bars in the line color, and a reading that failed beside the one before", { skip }, async () => {
-  const { Figures } = await vite.ssrLoadModule("/src/screens/Management.tsx"), draw = (more) => renderToStaticMarkup(createElement(Figures, { land: land(0), now, onAgain: none, heard: null, reading: false, failed: null, ...more }));
+test("the panel of the work of a project: nine lines closed, tasks and months tables, and a reading that failed beside the one before", { skip }, async () => {
+  const { Figures, MonthList, TaskList } = await vite.ssrLoadModule("/src/screens/Management.tsx"), { monthsOf, tasksOf } = await vite.ssrLoadModule("/src/lib/management.ts");
+  const draw = (more) => renderToStaticMarkup(createElement(Figures, { land: land(0), now, onTask: none, onAgain: none, heard: null, reading: false, failed: null, ...more }));
   const some = (median) => ({ tasks: 6, p25: median, median, p75: median }), few = { tasks: 0, enough: false, days: {} };
   const last = { tasks: 6, enough: true, days: { "2030-01-08": 6 }, minutes: some(20), points_five_hour: { ...some(3), per_task: 3 }, beside: 0, input: some(1), cache_read: some(1), cache_write: some(1), output: some(1),
     stages: { tasks: 6, parts: { 4: 0.7, 9: 0.3 }, minutes: 20 }, corrected: { tasks: 1, of: 6 }, started_again: { tasks: 0, of: 6 }, waited: { ...some(30), of: 6 } };
-  const heard = { at: now.toISOString(), last, before: few, stages: { 4: "Author session", 9: "Merge" }, problems: [], others: [], useful: { parts: [], makers: [] } }, html = draw({ heard });
-  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar", "Serviram para você"]);
+  const tasks = [
+    { issue: 7, title: "Cor do botão", original: "Button color", minutes: 35, points_five_hour: 5, corrected: true, started_again: false },
+    { issue: 8, title: null, original: null, minutes: null, points_five_hour: null, corrected: false, started_again: false },
+  ];
+  const months = { "2030-01": last, "2029-12": { tasks: 3, enough: false, days: {} } };
+  const heard = { at: now.toISOString(), last, before: few, stages: { 4: "Author session", 9: "Merge" }, problems: [], others: [], useful: { parts: [], makers: [] }, tasks, months }, html = draw({ heard });
+  assert.deepEqual([...html.matchAll(/aria-expanded="false"[^>]*><span[^>]*><span[^>]*>([^<]*)/g)].map(([, name]) => name), ["Prontas", "Uma tarefa leva", "Uma tarefa usa", "Para onde vai o tempo", "Precisaram de correção", "Esperaram para entrar", "Serviram para você", "Tarefas", "Meses"]);
   assert.match(said(html), /Construindo, cerca de 70% Juntando ao projeto, cerca de 30%/);
   assert.doesNotMatch(html, /bg-(hot|need|bad)|text-(need|bad)|Nos 30 dias antes/);
   assert.match(draw({ heard: { ...heard, problems: ["its records could not be read: denied"] } }), /border-dashed.*>\?<.*text-bad.*O histórico não foi lido: denied/s);
   assert.match(said(draw({ heard, failed: "broken" })), /A última leitura falhou, estas são as medidas de antes broken Prontas/);
   assert.match(said(draw({ failed: "broken" })), /As medidas não foram lidas broken Ler de novo$/);
+
+  const taskHtml = renderToStaticMarkup(createElement(TaskList, { tasks: tasksOf(heard), known: true, sort: { by: "minutes", dir: "desc" }, onSort: none, onTask: none }));
+  assert.match(taskHtml, /overflow-y-auto/);
+  assert.match(taskHtml, /aria-sort="descending"[^>]*><button[^>]*>Tempo/);
+  assert.match(said(taskHtml), /Cor do botão 35 min 5% correção Tarefa 8 não medido não medido/);
+
+  const monthHtml = renderToStaticMarkup(createElement(MonthList, { months: monthsOf(heard), known: true }));
+  assert.match(said(monthHtml), /jan 2030 6 20 min 3% 1 de 6 dez 2029 3 poucas para dizer/);
 });
 
 const question = { text: "Which door?",options: [{ name: "Blue", meaning: "It is cold" }, { name: "Red", meaning: "It is warm" }], recommended: "Red", why: "It is seen." };

@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Icon } from "@/components/Icon";
 import { Key } from "@/components/OutlineButton";
 import { oneClick } from "@/lib/acts";
-import { callBridge, type Picture } from "@/lib/bridge";
-import { KINDS, type Ask, type Choice } from "@/lib/request";
+import { callBridge, type Change, type Picture, type Review } from "@/lib/bridge";
+import { checksOf, counted, KINDS, partsOf, reviewOf, type Ask, type Choice, type Tick } from "@/lib/request";
 
 /** Where a request is: the pictures of it are asked for by these. */
 export type Of = { project: number; issue: number };
@@ -45,13 +45,71 @@ function Shots({ of, pictures, beside, className }: { of: Of; pictures: Picture[
   );
 }
 
+/** What a held run changed up to `commit`, asked for when its card opens, and again after each look at GitHub (`at`). null: on its way, or nothing to ask. */
+export function useChange(project: number, pr: number | null, commit: string | null, at: string | null): Change | null {
+  const [found, setFound] = useState<{ commit: string; change: Change } | null>(null);
+  useEffect(() => {
+    if (!pr || !commit) return;
+    let left = false;
+    const show = (change: Change) => { if (!left) setFound({ commit, change }); };
+    callBridge("change", { project, pr, commit }).then(show, (error) => show({ parts: null, checks: null, why: String(error) }));
+    return () => { left = true; };
+  }, [project, pr, commit, at]);
+  return found && found.commit === commit ? found.change : null;
+}
+
+const TONES: Record<Tick["tone"], string> = { good: "", soft: "text-soft", hot: "text-hot", need: "text-need", bad: "text-bad" };
+const Ticked = ({ tick: { tone, icon, says }, why }: { tick: Tick; why?: string | null }) => <p title={[says, why].filter(Boolean).join("\n")} className={`flex min-w-0 items-center gap-[0.5rem] ${TONES[tone]}`}><Icon name={icon} /><span className="truncate">{says}</span></p>;
+
+type Proved = { change: Change; review: Review | null };
+/** The proof before the yes, at a glance: each part that changed, with a bar for how much, and whether the checks and the review passed. */
+export function Proof({ change, review, commit, tight }: Proved & { commit: string | null; tight: number }) {
+  const parts = partsOf(change), most = tight > 1 ? 2 : 4, rest = parts?.slice(most) ?? [];
+  return (
+    <div role="group" aria-label="O que mudou" className="grid gap-[calc(0.1rem+0.15rem*var(--air))]">
+      {parts ? (
+        <ul className="grid grid-cols-[minmax(0,auto)_minmax(3rem,1fr)_auto] items-center gap-x-[0.7rem]">
+          {parts.slice(0, most).map(({ name, size, share }) => (
+            <li key={name} className="contents">
+              <span className="truncate" title={name}>{name}</span>
+              <span aria-hidden="true" className={`h-[4px] overflow-hidden rounded-full ${share === null ? "" : "bg-rule"}`}>{share === null ? null : <i className="block h-full rounded-full bg-soft" style={{ width: `${share * 100}%` }} />}</span>
+              <span className="text-note text-soft">{size}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <Ticked tick={{ tone: "bad", icon: "alert", says: "As partes que mudaram não foram lidas" }} why={change.why} />}
+      {rest.length ? <p className="truncate text-note text-soft" title={rest.map(({ name }) => name).join(", ")}>e mais {counted(rest.length, "parte")}</p> : null}
+      {parts?.some(({ share }) => share === null) ? <p className="text-note text-soft">O tamanho da mudança não foi lido</p> : null}
+      <Ticked tick={checksOf(change)} why={change.checks ? null : change.why} />
+      <Ticked tick={reviewOf(review, commit)} />
+    </div>
+  );
+}
+
+const ENDS = { green: "passou", failed: "falhou", pending: "ainda roda", skipped: "pulada" };
+/** The same under "Detalhes": the files of each part, each check by its name, and what the review found. */
+export function ProofWhole({ change, review }: Proved) {
+  const lists = [
+    ...(partsOf(change) ?? []).map(({ name, files }) => ({ name, lines: files.map(({ path, lines }) => [path, lines ? counted(lines, "linha") : ""]) })),
+    { name: "Conferências", lines: (change.checks ?? []).map(({ name, state }) => [name, ENDS[state]]) },
+    { name: "O que a revisão achou", lines: (review?.points ?? []).map(({ text, fixed }) => [text, fixed ? "corrigido" : "em aberto"]) },
+  ];
+  return lists.map(({ name, lines }, place) => (lines.length ? (
+    <div key={place}>
+      <p className="font-semibold">{name}</p>
+      <ul className="text-note text-soft">{lines.map(([text, end], line) => <li key={line} className="flex justify-between gap-[0.8rem]"><span className="min-w-0 select-text wrap-anywhere">{text}</span><span className="shrink-0">{end}</span></li>)}</ul>
+    </div>
+  ) : null));
+}
+
 /** `over`: the name over the text, and not in its line. */
 const Row = ({ name, over, children }: { name: string; over: boolean; children: string }) => <div className={over ? "" : "*:inline"} title={children}><dt className="text-note text-soft">{name}{over ? "" : ": "}</dt><dd className="select-text wrap-anywhere">{children}</dd></div>;
 
 /** What a request is, at a glance: the same parts in the same order for every kind. `big`: in the "Mesa", with room.
- * `tight`: how much less room there is, 0 to `TIGHTEST`: the picture gets smaller, then the lines shorter. What is cut is whole under the pointer. */
+ * `tight`: how much less room there is, 0 to `TIGHTEST`: the picture gets smaller, then the lines shorter. What is cut is whole under the pointer.
+ * `proof`: of one that waits for the yes, right after its pictures. */
 export const TIGHTEST = 3;
-export function Explained({ ask, of, big, tight }: { ask: Ask; of: Of; big: boolean; tight: number }) {
+export function Explained({ ask, of, big, tight, proof }: { ask: Ask; of: Of; big: boolean; tight: number; proof: ReactNode }) {
   const over = big && tight < 2, lines = (
     <dl className={`grid content-center ${big ? "gap-[0.9rem] text-name" : tight === TIGHTEST ? "" : "gap-[calc(0.25rem+0.2rem*var(--air))]"} ${big ? "" : ["", "", "*:line-clamp-2", "*:line-clamp-1"][tight]}`}>
       {ask.what && ask.what !== ask.title ? <Row over={over} name="O que é">{ask.what}</Row> : null}
@@ -64,7 +122,7 @@ export function Explained({ ask, of, big, tight }: { ask: Ask; of: Of; big: bool
     <>
       <h2 className={`select-text font-semibold wrap-anywhere text-balance ${big ? "text-title" : "text-lead/[1.25]"}`}>{ask.title}</h2>
       {ask.asks ? <p className={`select-text wrap-anywhere ${big ? "text-name" : ""}`}>{ask.asks}</p> : null}
-      {big && shots ? <div className={`grid gap-[1.8rem] ${tight < 2 ? "grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]" : "grid-cols-2"}`}>{shots}{lines}</div> : <>{shots}{lines}</>}
+      {big && shots ? <div className={`grid gap-[1.8rem] ${tight < 2 ? "grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]" : "grid-cols-2"}`}>{shots}<div className="grid content-center gap-[0.9rem]">{proof}{lines}</div></div> : <>{shots}{proof}{lines}</>}
     </>
   );
 }
