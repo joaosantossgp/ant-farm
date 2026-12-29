@@ -374,4 +374,7 @@ The owner chose the look from pictures (#248), and it goes into the app after th
 - **The forest is as light as two limits let it be:** on the mean of its colors darker than a chamber with its lamp in the darkest soil, and its floor at least 3 to 1
   with the color of every AI, the red of a local one being the darkest (3.13 in the dark, 3.03 in the light). At 0.65 and 0.8 times the light of its
   colors it read as black on screen; 1.25 and 1.35 were asked for, and the first limit stops at 1.07 in the dark and 1.33 in the light.
-- **Not measured yet:** memory and frames a second, which need the window: `tests/measure_scene.py tree`, beside the same without `tree`.
+- **It costs what the nest of today costs.** `tests/measure_scene.py` on 2026-12-28, with two agents working beside it, the tree and then the nest of today.
+  Peak in the dark 414 and 411 MB, in the light 398 and 427 MB. Frames a second with some 30 ants 31 and 37 in the dark, 38 and 33 in the light; with some 8 ants
+  63 and 84, 72 and 73. The two are within what one measurement differs from the next. Three of the four peaks are over the 400 MB of hard rule 5, in the second
+  nest that is opened, and both looks have it: issue 265.

@@ -134,7 +134,7 @@ export function forest(c: Pen, plan: NestPlan, width: number, left: number, righ
   c.stroke();
   // the loose soil they brought out
   for (let i = 0; i < 260; i++) { const a = (next() + next() - 1) * 96, x = mouth + a, y = top(x) - next() * high * 0.7 * Math.exp(-((a / 60) ** 2)), r = 0.8 + next() ** 2 * 2.4; c.fillStyle = `rgba(${next() < 0.5 ? tone.heap : MATTER.dark},${0.35 + next() * 0.4})`; c.beginPath(); c.ellipse(x, y, r * 1.3, r, 0, 0, TAU); c.fill(); }
-  c.globalCompositeOperation = "destination-out"; line(-1); c.lineTo(right + 6, base + 60); c.lineTo(left - 6, base + 60); c.fill(); c.globalCompositeOperation = "source-over";
+  c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; line(-1); c.lineTo(right + 6, base + 60); c.lineTo(left - 6, base + 60); c.fill(); c.globalCompositeOperation = "source-over";
 }
 /** Moss and a few dry leaves at the glass, low, so that nobody who walks there is hidden. */
 export function moss(c: Pen, plan: NestPlan, width: number, light: boolean): void {
