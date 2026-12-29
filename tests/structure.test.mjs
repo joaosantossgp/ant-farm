@@ -12,7 +12,7 @@ after(() => vite && vite.close());
 
 const mod = can ? await vite.ssrLoadModule("/src/screens/Structure.tsx") : {};
 const {
-  ROOT_KEY, Reader, StructureView, blocks, collectHits, fileKey, fileWhyOf, flattenTree, folderWeekOf, levelKey,
+  ROOT_KEY, Reader, StructureView, aboutOf, blocks, collectHits, fileKey, fileWhyOf, flattenTree, folderWeekOf, levelKey,
   moveTree, purposeIdeaText, searchHits, sensitiveReasons, sizeOf, taskMapOf, wayFor, windowOf,
 } = mod;
 const { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
@@ -53,7 +53,7 @@ function sampleLevels() {
   });
   const shop = level({
     path: "shop", part: "Vitrine", name: "Vitrine", about: "Mostra os pães do dia",
-    folders: [folder("precos", "shop/precos", { part: "Vitrine", files: 1, size: 900, changed_week: 1, about: "Tabela de preços" })],
+    folders: [folder("precos", "shop/precos", { part: "Vitrine", files: 1, size: 900, changed_week: 1 })],
     files: [
       file("bread.ts", "shop/bread.ts", {
         size: 3200, changed_week: true, running: [12], planned: [18],
@@ -62,7 +62,7 @@ function sampleLevels() {
     ],
   });
   const precos = level({
-    path: "shop/precos", part: "Vitrine", name: "precos", about: "Tabela de preços",
+    path: "shop/precos", part: "Vitrine", name: "precos", about: null, about_file: null,
     folders: [], files: [file("desconto.ts", "shop/precos/desconto.ts", { size: 900, changed_week: true })],
   });
   const cozinha = level({
@@ -168,7 +168,9 @@ test("sensitive explanations, missing-purpose task text, sizes and reader blocks
     ["Mudou em 4 das últimas 20 entregas.", "2 tarefas abertas mexem neste arquivo."],
   );
   assert.equal(purposeIdeaText({ name: "Cozinha", path: "oven" }), 'Escrever para que serve "Cozinha" em oven/AGENTS.md');
-  assert.equal(purposeIdeaText({ name: "Cozinha", path: "" }), 'Escrever para que serve a parte "Cozinha" (AGENTS.md)');
+  const said = (more) => aboutOf({ part: "Cozinha", path: "oven", about: null, about_file: null, ...more });
+  assert.deepEqual([said({ about: "Assa" }), said({ about_file: "oven/README.md" }), said(), said({ path: "" }), said({ part: null, path: "" })],
+    ["Assa", "Não deu para ler oven/README.md", "ninguém escreveu para que serve", "não é uma pasta só, por isso não tem descrição própria", "ninguém escreveu para que serve"]);
   assert.deepEqual([sizeOf(null), sizeOf(400), folderWeekOf(null), folderWeekOf(0), folderWeekOf(3)], ["tamanho não lido", "400 B", "semana não lida", "sem mudanças", "3 na semana"]);
 
   const md = blocks("# Titulo\n\nTexto **forte**.\n- item um\n```js\nconst x = 1;\n```", "README.md");
@@ -212,6 +214,32 @@ test("StructureView renders reading, failed, empty, optional unread and full bra
   // Way down to active file shows parent chain
   const way = wayFor(levels, flattenTree(levels, new Set([levelKey("Vitrine", "shop")]), new Set(), new Map()), fileKey("Vitrine", "shop/bread.ts"));
   assert.deepEqual(way.map((w) => w.name), ["Padaria", "Vitrine"]);
+});
+
+test("a look that failed keeps the last good list and says so", { skip }, () => {
+  const draw = (more) => textOf(renderToStaticMarkup(createElement(StructureView, viewProps(more))));
+  const whole = draw({ rootFailed: "git failed" });
+  assert.match(whole, /A última leitura falhou, a lista é de antes.*bread\.ts/);
+  assert.doesNotMatch(whole, /Não deu para ler a estrutura/);
+  const shop = levelKey("Vitrine", "shop"), errors = new Map([[shop, "git failed"]]), levels = sampleLevels();
+  assert.match(draw({ errors }), /o que está aqui é de antes: git failed.*bread\.ts/);
+  levels.delete(shop);
+  assert.match(draw({ errors, levels }), /Não deu para abrir esta pasta: git failed/);
+});
+
+test("a description is asked for once, and not for a part that is not one folder", { skip }, () => {
+  const draw = (more) => renderToStaticMarkup(createElement(StructureView, viewProps(more))), text = purposeIdeaText({ name: "precos", path: "shop/precos" });
+  assert.match(draw(), /Pedir para escrever para que serve precos/);
+  assert.doesNotMatch(draw(), /Pedir para escrever para que serve Cozinha/);
+  assert.doesNotMatch(draw({ focusedKey: levelKey("Cozinha", "") }), /Pedir para escrever para que serve Cozinha/);
+  const asked = draw({ requested: { [text]: "done" } });
+  assert.match(asked, /Pedido guardado/);
+  assert.doesNotMatch(asked, /Pedir para escrever para que serve precos/);
+});
+
+test("the row that has the keyboard is always one of the list, also when the chosen one is gone", { skip }, () => {
+  for (const focusedKey of [null, ROOT_KEY, fileKey("Vitrine", "shop/gone.ts")])
+    assert.equal(renderToStaticMarkup(createElement(StructureView, viewProps({ focusedKey }))).match(/role="treeitem"[^>]*tabindex="0"/g)?.length, 1);
 });
 
 test("Reader renders loading, text, empty and error states beside the list", { skip }, () => {

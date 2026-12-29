@@ -44,6 +44,8 @@ by `test_kit.py` and `test_scene.py`.
   each other or leave the window, a page that scrolls sideways. It fails nothing: the figure of each view is in the log of the run, the list in a
   file beside its picture. It does not see words drawn on a canvas. `eye.test.mjs` tests it with boxes written there, and `test_kit.py` runs it.
 - `waiting.test.mjs`: the order and the minutes of what waits in all the projects, and where that is not known. Also run by `test_kit.py`.
+- `structure.test.mjs`: "Estrutura" without a browser: its rows, search, keys and words. The keys in a long list, and what changes while a folder is closed, are the
+  state `structure` of `stand_in.mjs`. Also run by `test_kit.py`.
 - `management.test.mjs`: what "Gestão" says and how it is rounded: usual, few tasks, a part missing, nothing at all. Also run by `test_kit.py`.
 - `test_settings.py`: what the person chose, kept between openings, and that a broken file stays. Uses `Shared` too.
 - `places.test.ts`: where the projects, the chambers and their names go. Pure sums, no page. Run it alone: `node tests/places.test.ts`.

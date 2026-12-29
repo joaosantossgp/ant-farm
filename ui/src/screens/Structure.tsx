@@ -6,6 +6,7 @@ import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
 import { oneClick } from "@/lib/acts";
 import { callBridge, type Board, type Land, type SensitiveRule, type TreeFile, type TreeFileText, type TreeFolder, type TreeLevel, type Work } from "@/lib/bridge";
 import { aiOf, best, titleOf, WORKS } from "@/lib/projects";
+import { useIdeas } from "@/lib/usePoll";
 
 /** Issue #264 may add `unread` to `TreeLevel`: read it as optional without touching bridge.ts. */
 export type Level = TreeLevel & { unread?: string[] };
@@ -112,10 +113,17 @@ export function sensitiveReasons(rules: SensitiveRule[]): string[] {
 }
 
 export function purposeIdeaText(folder: Pick<TreeFolder, "name" | "path">): string {
-  return folder.path
-    ? `Escrever para que serve "${folder.name}" em ${folder.path}/AGENTS.md`
-    : `Escrever para que serve a parte "${folder.name}" (AGENTS.md)`;
+  return `Escrever para que serve "${folder.name}" em ${folder.path}/AGENTS.md`;
 }
+
+type Described = Pick<TreeFolder, "part" | "path" | "about" | "about_file">;
+/** What a folder is for. A part that is not one folder has no `path`, and no file that could say it. */
+export function aboutOf({ part, path, about, about_file }: Described): string {
+  if (about) return about;
+  if (about_file) return `Não deu para ler ${about_file}`;
+  return part !== null && !path ? "não é uma pasta só, por isso não tem descrição própria" : "ninguém escreveu para que serve";
+}
+const canAsk = ({ path, about, about_file }: Described) => path !== "" && about === null && !about_file;
 
 export function treeWhyOf(why: string | null): string {
   if (!why) return "";
@@ -183,14 +191,16 @@ export function flattenTree(
       const open = expanded.has(key);
       const child = levels.get(key);
       const isLoading = open && (loading.has(key) || (child?.reading === true && child.folders === null));
-      const failed = open ? (errors.get(key) ?? (child && child.folders === null && !child.reading ? child.why : null)) : null;
+      const read = child && child.folders !== null && child.files !== null;
+      const failed = open ? (errors.get(key) ?? (child && !read && !child.reading ? child.why : null)) : null;
       out.push({ kind: "folder", key, parentKey, depth, index: idx + 1, siblingCount: total, folder, open, loading: isLoading, failed, largest });
       if (open) {
         if (failed) {
-          out.push({ kind: "note", key: `${key}::err`, parentKey: key, depth: depth + 1, tone: "bad", text: "Não deu para abrir esta pasta", detail: treeWhyOf(failed) });
-        } else if (!child || child.folders === null || child.files === null) {
+          out.push({ kind: "note", key: `${key}::err`, parentKey: key, depth: depth + 1, tone: "bad", text: read ? "A última leitura falhou, o que está aqui é de antes" : "Não deu para abrir esta pasta", detail: treeWhyOf(failed) });
+          if (read) visit(child, key, depth + 1);
+        } else if (!read) {
           out.push({ kind: "note", key: `${key}::load`, parentKey: key, depth: depth + 1, tone: "soft", text: "Lendo…" });
-        } else if (child.folders.length === 0 && child.files.length === 0) {
+        } else if (!child.folders?.length && !child.files?.length) {
           out.push({ kind: "note", key: `${key}::empty`, parentKey: key, depth: depth + 1, tone: "soft", text: "Pasta vazia" });
         } else {
           visit(child, key, depth + 1);
@@ -524,6 +534,7 @@ export type StructureViewProps = {
   openedFile: TreeFile | null;
   fileResult: TreeFileText | null;
   sensitiveFile: TreeFile | null;
+  /** By the words of the request, as `purposeIdeaText` writes them. */
   requested: Readonly<Record<string, "busy" | "done" | string>>;
   indexing: boolean;
   tasks: Map<number, TaskInfo>;
@@ -535,7 +546,7 @@ export type StructureViewProps = {
   onOpenFile: (file: TreeFile, part: string | null) => void;
   onCloseFile: () => void;
   onSensitive: (file: TreeFile | null) => void;
-  onRequestPurpose: (folder: TreeFolder) => void;
+  onRequestPurpose: (folder: Pick<TreeFolder, "name" | "path">) => void;
   onGoNest: (partId: string) => void;
   onSelectHit: (hit: SearchHit) => void;
   onStartCrawl: () => void;
@@ -578,33 +589,46 @@ export function StructureView(props: StructureViewProps) {
     return () => ro.disconnect();
   }, [rows.length > 0]);
 
+  /** The row that has the keyboard: the first one when none was chosen, or the chosen one is not in the list any more. */
+  const current = useMemo(() => (rows.some((r) => r.key === focusedKey) ? focusedKey : rows.find((r) => r.kind !== "note")?.key ?? null), [rows, focusedKey]);
+
   const scrollToIndex = useCallback((index: number) => {
     const el = viewport.current;
-    if (!el) return;
+    if (!el || index < 0) return;
     const top = index * rowPx, bottom = top + rowPx;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
   }, [rowPx]);
 
-  useEffect(() => {
-    if (!focusedKey) return;
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => { // once for each choice: new rows come while the person scrolls
+    if (scrolledTo.current === focusedKey) return;
     const idx = rows.findIndex((r) => r.key === focusedKey);
-    if (idx >= 0) scrollToIndex(idx);
+    if (idx < 0) return;
+    scrolledTo.current = focusedKey;
+    scrollToIndex(idx);
   }, [focusedKey, rows, scrollToIndex]);
 
-  const focusDomRow = useCallback((key: string) => {
-    requestAnimationFrame(() => {
-      viewport.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
-    });
-  }, []);
+  const wantsKeys = useRef<string | null>(null);
+  useLayoutEffect(() => { // at each drawing: after a jump the row is only there once the list has scrolled
+    const row = wantsKeys.current && viewport.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(wantsKeys.current)}"]`);
+    if (!row) return;
+    wantsKeys.current = null;
+    row.focus({ preventScroll: true });
+  });
+
+  /** Chooses a row and brings it into view, also when it was chosen already and the person scrolled away. */
+  const goTo = (key: string) => { onFocus(key); scrollToIndex(rows.findIndex((r) => r.key === key)); };
 
   const onTreeKey = (e: KeyboardEvent) => {
     if ((e.key === "Enter" || e.key === " ") && e.target instanceof HTMLElement && e.target.closest("button")) return;
-    const move = moveTree(rows, focusedKey, e.key);
+    const move = moveTree(rows, current, e.key);
     if (!move) return;
     e.preventDefault();
-    if (move.action === "focus") { onFocus(move.key); scrollToIndex(move.index); focusDomRow(move.key); }
-    else if (move.action === "expand") onExpand(move.key);
+    const to = move.action === "focus" ? move.key : current!;
+    goTo(to);
+    wantsKeys.current = to;
+    if (move.action === "expand") onExpand(move.key);
     else if (move.action === "collapse") onCollapse(move.key);
     else if (move.action === "toggle") onToggle(move.key);
     else if (move.action === "openFile") onOpenFile(move.file, move.part);
@@ -620,16 +644,19 @@ export function StructureView(props: StructureViewProps) {
       else if (openedFile) onCloseFile();
       else onClose();
     }
+    else if (e.target === e.currentTarget) onTreeKey(e); // it has the keyboard when the list opens, and when the row that had it is scrolled away
   };
 
   const slice = windowOf(rows.length, scrollTop, viewHeight, rowPx);
   const visible = rows.slice(slice.start, slice.end);
-  const stillReading = (!root && !rootFailed) || (root?.reading === true && root.folders === null);
-  const failedText = rootFailed ?? (root && root.folders === null && !root.reading ? root.why : null);
+  const hasList = Boolean(root && root.folders !== null);
+  const failedText = hasList ? null : rootFailed ?? (root && !root.reading ? root.why : null);
+  const stillReading = !hasList && !failedText;
   const isEmpty = Boolean(root && root.folders !== null && root.files !== null && root.folders.length === 0 && root.files.length === 0);
 
   const notices: { text: string; title?: string; bad?: boolean }[] = [];
   if (root && root.folders !== null) {
+    if (rootFailed) notices.push({ text: "A última leitura falhou, a lista é de antes", title: rootFailed, bad: true });
     if (root.behind) notices.push({ text: "O GitHub tem mudanças mais novas, que este computador ainda não baixou" });
     if (root.why) notices.push({ text: treeWhyOf(root.why), title: root.why });
     if (root.unread?.length) notices.push({ text: `Nem tudo foi lido (${root.unread.length})`, title: root.unread.join("\n"), bad: true });
@@ -638,8 +665,8 @@ export function StructureView(props: StructureViewProps) {
   }
 
   const activeStep = way.at(-1);
-  const renderPurposeButton = (folder: Pick<TreeFolder, "name" | "path" | "part">, compact = false) => {
-    const key = levelKey(folder.part, folder.path), state = requested[key];
+  const renderPurposeButton = (folder: Pick<TreeFolder, "name" | "path">, compact = false) => {
+    const state = requested[purposeIdeaText(folder)];
     if (state === "done") return <span role="status" className="flex shrink-0 items-center gap-[0.3rem] text-note text-hot"><Icon name="check" />Pedido guardado</span>;
     if (state === "busy") return <span role="status" className="shrink-0 text-note text-soft">Guardando…</span>;
     return (
@@ -648,7 +675,7 @@ export function StructureView(props: StructureViewProps) {
         <button
           type="button"
           aria-label={`Pedir para escrever para que serve ${folder.name}`}
-          onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onRequestPurpose(folder as TreeFolder); }}
+          onClick={(e) => { e.stopPropagation(); if (e.detail < 2) onRequestPurpose(folder); }}
           className={`min-h-[24px] shrink-0 rounded-control border border-edge px-[0.55rem] text-note text-soft hover:border-hot hover:text-hot ${compact ? "py-[0.1rem]" : "py-[0.2rem]"}`}
         >
           Pedir descrição
@@ -668,7 +695,7 @@ export function StructureView(props: StructureViewProps) {
           <h1 className="shrink-0 text-lead font-semibold">Estrutura</h1>
           <span className="truncate text-soft" title={land.name}>{land.name}</span>
         </div>
-        <Find hits={hits} indexing={indexing} inputRef={findInput} onStartCrawl={onStartCrawl} onGo={onSelectHit} />
+        <Find hits={hits} indexing={indexing} inputRef={findInput} onStartCrawl={onStartCrawl} onGo={(hit) => { scrolledTo.current = null; onSelectHit(hit); }} />
       </header>
 
       {notices.length ? (
@@ -689,24 +716,23 @@ export function StructureView(props: StructureViewProps) {
             <div className="shrink-0 border-b border-rule px-[1.2rem] py-[0.55rem]">
               {way.map((step, i) => {
                 const last = i === way.length - 1, isNestPart = step.part !== null && nestParts.has(step.part);
-                const missingAbout = step.about === null && !step.about_file && (step.path !== "" || step.part !== null);
                 return (
                   <div key={step.key} className="flex items-center gap-[0.5rem]" style={{ paddingLeft: `${i * 1.1}rem` }}>
                     <button
                       type="button"
                       disabled={i === 0 && last}
                       aria-expanded
-                      onClick={() => { if (step.key === ROOT_KEY) onFocus(ROOT_KEY); else if (last) onCollapse(step.key); else onFocus(step.key); }}
+                      onClick={() => { goTo(step.key); if (last && step.key !== ROOT_KEY) onCollapse(step.key); }}
                       className={`flex min-h-[max(28px,2.2rem)] min-w-0 flex-1 items-center gap-[0.55rem] rounded-control px-[0.5rem] text-left enabled:hover:bg-wash ${last ? "" : "text-soft"}`}
                     >
                       <Icon name={i ? "caret" : "nest"} className={step.running.length ? "text-hot" : "text-soft"} />
                       <span className={last ? "shrink-0 text-name font-semibold" : "shrink-0"}>{step.name}</span>
                       <span className={`min-w-0 flex-1 truncate text-note ${step.about ? "text-soft" : "text-faint"}`} title={step.about ?? undefined}>
-                        {step.about ?? (step.about_file ? `Não deu para ler ${step.about_file}` : "ninguém escreveu")}
+                        {aboutOf(step)}
                       </span>
                       {last && step.files !== null ? <span className="shrink-0 text-note text-soft">{countFiles(step.files)}</span> : null}
                     </button>
-                    {last && missingAbout ? renderPurposeButton({ name: step.name, path: step.path, part: step.part }, true) : null}
+                    {last && canAsk(step) ? renderPurposeButton(step, true) : null}
                     {last && isNestPart ? (
                       <button
                         type="button"
@@ -779,11 +805,10 @@ export function StructureView(props: StructureViewProps) {
                         </div>
                       );
                     }
-                    const isFocused = row.key === (focusedKey ?? rows.find((r) => r.kind !== "note")?.key);
+                    const isFocused = row.key === current;
                     if (row.kind === "folder") {
                       const f = row.folder, isNestPart = row.depth === 0 && f.part !== null && nestParts.has(f.part);
                       const barPct = Math.max(3, (weightOfFolder(f) / row.largest) * 100);
-                      const missingAbout = f.about === null && !f.about_file;
                       const counts = [
                         countFiles(f.files),
                         f.running.length ? `${f.running.length} rodando` : null,
@@ -816,11 +841,11 @@ export function StructureView(props: StructureViewProps) {
                               <TaskLine issue={f.running[0]} tasks={tasks} className="text-note" />
                             ) : (
                               <p className={`truncate text-note ${f.about ? "text-soft" : "text-faint"}`} title={f.about ?? f.about_file ?? undefined}>
-                                {f.about ?? (f.about_file ? `Não deu para ler ${f.about_file}` : "ninguém escreveu para que serve")}
+                                {aboutOf(f)}
                               </p>
                             )}
                           </div>
-                          {missingAbout ? renderPurposeButton(f, true) : null}
+                          {canAsk(f) ? renderPurposeButton(f, true) : null}
                           {isNestPart ? (
                             <button
                               type="button"
@@ -929,55 +954,42 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
   const [requested, setRequested] = useState<Record<string, "busy" | "done" | string>>({});
   const [indexing, setIndexing] = useState(false);
 
-  const levelsRef = useRef(levels), stampRef = useRef<string | null>(null), crawledStamp = useRef<string | null>(null), alive = useRef(true), jumped = useRef(false), fileSeq = useRef(0), expandedRef = useRef(expanded);
+  const levelsRef = useRef(levels), crawledAt = useRef(-Infinity), alive = useRef(true), jumped = useRef(false), fileSeq = useRef(0), expandedRef = useRef(expanded);
   levelsRef.current = levels;
   expandedRef.current = expanded;
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const fetchLevel = useCallback(async (part: string | null, path: string, stamp: string | null = null): Promise<Level | null> => {
-    const key = levelKey(part, path);
-    if (key !== ROOT_KEY) setLoading((s) => new Set(s).add(key));
+  /** Asks for one level again, and changes nothing when it is what is here already. */
+  const fetchLevel = useCallback(async (key: string): Promise<Level | null> => {
+    const sep = key.indexOf("::"), known = levelsRef.current.get(key);
+    if (!known) setLoading((s) => new Set(s).add(key));
     try {
-      const res = await callBridge("tree", { project: land.index, path, part, stamp });
+      const res = await callBridge("tree", { project: land.index, part: key.slice(0, sep) || null, path: key.slice(sep + 2), stamp: known?.stamp ?? null });
       if (!alive.current) return null;
-      if ("folders" in res) {
-        const level = res as Level;
-        const prevStamp = key === ROOT_KEY ? stampRef.current : null;
-        setLevels((prev) => new Map(prev).set(key, level));
-        setErrors((prev) => { if (!prev.has(key)) return prev; const next = new Map(prev); next.delete(key); return next; });
-        if (key === ROOT_KEY) {
-          stampRef.current = level.stamp;
-          setRootFailed(null);
-          if (prevStamp && prevStamp !== level.stamp) {
-            for (const openKey of expandedRef.current) {
-              const sep = openKey.indexOf("::");
-              if (sep >= 0) void fetchLevel(openKey.slice(0, sep) || null, openKey.slice(sep + 2), null);
-            }
-          }
-        }
-        return level;
-      }
-      return levelsRef.current.get(key) ?? null;
+      if (key === ROOT_KEY) setRootFailed(null);
+      else setErrors((prev) => { if (!prev.has(key)) return prev; const next = new Map(prev); next.delete(key); return next; });
+      if (!("folders" in res)) return known ?? null;
+      setLevels((prev) => new Map(prev).set(key, res));
+      return res;
     } catch (err: unknown) {
       if (!alive.current) return null;
       const msg = err instanceof Error ? err.message : String(err);
       if (key === ROOT_KEY) setRootFailed(msg);
-      else setErrors((prev) => new Map(prev).set(key, msg));
+      else setErrors((prev) => (prev.get(key) === msg ? prev : new Map(prev).set(key, msg)));
       return null;
     } finally {
-      if (alive.current && key !== ROOT_KEY) setLoading((s) => { if (!s.has(key)) return s; const next = new Set(s); next.delete(key); return next; });
+      if (alive.current) setLoading((s) => { if (!s.has(key)) return s; const next = new Set(s); next.delete(key); return next; });
     }
   }, [land.index]);
 
   const root = levels.get(ROOT_KEY);
   const rootReading = (!root && !rootFailed) || (root?.reading === true && root.folders === null);
 
-  // Poll root quickly while reading for the first time, then quietly while open.
+  // Poll quickly while the root is read for the first time, then quietly. Each open folder too: what changes inside it can leave the root as it was.
   useEffect(() => {
-    void fetchLevel(null, "", stampRef.current);
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void fetchLevel(null, "", stampRef.current);
-    }, rootReading ? POLL_READING_MS : POLL_IDLE_MS);
+    const look = () => { for (const key of [ROOT_KEY, ...expandedRef.current]) void fetchLevel(key); };
+    look();
+    const timer = window.setInterval(() => { if (!document.hidden) look(); }, rootReading ? POLL_READING_MS : POLL_IDLE_MS);
     return () => window.clearInterval(timer);
   }, [fetchLevel, rootReading]);
 
@@ -990,21 +1002,13 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
     const key = levelKey(target.part, target.path);
     setExpanded((prev) => new Set(prev).add(key));
     setFocusedKey(key);
-    if (!levelsRef.current.has(key)) void fetchLevel(target.part, target.path);
+    void fetchLevel(key);
   }, [initialPart, root, fetchLevel]);
-
-  const findCoords = useCallback((key: string): { part: string | null; path: string } | null => {
-    const sep = key.indexOf("::");
-    if (sep < 0) return null;
-    const part = key.slice(0, sep) || null, path = key.slice(sep + 2);
-    return { part, path };
-  }, []);
 
   const expandKey = useCallback((key: string) => {
     setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
-    const coords = findCoords(key);
-    if (coords && !levelsRef.current.has(key)) void fetchLevel(coords.part, coords.path);
-  }, [fetchLevel, findCoords]);
+    void fetchLevel(key); // also when it is known: it was not asked for while closed
+  }, [fetchLevel]);
 
   const collapseKey = useCallback((key: string) => {
     setExpanded((prev) => { if (!prev.has(key)) return prev; const next = new Set(prev); next.delete(key); return next; });
@@ -1027,41 +1031,35 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
 
   const closeFile = useCallback(() => { fileSeq.current++; setOpenedFile(null); setFileResult(null); }, []);
 
-  const requestPurpose = useCallback((folder: TreeFolder) => {
-    const key = levelKey(folder.part, folder.path);
-    if (requested[key] === "busy" || requested[key] === "done") return;
-    setRequested((prev) => ({ ...prev, [key]: "busy" }));
-    void callBridge("tell_idea", { project: land.index, text: purposeIdeaText(folder) }).then(
-      () => { if (alive.current) setRequested((prev) => ({ ...prev, [key]: "done" })); },
-      (err: unknown) => { if (alive.current) setRequested((prev) => ({ ...prev, [key]: err instanceof Error ? err.message : String(err) })); },
+  const [{ answer: told }] = useIdeas(land.index, false);
+  const asked = useMemo(() => ({ // what was asked for before the list opened, less what the person put away
+    ...Object.fromEntries((told?.ideas ?? []).filter(({ became, ended }) => became !== null || ended === null).map(({ text }) => [text, "done"])),
+    ...requested,
+  }), [told, requested]);
+  const requestPurpose = useCallback((folder: Pick<TreeFolder, "name" | "path">) => {
+    const text = purposeIdeaText(folder);
+    if (requested[text] === "busy" || requested[text] === "done") return;
+    setRequested((prev) => ({ ...prev, [text]: "busy" }));
+    void callBridge("tell_idea", { project: land.index, text }).then(
+      () => { if (alive.current) setRequested((prev) => ({ ...prev, [text]: "done" })); },
+      (err: unknown) => { if (alive.current) setRequested((prev) => ({ ...prev, [text]: err instanceof Error ? err.message : String(err) })); },
     );
   }, [land.index, requested]);
 
-  // On-demand crawl of uncached folders when the user searches, so Find reaches every depth.
+  // Asks for every folder when the person searches, so that Find reaches every depth, and what is new since the last search.
   const startCrawl = useCallback(() => {
-    const currentRoot = levelsRef.current.get(ROOT_KEY);
-    if (!currentRoot?.folders || indexing || crawledStamp.current === currentRoot.stamp) return;
-    crawledStamp.current = currentRoot.stamp;
+    if (!levelsRef.current.get(ROOT_KEY)?.folders || indexing || performance.now() - crawledAt.current < POLL_IDLE_MS) return;
     setIndexing(true);
     void (async () => {
-      const queue: { part: string | null; path: string }[] = [];
-      const seen = new Set<string>([ROOT_KEY]);
-      const enqueue = (lvl: Level) => {
-        for (const f of lvl.folders ?? []) {
-          const k = levelKey(f.part, f.path);
-          if (seen.has(k)) continue;
-          seen.add(k);
-          const cached = levelsRef.current.get(k);
-          if (cached && cached.folders !== null) enqueue(cached);
-          else queue.push({ part: f.part, path: f.path });
-        }
-      };
-      enqueue(currentRoot);
+      const queue = [ROOT_KEY], seen = new Set(queue);
       while (queue.length && alive.current) {
-        const batch = queue.splice(0, CRAWL_BATCH);
-        const fetched = await Promise.all(batch.map(({ part, path }) => fetchLevel(part, path)));
-        for (const lvl of fetched) if (lvl?.folders) enqueue(lvl);
+        const fetched = await Promise.all(queue.splice(0, CRAWL_BATCH).map(fetchLevel));
+        for (const f of fetched.flatMap((lvl) => lvl?.folders ?? [])) {
+          const key = levelKey(f.part, f.path);
+          if (!seen.has(key)) { seen.add(key); queue.push(key); }
+        }
       }
+      crawledAt.current = performance.now();
       if (alive.current) setIndexing(false);
     })();
   }, [fetchLevel, indexing]);
@@ -1073,16 +1071,15 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
       if (hit.kind === "folder") next.add(hit.key);
       return next;
     });
-    for (const anc of hit.ancestors) if (!levelsRef.current.has(anc.key)) void fetchLevel(anc.part, anc.path);
-    if (hit.kind === "folder" && !levelsRef.current.has(hit.key)) void fetchLevel(hit.part, hit.path);
+    for (const anc of hit.ancestors) void fetchLevel(anc.key);
+    if (hit.kind === "folder") void fetchLevel(hit.key);
     setFocusedKey(hit.key);
     if (hit.kind === "file" && hit.file) openFile(hit.file);
   }, [fetchLevel, openFile]);
 
   const retry = useCallback(() => {
-    stampRef.current = null;
     setRootFailed(null);
-    void fetchLevel(null, "", null);
+    void fetchLevel(ROOT_KEY);
   }, [fetchLevel]);
 
   const tasks = useMemo(() => taskMapOf(land, board), [land, board]);
@@ -1100,7 +1097,7 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
       openedFile={openedFile}
       fileResult={fileResult}
       sensitiveFile={sensitiveFile}
-      requested={requested}
+      requested={asked}
       indexing={indexing}
       tasks={tasks}
       nestParts={nestParts}

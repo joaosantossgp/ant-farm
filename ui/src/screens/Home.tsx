@@ -371,7 +371,7 @@ export function Home() {
           </aside>
         ) : null}
         {open === "waiting" ? <Desk lands={projects} now={now} onClose={() => setOpen(null)} first={first} onPlace={(one) => { const place = one && places.find(({ land }) => land.index === one.land.index); change({ desk: false }); setOpen(null); if (place) enter(place.id, one.wait.issue); }} later={later} onLater={leaveIt} acts={requests} unread={unasked} onAct={actIn} onAway={(project) => { away.current = { project, at: Date.now() }; }} /> : null}
-        {open === "structure" && here ? <Structure key={here.id} land={here.land} board={board} initialPart={structurePart} onGoNest={(partId) => { setOpen(null); show({ name: "part", id: partId }); }} onClose={() => setOpen(null)} /> : null}
+        {open === "structure" && here ? <Structure key={here.id} land={here.land} board={board} initialPart={structurePart} onGoNest={(partId) => { setOpen(null); if (!isOpen(stack, "part", partId)) show({ name: "part", id: partId }); }} onClose={() => setOpen(null)} /> : null}
         {open === "search" ? <Search projects={projects} functions={functions} onProject={enterAt} onTask={(task) => enterAt(task.land.index, task.issue)} onClose={() => setOpen(null)} /> : null}
       </main>
     </div>
