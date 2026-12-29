@@ -4,12 +4,9 @@ import { Icon } from "@/components/Icon";
 import { Key, OutlineButton } from "@/components/OutlineButton";
 import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
 import { oneClick } from "@/lib/acts";
-import { callBridge, type Board, type Land, type SensitiveRule, type TreeFile, type TreeFileText, type TreeFolder, type TreeLevel, type Work } from "@/lib/bridge";
+import { callBridge, type Board, type Land, type SensitiveRule, type TreeFile, type TreeFileText, type TreeFolder, type TreeLevel, type TreeUnread, type Work } from "@/lib/bridge";
 import { aiOf, best, titleOf, WORKS } from "@/lib/projects";
 import { useIdeas } from "@/lib/usePoll";
-
-/** Issue #264 may add `unread` to `TreeLevel`: read it as optional without touching bridge.ts. */
-export type Level = TreeLevel & { unread?: string[] };
 
 export type TaskInfo = { issue: number; title: string; original: string | null; work: Work | null; ai: string | null };
 
@@ -112,6 +109,25 @@ export function sensitiveReasons(rules: SensitiveRule[]): string[] {
   );
 }
 
+/** One unreadable task or lock from `TreeLevel.unread`, in the words of the rest of the screen. */
+export function unreadItemOf(item: TreeUnread, tasks: Map<number, TaskInfo>): string {
+  if (item.kind === "lock") return "Não dá para saber se mais uma tarefa está rodando";
+  const name = tasks.get(item.issue)?.title ?? `Tarefa ${item.issue}`;
+  return item.kind === "running" ? `${name}: não se sabe o que ela muda` : `${name}: não foi lida`;
+}
+
+/** One short line for the list when `unread` is not empty. */
+export function unreadNoticeOf(unread: readonly TreeUnread[], tasks: Map<number, TaskInfo>): string {
+  if (unread.length === 1) {
+    const [only] = unread;
+    if (only.kind === "lock") return "Não dá para saber se alguma tarefa mexe aqui: nem tudo foi lido";
+    const name = tasks.get(only.issue)?.title;
+    const subject = name && name !== `Tarefa ${only.issue}` ? `“${name}”` : `a tarefa ${only.issue}`;
+    return `Não dá para saber se ${subject} mexe aqui`;
+  }
+  return `Não dá para saber se alguma tarefa mexe aqui: nem tudo foi lido (${unread.length})`;
+}
+
 export function purposeIdeaText(folder: Pick<TreeFolder, "name" | "path">): string {
   return `Escrever para que serve "${folder.name}" em ${folder.path}/AGENTS.md`;
 }
@@ -174,7 +190,7 @@ const weightOfFile = (f: TreeFile) => (f.size !== null && f.size > 0 ? f.size : 
 
 /** Flatten loaded levels + expanded set into visible tree rows, ready for constant-height virtualization. */
 export function flattenTree(
-  levels: ReadonlyMap<string, Level>,
+  levels: ReadonlyMap<string, TreeLevel>,
   expanded: ReadonlySet<string>,
   loading: ReadonlySet<string>,
   errors: ReadonlyMap<string, string>,
@@ -182,7 +198,7 @@ export function flattenTree(
   const root = levels.get(ROOT_KEY);
   if (!root || root.folders === null || root.files === null) return [];
   const out: FlatRow[] = [];
-  const visit = (level: Level, parentKey: string, depth: number) => {
+  const visit = (level: TreeLevel, parentKey: string, depth: number) => {
     const folders = level.folders ?? [], files = level.files ?? [];
     const total = folders.length + files.length;
     const largest = Math.max(1, ...folders.map(weightOfFolder), ...files.map(weightOfFile));
@@ -280,11 +296,11 @@ export function moveTree(rows: readonly FlatRow[], focusedKey: string | null, ke
 }
 
 /** Collect every loaded folder and file with its ancestor chain, for searching at any depth. */
-export function collectHits(levels: ReadonlyMap<string, Level>): SearchHit[] {
+export function collectHits(levels: ReadonlyMap<string, TreeLevel>): SearchHit[] {
   const root = levels.get(ROOT_KEY);
   if (!root || root.folders === null || root.files === null) return [];
   const out: SearchHit[] = [], seen = new Set<string>();
-  const walk = (level: Level, way: string[], ancestors: SearchHit["ancestors"]) => {
+  const walk = (level: TreeLevel, way: string[], ancestors: SearchHit["ancestors"]) => {
     for (const folder of level.folders ?? []) {
       const key = levelKey(folder.part, folder.path);
       if (seen.has(key)) continue;
@@ -330,7 +346,7 @@ export function searchHits(hits: SearchHit[], query: string, limit = 60): Search
 }
 
 /** Ancestor steps from root down to the currently active folder (or parent of the active file). */
-export function wayFor(levels: ReadonlyMap<string, Level>, rows: readonly FlatRow[], activeKey: string | null): { key: string; name: string; part: string | null; path: string; about: string | null; about_file: string | null; files: number | null; running: number[]; planned: number[]; changed_week: number | null }[] {
+export function wayFor(levels: ReadonlyMap<string, TreeLevel>, rows: readonly FlatRow[], activeKey: string | null): { key: string; name: string; part: string | null; path: string; about: string | null; about_file: string | null; files: number | null; running: number[]; planned: number[]; changed_week: number | null }[] {
   const root = levels.get(ROOT_KEY);
   if (!root) return [];
   const rootFiles = root.folders && root.files ? root.folders.reduce((s, f) => s + f.files, 0) + root.files.length : null;
@@ -380,12 +396,53 @@ export function blocks(text: string, name: string): Block[] {
     return out.filter((one) => one.text);
   }
   const hash = /\.(py|ya?ml|toml|txt|sh)$|^[^.]+$|^\./.test(name);
+  const triple = '"""', blockOpen = "/" + "*", blockClose = "*" + "/";
+  const tripleAt = (s: string) => {
+    const i = s.indexOf(triple);
+    return i >= 0 && i <= 2 && /^[rfbu]*$/i.test(s.slice(0, i)) ? i + 3 : 0;
+  };
+  const strip = (line: string) => {
+    let s = line.trim();
+    const tri = hash ? tripleAt(s) : 0;
+    if (s.startsWith(blockOpen)) s = s.replace(/^\/\*+\s*/, "");
+    else if (s.startsWith(blockClose)) s = s.slice(2).trimStart();
+    else if (s.startsWith("*")) s = s.slice(1).trimStart();
+    else if (s.startsWith("//")) s = s.slice(2).trimStart();
+    else if (s.startsWith("<!--")) s = s.slice(4).trimStart();
+    else if (tri) s = s.slice(tri).trimStart();
+    else if (hash && s.startsWith("#")) s = s.replace(/^#+!?\s*/, "");
+    for (const tail of [blockClose, "-->", triple]) if (s.endsWith(tail)) s = s.slice(0, -tail.length).trimEnd();
+    return s;
+  };
+  let close: string | null = null, inString = false;
   for (const line of text.split("\n")) {
-    const opens = /^\s*(\/\*|<!--|""")/.test(line), alone = hash ? /^\s*#/.test(line) : /^\s*\/\//.test(line), ends = /(\*\/|-->|""")\s*$/.test(line);
-    if (code || opens || alone) put("words", line.replace(/^\s*(\/\*+|\*\/|\*(?!\/)|\/\/|<!--|"""|#+!?)?\s*/, "").replace(/\s*(\*\/|-->|""")\s*$/, ""), " ");
-    else put("code", line);
-    if (!code && opens) code = !(ends && line.trim().length > 3);
-    else if (code && ends) code = false;
+    const trimmed = line.trimStart();
+    if (inString) {
+      put("code", line);
+      if ((line.split(triple).length - 1) % 2 === 1) inString = false;
+      continue;
+    }
+    if (close) {
+      put("words", strip(line), " ");
+      if (line.includes(close)) close = null;
+      continue;
+    }
+    const tri = hash ? tripleAt(trimmed) : 0;
+    if (trimmed.startsWith(blockOpen)) {
+      put("words", strip(line), " ");
+      if (!trimmed.slice(2).includes(blockClose)) close = blockClose;
+    } else if (trimmed.startsWith("<!--")) {
+      put("words", strip(line), " ");
+      if (!trimmed.slice(4).includes("-->")) close = "-->";
+    } else if (tri) {
+      put("words", strip(line), " ");
+      if ((trimmed.slice(tri).split(triple).length - 1) % 2 === 0) close = triple;
+    } else if (hash ? trimmed.startsWith("#") : trimmed.startsWith("//")) {
+      put("words", strip(line), " ");
+    } else {
+      put("code", line);
+      if (hash && (line.split(triple).length - 1) % 2 === 1) inString = true;
+    }
   }
   return out.filter((one) => one.text.trim());
 }
@@ -525,7 +582,7 @@ function Find({ hits, indexing, inputRef, onStartCrawl, onGo }: { hits: SearchHi
 
 export type StructureViewProps = {
   land: Land;
-  levels: ReadonlyMap<string, Level>;
+  levels: ReadonlyMap<string, TreeLevel>;
   expanded: ReadonlySet<string>;
   loading: ReadonlySet<string>;
   errors: ReadonlyMap<string, string>;
@@ -654,17 +711,22 @@ export function StructureView(props: StructureViewProps) {
   const stillReading = !hasList && !failedText;
   const isEmpty = Boolean(root && root.folders !== null && root.files !== null && root.folders.length === 0 && root.files.length === 0);
 
+  const activeStep = way.at(-1);
+  const activeLevel = activeStep ? levels.get(activeStep.key) : root;
+  const unread = (activeLevel?.unread?.length ? activeLevel.unread : root?.unread) ?? [];
+  const unreadRuns = unread.some((item) => item.kind !== "saved");
+  const unreadPlans = unread.some((item) => item.kind === "saved");
+  const unreadDetail = unread.map((item) => unreadItemOf(item, tasks)).join("\n");
+
   const notices: { text: string; title?: string; bad?: boolean }[] = [];
   if (root && root.folders !== null) {
     if (rootFailed) notices.push({ text: "A última leitura falhou, a lista é de antes", title: rootFailed, bad: true });
     if (root.behind) notices.push({ text: "O GitHub tem mudanças mais novas, que este computador ainda não baixou" });
     if (root.why) notices.push({ text: treeWhyOf(root.why), title: root.why });
-    if (root.unread?.length) notices.push({ text: `Nem tudo foi lido (${root.unread.length})`, title: root.unread.join("\n"), bad: true });
+    if (unread.length) notices.push({ text: unreadNoticeOf(unread, tasks), title: unreadDetail, bad: true });
     if (!root.github) notices.push({ text: "Fila e arquivos compartilhados não foram lidos do GitHub" });
     if (!root.driver && land.driver !== "none") notices.push({ text: "O que roda agora não foi lido do executor" });
   }
-
-  const activeStep = way.at(-1);
   const renderPurposeButton = (folder: Pick<TreeFolder, "name" | "path">, compact = false) => {
     const state = requested[purposeIdeaText(folder)];
     if (state === "done") return <span role="status" className="flex shrink-0 items-center gap-[0.3rem] text-note text-hot"><Icon name="check" />Pedido guardado</span>;
@@ -745,13 +807,22 @@ export function StructureView(props: StructureViewProps) {
                   </div>
                 );
               })}
-              {activeStep && (activeStep.running.length > 0 || activeStep.planned.length > 0) ? (
+              {activeStep && (activeStep.running.length > 0 || activeStep.planned.length > 0 || unread.length > 0) ? (
                 <div className="mt-[0.3rem] flex flex-wrap items-center gap-x-[1rem] gap-y-[0.2rem] px-[0.5rem] text-note text-soft">
                   {activeStep.running.length ? <TaskLine issue={activeStep.running[0]} tasks={tasks} /> : null}
                   {activeStep.running.length > 1 ? <span className="text-hot">e mais {activeStep.running.length - 1} rodando</span> : null}
+                  {!activeStep.running.length && unreadRuns ? (
+                    <span className="flex items-center gap-[0.35rem] text-bad" title={unreadDetail}>
+                      <Icon name="alert" />rodando não lido
+                    </span>
+                  ) : null}
                   {activeStep.planned.length ? (
                     <span className="flex items-center gap-[0.35rem]" title={activeStep.planned.map((n) => tasks.get(n)?.title ?? `Tarefa ${n}`).join("\n")}>
                       <Icon name="leaf" />{activeStep.planned.length === 1 ? "1 na fila" : `${activeStep.planned.length} na fila`}
+                    </span>
+                  ) : unreadPlans ? (
+                    <span className="flex items-center gap-[0.35rem] text-bad" title={unreadDetail}>
+                      <Icon name="alert" />fila não lida
                     </span>
                   ) : null}
                 </div>
@@ -811,8 +882,8 @@ export function StructureView(props: StructureViewProps) {
                       const barPct = Math.max(3, (weightOfFolder(f) / row.largest) * 100);
                       const counts = [
                         countFiles(f.files),
-                        f.running.length ? `${f.running.length} rodando` : null,
-                        f.planned.length ? `${f.planned.length} na fila` : null,
+                        f.running.length ? `${f.running.length} rodando` : unreadRuns ? "rodando não lido" : null,
+                        f.planned.length ? `${f.planned.length} na fila` : unreadPlans ? "fila não lida" : null,
                         f.sensitive ? (f.sensitive === 1 ? "1 sensível" : `${f.sensitive} sensíveis`) : null,
                       ].filter(Boolean).join(" · ");
                       return (
@@ -942,7 +1013,7 @@ type Props = {
 
 /** "Estrutura": formal branching list of a project's parts, folders and files, with side-by-side reader. */
 export function Structure({ land, board, initialPart, onGoNest, onClose }: Props) {
-  const [levels, setLevels] = useState<Map<string, Level>>(() => new Map());
+  const [levels, setLevels] = useState<Map<string, TreeLevel>>(() => new Map());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState<Set<string>>(() => new Set());
   const [errors, setErrors] = useState<Map<string, string>>(() => new Map());
@@ -960,7 +1031,7 @@ export function Structure({ land, board, initialPart, onGoNest, onClose }: Props
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   /** Asks for one level again, and changes nothing when it is what is here already. */
-  const fetchLevel = useCallback(async (key: string): Promise<Level | null> => {
+  const fetchLevel = useCallback(async (key: string): Promise<TreeLevel | null> => {
     const sep = key.indexOf("::"), known = levelsRef.current.get(key);
     if (!known) setLoading((s) => new Set(s).add(key));
     try {

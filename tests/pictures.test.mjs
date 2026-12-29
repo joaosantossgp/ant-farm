@@ -42,12 +42,13 @@ test("each state has a name for its file and words that prove it, and leaves the
   await assert.rejects(answers["settings-not-kept"].settings({}), /was left as it is/);
   const { needs, opened } = await answers["ready-to-let-in"].read({ project: 3, opened: 98 });
   assert.deepEqual([needs.map(({ issue, pr }) => [issue, pr]), opened.issue], [[[98, 99]], 98]);
+  assert.deepEqual((await answers.structure.tree({ project: 0, stamp: null })).unread, [{ kind: "saved", issue: 42 }]);
 });
 
 test("the invented tree says only its stamp until the land changes, and only inside the part that grew", async (t) => {
   const { api } = window.pywebview, root = await api.tree({ project: 0, stamp: null }), telas = await api.tree({ project: 0, part: "Telas", path: "Telas", stamp: null });
   t.after(() => window.turn(EXAMPLE));
-  assert.deepEqual([root.folders.map(({ path }) => path), root.files.length, telas.files.length], [["Telas", "Dados", "Relatórios", ""], 1, 300]);
+  assert.deepEqual([root.folders.map(({ path }) => path), root.files.length, telas.files.length, root.unread], [["Telas", "Dados", "Relatórios", ""], 1, 300, []]);
   assert.deepEqual(await api.tree({ project: 0, part: "Telas", path: "Telas", stamp: telas.stamp }), { stamp: telas.stamp });
   window.turn({ ...EXAMPLE, grew: true });
   assert.deepEqual(await api.tree({ project: 0, stamp: root.stamp }), { stamp: root.stamp });

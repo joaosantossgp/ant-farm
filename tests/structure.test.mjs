@@ -13,7 +13,7 @@ after(() => vite && vite.close());
 const mod = can ? await vite.ssrLoadModule("/src/screens/Structure.tsx") : {};
 const {
   ROOT_KEY, Reader, StructureView, aboutOf, blocks, collectHits, fileKey, fileWhyOf, flattenTree, folderWeekOf, levelKey,
-  moveTree, purposeIdeaText, searchHits, sensitiveReasons, sizeOf, taskMapOf, wayFor, windowOf,
+  moveTree, purposeIdeaText, searchHits, sensitiveReasons, sizeOf, taskMapOf, unreadItemOf, unreadNoticeOf, wayFor, windowOf,
 } = mod;
 const { createElement } = can ? of("react") : {}, { renderToStaticMarkup } = can ? of("react-dom/server") : {}, skip = !can && "the page is not installed";
 
@@ -38,7 +38,7 @@ const file = (name, path, more = {}) => ({
 
 const level = (more = {}) => ({
   stamp: "s1", path: "", part: null, name: "Padaria", about: "Pães e receitas", about_file: "README.md",
-  folders: [], files: [], running: [], planned: [], reading: false, why: null, behind: false, github: true, driver: true, ...more,
+  folders: [], files: [], running: [], planned: [], unread: [], reading: false, why: null, behind: false, github: true, driver: true, ...more,
 });
 
 function sampleLevels() {
@@ -177,11 +177,17 @@ test("sensitive explanations, missing-purpose task text, sizes and reader blocks
   assert.deepEqual(md, [{ look: "title", text: "Titulo" }, { look: "words", text: "Texto forte." }, { look: "words", text: "· item um" }, { look: "code", text: "const x = 1;" }]);
   const py = blocks("# Explica tudo\ndef f():\n    return 1", "forno.py");
   assert.deepEqual(py, [{ look: "words", text: "Explica tudo" }, { look: "code", text: "def f():\n    return 1" }]);
+  const multiDoc = blocks('"""\nLinha 1\nLinha 2\n"""\ndef f():\n    return 1', "forno.py");
+  assert.deepEqual(multiDoc, [{ look: "words", text: "Linha 1 Linha 2" }, { look: "code", text: "def f():\n    return 1" }]);
+  const rawDoc = blocks('r"""Mostra --> na tela\n"""\ndef g():\n    return 2', "forno.py");
+  assert.deepEqual(rawDoc, [{ look: "words", text: "Mostra --> na tela" }, { look: "code", text: "def g():\n    return 2" }]);
+  const midString = blocks('x = """\nvalor\n"""\ndef h():\n    return 3', "forno.py");
+  assert.deepEqual(midString, [{ look: "code", text: 'x = """\nvalor\n"""\ndef h():\n    return 3' }]);
   assert.match(fileWhyOf("too_large", 256 * 1024), /256 KB/);
   assert.match(fileWhyOf("binary", 256 * 1024), /não é texto/);
 });
 
-test("StructureView renders reading, failed, empty, optional unread and full branching states in Portuguese", { skip }, () => {
+test("StructureView renders reading, failed, empty, unread and full branching states in Portuguese", { skip }, () => {
   const reading = textOf(renderToStaticMarkup(createElement(StructureView, viewProps({ levels: new Map() }))));
   assert.match(reading, /Lendo a estrutura do projeto/);
 
@@ -191,14 +197,25 @@ test("StructureView renders reading, failed, empty, optional unread and full bra
   const empty = textOf(renderToStaticMarkup(createElement(StructureView, viewProps({ levels: new Map([[ROOT_KEY, level()]]) }))));
   assert.match(empty, /Nenhum arquivo encontrado na versão principal/);
 
-  // Optional `unread` from issue #264 and shallow/behind notices
+  // `TreeUnread` notices and empty running/planned not shown as untouched
+  const tasks = taskMapOf(land(), null);
+  assert.equal(unreadItemOf({ kind: "lock", issue: null }, tasks), "Não dá para saber se mais uma tarefa está rodando");
+  assert.equal(unreadItemOf({ kind: "running", issue: 12 }, tasks), "Ajustar o forno: não se sabe o que ela muda");
+  assert.equal(unreadItemOf({ kind: "saved", issue: 99 }, tasks), "Tarefa 99: não foi lida");
+  assert.equal(unreadNoticeOf([{ kind: "lock", issue: null }], tasks), "Não dá para saber se alguma tarefa mexe aqui: nem tudo foi lido");
+  assert.equal(unreadNoticeOf([{ kind: "running", issue: 12 }], tasks), "Não dá para saber se “Ajustar o forno” mexe aqui");
+  assert.equal(unreadNoticeOf([{ kind: "saved", issue: 99 }], tasks), "Não dá para saber se a tarefa 99 mexe aqui");
+
   const levels = sampleLevels();
-  levels.set(ROOT_KEY, { ...levels.get(ROOT_KEY), behind: true, unread: ["shop/x.md"] });
+  const unread = [{ kind: "lock", issue: null }, { kind: "saved", issue: 18 }];
+  levels.set(ROOT_KEY, { ...levels.get(ROOT_KEY), behind: true, unread });
   const sensitive = levels.get(levelKey("Vitrine", "shop")).files[0];
   const fullHtml = renderToStaticMarkup(createElement(StructureView, viewProps({ levels, sensitiveFile: sensitive })));
   const full = textOf(fullHtml);
   assert.match(full, /O GitHub tem mudanças mais novas/);
-  assert.match(full, /Nem tudo foi lido \(1\)/);
+  assert.match(full, /Não dá para saber se alguma tarefa mexe aqui: nem tudo foi lido \(2\)/);
+  assert.doesNotMatch(fullHtml, /\[object Object\]/);
+  assert.match(full, /Cozinha 2 arquivos · rodando não lido · fila não lida/);
   assert.match(full, /Vitrine/);
   assert.match(full, /3 arquivos · 1 rodando · 1 na fila · 1 sensível/);
   assert.match(full, /Opus 5\.6 constrói: Ajustar o forno/);
@@ -210,6 +227,10 @@ test("StructureView renders reading, failed, empty, optional unread and full bra
   assert.match(fullHtml, /role="tree"/);
   assert.match(fullHtml, /role="treeitem"/);
   assert.match(fullHtml, /aria-expanded="true"/);
+
+  // Active level with empty running/planned and unread says so instead of looking untouched
+  const quiet = textOf(renderToStaticMarkup(createElement(StructureView, viewProps({ levels, focusedKey: levelKey("Cozinha", "") }))));
+  assert.match(quiet, /Cozinha.*rodando não lido.*fila não lida/);
 
   // Way down to active file shows parent chain
   const way = wayFor(levels, flattenTree(levels, new Set([levelKey("Vitrine", "shop")]), new Set(), new Map()), fileKey("Vitrine", "shop/bread.ts"));
