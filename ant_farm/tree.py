@@ -6,10 +6,7 @@ The first level agrees with `ant_farm/parts.py`, whether the parts come from the
 """
 from __future__ import annotations
 
-import contextlib
-import os
 import re
-import subprocess
 import threading
 import time
 from collections import Counter, defaultdict
@@ -24,6 +21,9 @@ SHARED_OPEN = 2  # open tasks naming a file in "Files it touches" that make it s
 
 _BRANCH = re.compile(r"[a-z]+/(\d+)-")
 _DRIVE = re.compile(r"^[a-zA-Z]:")
+_META = re.compile(r"\A---[ \t]*\n(?=[\w-]+:).*?^---[ \t]*$", re.DOTALL | re.MULTILINE)  # the block of `key: value` that a file can begin with
+_TAG = re.compile(r"^[ \t]*</?[a-zA-Z][^>]{0,1000}>.*$", re.MULTILINE)  # a line that begins with a tag, which can go on over the next ones
+_IMAGES = re.compile(r"(?:\[?!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])(?:\](?:\([^)]*\)|\[[^\]]*\]))?\s*)+")  # nothing but images and badges
 
 
 def bad_path(path: str) -> bool:
@@ -44,45 +44,18 @@ def is_text(data: bytes) -> str | None:
     return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def first_line(data: bytes) -> str | None:
-    """The first line of an AGENTS.md or README.md that says what a folder is for, or None when nobody wrote one."""
-    text = is_text(data)
-    if text is None:
-        return None
+def first_line(text: str) -> str | None:
+    """The first line of an AGENTS.md or README.md that says what a folder is for, as GitHub shows it, or None when nobody wrote one."""
     heading = None
-    for raw in text.splitlines():
+    for raw in _TAG.sub("", github.HIDDEN.sub(r"\1", _META.sub("", text))).splitlines():
         line = raw.strip()
-        if not line or line.startswith("<!--") or not line.strip("-*_= "):
+        if not line.strip("-*_= ") or _IMAGES.fullmatch(line):
             continue
         if line.startswith("#"):
             heading = heading or line.lstrip("#").strip() or None
             continue
         return line
     return heading
-
-
-def _git_bytes(root: str, *command: str, said: bytes | None = None) -> bytes:
-    """Raw output of git, one process at a time and without the network (as `parts.git`)."""
-    with parts._one:
-        child = subprocess.Popen(
-            ["git", "-C", root, "-c", "core.quotePath=false", *command],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            stdin=subprocess.DEVNULL if said is None else subprocess.PIPE,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-            env=os.environ | {"GIT_NO_LAZY_FETCH": "1"},
-        )
-        try:
-            answer, wrong = child.communicate(said, timeout=parts.GIT_S)
-        except subprocess.TimeoutExpired:
-            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], stdin=subprocess.DEVNULL,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
-            child.kill()
-            raise RuntimeError(f"git timed out after {parts.GIT_S:g} s") from None
-        if child.returncode:
-            raise RuntimeError(f"git exited with {child.returncode}: {wrong.decode('utf-8', errors='replace').strip()[:500]}")
-        return answer
 
 
 def _parse_ls_tree(raw: str) -> dict[str, tuple[str, int | None, str]]:
@@ -99,7 +72,7 @@ def _read_blobs(root: str, shas: list[str]) -> dict[str, bytes]:
     """Raw contents of these git blobs in one git call."""
     if not shas:
         return {}
-    raw = _git_bytes(root, "cat-file", "--batch", said="".join(f"{sha}\n" for sha in shas).encode("ascii"))
+    raw = parts.git(root, "cat-file", "--batch", said="".join(f"{sha}\n" for sha in shas).encode("ascii"), raw=True)
     found, pos = {}, 0
     while pos < len(raw):
         end = raw.index(b"\n", pos)
@@ -124,7 +97,7 @@ def _read_blob(root: str, path: str, entry: tuple[str, int | None, str] | None) 
     if size > FILE_LIMIT:
         return base | {"size": size, "why": "too_large"}
     try:
-        raw = _git_bytes(root, "cat-file", "blob", sha)
+        raw = parts.git(root, "cat-file", "blob", sha, raw=True)
     except (RuntimeError, OSError) as exc:
         return base | {"size": size, "why": "failed", "said": str(exc)}
     text = is_text(raw)
@@ -170,15 +143,17 @@ def _ancestors(path: str) -> list[str]:
 
 
 def _folder_about(dir_files: dict[str, list[str]], files: dict[str, tuple[str, int | None, str]], abouts: dict[str, str | None], folder: str) -> tuple[str | None, str | None]:
-    """The description of `folder` from its own AGENTS.md, then README.md, and the path of that file."""
-    direct = dir_files.get(folder, ())
+    """The description of `folder` from its own AGENTS.md, then README.md, and the path of that file. (None, path): it is there, and was not read."""
+    direct, unread = dir_files.get(folder, ()), None
     for wanted in ("agents.md", "readme.md"):
         for path in direct:
             if path.rpartition("/")[2].lower() == wanted:
                 sha = files[path][0]
-                if (line := abouts.get(sha)) is not None:
-                    return line, path
-    return None, None
+                if sha not in abouts:
+                    unread = unread or path
+                elif abouts[sha]:
+                    return abouts[sha], path
+    return None, unread
 
 
 def _match_named(raw: str, files: dict[str, tuple], folders: set[str], by_name: dict[str, list[str]], dir_by_name: dict[str, list[str]], find) -> tuple[str | None, str | None, str | None]:
@@ -243,11 +218,9 @@ class Tree:
     def __init__(self, project: board.Project) -> None:
         self.project = project
         self.root = project.config["root"]
-        self._given = project.config.get("parts", ())
-        self._prefixes = {path: part["name"] for part in self._given for path in part["paths"]}
         self._base: dict | None = None
         self._overlay: dict | None = None
-        self._abouts: dict[str, str | None] = {}  # blob sha -> first line of AGENTS.md / README.md
+        self._abouts: dict[str, str | None] = {}  # blob sha -> first line of an AGENTS.md / README.md that was read
         self.why: str | None = None
         self.behind: bool | None = None
         self.reading = False
@@ -282,7 +255,7 @@ class Tree:
             main = f"origin/{gh['base']}" if gh else "origin/HEAD"
             base = self._read_base(main)
             overlay = self._read_overlay(base, gh, locks, kept, unlisted)
-            behind = self._is_behind(base["head"], gh["head"]) if gh else None
+            behind = self.project.parts.is_behind(gh["head"], base["head"]) if gh else None
             with self._lock:
                 self._base, self._overlay, self.behind = base, overlay, behind
         except Exception as exc:
@@ -291,62 +264,17 @@ class Tree:
         with self._lock:
             self.why, self.reading = why, False
 
-    def _is_behind(self, local_head: str, gh_head: str) -> bool | None:
-        if gh_head == local_head:
-            return False
-        try:
-            parts.git(self.root, "merge-base", "--is-ancestor", gh_head, local_head)
-            return False
-        except RuntimeError as exc:
-            return None if "timed out" in str(exc) else True
-
     def _read_base(self, main: str) -> dict:
         """Read git tree, history, parts and folder descriptions for `main`. Reuses cached base when `head` is unchanged."""
-        try:
-            with github.git_in(self.root):
-                short_text, head = parts.git(self.root, "rev-parse", "--is-shallow-repository", f"{main}^{{commit}}").split()
-        except RuntimeError as exc:
-            if "unknown revision" in str(exc):
-                raise failures.Foreseen(f"The git of the project does not know {main}. Either it has no remote called origin, or that was never fetched") from exc
-            raise
-        short = short_text == "true"
-        before = self._base if self._base and self._base["short"] == short else None
-        if before and before["head"] == head:
-            return before
-
-        # Reuse history from `project.parts` if it already read this exact head, else read incrementally.
-        p_hist = self.project.parts.history
-        if p_hist and p_hist["head"] == head and p_hist["short"] == short:
-            merges = p_hist["merges"]
-        else:
-            try:
-                goes_on = bool(before) and parts.git(self.root, "merge-base", before["head"], head).strip() == before["head"]
-            except RuntimeError:
-                goes_on = False
-            merges = parts._merges(parts.git(
-                self.root, "log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=%x00%ct %s",
-                f"{before['head']}..{head}" if goes_on else head,
-            ))
-            if goes_on:
-                merges = merges + before["merges"]
-            elif short and merges:
-                merges.pop()
-
+        known = self._base
+        history = self.project.parts.read(main, known["history"] if known else self.project.parts.history)
+        if known and history is known["history"]:
+            return known
+        head, merges, find = history["head"], history["merges"], history["find"]
         files = _parse_ls_tree(parts.git(self.root, "ls-tree", "-r", "-l", "-z", "--full-tree", head))
         all_paths = list(files)
-
-        # Compute parts identically to `ant_farm/parts.py`.
-        if self._given:
-            part_defs = [{"id": p["name"], "name": p["name"], "paths": p["paths"]} for p in self._given]
-            find = parts.finder(self._prefixes)
-        else:
-            folders_found = parts.from_folders([changed for *_, changed in reversed(merges)], all_paths)
-            called = Counter(folder.rpartition("/")[2] for folder in folders_found)
-            part_defs = [
-                {"id": folder, "name": parts._said(last) if called[last := folder.rpartition("/")[2]] == 1 else folder, "paths": [f"{folder}/"]}
-                for folder in folders_found
-            ]
-            find = parts.finder({f"{folder}/": folder for folder in folders_found})
+        given = {part["name"]: part["paths"] for part in self.project.config.get("parts", ())}
+        part_defs = [{"id": part["id"], "name": part["name"], "paths": given.get(part["id"]) or [f"{part['id']}/"]} for part in history["list"] or ()]
 
         # Partition files by owning part (None for unassigned).
         by_part: dict[str | None, list[str]] = defaultdict(list)
@@ -373,10 +301,9 @@ class Tree:
             and path.rpartition("/")[2].lower() in ("agents.md", "readme.md")
             and sha not in self._abouts
         ))
-        if doc_shas:
-            blobs = _read_blobs(self.root, doc_shas)
-            for sha in doc_shas:
-                self._abouts[sha] = first_line(blobs[sha]) if sha in blobs else None
+        for sha, raw in _read_blobs(self.root, doc_shas).items():
+            if (text := is_text(raw)) is not None:
+                self._abouts[sha] = first_line(text)
 
         # Precompute latest change timestamp and recent churn counts per file.
         last_changed: dict[str, int] = {}
@@ -409,15 +336,12 @@ class Tree:
         unassigned = by_part.get(None, [])
         unassigned_index = _build_scope_index(unassigned)
         unassigned_under = _descendants(unassigned)
-        all_index = _build_scope_index(all_paths)
-        all_under = _descendants(all_paths)
 
         return {
-            "head": head, "short": short, "merges": merges, "files": files, "folders": all_folders,
+            "head": head, "short": history["short"], "history": history, "files": files, "folders": all_folders,
             "dir_files": dir_files, "by_name": by_name, "dir_by_name": dir_by_name,
             "find": find, "parts": part_entries, "part_by_id": part_by_id, "part_by_path": part_by_path,
             "unassigned": unassigned, "unassigned_index": unassigned_index, "unassigned_under": unassigned_under,
-            "all_index": all_index, "all_under": all_under,
             "last_changed": last_changed, "frequent": frequent,
         }
 
@@ -442,7 +366,8 @@ class Tree:
                     heads[issue] = local[issue]
         diffs: dict[int, list[str]] = {}
         for issue in active:
-            for ref in heads.get(issue, ()):
+            ours = gh and gh["branches"].get(issue)  # the branch here goes first: it can have work that the pull request has not
+            for ref in sorted(heads.get(issue, ()), key=lambda ref: ref != ours):
                 try:
                     if changed := parts.git(self.root, "diff", "--name-only", "--no-renames", f"{head}...{ref}", "--").splitlines():
                         diffs[issue] = changed
@@ -559,12 +484,21 @@ class Tree:
                 "sensitive": file_sensitive(f),
             }
 
-        def stats(file_list: list[str], folder_path: str | None, part_id: str | None, whole_part: bool = False) -> dict:
+        def touching(folder_path: str, part_id: str | None) -> dict:
+            """The tasks that touch a folder, a whole part or, with neither, the project: also by what is not on the main branch yet."""
+            def of(kind: str) -> list[int]:
+                by_part = overlay[f"{kind}_part"]
+                if part_id is None and not folder_path:
+                    return sorted(set().union(*by_part.values()))
+                if part_id is not None and folder_path == base["part_by_id"][part_id]["path"]:
+                    return sorted(by_part.get(part_id, ()))
+                return sorted(overlay[f"{kind}_folder"].get((part_id, folder_path), ()))
+            return {"running": of("run"), "planned": of("plan")}
+
+        def stats(file_list: list[str]) -> dict:
             total_size: int | None = 0
             changed_n = 0
             sens_n = 0
-            run_set: set[int] = set()
-            plan_set: set[int] = set()
             for f in file_list:
                 _, size, _ = files[f]
                 if size is None:
@@ -575,32 +509,20 @@ class Tree:
                     changed_n += 1
                 if f in base["frequent"] or f in overlay["shared"]:
                     sens_n += 1
-                if rf := overlay["run_file"].get(f):
-                    run_set |= rf
-                if pf := overlay["plan_file"].get(f):
-                    plan_set |= pf
-            if whole_part:
-                run_set |= overlay["run_part"].get(part_id, set())
-                plan_set |= overlay["plan_part"].get(part_id, set())
-            elif folder_path:
-                run_set |= overlay["run_folder"].get((part_id, folder_path), set())
-                plan_set |= overlay["plan_folder"].get((part_id, folder_path), set())
             return {
                 "files": len(file_list),
                 "size": total_size,
                 "changed_week": None if shallow else changed_n,
-                "running": sorted(run_set),
-                "planned": sorted(plan_set),
                 "sensitive": sens_n,
             }
 
-        def folder_item(name: str, folder_path: str, part_id: str | None, file_list: list[str], whole_part: bool = False) -> dict:
+        def folder_item(name: str, folder_path: str, part_id: str | None, file_list: list[str]) -> dict:
             about, about_file = _folder_about(base["dir_files"], files, self._abouts, folder_path) if folder_path else (None, None)
-            return {"name": name, "path": folder_path, "part": part_id, "about": about, "about_file": about_file} | stats(file_list, folder_path or None, part_id, whole_part=whole_part)
+            return {"name": name, "path": folder_path, "part": part_id, "about": about, "about_file": about_file} | stats(file_list) | touching(folder_path, part_id)
 
         # Case 1: Root level -> parts from `parts.py` first, then any unassigned top-level folders, plus root files.
         if not clean and part is None:
-            folder_nodes = [folder_item(p["name"], p["path"], p["id"], p["files"], whole_part=True) for p in base["parts"]]
+            folder_nodes = [folder_item(p["name"], p["path"], p["id"], p["files"]) for p in base["parts"]]
             top_unassigned_dirs, root_files = base["unassigned_index"].get("", ([], []))
             for folder in top_unassigned_dirs:
                 folder_nodes.append(folder_item(folder, folder, None, base["unassigned_under"].get(folder, [])))
@@ -608,7 +530,7 @@ class Tree:
             return {
                 "path": "", "part": None, "name": self.project.config["name"],
                 "about": about, "about_file": about_file,
-                "folders": folder_nodes, "files": [file_item(f) for f in root_files],
+                "folders": folder_nodes, "files": [file_item(f) for f in root_files], **touching("", None),
                 "reading": reading, "why": effective_why, "behind": behind,
                 "github": overlay["has_github"], "driver": overlay["has_driver"],
             }
@@ -627,12 +549,12 @@ class Tree:
             return {
                 "path": target, "part": part, "name": name, "about": about, "about_file": about_file,
                 "folders": [folder_item(d.rpartition("/")[2], d, part, entry["under"].get(d, [])) for d in sub_dirs],
-                "files": [file_item(f) for f in sub_files],
+                "files": [file_item(f) for f in sub_files], **touching(target, part),
                 "reading": reading, "why": effective_why, "behind": behind,
                 "github": overlay["has_github"], "driver": overlay["has_driver"],
             }
 
-        # Case 3: Folder path without explicit `part`.
+        # Case 3: Without `part`, a folder outside every part, or the folder of one part.
         if clean in base["unassigned_index"] and (base["unassigned_under"].get(clean) or clean in base["unassigned_index"] and base["unassigned_index"][clean][1]):
             sub_dirs, sub_files = base["unassigned_index"][clean]
             under, scope_part, name = base["unassigned_under"], None, clean.rpartition("/")[2]
@@ -640,9 +562,6 @@ class Tree:
             entry = base["part_by_id"][matched_parts[0]]
             sub_dirs, sub_files = entry["index"].get(clean, ([], []))
             under, scope_part, name = entry["under"], entry["id"], entry["name"]
-        elif clean in base["all_index"] and clean in base["folders"]:
-            sub_dirs, sub_files = base["all_index"][clean]
-            under, scope_part, name = base["all_under"], base["find"](f"{clean}/"), clean.rpartition("/")[2]
         else:
             return self._empty(clean, None, reading=reading, why="not_found", behind=behind, overlay=overlay)
 
@@ -650,7 +569,7 @@ class Tree:
         return {
             "path": clean, "part": scope_part, "name": name, "about": about, "about_file": about_file,
             "folders": [folder_item(d.rpartition("/")[2], d, scope_part, under.get(d, [])) for d in sub_dirs],
-            "files": [file_item(f) for f in sub_files],
+            "files": [file_item(f) for f in sub_files], **touching(clean, scope_part),
             "reading": reading, "why": effective_why, "behind": behind,
             "github": overlay["has_github"], "driver": overlay["has_driver"],
         }
@@ -669,7 +588,7 @@ class Tree:
     def _empty(self, path: str, part: str | None, reading: bool = False, why: str | None = None, behind: bool | None = None, overlay: dict | None = None) -> dict:
         return {
             "path": path, "part": part, "name": self.project.config["name"] if not path and part is None else (path.rpartition("/")[2] or part or ""),
-            "about": None, "about_file": None, "folders": None, "files": None,
+            "about": None, "about_file": None, "folders": None, "files": None, "running": None, "planned": None,
             "reading": reading, "why": why, "behind": behind,
             "github": bool(overlay["has_github"]) if overlay else self.project.github is not None,
             "driver": bool(overlay["has_driver"]) if overlay else self.project.folder is not None,

@@ -368,7 +368,8 @@ export type SensitiveRule =
   | { rule: "shared"; count: number };
 
 /** One folder (or first-level part of the nest) in the tree of the main branch. `about`: first line of its own AGENTS.md or README.md;
- * null when nobody wrote one, or for a config part spanning more than one folder. `changed_week`: files changed in the last 7 days; null
+ * null when nobody wrote one, or for a config part spanning more than one folder. With `about` null, `about_file` is one that is there and
+ * could not be read, and null when there is nothing to read. `changed_week`: files changed in the last 7 days; null
  * on a shallow clone. `running`: running tasks whose branch diff touches here; `planned`: tasks of the line whose "Files it touches" names
  * something here. `sensitive`: how many sensitive files are inside. */
 export type TreeFolder = {
@@ -399,7 +400,9 @@ export type TreeFile = {
 
 /** One level of a project's tree, read from the main branch in the background only while looked at. `folders` and `files` are null while
  * `reading` is true for the first time, or when git failed or the path was refused (`why`). `github` and `driver` say whether `planned`/`shared`
- * and `running` could be read. */
+ * and `running` could be read. `running` and `planned`: every task that touches this level or something in it, null with `folders`. One that is in
+ * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. `about` and `about_file`: as in
+ * `TreeFolder`. */
 export type TreeLevel = {
   stamp: string;
   path: string;
@@ -409,6 +412,8 @@ export type TreeLevel = {
   about_file: string | null;
   folders: TreeFolder[] | null;
   files: TreeFile[] | null;
+  running: number[] | null;
+  planned: number[] | null;
   reading: boolean;
   why: string | null;
   behind: boolean | null;
@@ -447,7 +452,8 @@ export type Bridge = {
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;
-  /** One level of a project's tree (`path` "" is the first level, which agrees with `Parts`). Read in the background only while looked at. */
+  /** One level of a project's tree (`path` "" is the first level, which agrees with `Parts`). A folder inside a part is asked with
+   * its `part`. Read in the background only while looked at. */
   tree(asked: { project: number; path?: string; part?: string | null; stamp?: string | null }): TreeLevel | { stamp: string };
   /** One text file of the main branch, up to its size limit. */
   tree_file(asked: { project: number; path: string }): TreeFileText;

@@ -27,7 +27,7 @@ TREE_FILE = {
 }
 TREE_LEVEL = {
     "path": str, "part": MAYBE_TEXT, "name": str, "about": MAYBE_TEXT, "about_file": MAYBE_TEXT,
-    "folders": ([TREE_FOLDER], None), "files": ([TREE_FILE], None),
+    "folders": ([TREE_FOLDER], None), "files": ([TREE_FILE], None), "running": ([int], None), "planned": ([int], None),
     "reading": bool, "why": MAYBE_TEXT, "behind": (bool, None), "github": bool, "driver": bool,
 }
 TREE_FILE_TEXT = {
@@ -202,8 +202,45 @@ class Structure(GitProject):
         self.assertEqual([(f["name"], f["path"], f["size"]) for f in root["files"]], [("a.py", "a.py", 6), ("b.py", "b.py", 7)])
         self.assertIsNone(root["about"])
 
+    def test_the_description_is_what_github_shows(self):
+        for text, said in (
+            ("<!--\nGenerated file\n-->\nSells books.\n", "Sells books."),
+            ("---\ntitle: x\n---\n# Shop\n\nSells books.\n", "Sells books."),
+            ("---\nSells books.\n---\n", "Sells books."),  # two rules, and no metadata
+            ('<p align="center">\n  <img\n    src="a.png">\n</p>\n\nSells books.\n', "Sells books."),
+            ("# Shop\n[![Build](a.svg)](b) ![Cover][c]\n\nSells books.\n", "Sells books."),
+            ("![Logo](a.png) Sells books.\n", "![Logo](a.png) Sells books."),
+            ("# Shop\n<!-- nothing yet -->\n", "Shop"),
+            ("<!-- nothing yet -->\n", None),
+        ):
+            with self.subTest(text):
+                self.assertEqual(tree.first_line(text), said)
+
+    def test_a_description_that_was_not_read_is_told_from_one_that_nobody_wrote(self):
+        big = "x" * (tree.FILE_LIMIT + 1)
+        self.commit("Initial", {"shop/AGENTS.md": big, "tools/AGENTS.md": big, "tools/README.md": "Builds it.\n", "api/README.md": "\n", "web/a.py": "w = 1\n"})
+        about = {f["path"]: (f["about"], f["about_file"]) for f in self.read_tree().level("", None, now=NOW)["folders"]}
+        self.assertEqual(about, {"shop": (None, "shop/AGENTS.md"), "tools": ("Builds it.", "tools/README.md"), "api": (None, None), "web": (None, None)})
+
 
 class TouchesAndSensitivity(GitProject):
+    def test_a_task_that_only_adds_something_new_is_on_the_level_and_its_branch_here_goes_before_its_pull_request(self):
+        self.project = Project(self.project.config | {"parts": SHOP})
+        self.commit("Initial", {"shop/a.py": "a = 1\n", "shop/b.py": "b = 1\n", "tools/a.py": "t = 1\n"})
+        self.commit("Work of 10", {"setup.cfg": "new\n"}, branch="feat/10-root", fetched=False)
+        self.commit("Work of 11", {"shop/new/c.py": "c = 1\n"}, branch="feat/11-folder", fetched=False)
+        pushed = self.commit("Work of 12", {"shop/a.py": "a = 2\n"}, branch="feat/12-pushed", fetched=False)
+        self.commit("Not pushed", {"shop/b.py": "b = 2\n"}, branch="feat/12-pushed", start="feat/12-pushed", fetched=False)
+        for issue in (10, 11, 12):
+            self.lock(os.getpid(), issue, f"run-{issue}.lock")
+        self.github([], branches={10: "feat/10-root", 11: "feat/11-folder", 12: "feat/12-pushed"}, heads={12: pushed})
+
+        t = self.read_tree()
+        root, shop = t.level("", None, now=NOW), t.level("shop", "Shop", now=NOW)
+        self.assertEqual((root["running"], [f["running"] for f in root["folders"] if f["name"] == "Shop"]), ([10, 11, 12], [[11, 12]]))
+        self.assertEqual((shop["running"], shop["folders"]), ([11, 12], []))
+        self.assertEqual({f["name"]: f["running"] for f in shop["files"]}, {"a.py": [12], "b.py": [12]})
+
     def test_running_diff_and_planned_issue_files_stay_told_apart_and_handle_missing_section(self):
         self.project = Project(self.project.config | {"parts": SHOP})
         self.commit("Initial", {
