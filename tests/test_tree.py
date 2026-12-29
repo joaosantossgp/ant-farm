@@ -210,6 +210,9 @@ class Structure(GitProject):
             ("---\ntitle: x\n---\n# Shop\n\nSells books.\n", "Sells books."),
             ("---\nSells books.\n---\n", "Sells books."),  # two rules, and no metadata
             ('<p align="center">\n  <img\n    src="a.png">\n</p>\n\nSells books.\n', "Sells books."),
+            ('<p align="center">\n    Sells books.\n</p>\n', "Sells books."),
+            ('<p align="center">\n  <img src="a.png">\n</p>\n\n    indented_code()\n\nSells books.\n', "Sells books."),
+            ("    <p>code()</p>\n    more_code()\n\nSells books.\n", "Sells books."),
             ("# Shop\n[![Build](a.svg)](b) ![Cover][c]\n\nSells books.\n", "Sells books."),
             ("![Logo](a.png) Sells books.\n", "![Logo](a.png) Sells books."),
             ("# Shop\n<!-- nothing yet -->\n", "Shop"),
@@ -390,6 +393,39 @@ class TouchesAndSensitivity(GitProject):
         until = time.monotonic() + 30
         while t.reading and time.monotonic() < until:
             time.sleep(0.005)
+        t._tried -= parts.AGAIN_S
+        t.look()
+        self.assertFalse(t.reading)
+
+    def test_running_task_whose_diff_failed_is_retried_after_a_minute(self):
+        self.commit("Initial", {"shop/a.py": "a = 1\n"})
+        self.commit("Work", {"shop/a.py": "a = 2\n"}, branch="feat/10-work", fetched=False)
+        self.lock(os.getpid(), 10, "run-10.lock")
+        self.github([], branches={10: "feat/10-work"})
+
+        real_git = parts.git
+        def failing_diff(root: str, *command: str, **kwargs):
+            if command and command[0] == "diff":
+                raise RuntimeError("timed out")
+            return real_git(root, *command, **kwargs)
+
+        with mock.patch.object(parts, "git", side_effect=failing_diff):
+            t = self.read_tree()
+        self.assertEqual(t.level("", None, now=NOW)["unread"], [{"kind": "running", "issue": 10}])
+        self.assertEqual(t.level("", None, now=NOW)["running"], [])
+
+        # Before a minute passes, nothing unchanged retries; after a minute, git diff succeeds and clears unread.
+        t.look()
+        self.assertFalse(t.reading)
+        t._tried -= parts.AGAIN_S
+        t.look()
+        until = time.monotonic() + 30
+        while t.reading and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertEqual(t.level("", None, now=NOW)["unread"], [])
+        self.assertEqual(t.level("", None, now=NOW)["running"], [10])
+
+        # Once healthy with a known branch, another minute does not retry when nothing changed.
         t._tried -= parts.AGAIN_S
         t.look()
         self.assertFalse(t.reading)

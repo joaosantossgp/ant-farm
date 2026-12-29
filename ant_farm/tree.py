@@ -22,7 +22,7 @@ SHARED_OPEN = 2  # open tasks naming a file in "Files it touches" that make it s
 _BRANCH = re.compile(r"[a-z]+/(\d+)-")
 _DRIVE = re.compile(r"^[a-zA-Z]:")
 _META = re.compile(r"\A---[ \t]*\n(?=[\w-]+:).*?^---[ \t]*$", re.DOTALL | re.MULTILINE)  # the block of `key: value` that a file can begin with
-_TAG = re.compile(r"^[ \t]*</?[a-zA-Z][^>]{0,1000}>.*$", re.MULTILINE)  # a line that begins with a tag, which can go on over the next ones
+_TAG = re.compile(r"^([ \t]*)</?[a-zA-Z][^>]{0,1000}>.*$", re.MULTILINE)  # a line that begins with a tag, which can go on over the next ones
 _IMAGES = re.compile(r"(?:\[?!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])(?:\](?:\([^)]*\)|\[[^\]]*\]))?\s*)+")  # nothing but images and badges
 
 
@@ -46,8 +46,8 @@ def is_text(data: bytes) -> str | None:
 
 def first_line(text: str) -> str | None:
     """The first line of an AGENTS.md or README.md that says what a folder is for, as GitHub shows it, or None when nobody wrote one."""
-    heading, fence = None, None
-    for raw in _TAG.sub("", github.HIDDEN.sub(r"\1", _META.sub("", text))).splitlines():
+    heading, fence, html = None, None, False
+    for raw in _TAG.sub("\\1\x00", github.HIDDEN.sub(r"\1", _META.sub("", text))).splitlines():
         line = raw.strip()
         if fence:
             if line.startswith(fence) and not line.strip(fence[0]):
@@ -56,7 +56,14 @@ def first_line(text: str) -> str | None:
         if opened := github.FENCE.match(raw):
             fence = opened[1]
             continue
-        if raw.expandtabs(4).startswith("    ") or not line.strip("-*_= ") or _IMAGES.fullmatch(line):
+        if line == "\x00":
+            if not raw.expandtabs(4).startswith("    "):
+                html = True
+            continue
+        if not line:
+            html = False
+            continue
+        if (not html and raw.expandtabs(4).startswith("    ")) or not line.strip("-*_= ") or _IMAGES.fullmatch(line):
             continue
         if line.startswith("#"):
             heading = heading or line.lstrip("#").strip() or None
@@ -254,7 +261,8 @@ class Tree:
         )
         unknown = any(not gh or issue not in gh["branches"] for issue in active)
         with self._lock:
-            if self.reading or mark == self._mark and (self.why is None and not unknown or time.monotonic() - self._tried < parts.AGAIN_S):
+            retry = self.why is not None or unknown or bool(self._overlay and any(item["kind"] == "running" for item in self._overlay["unread"]))
+            if self.reading or mark == self._mark and (not retry or time.monotonic() - self._tried < parts.AGAIN_S):
                 return
             self.reading, self._mark, self._tried = True, mark, time.monotonic()
         threading.Thread(target=self._look, args=(gh, locks, kept, bad, unlisted), daemon=True).start()

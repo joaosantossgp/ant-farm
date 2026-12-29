@@ -398,8 +398,8 @@ export type TreeFile = {
   sensitive: SensitiveRule[];
 };
 
-/** A task that could not be read, so nobody knows whether it touches a level: an unreadable lock file (`lock`, `issue` null),
- * a running task whose branch diff failed (`running`), or a saved run whose state cannot be read (`saved`). */
+/** What could not be read, so nobody knows whether it touches a level: one `lock` entry (`issue` null) when at least one
+ * lock file cannot be read, each running task whose branch diff failed (`running`), and each saved run whose state cannot be read (`saved`). */
 export type TreeUnread =
   | { kind: "lock"; issue: null }
   | { kind: "running" | "saved"; issue: number };
