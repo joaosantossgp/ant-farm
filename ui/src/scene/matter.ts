@@ -1,11 +1,11 @@
 /** What lies round a nest that is a tree (#248): a low strip of forest at dusk, soil in layers with stones and roots, and the haze over what is
  * farther behind the glass. All of it is drawn here, with no picture from elsewhere. Runs in the helper, once for each view. */
-import { chance, clamp, lerp, sheet, TAU, type Pen, type Point } from "./math.ts";
+import { chance, lerp, sheet, TAU, type Pen, type Point } from "./math.ts";
 import { surface, type NestOrder } from "./nestGround.ts";
 import type { NestPlan } from "./nestPlaces.ts";
 import { GROUND } from "./road.ts";
 import { RISE } from "./cave.ts";
-import { forestOf, MATTER, rgb, soilAt } from "./soils.ts";
+import { forestOf, MATTER, rgb } from "./soils.ts";
 
 // ---------------------------------------------------------------- the soil
 /** Crumbs, on a tile that fits to itself at every side. Made once for as long as the helper lives. */
@@ -73,11 +73,12 @@ export function stonesAndRoots(c: Pen, ground: Ground, width: number, color: (y:
 // ---------------------------------------------------------------- the haze
 /** Over what is `back` behind the glass, the ants there included: darker, and its lines softer. It begins a little way into the branch, not in the main
  * tunnel. `shapes`: what is open of that branch and its chambers. `start`: where it leaves the main tunnel. */
-export function haze(c: Pen, { plan, width, height, scale, view: { k, x: X0, y: Y0 }, soil, light }: NestOrder, shapes: Point[][], [x, y]: Point, back: number): void {
+export function haze(c: Pen, { width, height, scale, view: { k, x: X0, y: Y0 } }: NestOrder, shapes: Point[][], [x, y]: Point, back: number): void {
   // half of the points are enough, and make it soft
-  const s = scale / 2, [veil, pen] = sheet(width * s, height * s), ys = shapes.flat().map(([, y]) => y), deep = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const s = scale / 2, [veil, pen] = sheet(width * s, height * s);
   pen.setTransform(k * s, 0, 0, k * s, X0 * s, Y0 * s); pen.lineJoin = "round"; pen.lineWidth = 3;
-  pen.fillStyle = pen.strokeStyle = `rgb(${rgb(soilAt(soil, light, clamp((deep - plan.base) / (plan.height - plan.base), 0, 1))).map((v) => Math.round(v * 0.5))})`;
+  // never a color of the soil: a chamber with no lamp is darker than that, and would get paler
+  pen.fillStyle = pen.strokeStyle = `rgb(${MATTER.dark})`;
   for (const shape of shapes) { pen.beginPath(); for (const p of shape) pen.lineTo(...p); pen.closePath(); pen.fill(); pen.stroke(); }
   const g = pen.createRadialGradient(x, y, 24, x, y, 94);
   g.addColorStop(0, "#000"); g.addColorStop(1, "transparent");

@@ -501,6 +501,22 @@ test("tree: the plates of the names stand out from soil and forest as today, and
   }
 });
 
+test("tree: the haze over what is far is darker than a wall with no lamp, on every soil and in both modes", async () => {
+  const { haze } = await import("../ui/src/scene/matter.ts"), { colorsOf, contrast, rgb, SOILS } = await import("../ui/src/scene/soils.ts"), before = globalThis.OffscreenCanvas;
+  const light = (v: number[]) => contrast("#" + v.map((x) => Math.round(x).toString(16).padStart(2, "0")).join(""), "#000000");
+  let ink = "";
+  const pen: object = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: (_, key, value) => { if (key === "fillStyle" && typeof value === "string") ink = value; return true; } });
+  Object.assign(globalThis, { OffscreenCanvas: class { getContext() { return pen; } } });
+  try {
+    for (const pale of [false, true]) for (const [soil, { wet }] of Object.entries(SOILS)) {
+      haze(pen as never, { plan: { base: 0, height: 100 }, width: 100, height: 100, scale: 1, view: { k: 1, x: 0, y: 0 }, soil, light: pale } as never, [[[40, 40], [60, 40], [50, 60]]], [40, 40], 1);
+      // the skin of the walls, in the least light of the day that `dayAt` leaves far down
+      const { day } = colorsOf(pale), wall = rgb(wet).map((v, i) => (v * 1.06 + 14) * 0.27 * day[i]), veil = ink.match(/\d+/g)!.map(Number);
+      assert.ok(light(veil) < light(wall), `${pale ? "light" : "dark"}, ${soil}: ${veil} over ${wall.map(Math.round)}`);
+    }
+  } finally { Object.assign(globalThis, { OffscreenCanvas: before }); }
+});
+
 test("tree: the soil is cut out of the middle of every chamber, and nothing of it stays there", async () => {
   const { paintGround, rim } = await import("../ui/src/scene/nestGround.ts"), before = { canvas: globalThis.OffscreenCanvas, path: globalThis.Path2D }, plan = placeTree(Array.from({ length: 8 }, (_, id) => ({ id })), 1366, 720, 140);
   const cuts: { lines: Float32Array[]; whole: boolean }[] = [];

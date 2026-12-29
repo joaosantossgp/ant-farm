@@ -18,10 +18,11 @@ const BACK = [0.6, 0.8, 1];
 /** The place of what belongs nowhere: at the end of a branch. */
 const LOST = 2;
 /** How many places there are at each size of the chambers. */
-export const STEPS = [5, 9, 22];
+const STEPS = [5, 9, 22];
 /** Three windows, and the nest in each: half the width of a chamber at each of STEPS, and the seeds. Another window has the one that is most like it, drawn
- * out to its size. They were found by trying seeds, for the largest chambers that all fit: a change in the sums here or in `settle` asks for new ones. */
-export type Shape = { width: number; height: number; half: [number, number, number]; near: number; far: number };
+ * out to its size. They were found by trying seeds, for the largest chambers that all fit: a change in the sums here or in `settle` asks for new ones.
+ * To find them: try `near` from 1 up until `dig` gives a plan for 5 and for 9 places, then `far` from 1 up for 22; when none does, make `half` smaller. */
+type Shape = { width: number; height: number; half: [number, number, number]; near: number; far: number };
 const SHAPES: Shape[] = [
   { width: 1280, height: 617, half: [104.2, 82.6, 46.3], near: 819, far: 4 },
   { width: 1053, height: 664, half: [96, 68.1, 45], near: 102, far: 5 },
@@ -70,7 +71,7 @@ const resize = (spots: Spot[], q: number) => spots.map((spot) => { const k = q /
 /** `kept` and `count` chambers more, on the branches. */
 const hang = (plan: Dug, kept: Spot[], count: number, half: number, seed: number) => settle({ ...plan, size: kept.length + count, seed, named: true, above: 0, kept, only: { half, on: plan.tunnels.slice(1), lost: LOST } });
 /** The first `size` places in one of the three windows, each step with the places of the one before. null: they do not fit. */
-export function dig({ width, height, half: [few, some, many], near, far }: Shape, size: number): Dug | null {
+function dig({ width, height, half: [few, some, many], near, far }: Shape, size: number): Dug | null {
   const base = height * OVER, depth = height - base, thick = Math.min(width / 1280, depth / 480) * 19, [first, second] = STEPS;
   const main: Tunnel = { line: smooth([[width * 0.665, base - 6], ...TRUNK.map(([u, v]): Point => [u * width, base + v * depth])]), from: thick, to: thick * 0.7 }, bare: Dug = { left: 0, width, height, base, mouth: width * 0.665, tree: true, tunnels: [main], spots: [] };
   const next = chance(near), limbs = NEAR.map(({ from, to, ...limb }, i) => branch(bare, { ...limb, from: from + (next() - 0.5) * 0.1, to: to + (next() - 0.5) * 0.14 }, i, 0, few)), plan = { ...bare, tunnels: [main, ...limbs.map(({ tunnel }) => tunnel)] }, a = hang(plan, limbs.map(({ end }) => end), first - NEAR.length, few, near);
