@@ -57,6 +57,10 @@ window never holds one open against the driver.
 - `said: <sentence>` and `thought: <sentence>`: what it tells and what it reasons, in the language of the person, 600 characters at most.
   With them the window opens on the sentences, and what lies between two of them is one folded line.
 - `<tool> <detail>`, as `Edit src/door.py`: a command. `refused: <tool> <why>`, after the line of the command: it was not let through.
+- `failed: {"action": "...", "answer": "..."}`, one line of JSON right after an action failed. `action` is the text of its own line, without the time:
+  two can run at once, so the window finds it by its words and not by its place. `answer` is what it answered, cut by the driver to 5 lines and 600
+  characters, with `\n` between the lines, and `""` when it said nothing. It can hold a path, so it stays in these records, and the window draws it
+  as text. Without the line the window shows the action as any other, and does not say that it failed.
 - `model: <id>`: which AI works from here on. Without it the window takes the `ai` of an earlier run of the task, and with neither says that nobody told.
 
 **A start refused for the plan limit** says so in `run.log`, before stage 3 and with no other `refused:` line:

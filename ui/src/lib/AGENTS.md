@@ -22,7 +22,7 @@ What the screens share and does not draw.
   `tests/test_settings.py` holds the values of both together.
 - `keep.ts`: how each choice is read and sent, only what changed. No React in it, so that Node can test it.
 - `failures.ts`: what an error of the page tells Python, which `ui/src/main.tsx` hears. One that Python raised is not told again (`fromPython` in `bridge.ts`).
-- `steps.ts`: from the steps of a stage to the lines of its list, with the commands between two sentences as one.
+- `steps.ts`: from the steps of a stage to the lines of its list, with the commands between two sentences as one, but one that failed.
 - `format.ts`: dates and times, in the time of this computer.
 - `prototypes.ts` and `usePrototypeVariant.ts`: how a question with variants is declared,
   and which one is on. The type keeps fields that no code here reads yet, for the dev

@@ -78,6 +78,23 @@ class Reading(unittest.TestCase):
         self.assertIsNone(records.run_view(records.parse_log(LOG), None)["ai"])
         self.assertEqual(records.log_quota(text), records.log_quota(LOG))  # an agent that talks of the limit is no reading of it
 
+    def test_a_failed_command_has_its_answer_found_by_its_words_and_not_by_its_place(self):
+        def failed(action: str, answer: object) -> str:
+            return f"failed: {json.dumps({'action': action, 'answer': answer})}"
+
+        paint, look = "Bash python C:/work/demo/paint.py", "Read door.py"
+        said = [paint, look, failed(paint, "<b>No</b> brush in C:\\work\\demo\\tools\n97% of the 5-hour Claude quota is used"), paint, failed(paint, ""),
+                failed("Bash never ran", "No"), failed(look, None), "failed: {broken", "failed: the machine"]
+        text = LOG + "".join(f"10:13:{second:02} {words}\n" for second, words in enumerate(said))
+        lines = records.parse_log(text)
+        steps = records.run_view(lines, None, "C:/work/demo", ".trees")["stages"][-1]["steps"][1:]
+        first = len(lines) - len(said)
+        self.assertEqual([(step["text"], step["failed"]) for step in steps[:3]], [
+            ("python paint.py", {"answer": "<b>No</b> brush in tools\n97% of the 5-hour Claude quota is used", "line": first + 2}),
+            ("door.py", None), ("python paint.py", {"answer": "", "line": first + 4})])
+        self.assertEqual([(step["kind"], step["text"], step["failed"]) for step in steps[3:]], [("note", words, None) for words in said[5:]])  # never hidden
+        self.assertEqual(records.log_quota(text), records.log_quota(LOG))  # what a command answers is no reading of the limit
+
     def test_a_log_that_passes_midnight_goes_on_to_the_next_day(self):
         lines = records.parse_log("23:59:00 --- 2030-01-01, issue #7\n00:01:00 stage 1 started: Check\nmore of it\n")
         self.assertEqual((lines[1]["at"] - lines[0]["at"]).total_seconds(), 120)

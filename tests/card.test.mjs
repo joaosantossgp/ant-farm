@@ -225,6 +225,17 @@ test("the stage where the agent last spoke stays open when a later one begins, w
   assert.match(html, /<button[^>]*data-group="true" aria-expanded="false"/); // how `goesOn` finds a group
 });
 
+test("a step that failed says so and is closed, whether the agent speaks or not, and one that nobody says failed is as any other", { skip }, () => {
+  const at = now.toISOString(), step = (id, kind, failed = null) => ({ id, at, kind, tool: kind === "tool" ? "Bash" : null, text: `<i>${id}</i>`, failed });
+  const see = (...steps) => renderToStaticMarkup(createElement(Steps, { stages: [{ id: "s", number: 4, name: "Stage", at, until: null, steps }] })), failed = { answer: "No brush", line: 3 };
+  for (const more of [[], [step("1", "said")]]) {
+    const html = see(...more, step("2", "tool", failed), step("4", "tool"));
+    assert.match(html, /<button[^>]*data-group="true" aria-expanded="false"[^>]*title="Bash &lt;i&gt;2&lt;\/i&gt;"[^>]*>(<svg.*?<\/svg>)<b[^>]*>Falhou<\/b>/);
+    assert.doesNotMatch(html, /No brush|Depois|<i>/);
+    assert.doesNotMatch(see(...more, step("2", "tool"), step("4", "tool")), /Falhou/);
+  }
+});
+
 test("the list goes on to its end only after a click, with the end in sight and no group open", { skip }, () => {
   const list = (reading, left = 0) => ({ scrollHeight: 200 + left, scrollTop: 0, clientHeight: 200, querySelector: (what) => (reading && what === '[data-group][aria-expanded="true"]' ? {} : null) });
   assert.equal(goesOn(list(true), false), false); // a new stage opens by itself while a group is read

@@ -366,8 +366,8 @@ def readings(lines: list[dict]) -> list[tuple[datetime, dict]]:
     """Each reading of the limit in the lines of a run log: {window: share}, with its instant."""
     found = []
     for line in lines:
-        if _SENTENCE.match(line["text"]):
-            continue  # an agent that talks about the limit did not read it
+        if _SENTENCE.match(line["text"]) or _failure(line["text"]):
+            continue  # an agent that talks about the limit, or a command that does, did not read it
         if used := _USED.search(line["text"]):
             found.append((line["at"], {_NAMES[used[2]]: int(used[1]) / 100}))
         elif "quota used {" in line["text"]:
@@ -425,8 +425,21 @@ def made_by(rows: list[dict], lines: list[dict]) -> dict:
     return {"ai": next((row["ai"] for row in reversed(rows) if row["ai"]), None) or run_view(lines, None)["ai"], "effort": efforts[-1] if efforts else None}
 
 
+def _failure(text: str) -> tuple[str, str] | None:
+    """The action that failed and what it answered, "" when nothing. None: the line does not say it, or not as docs/driver.md writes it."""
+    if not text.startswith("failed: "):
+        return None
+    try:
+        said = _dict(json.loads(text.removeprefix("failed: ").partition("\n")[0]))  # a line without a time can be under it
+    except (ValueError, RecursionError):
+        return None
+    action, answer = said.get("action"), said.get("answer")
+    return (action, answer.strip()) if isinstance(action, str) and isinstance(answer, str) else None
+
+
 def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees: str = "") -> dict:
-    """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named."""
+    """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named.
+    `failed` of a step: what its command answered, and the `line` that said so, by which a later step is known. None: nobody said that it failed."""
     stages: list[dict] = []
     starts: list[dict] = []  # each start of the driver on this issue
     sessions: list[dict] = []
@@ -453,7 +466,15 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
         if model := _MODEL.fullmatch(text):
             ai = model[1]
             continue
-        step = {"id": f"{index}", "at": line["at"], "kind": "note", "tool": None, "text": text}
+        if failure := _failure(line["text"]):
+            action, answer = failure
+            # The newest one that did not fail yet: the same command can run again. Its own line, before the folders are dropped.
+            step = next((step for step in reversed(stages[-1]["steps"]) if step["kind"] in ("tool", "note") and not step["failed"]
+                         and lines[int(step["id"])]["text"].partition("\n")[0] == action.partition("\n")[0]), None)
+            if step:
+                step["failed"] = {"answer": shorten(answer, root, worktrees), "line": index}
+                continue  # one of no step stays as it was written
+        step = {"id": f"{index}", "at": line["at"], "kind": "note", "tool": None, "text": text, "failed": None}
         if sentence := _SENTENCE.fullmatch(text):
             step |= {"kind": sentence[1], "text": sentence[2].strip()}
         elif ended := _SESSION.match(text):
