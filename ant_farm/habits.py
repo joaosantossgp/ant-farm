@@ -27,7 +27,7 @@ CODES = ("asking", "asks", "cannot_start", "changed", "disk", "driver_died", "dr
          "no_driver", "no_git", "no_session", "no_text", "not_green", "not_held", "not_in_queue", "not_open", "not_ready", "not_running", "not_sent", "not_waiting",
          "opening", "other_act", "other_session", "other_version", "over", "pr_closed", "replay", "run_unreadable", "running", "said_no",
          "settings_broken", "taken_back", "too_long", "too_old", "waits_for_you")
-METHODS = ("act", "acts", "delete_failures", "dev_answer", "dev_pick", "dev_picks", "dev_queue", "ideas", "judge", "land", "management", "note_failure", "open_link",
+METHODS = ("act", "acts", "change", "delete_failures", "dev_answer", "dev_pick", "dev_picks", "dev_queue", "ideas", "judge", "land", "management", "note_failure", "open_link",
            "put_away_idea", "read", "refresh", "refresh_limit", "replay_runs", "replay_start", "replay_stop", "request_picture", "research", "researches",
            "save_settings", "saw_act", "settings", "task_text", "tasks", "tell_idea", "tree", "tree_file", "verdict")
 NOTES = {

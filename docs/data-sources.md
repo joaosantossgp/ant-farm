@@ -155,6 +155,7 @@ What each file and field means: `docs/driver.md`. Their format is at the top of 
 | On screen | From | When it fails |
 |---|---|---|
 | Running now, stage, last step, attempts | `run.lock`, every `run-<number>.lock`, and the log of each issue they name | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known", and the other runs still show |
+| That a step failed, and what its command answered | The line `failed:` of the log (`docs/driver.md`), as the driver cut it. "Depois" is the next command in the log after that line that is not said to have failed or been refused: whether it corrected it, nobody says | No such line, as from an older driver: the step shows like any other. One that names no step, or cannot be read, shows as it was written |
 | Time so far | The log: from the first to the last line of each start, added up; of a live run, up to now. The time between starts is out, and so is a start that never passed stage 2 | "Not known" |
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened. One is left out when GitHub says that its task is closed, or the pull request that waits for the yes, although the driver did not end it yet. An act refused for that reads GitHub again at once | A warning names the issue. While GitHub was not read, none is left out |
@@ -242,6 +243,8 @@ it reads every log of every followed project, to know what ran beside, and keeps
 | Para onde vai o tempo | The part of each stage. The rows have only its number: the name is of the newest log of a finished task that says it | "Etapa 4" for one that no log names |
 | Precisaram de correção | `corrected`, of the tasks with a whole log | "Não lido", and why |
 | Serviram para você | The answers of the person ("Whether a delivery was useful", above), **of any day**: by part, the best share first, and by who did it in the details. Under 5 answers a part, or an AI, has only how many there are | "Nenhuma resposta ainda"; "Não lido" when their file is broken. "Sem lugar certo": nobody knew the part |
+| Tarefas | The rows of the last 30 days, longest first and sortable by column: title from what the window knows (the table keeps none), minutes, share of the 5 hours of the tasks that ran alone, and a sign when it needed a correction or a second start | "Tarefa N" when no title is known; "não medido" (never 0, always last in any order) for any missing figure; when it started again without a whole log, "recomeçou, correção não medida" (also last) |
+| Meses | Up to the newest 12 months that have rows, newest first: tasks finished, middle time, middle share of the 5 hours, and how many needed a correction | Under 5 tasks: count only and "poucas para dizer". In a full month, a time or share with 1 to 4 measured tasks says "poucas", and any figure with none says "não medido" |
 
 Under 5 tasks, in all or behind one figure, it says "Ainda são poucas para dizer" and how many there are. What was not read is named under the lines. When the table is
 broken, or Python does not answer, the panel says why, and the figures of before stay.
@@ -270,6 +273,7 @@ For what is shown: two `gh` calls, read-only, and one local `git` for branches, 
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
 asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
 worst, with one call and 20 seconds more for each 300 tasks and deliveries past the first 300, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+The card of a task that can be let in makes one more call, when it opens and after each new look at GitHub: "Before the yes", below.
 
 | On screen | From |
 |---|---|
@@ -288,6 +292,17 @@ closes comes with its state, in no call of its own, once while the window is ope
 none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Todas as tarefas" reads it. A delivery without a pull request,
 or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
 not a task, and to know its issue would ask for up to 100 more texts at each look.
+
+### Before the yes
+
+What the card shows over the button that lets a task in, always for the commit that the button is about (`change` in `ant_farm/github.py` and in
+`ant_farm/parts.py`; the words are in `ui/src/lib/request.ts`). Kept nowhere. While it is read, the card says "Lendo o que mudou". The button does not wait for it.
+
+| On screen | From | When it is not known |
+|---|---|---|
+| Each part that changed, and a bar | The files of the pull request, by the part of the project they are in; files of no part are "Resto do projeto". The bar is the lines added and removed, against the part with the most. The files are under "Detalhes" | When GitHub does not answer, or the pull request has a newer commit, the files come from the local git, with no bar. When git does not know them either, the card says so |
+| The checks | The newest run of each check of that commit on GitHub: all passed, how many failed, how many still run. Past the first 100, the others count as one | "Ninguém anotou as conferências" when the commit has none; "Conferências não lidas", and why, when GitHub did not answer |
+| The review | `review` in the state of the run (`docs/driver.md`): passed, with how many points corrected, or how many are open | "Ninguém anotou a revisão"; "A revisão é de antes da última mudança" when it judged another commit |
 
 ### All the tasks of a project
 
@@ -392,9 +407,9 @@ the main branch so levels after the first read answer from memory.
 | What | From | When it is not known |
 |---|---|---|
 | Levels, file count, size | `git ls-tree` of the main branch, served one folder at a time. The first level puts the parts of `ant_farm/parts.py` first in the same order and with the same file counts, then any folders outside them and root files | `folders` and `files` are null while reading for the first time, or when git failed (`why`). File size is null on a clone without its files |
-| What a folder is for (`about`) | First descriptive line of its own `AGENTS.md`, or else `README.md`, read from git (skipping leading headings, blank lines, hidden comments, a block of metadata, lines that begin with a tag, and lines with only images; falls back to the heading when there is no other line). Never inherited and never invented | null: nobody wrote one, or the part of the config spans more than one folder. null with an `about_file`: that file is there and could not be read (over 256 KB, not a text, a link, or a clone without its files) |
+| What a folder is for (`about`) | First descriptive line of its own `AGENTS.md`, or else `README.md`, read from git (skipping leading headings, blank lines, hidden comments, a block of metadata, blocks of code, lines that begin with a tag, and lines with only images; falls back to the heading when there is no other line). Never inherited and never invented | null: nobody wrote one, or the part of the config spans more than one folder. null with an `about_file`: that file is there and could not be read (over 256 KB, not a text, a link, or a clone without its files) |
 | Changed this week (`changed_week`) | `git log` of the main branch, by the same reading as the parts (`Parts.read` in `ant_farm/parts.py`): count of files changed in the last 7 days per folder, and true or false per file | null on a shallow clone (`why` says so) |
-| What touches it (`running`, `planned`) | Kept apart. `running`: tasks with a live lock whose branch diff against the main branch touches the file or folder (including new files not on main yet), by the branch on this computer first, and then by its pull request. Each level also has its own two lists, with the tasks that none of its folders and files shows, such as one that adds a file at the root. `planned`: tasks of the line (saved runs and ready issues) whose "Files it touches" names the file, folder, a unique path suffix, or a new file inside it. Ambiguous suffixes and tasks without that section are never guessed | `driver` false when there is no readable driver; `github` false while GitHub was not read |
+| What touches it (`running`, `planned`, `unread`) | Kept apart. `running`: tasks with a live lock whose branch diff against the main branch touches the file or folder (including new files not on main yet), by the branch on this computer first, and then by its pull request; a running task whose branch is not known yet or whose diff failed is looked for again each minute. Each level also has its own two lists, with the tasks that none of its folders and files shows, such as one that adds a file at the root. `planned`: tasks of the line (saved runs and ready issues) whose "Files it touches" names the file, folder, a unique path suffix, or a new file inside it. Ambiguous suffixes, tasks without that section, and a planned name that matches no file, folder or part of the main branch are not shown | `driver` false when there is no readable driver; `github` false while GitHub was not read. `unread` has one `lock` entry when at least one lock file could not be read, and names each running task whose every `git diff` failed (`running`) and each saved run that could not be read (`saved`), so a level is never shown as untouched when one of them could not be read |
 | Sensitive files (`sensitive`) | Counted rules on each file, and how many sensitive files lie inside each folder. `frequent`: changed in at least 4 of the last 20 changes on the main branch (`RECENT_TASKS`, `FREQUENT_CHANGES`). `shared`: named in "Files it touches" by 2 or more open tasks known from GitHub (`SHARED_OPEN`). Each entry names the rule and its count | Empty when no rule is met; `shared` waits for GitHub |
 | Reading a file (`tree_file`) | One regular file of the main branch from git, UTF-8 text up to 256 KB (`FILE_LIMIT`). Files git ignores, untracked files, symlinks, paths outside the project or with `..`, backslashes or a root prefix are refused | `why`: `invalid`, `not_found`, `not_file`, `too_large`, `binary`, `no_branch` or `failed` |
 

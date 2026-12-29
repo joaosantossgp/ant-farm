@@ -76,6 +76,22 @@ class Project:
         """Read the local git in the background, when it or GitHub changed. Only for the project whose nest is open."""
         self.parts.look(self.github, self._heads)
 
+    def change(self, pr: int, commit: str) -> dict:
+        """What the pull request of a held run changed, up to `commit`, and how each check of it ended, read now: `Change` in ui/src/lib/bridge.ts."""
+        found, lines = {"parts": None, "checks": None, "why": None}, None
+        try:
+            said = github.change(self.config, pr, commit)
+            lines, found["checks"] = said["lines"], said["checks"]
+        except Exception as exc:  # the local git may still name the files
+            found["why"] = str(exc) or type(exc).__name__
+            failures.caught(exc)
+        try:
+            found["parts"] = self.parts.change(self.github, commit, lines) if self.github else None
+        except Exception as exc:
+            found["why"] = found["why"] or str(exc) or type(exc).__name__
+            failures.caught(exc)
+        return found
+
     def _heads(self, gh: dict) -> dict[int, list[str]]:
         """Where the work of each task is, for git: the commit of its pull request, and then its branch."""
         found = {issue: [name, f"origin/{name}"] for issue, name in gh["branches"].items()}

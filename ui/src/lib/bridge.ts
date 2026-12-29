@@ -10,8 +10,9 @@ import type { Look } from "./look";
  * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. `desk`: true opens what waits for the person on the "Mesa", and not in its place. */
 export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean; desk: boolean }>;
 
-/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through. */
-export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string };
+/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through.
+ * `failed`: what its command answered, "" when nothing, drawn as text; a step whose `id` is above `line` came after it. null: nobody said that it failed. */
+export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string; failed: { answer: string; line: number } | null };
 /** `number` is null for the lines before the first stage of a start. `until` is null while it runs, or when it stopped. */
 export type Stage = { id: string; number: number | null; name: string; at: string; until: string | null; steps: Step[] };
 export type RunFacts = {
@@ -142,6 +143,15 @@ export type Question = Explained & Choices<{ name: string; meaning: string; pict
 export type Lacks = ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
 /** Of a run that waits for the yes or stopped with a doubt: what the window offers and the agent recommends, and why. */
 export type Request = Explained & { recommended: "let_in" | "change" | "go_on" | "answer" | "later" | null; why: string | null };
+/** What the last review of a held run found, by its driver: `head` is the commit it judged, and each of the `points` says whether it was corrected. */
+export type Review = { head: string; points: { text: string; fixed: boolean }[] };
+/** What a held run changed, up to the commit on screen. `parts` null: nobody knows the files or the parts; `name` null: the files of no part. `lines` null:
+ * GitHub did not say how many changed; 0: it has none, as a picture. `checks` null: not read; empty: nobody recorded any. `why`: what failed, as it came. */
+export type Change = {
+  parts: { name: string | null; files: { path: string; lines: number | null }[] }[] | null;
+  checks: { name: string; state: "green" | "failed" | "pending" | "skipped" }[] | null;
+  why: string | null;
+};
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
  * every state is in ui/src/lib/land.example.json. */
 export type Land = {
@@ -174,6 +184,8 @@ export type Land = {
     questions: Question[];
     /** Of a saved run without a question. null: its driver wrote none, or there is no run. */
     request: Request | null;
+    /** Of a `green` one. null: nobody noted it, as an older driver. */
+    review: Review | null;
     /** What all of it lacks together: then it is not ready for the person. */
     lacks: Lacks;
     /** Its driver says that it gives such a one back to the agent. If not, nobody writes what lacks before the person asks for it. */
@@ -352,12 +364,24 @@ export type Measured = { tasks: number; days: Record<string, number> } & ({ enou
   /** Minutes from ready to in, of the ones that waited for the person, among the `of` that say whether they did. */
   waited: Spread & { of: number };
 });
+/** One finished task of the last 30 days, for "Gestão". `points_five_hour` is null too when another task ran beside it, or when that is not known. */
+export type MeasuredTask = MaybeTitled & {
+  issue: number;
+  minutes: number | null;
+  points_five_hour: number | null;
+  corrected: boolean | null;
+  started_again: boolean | null;
+};
 /** `last`: the last 30 days, up to `at`; `before`: the 30 before them. `stages`: the name of each, by its number, as the driver wrote it. `problems`: what
  * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside.
- * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read. */
+ * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read.
+ * `tasks`: the finished tasks of the last 30 days, with the titles the window knows (the table keeps none).
+ * `months`: by month ("2030-01"), up to the newest 12 that have rows. */
 export type Management = {
   at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[];
   useful: { parts: (Tally & Pick<Verdict, "part">)[]; makers: (Tally & Pick<Verdict, "ai" | "effort">)[] } | null;
+  tasks: MeasuredTask[];
+  months: Record<string, Measured>;
 };
 export type Tally = { useful: number; of: number };
 
@@ -398,11 +422,18 @@ export type TreeFile = {
   sensitive: SensitiveRule[];
 };
 
+/** What could not be read, so nobody knows whether it touches a level: one `lock` entry (`issue` null) when at least one
+ * lock file cannot be read, each running task whose branch diff failed (`running`), and each saved run whose state cannot be read (`saved`). */
+export type TreeUnread =
+  | { kind: "lock"; issue: null }
+  | { kind: "running" | "saved"; issue: number };
+
 /** One level of a project's tree, read from the main branch in the background only while looked at. `folders` and `files` are null while
  * `reading` is true for the first time, or when git failed or the path was refused (`why`). `github` and `driver` say whether `planned`/`shared`
  * and `running` could be read. `running` and `planned`: every task that touches this level or something in it, null with `folders`. One that is in
- * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. `about` and `about_file`: as in
- * `TreeFolder`. */
+ * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. A planned name that matches no
+ * file, folder or part of the main branch is not shown. `unread`: tasks that could not be read, null with `folders`; when non-empty, empty
+ * `running` or `planned` does not mean nothing touches this level. `about` and `about_file`: as in `TreeFolder`. */
 export type TreeLevel = {
   stamp: string;
   path: string;
@@ -414,6 +445,7 @@ export type TreeLevel = {
   files: TreeFile[] | null;
   running: number[] | null;
   planned: number[] | null;
+  unread: TreeUnread[] | null;
   reading: boolean;
   why: string | null;
   behind: boolean | null;
@@ -447,8 +479,10 @@ export type Bridge = {
   tasks(asked: { project: number; stamp: string | null; now?: boolean }): AllTasks | { stamp: string };
   /** Asks GitHub now, and fails when it does not answer. */
   task_text(asked: { project: number; issue: number }): TaskText;
-  /** The newest first. Asked only when the person opens them, as the next one. */
   request_picture(asked: { project: number; issue: number; name: string }): { picture: string | null };
+  /** Asks GitHub now, of a `green` one: `pr` and `commit` as they are in its `waits`, the same that go back in a `let_in`. */
+  change(asked: { project: number; pr: number; commit: string }): Change;
+  /** The newest first. Asked only when the person opens them, as the next one. */
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;
