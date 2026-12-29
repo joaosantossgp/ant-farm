@@ -99,7 +99,6 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 | The mouth as a small mound of loose soil | They bring the soil up and leave it round the holes | The row of the main tunnel, above | One small mound for all of it |
 | The smallest ant goes up the wall and under the dome | Ants hold on to walls and ceilings with claws and pads. Not looked up for *Atta* | | How often |
 | Forest over the nest: ferns, moss, dry leaves | Not looked up. *A. capiguara*, whose tunnels these are, is known as a grass cutter of open land; other *Atta* live in forest | | A strip, always at dusk |
-| All ants orange-brown | Ants of one nest are alike | | The page says the AI in words, and the color does not |
 
 **No source supports these**, and they stay only because they say something of the work, until the owner decides:
 

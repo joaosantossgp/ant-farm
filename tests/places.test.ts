@@ -48,7 +48,7 @@ function faults(plan: NestPlan): string[] {
       if (j > i && gap(r, near, o.y) - o.tall < 5) found.push(`${i} covers ${j}`);
       if (j !== i && o.branch.line.some(([x, y]) => gap(r, x, y) < o.branch.from)) found.push(`the way to ${j} crosses ${i}`);
     });
-    tunnels.forEach((t) => { if (t.line.some(([x, y]) => gap(r, x, y) < Math.max(t.from, t.to))) found.push(`a tunnel crosses ${i}`); });
+    tunnels.forEach(({ line, from, to }) => { if (line.some(([x, y], n) => gap(r, x, y) < from + ((to - from) * n) / (line.length - 1))) found.push(`a tunnel crosses ${i}`); });
   });
   return found;
 }
@@ -96,29 +96,69 @@ for (const [width, height] of [[1920, 940], [1536, 756], [1366, 664], [1053, 664
     for (let count = 1; count <= 20; count++) {
       const plan = placeTree(hung(count), width, height, 140, before);
       assert.equal(plan.rooms.length, count + 1);
-      assert.deepEqual(faults(plan), [], `${count} parts`);
+      assert.deepEqual(faults(plan), [], `${count} parts\n${map(plan)}`);
       assert.deepEqual(placeTree(hung(count), width, height, 140).rooms, plan.rooms, "opened anew it is the same");
-      if (before && before.spots.length === plan.spots.length) for (const [id, at] of where(before)) assert.deepEqual(where(plan).get(id), at);
-      else assert.ok(!before || width < 640, "there is a place for each of 20 parts from the start");
-      for (const { line: [[x, y]] } of plan.tunnels.slice(1)) assert.ok(plan.tunnels[0].line.some(([a, b]) => Math.hypot(a - x, b - y) < 1e-6), "a branch leaves the main tunnel");
+      if (before) for (const [id, at] of doors(before)) assert.ok(Math.hypot(at[0] - doors(plan).get(id)![0], at[1] - doors(plan).get(id)![1]) < 1e-6, `the door of ${id} moves with ${count} parts`);
+      if (before?.spots.length === plan.spots.length) for (const [id, at] of where(before)) assert.deepEqual(where(plan).get(id), at);
       before = plan;
     }
-    assert.equal(new Set(before!.rooms.map(({ limb }) => limb)).size, 6);
+    assert.ok(new Set(before!.rooms.map(({ limb }) => limb)).size >= 4, "branches behind the others too");
+    assert.deepEqual(faults(placeTree(hung(30), width, height, 140)), [], "more than there is a step for");
+  });
+/** Where the tunnel of a chamber opens into it: it stays, also when the chamber gets smaller. */
+const doors = (plan: NestPlan) => new Map(plan.rooms.map(({ id, branch }) => [id, branch.line.at(-1)!]));
+/** The nest in letters, for who reads what failed. */
+function map({ width, height, base, tunnels, rooms }: NestPlan): string {
+  const rows = Array.from({ length: Math.ceil(height / 16) }, () => Array(Math.ceil(width / 8)).fill(" ")), put = (x: number, y: number, sign: string) => { const row = rows[Math.floor(y / 16)]; if (row && x >= 0 && x < width) row[Math.floor(x / 8)] = sign; };
+  for (let x = 0; x < width; x += 8) put(x, base, "_");
+  for (const { line } of [...tunnels, ...rooms.map(({ branch }) => branch)]) for (const [x, y] of line) put(x, y, "#");
+  rooms.forEach(({ x, y, half, tall, floor }, i) => { for (let a = -half; a <= half; a += 8) for (let b = y - tall; b <= floor; b += 8) if (((a / half) ** 2) + (Math.min(0, b - y) / tall) ** 2 <= 1) put(x + a, b, String.fromCharCode(97 + i)); });
+  return rows.map((row) => row.join("")).join("\n");
+}
+
+for (const [width, height] of [[1920, 940], [1366, 664], [1053, 664], [900, 546]])
+  test(`tree at ${width} x ${height}: a branch leaves the main tunnel at a slant, bends, gets thinner, and ends in a chamber`, () => {
+    const turn = (line: number[][], i: number, reach = 4) => { const a = line[Math.max(0, i - reach)], b = line[Math.min(line.length - 1, i + reach)]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+    const apart = (a: number, b: number) => { const d = Math.abs(a - b) % (2 * Math.PI); return Math.min(d, 2 * Math.PI - d) * (180 / Math.PI); };
+    for (let count = 1; count <= 20; count++) {
+      const plan = placeTree(hung(count), width, height, 140), [main, ...limbs] = plan.tunnels;
+      assert.ok(Math.max(...main.line.map(([x]) => x)) - Math.min(...main.line.map(([x]) => x)) > width * 0.12, "the main tunnel leans");
+      for (const { line, from, to, limb } of limbs) {
+        const at = main.line.findIndex(([x, y]) => Math.hypot(x - line[0][0], y - line[0][1]) < 1e-6), leaves = apart(turn(line, 4), turn(main.line, at));
+        assert.ok(at > 0, "it begins in the main tunnel");
+        assert.ok(leaves > 15 && leaves < 120 && line[10][1] - line[0][1] > Math.abs(line[10][0] - line[0][0]) * 0.15, `branch ${limb} leaves at ${leaves.toFixed()} degrees\n${map(plan)}`);
+        const [last, before] = [line.at(-1)!, line.at(-3)!], on = plan.rooms.filter(({ branch: { line: [[x, y]] } }) => x === last[0] && y === last[1]);
+        assert.ok(on.length > 0 && to < from, `branch ${limb} ends in no chamber with ${count} parts`);
+        if (on.some((room) => plan.rooms.indexOf(room) < 3)) assert.ok(apart(Math.atan2(last[1] - before[1], last[0] - before[0]), turn(on[0].branch.line, 0)) < 25, "and goes on into it with no corner");
+        for (let i = 4; i < line.length - 4; i++) assert.ok(apart(turn(line, i - 2, 2), turn(line, i + 2, 2)) < 40, `branch ${limb} has a corner`);
+        assert.ok(Math.max(...line.map((_, i) => turn(line, i) * 57.3).map((v) => apart(v / 57.3, turn(line, 0)))) > 10, `branch ${limb} is straight`);
+      }
+      const sides = plan.rooms.filter(({ limb }) => limb !== undefined).map(({ y, branch: { line: [[, from]] } }) => Math.sign(from - y));
+      if (count >= 8) assert.ok(sides.includes(1) && sides.includes(-1), "chambers hang over the branches and under them");
+    }
   });
 
+test("tree: a chamber is as large as in the other nest, a little smaller with 20 parts, and as much of the window is used", () => {
+  const wide = ({ rooms }: NestPlan) => Math.max(...rooms.map(({ x, half }) => x + half)) - Math.min(...rooms.map(({ x, half }) => x - half)), least = ({ rooms }: NestPlan) => Math.min(...rooms.map(({ half }) => half)), short: string[] = [];
+  for (const [width, height] of [[1920, 940], [1536, 756], [1366, 664], [1280, 617], [1053, 664]]) for (const [count, share] of [[1, 0.92], [4, 0.92], [8, 0.99], [20, 0.8]]) {
+    const now = placeNest(chambers(count + 1), width, height, 140), tree = placeTree(hung(count), width, height, 140);
+    if (least(tree) < least(now) * share || wide(tree) < wide(now) * 0.9) short.push(`${count} parts at ${width}: ${least(tree).toFixed()} and ${least(now).toFixed()}, ${wide(tree).toFixed()} and ${wide(now).toFixed()} wide\n${map(tree)}`);
+  }
+  assert.deepEqual(short, [], short.join("\n"));
+});
+
 test("tree: parts that belong together share a branch, and one that leaves moves nobody", () => {
-  const words = ["a", "b", "a", "b", "c", "a", "b", "c"], plan = placeTree(hung(8, words), 1366, 664), limbs = new Map(words.map((word) => [word, new Set<number>()]));
+  const words = ["a", "b", "a", "b", "c", "c"], plan = placeTree(hung(6, words), 1366, 664), limbs = new Map(words.map((word) => [word, new Set<number>()]));
   for (const { id, limb } of plan.rooms) limbs.get(words[id])?.add(limb!);
   assert.deepEqual([...limbs.values()].map(({ size }) => size), [1, 1, 1]);
   assert.equal(new Set([...limbs.values()].flatMap((one) => [...one])).size, 3, "each word has a branch of its own");
-  const less = placeTree(hung(8, words).filter(({ id }) => id !== 3), 1366, 664, 0, plan), old = where(plan);
+  const less = placeTree(hung(6, words).filter(({ id }) => id !== 3), 1366, 664, 0, plan), old = where(plan);
   for (const [id, at] of where(less)) assert.deepEqual(at, old.get(id));
 });
 
 test("tree: what is farther behind the glass is smaller, and every chamber keeps its place when it is dug smaller", () => {
-  const { rooms } = placeTree(hung(20), 1366, 664), far = [...rooms].sort((a, b) => a.back! - b.back!);
-  far.slice(1).forEach((room, i) => assert.ok(room.half <= far[i].half));
-  assert.ok(far.at(-1)!.half < far[0].half * 0.8);
+  const { rooms, tunnels: [, ...limbs] } = placeTree(hung(20), 1366, 664), near = limbs.filter(({ back }) => !back), far = limbs.filter(({ back }) => back), half = (on: typeof limbs) => { const all = rooms.filter(({ limb }) => on.some((one) => one.limb === limb)); return all.reduce((sum, room) => sum + room.half, 0) / all.length; };
+  assert.ok(near.length === 3 && far.length > 0 && far.every(({ from }) => near.every((one) => from < one.from * 0.9)) && half(far) < half(near));
   for (const room of rooms) { const less = smaller(room, 0.66); assert.ok(Math.abs(less.x - room.x) < room.half * 0.35 && less.floor <= room.floor); }
 });
 

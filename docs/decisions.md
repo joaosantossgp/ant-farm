@@ -362,11 +362,16 @@ The owner chose the look from pictures (#248), and it goes into the app after th
 
 - **No picture from elsewhere and no library.** Forest, layers, stones and roots are drawn by the helper, into the two pictures it already makes. So there
   is no licence to keep and no file added; the crumbs of the soil are one tile of 256 points, made once.
-- **The places come from the window alone.** Six branches with room for four chambers each, 24 in all, one of them kept for what belongs nowhere. From 1 part to
-  23 no place moves or changes its size, which `tests/places.test.ts` holds for 1 to 20. The price: a nest with one part has a chamber no larger than one with 20.
-  Only a window under 640 points begins with half of the places, and digs all of it again when they are full.
+- **The doors come from the window alone, and the chambers get smaller in steps.** There are 5, 9 or 22 places, one of them kept for what belongs nowhere, on three
+  branches at the glass; those farther back come with the last step. A chamber that gets smaller stays at its own door, which `tests/places.test.ts` holds for
+  1 to 20 parts. From 22 parts on all get smaller until they fit, and nobody holds that the later ones stay.
+- **Three windows were worked out ahead, and any other is the nearest of them drawn out.** Their seeds were looked for, for the largest chambers that fit: to look
+  while somebody waits would take too long. The price: a change in those sums asks for new seeds.
 - **Not kept between two openings:** parts take their places in the order they come, so a new one in the middle of that order moves the ones after it the next time.
 - **Layers only darken the soil.** A paler one brought the plate of a name from 4.52 down to 3.90 over the soil. Now, worked out from the colors
   and not from a picture, the least contrast of a plate with what is under it, on the seven soils: 4.52 in the dark and 3.72 in the light, both as before; over
-  the forest 8.72 and 10.69. The words on their plate keep 13.61 and 13.83.
+  the forest 6.92 and 8.12. The words on their plate keep 13.61 and 13.83.
+- **The forest is as light as two limits let it be:** on the mean of its colors darker than a chamber with its lamp in the darkest soil, and its floor at least 3 to 1
+  with the color of every AI, the red of a local one being the darkest (3.13 in the dark, 3.03 in the light). At 0.65 and 0.8 times the light of its
+  colors it read as black on screen; 1.25 and 1.35 were asked for, and the first limit stops at 1.07 in the dark and 1.33 in the light.
 - **Not measured yet:** memory and frames a second, which need the window: `tests/measure_scene.py tree`, beside the same without `tree`.

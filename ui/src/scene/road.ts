@@ -162,7 +162,8 @@ export class Road extends Sheet {
     const { x: fx, y: fy } = way[Math.max(0, fork - 1)]; // the last point of the tunnel before it
     this.fork = (over + nearest(down.map(({ x, y }): Point => [x, y]), [fx, fy]).i) * RIB;
     const floor = floorAtB ? this.ribs.map((r) => r.b) : this.ribs.map((r) => r.a);
-    this.#middle = floor.findIndex(([x, y], i) => i > start && y > room.floor - 4 && (x - room.x) * side >= 0) * RIB;
+    const middle = floor.findIndex(([x, y], i) => i > start && y > room.floor - 4 && (x - room.x) * side >= 0);
+    this.#middle = middle < 0 ? (this.inside + this.length) / 2 : middle * RIB; // a chamber of some 40 pixels has no rib that low
     this.floor = [this.#middle - room.half * 0.24, this.#middle + room.half * 0.24];
     this.door = start * RIB + room.half * 0.1;
   }

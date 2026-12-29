@@ -72,16 +72,16 @@ export function stonesAndRoots(c: Pen, ground: Ground, width: number, color: (y:
 
 // ---------------------------------------------------------------- the haze
 /** Over what is `back` behind the glass, the ants there included: darker, and its lines softer. It begins a little way into the branch, not in the main
- * tunnel. `shapes`: what is open of that branch and its chambers. */
-export function haze(c: Pen, { plan, width, height, scale, view: { k, x: X0, y: Y0 }, soil, light }: NestOrder, shapes: Point[][], back: number): void {
+ * tunnel. `shapes`: what is open of that branch and its chambers. `start`: where it leaves the main tunnel. */
+export function haze(c: Pen, { plan, width, height, scale, view: { k, x: X0, y: Y0 }, soil, light }: NestOrder, shapes: Point[][], [x, y]: Point, back: number): void {
   // half of the points are enough, and make it soft
-  const s = scale / 2, [veil, pen] = sheet(width * s, height * s), side = Math.sign(shapes[0][Math.floor(shapes[0].length / 4)][0] - plan.mouth) || 1, ys = shapes.flat().map(([, y]) => y), deep = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const s = scale / 2, [veil, pen] = sheet(width * s, height * s), ys = shapes.flat().map(([, y]) => y), deep = (Math.min(...ys) + Math.max(...ys)) / 2;
   pen.setTransform(k * s, 0, 0, k * s, X0 * s, Y0 * s); pen.lineJoin = "round"; pen.lineWidth = 3;
   pen.fillStyle = pen.strokeStyle = `rgb(${rgb(soilAt(soil, light, clamp((deep - plan.base) / (plan.height - plan.base), 0, 1))).map((v) => Math.round(v * 0.5))})`;
   for (const shape of shapes) { pen.beginPath(); for (const p of shape) pen.lineTo(...p); pen.closePath(); pen.fill(); pen.stroke(); }
-  const from = plan.mouth + side * 24, g = pen.createLinearGradient(from, 0, from + side * 70, 0);
+  const g = pen.createRadialGradient(x, y, 24, x, y, 94);
   g.addColorStop(0, "#000"); g.addColorStop(1, "transparent");
-  pen.globalCompositeOperation = "destination-out"; pen.fillStyle = g; pen.fillRect(...(side > 0 ? [plan.mouth - 60, plan.base - 90, 154, plan.height * 2] : [plan.mouth - 94, plan.base - 90, 154, plan.height * 2]) as [number, number, number, number]);
+  pen.globalCompositeOperation = "destination-out"; pen.fillStyle = g; pen.fillRect(x - 94, y - 94, 188, 188);
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.36 * back; c.drawImage(veil, 0, 0, Math.round(width * scale), Math.round(height * scale)); c.globalAlpha = 1;
   veil.width = veil.height = 0;
 }

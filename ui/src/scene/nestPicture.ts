@@ -18,7 +18,7 @@ export function paintNest(order: NestOrder, grown: Map<number, number | null>): 
   }
   const { back, shines } = paintCave(order, tubes), dug = tubes.map(({ sheet, from }) => outline(sheet, from)), { front } = paintGround(order, dug);
   // the throat is the first of them, then the tunnels, then the chambers
-  for (const { limb, back: far } of plan.tunnels) if (far) haze(front.getContext("2d")!, order, dug.filter((_, i) => i > 0 && (plan.tunnels[i - 1] ?? plan.rooms[i - 1 - plan.tunnels.length]).limb === limb), far);
+  for (const { limb, back: far, line: [start] } of plan.tunnels) if (far) haze(front.getContext("2d")!, order, dug.filter((_, i) => i > 0 && (plan.tunnels[i - 1] ?? plan.rooms[i - 1 - plan.tunnels.length]).limb === limb), start, far);
   return { front: pictureOf(front), back, shines };
 }
 /** What it leaves open at the glass. */

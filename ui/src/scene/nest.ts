@@ -15,7 +15,7 @@ import type { NestPlan } from "./nestPlaces.ts";
 import { placeWords, type Rect, type Size } from "./nestTags.ts";
 import { dirOf, GROUND, waysOf, type Bed, type Road, type Ways } from "./road.ts";
 import { drawSign } from "./signs.ts";
-import { coatOf, colorsOf, GARDEN, INSIDE, rgb, RUST, tones } from "./soils.ts";
+import { coatOf, colorsOf, GARDEN, INSIDE, rgb, tones } from "./soils.ts";
 import type { Inside, Look, Margin, NestEvents, NestView, Plot } from "./types.ts";
 
 type Lights = { runs: number; waits: number; failed: number };
@@ -499,7 +499,7 @@ export class Nest implements NestView {
           if (over) shine(c, this.#lamp, x, y, size * 100, 0.9, pale && ant.onGround);
           this.#shadow(c, ant);
           parts.clear();
-          build(ant.pose(rgb(tree ? RUST : coatOf(ant.ai).color), greenOf(job?.leaf.id ?? 0, false).split(",").map(Number), fine), parts);
+          build(ant.pose(rgb(coatOf(ant.ai).color), greenOf(job?.leaf.id ?? 0, false).split(",").map(Number), fine), parts);
           drawBody(c, parts, light(at, up), px, at);
         },
       });

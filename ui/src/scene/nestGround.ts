@@ -136,7 +136,7 @@ export function paintGround({ plan, width, height, scale, view, soil, light }: N
     }
   }
   c.restore();
-  c.globalCompositeOperation = "destination-out"; c.fill(hole, "evenodd"); c.globalCompositeOperation = "source-over";
+  c.globalCompositeOperation = "destination-out"; c.fillStyle = "#000"; c.fill(hole, "evenodd"); c.globalCompositeOperation = "source-over";
 
   // the thickness of the soil at the glass: the side that looks to the light is lit
   const inField = (x: number, y: number) => field[clamp(Math.round((y - y0) / g), 0, h - 1) * w + clamp(Math.round((x - x0) / g), 0, w - 1)];

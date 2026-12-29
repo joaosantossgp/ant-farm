@@ -173,7 +173,7 @@ for (const tree of [false, true]) for (const [width, height] of [[1920, 940], [1
       for (const road of [ground, deep, under]) {
         for (const v of [0.05, 0.5, 0.95]) for (let d = RIB; d <= road.length; d += RIB) assert.ok(long(sub(road.point(d, v), road.point(d - RIB, v))) < 16, `the way to ${room.id} breaks at ${d}`);
       }
-      for (const road of [ground, under]) assert.ok(road.door < road.floor[0] && road.floor[1] < road.length, "the places come one after the other");
+      for (const road of [ground, under]) assert.ok(road.door < road.floor[0] && road.floor[1] < road.length, `the places in ${room.id}, ${room.half} wide, come one after the other: ${road.inside} ${road.door} ${road.floor} ${road.length}`);
     });
   });
 
@@ -457,10 +457,11 @@ test("ants: they go out, cut, carry the piece down to the pile, meet and clean t
 });
 
 test("tree: larger ants bring pieces to near and far chambers, the smallest walk under the domes too, and nobody jumps",() => {
-  const { c, tell, live } = colony(20, true), went = new Map<number, number>(), had = new Map<object, string | null>(), of = [0, 1, 4, 5, 14], { rooms } = dug(20, 1366, 718, true).plan;
+  const { rooms } = dug(20, 1366, 718, true).plan, far = rooms.filter(({ back }) => back).map(({ id }) => id), of = [0, 1, 4, ...far.slice(0, 2)];
+  const { c, tell, live } = colony(20, true), went = new Map<number, number>(), had = new Map<object, string | null>();
   let dome = 0;
   const tasks = (cut: number) => of.map((part) => ({ part: `p${part}`, work: "carrier" as const, cut }));
-  assert.ok(new Set(of.map((part) => rooms[part].back)).size > 2, "some of them hang far behind the glass");
+  assert.equal(of.length, 5, "some of them hang far behind the glass");
   tell(tasks(0.2), false);
   assert.ok(c.ants.find((a) => a.duty === "carrier")!.size > sizeIn(dug(20).plan) * 0.82 * 1.1, "larger than in the other nest with as many parts");
   for (let t = 0; t < 40; t++) {
@@ -475,7 +476,7 @@ test("tree: larger ants bring pieces to near and far chambers, the smallest walk
 });
 
 test("tree: the plates of the names stand out from soil and forest as today, and the forest is darker than a chamber with its lamp", async () => {
-  const { colorsOf, contrast, forestOf, MATTER, rgb, RUST, soilAt, SOILS, tones } = await import("../ui/src/scene/soils.ts"), { LAYERS } = await import("../ui/src/scene/matter.ts");
+  const { coatOf, colorsOf, contrast, forestOf, MATTER, rgb, soilAt, SOILS, tones } = await import("../ui/src/scene/soils.ts"), { LAYERS } = await import("../ui/src/scene/matter.ts");
   const hexOf = (v: number[]) => "#" + v.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join(""), light = (hex: string) => contrast(hex, "#000000");
   const least: Record<string, number[]> = {};
   for (const mode of ["dark", "light"] as const) {
@@ -489,7 +490,7 @@ test("tree: the plates of the names stand out from soil and forest as today, and
       const dark = MATTER.dark.split(",").map(Number), much = LAYERS.findLast(([from]) => from <= depth)?.[1] ?? 0.3;
       then.push(seenOn(hexOf(rgb(bare).map((v, i) => v + (dark[i] - v) * much))));
     }
-    least[mode] = [contrast(line, plate), Math.min(...now), Math.min(...then), Math.min(...forest.map(seenOn)), Math.min(...floor.map((ground) => contrast(RUST, ground)))].map((v) => Math.round(v * 100) / 100);
+    least[mode] = [contrast(line, plate), Math.min(...now), Math.min(...then), Math.min(...forest.map(seenOn)), Math.min(...["claude", "codex", "gemini", "local", null].flatMap((ai) => floor.map((ground) => contrast(coatOf(ai).color, ground))))].map((v) => Math.round(v * 100) / 100);
     const [, before, soil, over, ant] = least[mode];
     assert.ok(soil >= before && soil >= 3 && over >= before && ant >= 3, JSON.stringify(least));
     const strip = forest.reduce((sum, hex) => sum + light(hex), 0) / forest.length;
@@ -498,6 +499,36 @@ test("tree: the plates of the names stand out from soil and forest as today, and
       assert.ok(strip < light(wall), `${mode}, ${name}: ${strip} and ${light(wall)}`);
     }
   }
+});
+
+test("tree: the soil is cut out of the middle of every chamber, and nothing of it stays there", async () => {
+  const { paintGround, rim } = await import("../ui/src/scene/nestGround.ts"), before = { canvas: globalThis.OffscreenCanvas, path: globalThis.Path2D }, plan = placeTree(Array.from({ length: 8 }, (_, id) => ({ id })), 1366, 720, 140);
+  const cuts: { lines: Float32Array[]; whole: boolean }[] = [];
+  /** Enough of a canvas to find the hole: what is filled white can be read back, and each cut is kept with its brush. */
+  class Canvas {
+    width: number; height: number;
+    constructor(width: number, height: number) { this.width = width; this.height = height; }
+    getContext() {
+      const { width, height } = this, points = new Uint8ClampedArray(width * height * 4);
+      let to = [1, 0, 0, 1, 0, 0], line: number[] = [];
+      const pen: Record<string, unknown> = {
+        setTransform: (...all: number[]) => { to = all; }, beginPath: () => { line = []; }, lineTo: (x: number, y: number) => line.push(x * to[0] + to[4], y * to[3] + to[5]),
+        getImageData: () => ({ data: points.slice() }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        fill: (path?: { lines: number[][] }) => {
+          if (path && pen.globalCompositeOperation === "destination-out") cuts.push({ lines: path.lines.map((p) => Float32Array.from(p)), whole: /^#\w+$/.test(String(pen.fillStyle)) });
+          if (path || pen.fillStyle !== "#fff") return;
+          const shape = Float32Array.from(line);
+          for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (isInside(shape, x + 0.5, y + 0.5)) points[(y * width + x) * 4 + 3] = 255;
+        },
+      };
+      return new Proxy(pen, { get: (all, key: string) => all[key] ?? (() => ({ addColorStop() {} })) });
+    }
+  }
+  Object.assign(globalThis, { OffscreenCanvas: Canvas, Path2D: class { lines: number[][] = []; moveTo() { this.lines.push([]); } quadraticCurveTo(x: number, y: number) { this.lines.at(-1)!.push(x, y); } lineTo() {} closePath() {} } });
+  try { paintGround({ plan, width: 1366, height: 720, scale: 0.5, view: { k: 1, x: 0, y: 0 }, soil: "massape", light: false }, plan.rooms.map(rim)); }
+  finally { Object.assign(globalThis, { OffscreenCanvas: before.canvas, Path2D: before.path }); }
+  assert.equal(plan.rooms.length, 8);
+  for (const { id, x, y } of plan.rooms) assert.ok(cuts.some(({ lines, whole }) => whole && lines.filter((p) => isInside(p, x, y)).length % 2), `the soil lies over chamber ${id}`);
 });
 
 test("ants: who waits for the scout stands in no way of who carries", () => {
@@ -523,8 +554,8 @@ test("ants: two that are pushed into one another come apart", () => {
 
 test("tree: all of it is painted from afar and from near, by day and by night, and no number and no color is missing", async () => {
   const { paintNest } = await import("../ui/src/scene/nestPicture.ts"), before = { canvas: globalThis.OffscreenCanvas, image: globalThis.ImageData, path: globalThis.Path2D };
-  let drawn = 0, veils = 0;
-  const holds = (what: PropertyKey, values: unknown[]) => { drawn++; for (const v of values) assert.ok(typeof v === "number" ? Number.isFinite(v) : typeof v !== "string" || !/NaN|undefined/.test(v), `${String(what)}: ${values}`); };
+  let drawn = 0, veils = 0, discs: string[] = [];
+  const holds = (what: PropertyKey, values: unknown[]) => { drawn++; if (what === "createRadialGradient") discs.push(values.slice(0, 2).join()); for (const v of values) assert.ok(typeof v === "number" ? Number.isFinite(v) : typeof v !== "string" || !/NaN|undefined/.test(v), `${String(what)}: ${values}`); };
   const points = (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) });
   const brush: object = new Proxy({}, {
     get: (_, key) => key === "getImageData" ? (_x: number, _y: number, w: number, h: number) => points(w, h) : key === "createImageData" ? points : (...values: unknown[]) => { holds(key, values); return { addColorStop: (at: number, color: string) => { holds(key, [at, color]); assert.ok(at >= 0 && at <= 1); } }; },
@@ -534,10 +565,12 @@ test("tree: all of it is painted from afar and from near, by day and by night, a
   try {
     for (const count of [1, 20]) for (const light of [false, true]) for (const view of [{ k: 1, x: 0, y: 0 }, { k: 4, x: -900, y: -1200 }]) {
       const plan = shift(placeTree([...Array.from({ length: count }, (_, id) => ({ id })), { id: 99, lost: true }], 1053, 664, 140), 313);
-      drawn = veils = 0;
+      drawn = veils = 0; discs = [];
       paintNest({ plan, width: 1366, height: 720, scale: 0.5, view, soil: "massape", light }, new Map(plan.rooms.map(({ id }) => [id, id === 99 ? null : 0.5])));
       assert.ok(drawn > 10000, `${drawn}`);
-      assert.ok(count === 1 || veils >= 3, "the three far branches have their haze");
+      const far = plan.tunnels.filter(({ back }) => back);
+      assert.ok(count === 1 || far.length, "some branches are far");
+      assert.ok(veils >= far.length && far.every(({ line: [start] }) => discs.includes(start.join())), "each has its haze, which begins where it leaves the main tunnel");
     }
   } finally { Object.assign(globalThis, { OffscreenCanvas: before.canvas, ImageData: before.image, Path2D: before.path }); }
 });
