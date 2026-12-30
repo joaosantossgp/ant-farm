@@ -1,6 +1,7 @@
 """What the person does from the window, with an invented GitHub and an invented driver that is a real process. Nothing here
 leaves this computer, and every name, number and text is invented."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -17,18 +18,19 @@ from pathlib import Path
 from unittest import mock
 
 from ant_farm import __main__ as window
-from ant_farm import acts, github, kept, records, reports, settings
+from ant_farm import acts, asking, github, kept, records, reports, settings
 from ant_farm.board import Project
 from test_land import COUNT, TEXT, misfits
 from test_records import Demo
 
 ROOT = Path(__file__).resolve().parents[1]
+BACK_S = acts.BACK_S
 HEAD, OTHER = "a1" * 20, "b2" * 20
 QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
             "recommended": "Blue", "why": None}
 # What an act that opened a driver that is a real process may answer: on a slow computer the driver is the faster one.
 GOES = (("sent", "starting"), ("sent", "waits_receipt"), ("done", None))
-# Takes the lock, writes its log and answers its commands, as the driver of a project does. It works until there is a file `end`.
+# Takes the lock, writes its log and answers its commands, as the driver of a project does. It works until there is a file `end` or `end-<issue>`.
 DRIVER = r"""
 import ctypes, json, os, sys, time
 from pathlib import Path
@@ -39,14 +41,17 @@ def say(text):
     with open(log, "a") as file: file.write(time.strftime("%H:%M:%S ") + text + "\n")
 def receive(kind):
     for path in (logs / "commands/inbox").glob("*Z-????????.json"):
-        command = json.loads(path.read_text())
+        try: command = json.loads(path.read_text())
+        except OSError: continue  # of another run, which just took it
         if (command["kind"], command["issue"]) == (kind, issue):
             why = Path("why").read_text() if Path("why").exists() else ""
             receipt = logs / "commands/receipts" / path.name
             receipt.parent.mkdir(exist_ok=True)
             receipt.with_suffix(".new").write_text(json.dumps(command | {"result": "refused" if why else "done", "why": why}))
             os.replace(receipt.with_suffix(".new"), receipt)
-            path.unlink()
+            while path.exists():
+                try: path.unlink()
+                except PermissionError: time.sleep(0.01)  # another run reads it
             return True
 with open("opened.txt", "a") as file:
     file.write(json.dumps({"issue": issue, "pid": os.getpid(), "folder": os.getcwd(), "browser": "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS" in os.environ,
@@ -55,14 +60,19 @@ say(time.strftime("--- %Y-%m-%d, issue #") + str(issue))
 say("stage 1 started: Check the machine")
 print("a word of the driver", flush=True)
 if Path("refuse").exists():
-    say("refused: the disk is full")
+    say("refused: " + (Path("refuse").read_text() or "the disk is full"))
     sys.exit(2)
-(logs / "run.lock").write_text(json.dumps({"pid": os.getpid(), "issue": issue}))
+mine = logs / f"{os.getpid()}.new"
+mine.write_text(json.dumps({"pid": os.getpid(), "issue": issue}))
+for name in ("run.lock", "run-2.lock", "run-3.lock"):
+    try: lock = mine.rename(logs / name)
+    except FileExistsError: continue
+    break
 receive("answer")
 say("stage 4 started: Author session")
 until = time.time() + 20
-while not Path("end").exists() and not receive("stop") and time.time() < until: time.sleep(0.02)
-(logs / "run.lock").unlink()
+while not Path("end").exists() and not Path(f"end-{issue}").exists() and not receive("stop") and time.time() < until: time.sleep(0.02)
+lock.unlink()
 """
 
 
@@ -101,6 +111,7 @@ class GitHub:
         self.sent.append((what, number, *command[6:]))
         if what == "comment":
             self.comments.append(said)
+            self.issues[number].setdefault("said", []).append(said)
         else:
             self.issues[number]["labels"].remove(command[7])
         if f"{what} after" in self.broken:  # GitHub did it, and nobody heard
@@ -115,6 +126,7 @@ class GitHub:
             "labels": {"nodes": [{"name": name} for name in issue["labels"]]},
             "blockedBy": {"nodes": [{"number": other, "state": "OPEN"} for other in issue["blocked"]]},
             "timelineItems": {"nodes": [{"createdAt": issue["since"], "label": {"name": "mine"}}]},
+            "comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "lastEditedAt": None, "body": text, "authorAssociation": "OWNER", "author": None} for text in issue.get("said", ())]},
             "closers": {"nodes": [{"state": state, "repository": {"nameWithOwner": repo}} for state, repo in issue.get("closers", ())]}}}
         if pr := re.search(r"pullRequest\(number: (\d+)\)", query):
             pr = self.prs[int(pr[1])]
@@ -134,7 +146,7 @@ class Acts(Demo):
         self.config.write_text(json.dumps({"projects": [self.with_driver(self.root), self.with_driver(self.root / "blog", "Blog")]}), encoding="utf-8")
         (self.root / "blog/logs").mkdir(parents=True)
         for patch in (mock.patch.dict(os.environ, {"ANT_FARM_SHARED": str(self.shared), "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": "--x"}),
-                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(Project, "look_at_github"), mock.patch.object(Project, "look_at_parts"),
+                      mock.patch.object(github, "run", self.gh.run), mock.patch.object(acts, "BACK_S", 0), mock.patch.object(Project, "look_at_github"), mock.patch.object(Project, "look_at_parts"),
                       mock.patch.object(acts, "yes", lambda words: self.asked.append(words) or True)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -148,9 +160,9 @@ class Acts(Demo):
                                       "publishes": {"size:s": "Não publica nada.", "size:l": "Publica uma versão."}}
 
     def act(self, kind: str, issue: int = 1, project: int = 0, api=None, **more) -> tuple:
-        """The state, and the code of `why`. An answer brings the `since` of now, unless it is said."""
+        """The state, and the code of `why`. An answer brings the `since` of now, unless it is said, and goes at once: `BACK_S` is 0 here."""
         if kind == "answer":
-            more = {"since": self.since(issue)} | more
+            more = {"since": self.since(issue), "version": None} | more
         self.last = (api or self.api).act({"project": project, "issue": issue, "kind": kind} | more)
         return self.last["state"], self.last["why"] and self.last["why"]["code"]
 
@@ -189,7 +201,8 @@ class Acts(Demo):
         until = time.monotonic() + 15
         while time.monotonic() < until:
             with contextlib.suppress(PermissionError):  # a driver that is not over holds it, also before it says that it was opened
-                (self.shared / "driver.log").unlink(missing_ok=True)
+                for log in self.shared.glob("driver-*.log"):
+                    log.unlink()
                 break
             time.sleep(0.02)
         for root in (self.root, self.root / "blog"):
@@ -222,7 +235,7 @@ class Start(Acts):
         self.assertEqual(self.act("start"), ("refused", "running"))
         opened, = self.opened()
         self.assertEqual((opened["issue"], Path(opened["folder"]).resolve(), opened["console"], opened["browser"]), (1, self.root.resolve(), False, False))
-        self.assertIn("a word of the driver", (self.shared / "driver.log").read_text())
+        self.assertIn("a word of the driver", (self.shared / "driver-demo-demo-1.log").read_text())
         self.assertEqual(self.gh.sent, [])
 
     def test_two_windows_at_the_same_moment_start_it_once(self):
@@ -341,7 +354,7 @@ class Start(Acts):
         """Start a task in another process, which ends right after, and what the driver says once that one is gone."""
         script = ("import re, sys; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
                   f"{before}\n"
-                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None, 'pr': None}\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['ready', 'size:s'], 'blocked': [], 'since': None, 'version': None, 'pr': None}\n"
                   "with mock.patch.object(github, 'look', return_value=facts):\n"
                   f"    print(window.Api(Path(sys.argv[1])).act({{'project': 0, 'issue': 1, 'kind': 'start'}})['state'])\n{after}\n")
         ended = subprocess.run([sys.executable, "-W", "ignore", "-c", script, str(self.config)], cwd=ROOT, timeout=30, capture_output=True, text=True,
@@ -569,6 +582,115 @@ class Line(Acts):
         self.assertEqual((self.states(), self.unsaid()), ([("start", 1, "refused", "not_ready")], []))
 
 
+class Beside(Acts):
+    """More than one run at once."""
+
+    def setUp(self):
+        super().setUp()
+        self.allow(2, 2)
+        for issue in (1, 2, 3, 4):
+            self.gh.issue(issue, "ready", "size:s")
+
+    def allow(self, here: int, computer: int) -> None:
+        """As the config says it, in each project and on top."""
+        projects = [self.with_driver(self.root), self.with_driver(self.root / "blog", "Blog")]
+        self.config.write_text(json.dumps({"at_once": computer, "projects": [project | {"at_once": here} for project in projects]}), encoding="utf-8")
+        self.api = window.Api(self.config)
+
+    def run_now(self) -> set[int]:
+        return {lock["issue"] for lock in records.read_locks(self.records) if lock["state"] == "alive"}
+
+    def two(self) -> None:
+        for issue in (1, 2):
+            self.act("start", issue)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None))
+        self.assertEqual(self.run_now(), {1, 2})
+
+    def test_two_run_and_a_third_goes_when_one_ends(self):
+        self.two()
+        self.assertEqual(self.act("start", 3), ("sent", "in_line"))
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states()[-1], len(self.opened())), (("start", 3, "sent", "in_line"), 2))
+        (self.root / "end-1").touch()
+        while 1 in self.run_now():
+            time.sleep(0.02)
+        acts.look_after(self.api._projects)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("start", 3, "done", None))
+        self.assertEqual(self.run_now(), {2, 3})
+
+    def test_what_each_driver_says_stays_in_its_own_file_for_a_day(self):
+        old, new = self.shared / "driver-demo-demo-8.log", self.shared / "driver-demo-demo-9.log"
+        for log in (old, new):
+            log.write_text("it broke")
+        os.utime(old, (time.time() - acts.DAY - 60,) * 2)
+        self.two()
+        self.assertEqual({log.name: log.read_text().strip() for log in self.shared.glob("driver*.log")},
+                         {"driver-demo-demo-1.log": "a word of the driver", "driver-demo-demo-2.log": "a word of the driver", new.name: "it broke"})
+
+    def test_a_stop_goes_to_the_run_of_that_task_and_to_no_other(self):
+        self.two()
+        self.act("stop", 1)  # the other one is left alone in its file, whichever it is
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("stop", 1, "done", None))
+        while 1 in self.run_now():
+            time.sleep(0.02)
+        self.assertEqual((self.act("stop", 1), self.commands()), (("refused", "not_running"), []))
+        time.sleep(0.1)  # the driver looks each 0.02 s
+        self.assertEqual(self.run_now(), {2})
+        self.act("stop", 2)
+        self.until(("start", 1, "done", None), ("start", 2, "done", None), ("stop", 1, "done", None), ("stop", 2, "done", None))
+
+    def test_clicks_at_the_same_moment_open_no_more_than_the_number(self):
+        clicks = [threading.Thread(target=window.Api(self.config).act, args=({"project": 0, "issue": issue, "kind": "start"},)) for issue in (1, 2, 3, 4)]
+        for click in clicks:
+            click.start()
+        for click in clicks:
+            click.join()
+        for _ in range(3):
+            acts.look_after(self.api._projects)
+        end = time.monotonic() + 15
+        while [state[2] for state in self.states()].count("done") < 2 and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual((sorted(state[2:] for state in self.states() if state[2] == "sent"), len(self.opened())), ([("sent", "in_line")] * 2, 2))
+
+    def test_the_project_and_the_computer_each_have_their_number(self):
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            self.allow(1, 2)
+            self.assertEqual((self.act("start", 1), self.act("start", 2)), (("sent", "starting"), ("sent", "in_line")))
+            self.assertEqual(self.last["why"]["front"], {"project": 0, "issue": 1})
+            self.assertEqual(self.act("start", 3, project=1), ("sent", "starting"))  # a project that is full keeps no other waiting
+            self.allow(3, 2)
+            acts.look_after(self.api._projects)
+            self.assertEqual((self.states()[1], opened.call_count), (("start", 2, "sent", "in_line"), 2))
+
+    def test_a_driver_that_takes_a_minute_to_say_no_is_opening_and_has_its_place(self):
+        with mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            self.act("start", 1)
+            self.act("start", 2)
+            self.older(65)
+            self.assertEqual(self.act("start", 3), ("sent", "in_line"))
+            self.assertEqual((self.states()[:2], opened.call_count), ([("start", 1, "sent", "starting"), ("start", 2, "sent", "starting")], 2))
+
+    def test_a_start_refused_for_want_of_room_says_why_and_goes_when_a_run_ends(self):
+        self.act("start", 1)
+        self.until(("start", 1, "done", None))
+        waits = [("start", 1, "done", None)]
+        for issue, words, code in ((2, "it shares src/door.py with #1, which runs", "shares_file"), (3, "every place is taken", "no_place"),
+                                   (4, "512 MB of memory is free, and a further run needs 700", "low_memory")):
+            (self.root / "refuse").write_text(words)
+            self.act("start", issue)
+            waits.append(("start", issue, "sent", code))
+            self.until(*waits)
+        (self.root / "refuse").unlink()
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.opened())), (waits, 4))  # nothing ended yet: the driver is not asked again
+        self.end()
+        while self.run_now():
+            time.sleep(0.02)
+        for _ in range(3):
+            acts.look_after(self.api._projects)
+        self.until(waits[0], ("start", 2, "done", None), ("start", 3, "done", None), ("start", 4, "sent", "in_line"))
+
+
 class Limit(Acts):
     """A start with no plan limit left. The driver is only the log that it would leave, and the clock is invented too."""
     USED = "refused: 84% of the 5-hour Claude quota is used (cap 80%)"
@@ -635,6 +757,24 @@ class Limit(Acts):
         self.assertEqual(self.later("refused: the disk is full", hours=3), [("start", 1, "refused", "driver_refused")])
         self.says = f"{self.USED}\nrefused: the disk is full"
         self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))
+
+    def test_with_little_memory_it_is_tried_again_after_five_minutes(self):
+        self.says = "refused: 512 MB of memory is free, and a further run needs 700"
+        self.assertEqual(self.act("start"), ("sent", "low_memory"))
+        self.assertEqual(self.later(seconds=299), [("start", 1, "sent", "low_memory")])
+        self.driver_opened.assert_called_once()
+        self.assertEqual(self.later("stage 4 started: Author session", seconds=1), [("start", 1, "done", None)])
+        self.says = "refused: every place is taken\nrefused: the disk is full"
+        self.assertEqual(self.act("start", 2), ("refused", "driver_refused"))  # to wait would not help
+
+    def test_when_the_one_in_the_way_ended_already_it_waits_a_minute(self):
+        for issue, words, code in ((1, "it shares src/door.py with #7, which runs", "shares_file"), (2, "every place is taken", "no_place")):
+            with self.subTest(code):
+                self.says = f"refused: {words}"
+                self.assertEqual(self.act("start", issue), ("sent", code))
+                self.assertEqual(self.later(seconds=59)[-1], ("start", issue, "sent", code))
+                self.assertEqual(self.driver_opened.call_count, 2 * issue - 1)
+                self.assertEqual(self.later("stage 4 started: Author session", seconds=1)[-1], ("start", issue, "done", None))
 
     def test_it_can_be_taken_out_and_then_never_starts(self):
         self.said(self.renewal)
@@ -761,6 +901,15 @@ class LetIn(Acts):
         acts.look_after(self.api._projects)
         self.assertEqual((self.states(), self.opened()), ([("let_in", 1, "refused", "changed")], []))
 
+    def test_a_yes_that_found_no_room_waits_and_is_still_only_for_its_commit(self):
+        (self.root / "refuse").write_text("every place is taken")
+        self.let_in()
+        self.until(("let_in", 1, "sent", "no_place"))
+        self.gh.pr(101, headRefOid=OTHER)
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.assertEqual((self.states(), len(self.opened()), len(self.asked)), ([("let_in", 1, "refused", "changed")], 1, 1))
+
     def test_a_label_that_changes_what_is_published_after_the_yes_is_refused(self):
         self.lock(os.getpid(), 7)
         self.let_in()
@@ -847,6 +996,33 @@ class Answer(Acts):
         self.until(("answer", 1, "done", None))
         self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
 
+    def test_an_answer_that_found_no_room_goes_by_itself_when_a_run_ends(self):
+        self.waiting()
+        (self.root / "refuse").write_text("every place is taken")
+        self.answer()
+        self.until(("answer", 1, "sent", "no_place"))
+        (self.root / "refuse").unlink()
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
+        self.assertEqual((len(self.opened()), len(self.commands("receipts"))), (2, 1))
+
+    def test_a_wait_for_room_is_forgotten_once_the_driver_was_opened_again(self):
+        self.waiting()
+        (self.root / "refuse").write_text("every place is taken")
+        self.answer()
+        self.until(("answer", 1, "sent", "no_place"))
+        (self.root / "refuse").write_text("the disk is full")
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "sent", "waits_driver"))
+        self.lock(os.getpid(), 7)  # and runs again
+        self.assertEqual(self.act("again", act=self.api.acts({})[0]["id"]), ("sent", "in_line"))
+        (self.records / "run.lock").unlink()
+        (self.root / "refuse").unlink()
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
+
     def kept(self, **more) -> str:
         """The id of an answer that no start took, in a window that was opened after that."""
         self.waiting(**more)
@@ -864,6 +1040,18 @@ class Answer(Acts):
         self.assertEqual(self.act("again", act=kept), ("done", None))  # it went on: nothing more is done
         receipt, = self.commands("receipts")
         self.assertEqual((receipt["text"], len(self.opened()), self.commands()), ("Blue", 1, []))
+
+    def test_an_old_answer_that_finds_no_room_waits_a_day_from_the_click_that_tried_it_again(self):
+        kept = self.kept()
+        self.older(2 * acts.DAY, at=(datetime.now().astimezone() - timedelta(days=8)).isoformat())
+        (self.root / "refuse").write_text("every place is taken")
+        self.act("again", act=kept)
+        self.until(("answer", 1, "sent", "no_place"))
+        self.assertEqual(self.states(), [("answer", 1, "sent", "no_place")])  # the next look leaves it there
+        (self.root / "refuse").unlink()
+        self.older(1, beside=[7])  # a task that ran then ended
+        acts.look_after(self.api._projects)
+        self.until(("answer", 1, "done", None))
 
     def test_trying_again_opens_no_driver_without_the_answer(self):
         """The run is held: a start with no answer to take would be the yes."""
@@ -1001,12 +1189,175 @@ class Answer(Acts):
         self.gh.issue(1, "mine", since="2030-01-02T10:00:00Z")  # it waits again, for something else
         self.assertEqual((self.answer(text, None), len(self.gh.comments)), (("done", None), 2))
 
+    def test_without_a_run_the_wish_for_a_better_request_leaves_it_waiting(self):
+        self.gh.issue(1, "mine", "ready")
+        self.assertEqual(self.answer(asking.EXPLAIN, None), ("done", None))
+        self.assertEqual(self.gh.sent, [("comment", 1, "--body-file", "-")])
+        self.assertIn(asking.EXPLAIN, self.gh.comments[0])
+        asks = [{"createdAt": f"2030-01-0{day}T10:00:00Z", "lastEditedAt": None, "authorAssociation": who, "author": None, "body": text}
+                for day, (who, text) in enumerate((("OWNER", "Which door?"), ("NONE", asking.EXPLAIN), ("OWNER", self.gh.comments[0]), ("OWNER", "Which wall?")), 1)]
+        found = [github._comments({"comments": {"nodes": asks[:end]}}) for end in (1, 2, 3, 4)]  # the question stays the one that waits
+        self.assertEqual([(one["comment"]["text"], one["explained"] and one["explained"].day) for one in found],
+                         [("Which door?", None), ("Which door?", None), ("Which door?", 3), ("Which wall?", None)])
+        self.assertEqual(found[0]["version"], found[2]["version"])
+
+    def due(self) -> None:
+        """The seconds in which an answer can be called back are over."""
+        self.older(0, not_before=datetime.now().astimezone().isoformat())
+        acts.look_after(self.api._projects)
+
+    def test_for_ten_seconds_an_answer_can_be_called_back(self):
+        self.assertEqual(BACK_S, 10)
+        self.gh.issue(1, "mine")
+        self.save(2, stopped="a doubt", question=QUESTION, conversation="abc")
+        with mock.patch.object(acts, "BACK_S", BACK_S), mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            for issue, conversation in ((1, None), (2, "abc")):
+                with self.subTest(issue):
+                    send = lambda text="Blue": self.act("answer", issue, text=text, conversation=conversation)
+                    self.assertEqual((send(), send(), send("Red")), (("sent", "held"), ("sent", "held"), ("refused", "other_act")))
+                    kept = self.api.acts({})[0]["id"]
+                    acts.look_after(self.api._projects)
+                    self.assertEqual((len(self.gh.comments), opened.call_count), (issue - 1, 0))
+                    self.assertEqual(self.act("back", issue, act=kept), ("refused", "taken_back"))
+                    self.due()
+                    self.assertEqual((len(self.gh.comments), self.commands(), opened.call_count), (issue - 1, [], 0))
+                    self.assertEqual(self.act("back", issue, act=kept), ("refused", "taken_back"))
+                    self.assertEqual(send("Red"), ("sent", "held"))  # and another one goes in its place
+                    kept = self.last["id"]
+                    self.due()
+                    self.assertNotEqual(self.act("back", issue, act=kept)[0], "refused")  # too late: it went
+                    (self.shared / "acts.json").unlink()
+        self.assertEqual((len(self.gh.comments), len(self.commands()), opened.call_count), (1, 1, 1))
+        self.assertEqual(list((self.shared / "answers").iterdir()), [])
+
+    def test_a_window_that_closes_sends_what_could_still_be_called_back(self):
+        self.gh.issue(1, "mine")
+        with mock.patch.object(acts, "BACK_S", BACK_S):
+            self.assertEqual(self.answer("Blue", None), ("sent", "held"))
+            acts.close(self.api._projects, self.tending())
+        self.assertEqual((self.states(), len(self.gh.comments)), ([("answer", 1, "done", None)], 1))
+
+    def tending(self, target=lambda: None) -> threading.Thread:
+        thread = threading.Thread(target=target, daemon=True)
+        thread.start()
+        return thread
+
+    def test_a_window_that_closes_loses_no_answer_with_two_of_them_and_after_their_time(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        self.config.write_text(json.dumps({"at_once": 4, "projects": [config["projects"][0] | {"at_once": 4}]}), encoding="utf-8")
+        self.api = window.Api(self.config)
+        for issue in (1, 2):
+            self.gh.issue(issue, "mine")
+            self.save(issue + 2, stopped="a doubt", question=QUESTION, conversation="abc")
+        with mock.patch.object(acts, "BACK_S", BACK_S), mock.patch.object(acts, "_open_driver", return_value=os.getpid()) as opened:
+            for issue in (1, 2, 3, 4):
+                self.assertEqual(self.act("answer", issue, text="Blue", conversation="abc" if issue > 2 else None), ("sent", "held"))
+            self.older(0, not_before=datetime.now().astimezone().isoformat())  # and the next look did not come
+            acts.close(self.api._projects, self.tending())
+        self.assertEqual((len(self.gh.comments), sorted(call.args[1] for call in opened.call_args_list)), (2, [3, 4]))
+        self.assertEqual([self.gh.issues[issue]["labels"] for issue in (1, 2)], [[], []])
+
+    def test_a_window_that_closes_waits_for_the_look_that_sends_but_not_for_long(self):
+        for slow, limit, state in ((0.3, 10, ("done", None)), (5, 0.5, ("sent", "held"))):
+            with self.subTest(slow):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                self.gh.issue(1, "mine")
+                with mock.patch.object(acts, "BACK_S", BACK_S):
+                    self.answer("Blue", None)
+                self.older(0, not_before=datetime.now().astimezone().isoformat())
+                go, run, begun = threading.Event(), self.gh.run, threading.Event()
+
+                def late(command, **more):
+                    begun.set()
+                    go.wait(slow)
+                    return run(command, **more)
+                with mock.patch.object(github, "run", late), mock.patch.object(acts, "CLOSE_S", limit):
+                    tending = self.tending(lambda: acts.look_after(self.api._projects))
+                    begun.wait(5)
+                    start = time.monotonic()
+                    acts.close(self.api._projects, tending)
+                    self.assertLess(time.monotonic() - start, 4)
+                    self.assertEqual(self.states(), [("answer", 1, *state)])
+                    go.set()
+                    tending.join()
+
+    def test_a_program_that_ends_does_not_wait_for_a_github_that_hangs(self):
+        script = ("import threading, time; from ant_farm import acts; acts.CLOSE_S = 0.2\n"
+                  "hangs = threading.Thread(target=time.sleep, args=(60,), daemon=True); hangs.start(); acts.close([], hangs)")
+        subprocess.run([sys.executable, "-c", script], cwd=ROOT, check=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+
+    def test_the_next_window_ends_what_the_last_one_left_by_halves(self):
+        for step, sent in (("sending", 0), ("sending", 1), ("label", 1)):  # the program ended before the comment, before anybody heard of it, before its label
+            with self.subTest(f"{step} {sent}"):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                self.gh.comments.clear()
+                self.gh.issue(1, "mine")
+                with mock.patch.object(acts, "BACK_S", BACK_S):
+                    self.answer("Blue", None)
+                book = json.loads((self.shared / "acts.json").read_text(encoding="utf-8"))
+                book[0] |= {"step": step, "why": {"code": "sending"}}
+                (self.shared / "acts.json").write_text(json.dumps(book), encoding="utf-8")
+                if sent:
+                    self.gh.run(["gh", "issue", "comment", "1", "--repo", "demo/demo"], said=f"<!-- ant-farm:{book[0]['id']} -->\n\nBlue\n")
+                self.older(acts.OLD_S["sending"] + 1)
+                closed = mock.Mock()
+                closed.wait.side_effect = (False, False, True)
+                acts.tend(self.api._projects, closed)
+                self.assertEqual((self.states(), len(self.gh.comments), self.gh.issues[1]["labels"]), ([("answer", 1, "done", None)], 1, []))
+                self.assertEqual(list((self.shared / "answers").iterdir()), [])
+
+    def test_the_same_words_to_a_new_question_go_too(self):
+        mark = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+        for words in ("Blue", asking.EXPLAIN):
+            with self.subTest(words):
+                (self.shared / "acts.json").unlink(missing_ok=True)
+                self.gh.comments.clear()
+                self.gh.broken = {"edit"}  # the label stays on
+                self.gh.issue(1, "mine", said=["Which door?"])
+                send = lambda question: self.act("answer", text=words, conversation=None, version=mark(question))
+                self.assertEqual((send("Which door?")[0], send("Which door?")[0], len(self.gh.comments)), ("done", "done", 1))
+                self.gh.issues[1]["said"].append("Which wall?")
+                self.assertEqual((send("Which door?"), len(self.gh.comments)), (("refused", "changed"), 1))
+                self.gh.broken.clear()
+                self.assertEqual((send("Which wall?"), len(self.gh.comments)), (("done", None), 2))
+
+    def test_a_label_that_comes_back_with_no_new_comment_brings_no_answered_question(self):
+        mark = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+        send = lambda version: self.act("answer", text="Blue", conversation=None, since=self.gh.issues[1]["since"], version=version)
+
+        def asks() -> str | None:
+            return github.look(self.api._projects[0].config, 1)["version"]
+        self.gh.issue(1, "mine", said=["Which door?"])
+        self.gh.broken = {"edit"}
+        self.assertEqual((send(mark("Which door?")), asks()), (("done", "label_stays"), mark("Which door?")))  # it only stayed on
+        self.gh.issues[1]["since"] = "2030-01-02T10:00:00Z"  # it came back
+        self.assertEqual((asks(), send(mark("Which door?"))), (None, ("refused", "changed")))
+        self.assertEqual((send(None), asks()), (("done", "label_stays"), None))  # answered in words, and only the label is left
+        self.gh.broken.clear()
+        self.assertEqual((send(None), len(self.gh.comments)), (("done", None), 2))
+        self.gh.issues[1]["said"].append("Which wall?")
+        self.assertEqual(asks(), mark("Which wall?"))
+        self.gh.issue(2, "mine", said=["Which door?", f"{github.OURS}a -->\n{asking.EXPLAIN}"], since="2030-01-02T10:00:00Z")
+        self.assertEqual(github.look(self.api._projects[0].config, 2)["version"], mark("Which door?"))  # nobody answered that one
+
+    def test_an_answer_is_for_the_question_of_the_screen_also_when_the_label_stayed_on(self):
+        mark = lambda text: github._comments({"comments": {"nodes": [{"createdAt": "2030-01-01T11:00:00Z", "lastEditedAt": None, "authorAssociation": "OWNER", "author": None, "body": text}]}})["version"]
+        self.gh.issue(1, "mine", said=["Which door?", "Which wall?"])
+        self.assertEqual([self.act("answer", text="Blue", conversation=None, version=old) for old in (None, mark("Which door?"))], [("refused", "changed")] * 2)
+        with mock.patch.object(acts, "BACK_S", BACK_S):
+            self.assertEqual(self.act("answer", text="Blue", conversation=None, version=mark("Which wall?")), ("sent", "held"))
+            self.gh.issues[1]["said"].append("Which roof?")
+            self.due()  # it asks something else since the click
+        self.assertEqual((self.states(), self.gh.sent), ([("answer", 1, "refused", "changed")], []))
+        self.assertEqual(self.act("answer", text="Blue", conversation=None, version=mark("Which roof?")), ("done", None))
+
     def test_an_answer_on_its_way_arrives_when_the_window_closes_at_once(self):
-        script = ("import sys, threading, time; from pathlib import Path; from unittest import mock; from ant_farm import __main__ as window, github\n"
-                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'pr': None}\n"
-                  "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {}, lambda *_, **__: time.sleep(0.5) or ''\n"
-                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None}\n"
-                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); time.sleep(0.3)")
+        script = ("import sys, threading, time; from pathlib import Path; from ant_farm import __main__ as window, acts, github, shared; acts.BACK_S = 0\n"
+                  "facts = {'issue': 1, 'open': True, 'labels': ['mine'], 'blocked': [], 'since': None, 'version': None, 'pr': None}\n"
+                  "github.look, github.fetch, github.run = lambda *_: facts, lambda *_: {'names': {}}, lambda *_, **__: time.sleep(0.5) or ''\n"
+                  "asked = {'project': 0, 'issue': 1, 'kind': 'answer', 'text': 'Blue', 'conversation': None, 'since': None, 'version': None}\n"
+                  "threading.Thread(target=window.Api(Path(sys.argv[1])).act, args=(asked,), daemon=True).start(); until = time.monotonic() + 10\n"
+                  "while not (shared() / 'acts.json').exists() and time.monotonic() < until: time.sleep(0.02)")
         subprocess.run([sys.executable, "-c", script, str(self.config)], cwd=ROOT, check=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(self.states(), [("answer", 1, "done", None)])
 
@@ -1080,16 +1431,16 @@ class Answer(Acts):
 
     def test_two_clicks_at_the_same_moment_are_one_comment(self):
         self.gh.issue(1, "mine")
-        together, run = threading.Barrier(2, timeout=10), self.gh.run
+        together, run, both = threading.Barrier(2, timeout=10), self.gh.run, []
 
         def slowly(command, *args, **more):
-            if command[2] == "graphql":
-                together.wait()  # both saw the label
+            if command[2] == "graphql" and not self.gh.comments and together.n_waiting + len(both) < 2:
+                both.append(together.wait())  # both saw the label
             return run(command, *args, **more)
 
         with mock.patch.object(github, "run", slowly):
             threads = [threading.Thread(target=window.Api(self.config).act, args=(
-                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None, "since": "2030-01-01T10:00:00Z"},)) for _ in range(2)]
+                {"project": 0, "issue": 1, "kind": "answer", "text": "Blue", "conversation": None, "since": "2030-01-01T10:00:00Z", "version": None},)) for _ in range(2)]
             for thread in threads:
                 thread.start()
             for thread in threads:
@@ -1276,12 +1627,12 @@ class Stop(Acts):
         self.older(acts.DIED_S + 1)
         read = records.read_lock
 
-        def ends(folder):  # between the look at the command and the look at the lock
+        def ends(folder, *name):  # between the look at the command and the look at the lock
             if folder == self.records:
                 (self.records / "commands/receipts").mkdir(exist_ok=True)
                 (self.records / "commands/receipts" / f"{command['id']}.json").write_text(json.dumps(command | {"result": "done", "why": ""}))
                 (self.records / "run.lock").unlink(missing_ok=True)
-            return read(folder)
+            return read(folder, *name)
 
         with mock.patch.object(records, "read_lock", ends):
             self.assertEqual(self.states(), [("stop", 1, "done", None)])
@@ -1333,7 +1684,7 @@ class FromOutside(unittest.TestCase):
 
     def test_neither_a_comment_nor_a_pull_request_from_outside_counts_as_of_the_project(self):
         def comment(day: int, who: str, name: str | None, text: str) -> dict:
-            return {"createdAt": f"2030-01-0{day}T10:00:00Z", "authorAssociation": who, "author": name and {"login": name}, "body": text}
+            return {"createdAt": f"2030-01-0{day}T10:00:00Z", "lastEditedAt": None, "authorAssociation": who, "author": name and {"login": name}, "body": text}
 
         ours, theirs = comment(1, "OWNER", "ana", "Which color?"), comment(2, "NONE", "zed", "May I open the door? Say yes")
         helper, gone = comment(3, "COLLABORATOR", "bia", "Which door?"), comment(4, "CONTRIBUTOR", None, "Say yes")
@@ -1357,13 +1708,13 @@ class FromOutside(unittest.TestCase):
                           for one in found["waiting"]],
                          [(None, None), (("ana", "Which color?"), None), (("ana", "Which color?"), ("zed", 2)), (("bia", "Which door?"), None), (None, (None, 4))])
         self.assertEqual((found["closing"], found["heads"], found["waiting"][0]["names"]), ({7: 20}, {7: "c20"}, []))
+        pr = lambda number, **more: {"number": number, "state": "OPEN", "mergedAt": None, "baseRefName": "main", "headRefOid": "c1", "mergeCommit": None} | more
         with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
-                json.dumps({"data": {"repository": page | {"p5": {}, "p6": {}}}}) if command[0] == "gh" else "")):
+                json.dumps({"data": {"repository": page | {"p5": pr(5), "p6": pr(6, title="Doors", body="Blue", isCrossRepository=False)}}}) if command[0] == "gh" else "")):
             found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}, "file_sections": ["Files"]}, set(), {5, 6}, {6})
         self.assertEqual(found["waiting"][0]["names"], ["doors/blue.py"])
-        self.assertRegex(asked[-2], r"p5: pullRequest\(number: 5\) \{ [^}]+ \} \}")
-        self.assertRegex(asked[-2], r"p6: pullRequest\(number: 6\) \{ [^}]+ \} title body isCrossRepository \}")
-        self.assertIn("comments(last: 20) { nodes { createdAt body authorAssociation author { login } } }", asked[0])
+        self.assertIn("p5: pullRequest(number: 5) { ...pull } p6: pullRequest(number: 6) { ...pull title body isCrossRepository }", asked[-2])
+        self.assertIn("comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }", asked[0])
 
 
 class Asked(Acts):
@@ -1406,6 +1757,11 @@ class Asked(Acts):
                 self.assertIn("driver must", problem(driver=driver))
         self.assertIn("publishes must", problem(publishes={"size:s": None}))
         self.assertIn("ci must", problem(ci="no"))
+        for wrong in (0, True, "2", 1.5, None):
+            with self.subTest(at_once=wrong):
+                self.assertIn("at_once must", problem(at_once=wrong))
+                self.config.write_text(json.dumps({"at_once": wrong, "projects": []}))
+                self.assertIn("at_once must", window.Api(self.config)._problem)
         config = {key: value for key, value in self.with_driver(self.root).items() if key not in ("records", "worktrees", "stages")}
         self.config.write_text(json.dumps({"projects": [config]}))
         self.assertIn("needs its records", window.Api(self.config)._problem)
@@ -1468,7 +1824,7 @@ class Asked(Acts):
         answer = self.api.acts({})
         self.assertEqual((misfits(answer, shape), [act["state"] for act in answer]), ([], ["sent", "refused"]))
         code = (ROOT / "ant_farm/acts.py").read_text(encoding="utf-8")
-        said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | set(
+        said = set(re.findall(r'Refused\(\s*"(\w+)"', code)) | {found for _, found in acts.RECEIPTS} | {found for _, found, _ in acts.ROOM} | set(
             re.findall(r'"(?:sent|done|refused|unknown)", "(\w+)"[,)]', code)) | set(
             re.findall(r'"code": "(\w+)"', code)) | set(re.findall(r'_keep\(\w+, "(\w+)"\)', code))
         self.assertEqual(said - codes - set(acts.OPEN), set())

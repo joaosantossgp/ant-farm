@@ -36,9 +36,11 @@ export function useActs(): [Heard<{ stamp: string; acts: Act[] }>, () => void] {
 }
 const askActs = async () => { const acts = await callBridge("acts", {}); return { stamp: JSON.stringify(acts), acts }; };
 
-/** The ideas told in one project. An agent says from outside the window what one became, so they are asked again and again. */
-export function useIdeas(project: number): [Heard<{ stamp: string; ideas: Idea[] }>, () => void] {
-  return usePoll(useCallback(async () => { const ideas = await callBridge("ideas", { project }); return { stamp: JSON.stringify(ideas), ideas }; }, [project]), EVERY_MS);
+/** The ideas told in one project; null: in none. An agent says from outside the window what one became, so they are asked again and again, and less
+ * often while only their number shows. */
+export function useIdeas(project: number | null, open: boolean): [Heard<{ stamp: string; ideas: Idea[] }>, () => void] {
+  const ask = useCallback(async () => { const ideas = await callBridge("ideas", { project: project! }); return { stamp: JSON.stringify(ideas), ideas }; }, [project]);
+  return usePoll(project === null ? null : ask, open ? EVERY_MS : 10 * EVERY_MS);
 }
 
 /** Every task of one project, asked only while the list is `open`, or a task `beside` it once it was read: asking is what reads GitHub. The

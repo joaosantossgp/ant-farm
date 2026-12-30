@@ -334,9 +334,22 @@ class Measures(unittest.TestCase):
         broken = self.project(["{broken"], name="two")
         found = measures.lately([mine, broken, Project(self.config("quiet", driver=False))], mine, now)
         self.assertEqual((found["last"]["days"], found["before"]["days"]), ({"2030-01-31": 1, "2030-03-01": 1}, {"2030-01-01": 1, "2030-01-30": 1}))
+        self.assertEqual([task["issue"] for task in found["tasks"]], [3, 4])
+        self.assertTrue(all("title" not in task for task in found["tasks"]))  # the table keeps no title
+        self.assertEqual(sorted(found["months"]), ["2029-12", "2030-01", "2030-03"])
         self.assertEqual((found["stages"], found["problems"], found["others"]), ({"4": "Author session"}, [], ["two"]))
         found = measures.lately([mine, broken], broken, now)
         self.assertEqual((found["last"]["tasks"], found["problems"], found["others"]), (0, ["its ledger has lines that cannot be read, left out: 1"], []))
+
+    def test_the_panel_caps_months_at_12_and_hides_overlapped_points_per_task(self):
+        months = [f"{2029 + at // 12}-{(at % 12) + 1:02d}-10" for at in range(14)]
+        mine = self.project([line(at + 1, f"{day}T10:00:00", f"{day}T10:10:00", before=0.1, after=0.14)
+                             for at, day in enumerate(months)]
+                            + [line(98, "2030-02-11T10:00:00", "2030-02-11T10:10:00", before=0.1, after=0.14),
+                               line(99, "2030-02-10T10:05:00", "2030-02-10T10:15:00", before=0.1, after=0.14)])
+        found = measures.lately([mine], mine, datetime.fromisoformat("2030-02-20T12:00:00").astimezone())
+        self.assertEqual((len(found["months"]), min(found["months"]), max(found["months"])), (12, "2029-03", "2030-02"))
+        self.assertEqual({task["issue"]: task["points_five_hour"] for task in found["tasks"]}, {14: None, 98: 4.0, 99: None})  # 14 and 99 overlapped; 98 ran alone
 
     def test_the_panel_can_be_made_of_enough_tasks(self):
         change = {"files": 1, "added": 8, "removed": 2}
@@ -358,6 +371,23 @@ class Measures(unittest.TestCase):
         api = Api(config)
         found = json.loads(json.dumps(api.management({"project": 0})))
         self.assertEqual((found["stages"]["9"], len(self.kept.read_text().splitlines())), ("Merge", 1))
+        self.assertEqual(api._projects[0].files._seen, {})
+
+    def test_the_window_attaches_known_titles_without_keeping_them_in_the_table(self):
+        today = datetime.now().astimezone().date().isoformat()
+        kept_line = line(7, f"{today}T10:00:00", f"{today}T10:10:00", title="A secret door")
+        project = self.project([kept_line, line(8, f"{today}T11:00:00", f"{today}T11:20:00", title="Old task")])
+        config = self.root / "demo.local.json"
+        config.write_text(json.dumps({"projects": [self.config("one")]}), encoding="utf-8")
+        api = Api(config)
+        api._projects[0].names[7] = "Porta secreta"
+        api.management({"project": 0})
+        # Remove issue #8 from the ledger: measures.jsonl keeps its row without any title.
+        (project.folder / "ledger.jsonl").write_text(f"{json.dumps(kept_line)}\n", encoding="utf-8")
+        found = json.loads(json.dumps(api.management({"project": 0})))
+        by_issue = {task["issue"]: (task["title"], task["original"]) for task in found["tasks"]}
+        self.assertEqual(by_issue, {7: ("Porta secreta", "A secret door"), 8: (None, None)})
+        self.assertNotIn("title", self.kept.read_text(encoding="utf-8"))
         self.assertEqual(api._projects[0].files._seen, {})
 
     def test_the_command_prints_a_table_or_all_of_it(self):

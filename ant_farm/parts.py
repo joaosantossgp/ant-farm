@@ -27,10 +27,10 @@ _PR = re.compile(r"Merge pull request #(\d+) |.*\(#(\d+)\)$")  # how GitHub call
 _BESIDE = re.compile(r"(^|/)(tests?|__tests__|specs?|e2e|docs?)/|(^|/)(test_[^/]*|conftest\.py|[^/]*(_test|[.-](test|spec))\.\w+)$|\.(md|mdx|rst)$", re.IGNORECASE)
 
 
-def git(root: str, *command: str, said: str | None = None) -> str:
+def git(root: str, *command: str, said: str | bytes | None = None, raw: bool = False) -> str | bytes:
     """`command` of git, without the network: a clone made with --filter would else download what it lacks, and write it in the project."""
     with _one:
-        return github.run(["git", "-C", root, "-c", "core.quotePath=false", *command], GIT_S, said, env=os.environ | {"GIT_NO_LAZY_FETCH": "1"})
+        return github.run(["git", "-C", root, "-c", "core.quotePath=false", *command], GIT_S, said, raw, env=os.environ | {"GIT_NO_LAZY_FETCH": "1"})
 
 
 def wrong(config: dict) -> str | None:
@@ -169,8 +169,14 @@ class Parts:
         return self._git("ls-files", "--full-name", ":/").splitlines()
 
     def _read(self, main: str) -> None:
-        """Makes `history` new: {"head", "short", "merges", "tree", "find", "list", "prs": {number: (part, when)}}. It goes on from the one before,
-        when that commit is still in the main branch."""
+        history = self.read(main, self.history)
+        if history is not self.history:
+            self.history = history
+            self._seen = {number: files for number, files in self._seen.items() if files}  # something was fetched: the others may be here now
+
+    def read(self, main: str, before: dict | None) -> dict:
+        """The history of `main`: {"head", "short", "merges", "tree", "find", "list", "prs": {number: (part, when)}}. It goes on from `before`, an
+        earlier one, when that commit is still in the main branch, and is `before` itself when nothing is new. `tree.py` asks for it too."""
         try:
             with github.git_in(self.root):
                 short, head = self._git("rev-parse", "--is-shallow-repository", f"{main}^{{commit}}").split()
@@ -178,9 +184,9 @@ class Parts:
             if "unknown revision" in str(exc):
                 raise failures.Foreseen(f"The git of the project does not know {main}. Either it has no remote called origin, or that was never fetched") from exc
             raise
-        before = self.history if self.history and self.history["short"] == (short == "true") else None
+        before = before if before and before["short"] == (short == "true") else None
         if before and before["head"] == head:
-            return
+            return before
         try:
             goes_on = before and self._git("merge-base", before["head"], head).strip() == before["head"]
         except RuntimeError:
@@ -200,11 +206,10 @@ class Parts:
             parts = [{"id": folder, "name": _said(last) if called[last := folder.rpartition("/")[2]] == 1 else folder} for folder in folders]
             find = finder({f"{folder}/": folder for folder in folders})
         size = Counter(map(find, tree))
-        self.history = {
+        return {
             "head": head, "short": short == "true", "merges": merges, "tree": tree, "find": find, "list": [part | {"size": size[part["id"]]} for part in parts] or (None if short == "true" else []),
             # The first one with a number has it, and a merge before all: a later commit can only be about it
             "prs": {pr: (most(files, find), at) for own in (False, True) for at, pr, merge, files in merges if pr and merge is own}}
-        self._seen = {number: files for number, files in self._seen.items() if files}  # something was fetched: the others may be here now
 
     def _place(self, gh: dict, heads: dict[int, list[str]]) -> None:
         """The part of each task that GitHub told of: by what its branch changed, and before that by the files its text names."""
@@ -216,14 +221,14 @@ class Parts:
         late = sorted(merged.keys() - (self.history["prs"] if self.history else {}).keys() - self._seen.keys())[-LATE:]
         self._seen |= {number: self._changed(gh, [merged[number]]) for number in late}
         self._late = {number: most(files, find) for number, files in self._seen.items()}
-        self.behind = self._is_behind(gh["head"]) if self.history else None
+        self.behind = self.is_behind(gh["head"], self.history["head"]) if self.history else None
 
-    def _is_behind(self, head: str) -> bool | None:
-        """Whether the main branch of GitHub, at `head`, has changes that were not fetched here."""
-        if head == self.history["head"]:
+    def is_behind(self, head: str, ours: str) -> bool | None:
+        """Whether the main branch of GitHub, at `head`, has changes that were not fetched here, where it is at `ours`."""
+        if head == ours:
             return False
         try:
-            self._git("merge-base", "--is-ancestor", head, self.history["head"])
+            self._git("merge-base", "--is-ancestor", head, ours)
             return False  # it was fetched after that look at GitHub
         except RuntimeError as exc:  # it is after ours, or was never here
             return None if "timed out" in str(exc) else True
@@ -237,6 +242,20 @@ class Parts:
             except (RuntimeError, OSError):
                 continue  # it was never here, or it is gone
         return []
+
+    def change(self, gh: dict, commit: str, lines: dict[str, int] | None) -> list[dict] | None:
+        """The files that `commit` changed since the main branch, by the name of their part, None for those of no part. `lines`: how many changed in
+        each, by GitHub; None: it did not say, and this git names the files. None: nobody knows the files. Raises when the parts are not known."""
+        files = lines or dict.fromkeys(self._changed(gh, [commit]))
+        if not files:
+            return None
+        history = {"find": finder(self._prefixes), "list": self.given} if self.given else self.history or self.read(f"origin/{gh['base']}", None)
+        if history["list"] is None:
+            raise failures.Foreseen(SHORT)
+        names, found = {part["id"]: part["name"] for part in history["list"]}, defaultdict(list)
+        for path, size in files.items():
+            found[names.get(history["find"](path))].append({"path": path, "lines": size})
+        return [{"name": name, "files": inside} for name, inside in found.items()]
 
     def _whole(self, name: str, find: Callable[[str], str | None]) -> str:
         """A path of an issue from the root of the project on. Many leave its beginning out, and that is no doubt while all that end so are of one part."""

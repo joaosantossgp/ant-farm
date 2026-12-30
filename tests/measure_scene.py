@@ -1,4 +1,4 @@
-"""Measures the scene with 40 invented projects in the window of the app, which stays hidden: python tests/measure_scene.py [light]
+"""Measures the scene with 40 invented projects in the window of the app, which stays hidden: python tests/measure_scene.py [light] [tree]
 
 Reserved memory of every process, time to open a nest, time of each frame, and that nothing is drawn while nobody looks.
 Not one of the checks: it takes a minute and 400 MB."""
@@ -23,7 +23,7 @@ BUILD = "import('vite').then((v) => v.build({ logLevel: 'error', build: { outDir
 WATCH = """(() => { const ask = requestAnimationFrame; window.work = []; window.gaps = []; let last = 0;
 window.requestAnimationFrame = (draw) => ask((now) => { if (now !== last) gaps.push(now - last); last = now; const t = performance.now(); draw(now); work.push(performance.now() - t); }); })()"""
 # The pointer comes to a project, and the click comes some time after it.
-OPEN = """(() => { const { scene, plots, insideOf, look } = demo, plot = plots[%d]; window.took = 0; scene.nest.show(plot, insideOf(14, 9), look);
+OPEN = """(() => { const { scene, plots, insideOf, look } = demo, plot = plots[%d]; window.took = 0; scene.nest.show(plot, insideOf(%d, %d), look);
 setTimeout(() => { const t = performance.now(), see = () => { if (document.querySelector("#stage").dataset.at === "nest") took = performance.now() - t; else setTimeout(see, 4); }; scene.enter(plot.id); see(); }, %d); })()"""
 peak = {"reserved": 0.0}
 
@@ -75,13 +75,18 @@ def measure(window) -> None:
         time.sleep(1.5)
         times = []
         for i in range(6):
-            js(OPEN % (i, 300 * (i % 2)))
+            js(OPEN % (i, 14, 9, 300 * (i % 2)))
             time.sleep(1.9)
             times.append(round(js("took")))
             if i == 5:
-                frames("nest of 12 at rest", 5)
+                frames("nest of 14 parts and 9 tasks, some 30 ants", 5)
             js("demo.scene.leave()")
             time.sleep(1)
+        js(OPEN % (6, 3, 1, 300))
+        time.sleep(1.9)
+        frames("nest of 3 parts and 1 task, some 8 ants", 5)
+        js("demo.scene.leave()")
+        time.sleep(1)
         print("from the click to the nest, cut included, ms: clicked at once", *times[::2], "| 300 ms after the pointer came", *times[1::2])
         frames("land again", 4)
         show(window, False)
@@ -103,7 +108,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         subprocess.run(["node", "-e", BUILD, folder], cwd=HOME / "ui", check=True)
         app.PAGE = Path(folder) / "scene.html"
-        app.ADDRESS = f"https://{app.HOST}/scene.html" + ("?mode=light" if "light" in sys.argv else "")
+        asked = "&".join(choice for word, choice in (("light", "mode=light"), ("tree", "nest=tree")) if word in sys.argv)
+        app.ADDRESS = f"https://{app.HOST}/scene.html" + (f"?{asked}" if asked else "")
         # the same strict policy as the page of the app
         policy = re.search(r"<meta[^>]*Content-Security-Policy.*?>", (HOME / "ui/index.html").read_text(encoding="utf-8"), re.S)[0]
         app.PAGE.write_text(app.PAGE.read_text(encoding="utf-8").replace("<head>", f'<head>{policy}', 1), encoding="utf-8")

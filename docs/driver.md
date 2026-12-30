@@ -23,6 +23,16 @@ that it and the window agree on, the same for every project. This is **version 1
   `publishes` in the config says in words what each label makes of a merge, for the dialog that asks.
 - **Where its work lands**, for the parts in its nest: a section in each issue that names the files it touches (`file_sections`), and, when the
   folders do not say it well, `parts`. Both are optional.
+- **How each task is called for the person**, in a section of its issue. Optional: without it the window shows the title of the issue.
+
+      ### Em português
+
+      Nome curto da tarefa
+      Uma frase que diz o que muda para a pessoa.
+
+  The first line that is not empty is the name, 80 characters at most, and the next one the sentence, 200 at most: the window does not refuse a longer one,
+  it only cuts it on the screen. Any level of heading will do. A section in a block of code or in a comment that GitHub hides does not count. Both lines are
+  shown as text, with no Markdown.
 - **One check** that ends with 0 when the work is good. The driver runs it; the window only sees the checks on GitHub.
   A project that has none there says `ci: false`: then `held` is the word of the driver that the check and the review passed.
 
@@ -33,7 +43,8 @@ window never holds one open against the driver.
 
 | File | What is in it | What may be missing |
 |---|---|---|
-| `<records>/standard.json` | `{"version": 1}`, written at each start | The whole file, until the first start: it counts as 1 |
+| `<records>/standard.json` | `{"version": 1}`, written at each start. With `"requests": 1` it says that it writes every part of "A request", below, and gives one that lacks a part back to its agent | The whole file, until the first start: it counts as 1. Without `requests` the window still says what each request lacks |
+| `<records>/pictures/<issue>/<file>` | The pictures of a request, 4 MB each at most | All of it |
 | `run.lock` | `{"pid", "issue"}` while the driver works; `issue` is 0 while it picks one. Taken before anything else, gone at the end | No file: nothing runs. A `pid` that is gone: it died |
 | `run-<number>.lock` | The same, by the same rules, of each further run at the same time, as `run-2.lock`. It can be there alone, after the run of `run.lock` ended. The window shows every one, whatever the number, and a task that two files name once. Part of version 1 on purpose, though a window from before 2026-12-28 misreads it: update the window first (`docs/decisions.md`) | All of them: a driver with one run at a time never writes one |
 | `runs/<issue>/run.log` | What the agent does, says and thinks: below. Lines `HH:MM:SS text`. Each start opens with `--- YYYY-MM-DD, issue #N`; then `stage N started: <name>` and `stage N done`. Stages 1 and 2 only look whether it can start: past them, it has the task. Stage 3 makes its branch and its work folder, once for each run: with it the window forgets what the log says of a run that was discarded | A start refused before the log was opened |
@@ -46,6 +57,10 @@ window never holds one open against the driver.
 - `said: <sentence>` and `thought: <sentence>`: what it tells and what it reasons, in the language of the person, 600 characters at most.
   With them the window opens on the sentences, and what lies between two of them is one folded line.
 - `<tool> <detail>`, as `Edit src/door.py`: a command. `refused: <tool> <why>`, after the line of the command: it was not let through.
+- `failed: {"action": "...", "answer": "..."}`, one line of JSON right after an action failed. `action` is the text of its own line, without the time:
+  two can run at once, so the window finds it by its words and not by its place. `answer` is what it answered, cut by the driver to 5 lines and 600
+  characters, with `\n` between the lines, and `""` when it said nothing. It can hold a path, so it stays in these records, and the window draws it
+  as text. Without the line the window shows the action as any other, and does not say that it failed.
 - `model: <id>`: which AI works from here on. Without it the window takes the `ai` of an earlier run of the task, and with neither says that nobody told.
 
 **A start refused for the plan limit** says so in `run.log`, before stage 3 and with no other `refused:` line:
@@ -53,18 +68,61 @@ window never holds one open against the driver.
 driver again when the limit renews. The newest `cap` is how it knows, before a click, that a start would wait. May be missing: the line, and
 the refusal is one like any other; `(cap N%)`, and nothing is said before the click.
 
+**A start refused because one more run has no room now** says so there too, before stage 3 and with no other `refused:` line, up to 60 seconds after
+it was opened. The window knows each by a few of its words, and any other refusal of a start ends it:
+
+- `refused: it shares src/door.py with #12, which runs`, by "shares": the task touches a file of one that runs.
+- `refused: every place is taken`, by "place is taken": as many run as the driver takes.
+- `refused: 512 MB of memory is free, and a further run needs 700`, by "memory".
+
+The act goes back to the line, and the driver is opened again when a task that ran then in the project ends, or half an hour later; for the memory, 5 minutes later;
+for a shared file or a place, when no task runs there any more, a minute later.
+
 **The state of a run:** `issue`, `title`, `stage`, `worktree`. The rest may be missing, or null:
 
 - `stopped`: why it stopped. With `stopped_machine` true nobody has to answer, and a new start goes on. Else it waits for the person.
 - `held`: it is green and only waits for the yes; `pr` is its pull request, from a branch of the repository itself. The window lets in none from a fork.
-- `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost a part
-  is not shown as a question.
+- `review`: of a `held` run, what its last review found: `head`, the whole id of the commit that it judged, and `points`, a list with the `text` of each, in
+  plain Portuguese, and `fixed`, true or false. An empty list: it found nothing. The card shows it before the yes. Missing, or with a part missing, it
+  says that nobody noted the review, never that it passed; with a `head` that is not the commit on screen, that it is of before the last change.
+- `question`: `text`, `options` with a `name` and a `meaning` each, and, or null, the `recommended` name and the `why`. One that lost one of these
+  is not shown as a question. The other parts are in "A request", below.
+- `request`: the parts of "A request" for a run without a question, `held` or stopped with a doubt. A `held` run is judged by it alone, whatever `question` still says.
 - `conversation`: the id of the talk with the agent that stopped. An answer goes back with it.
 - `branch`: the branch of the run. The window does not use it yet: "A research", below.
 - `owner_asked`: the label that waits reached GitHub. When it is gone from there, the person said go on.
 
 **A branch called `<type>/<number>-...`**, and a `git fetch` after each merge: by the first the window knows which part of the project a task
 works on, and by the second, without the network, what was delivered in each. Without them it goes by the text of the issue, and by what is fetched later.
+
+**A request** is all that asks something of the person. They never saw the task, so it says everything, in plain Portuguese, each part in one
+line of at most 200 characters:
+
+| Field | What it says |
+|---|---|
+| `what` | What it is about, in one sentence |
+| `changes` | What changes for the person |
+| `otherwise` | What happens if they do not choose |
+| `options` | Of a question: two or more, and the `meaning` of each is its consequence. Of a `request` the window has them: `let_in` and `change` for a held run, `go_on`, `answer` and `later` for one that stopped |
+| `recommended`, `why` | Which one the agent would take, and the reason. Always both |
+| `seen` | true when it is about something that is seen, and then there is a picture; else false |
+| `pictures` | A list of `{"file": "porta.png"}`: a png, jpg or webp in `<records>/pictures/<issue>/`, never a path. Optional in each: `name`, as "Antes" and "Agora", and `spot`, the part it is about, as `[left, top, width, height]` from 0 to 1. The window lights that part and darkens the rest. An option can have its own `picture`, a file name too |
+| `kind` | Optional, for a question: `look`, alternatives to see; `research`; `final`, what cannot be undone, which takes a second click |
+
+    {"text": "Qual cor fica na porta?", "what": "A porta da loja vai ser pintada de novo.", "changes": "A cor que se vê da rua.",
+     "otherwise": "A porta fica como está, e as outras tarefas seguem.", "seen": true,
+     "pictures": [{"file": "porta.png", "name": "Hoje", "spot": [0.4, 0.2, 0.2, 0.6]}],
+     "options": [{"name": "Azul", "meaning": "Igual ao resto da loja"}, {"name": "Vermelho", "meaning": "Chama mais atenção"}],
+     "recommended": "Azul", "why": "Os clientes conhecem a loja por ela."}
+
+**The driver checks it before it asks**, with no AI: `python -m ant_farm.asking FILE`, from the root of Ant Farm, on a file with the question, a list
+of them, or the `request`. It ends with 0 when it is whole, else with a line for each thing that is wrong: a part that is missing or too long, a number
+of a task, a commit, a path, an address, code, a word of the trade (`commit`, `branch`, `merge`, `pull request`, `driver`, `issue`, `label`,
+`checks`), a text that does not read as Portuguese, a part that says nothing (`-`, `TBD`, less than two words), more than 8 questions, a
+"?" outside `text`: an example must not read as one more question. **It gives these lines back to the agent that wrote the request, and asks the person nothing**
+until it is whole. The window makes the same check. One that lacks a part never counts as ready to decide: its card says what nobody explained, still opens
+and still takes an answer, and offers first to ask for a better one.
+The person reads its question all the same, as it was written.
 
 **A line of the ledger:** `issue`, `started`, `ended`, and `result`, which is `merged` when the driver merged it itself and begins so
 when somebody else did: a run merged by hand gets its line at the next start, and that is how the window knows. May be missing: `title`, `pr`, `ai`, `usage.cost_usd` (of the issue so far), `quota_before` and `quota_after`
@@ -93,6 +151,10 @@ hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as
 
     ## Em português, para decidir
 
+    ### Título
+
+    O título em português
+
     Um ou mais parágrafos curtos.
 
     ### Pergunta
@@ -108,7 +170,7 @@ hyphens, 256 KB at most. `ant_farm/reports.py` reads it from the main branch, as
 
     - Título de uma tarefa: o que muda quando ela fica pronta
 
-Only the title is needed. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
+Only the title of the file is needed. The one under the first `### Título` is a single line, and the window shows it in place of the other. A question has 2 to 6 options with different names, and the recommended one is among them: else it is shown as text, with
 nothing to choose. The title of a step has no colon. What comes after this part is free. A driver may ask for more than this.
 
 **A next step becomes a task with a click of the person:** the window files one issue in the `repo` of the config, with the title of the step, and as its
@@ -127,7 +189,8 @@ Only after a click of the person, for one task. There are two ways to ask the dr
 **It opens the driver for a task.** That means: start it, or go on with its saved run. **For a run that is held, it is the yes for the
 merge**, unless an answer waits for that run. So the window opens it for a held run only after the person said yes in a dialog of
 Windows, and right after it saw on GitHub that the head is still the commit that was shown. The driver makes all its checks again.
-It refuses, before stage 3, while any other run lives on the computer. **Two limits of version 1:**
+The window opens it only while fewer runs live than `at_once` in the config allows, in the project and on the computer, and one that was just
+opened counts. The driver looks for itself, and refuses before stage 3 when there is no room (above). **Two limits of version 1:**
 
 - The driver does not get the commit. What is pushed between that look and its merge, which can take many minutes of checks, can go in with the yes.
 - The driver keeps the yes, and the run is no longer `held`. If it stops before the merge (the machine failed, a limit was reached), a later
@@ -136,7 +199,7 @@ It refuses, before stage 3, while any other run lives on the computer. **Two lim
 **It leaves a command**, `commands/inbox/<id>.json`, with a new `id` that is also its name, as in the
 [example](driver-example/logs/commands/inbox/20300108T100500.000000Z-0a0a0a02.json):
 
-- `stop`: the run of `issue` ends as soon as it can, keeps its work and waits for the person.
+- `stop`: the run of `issue` ends as soon as it can, keeps its work and waits for the person. Any other run leaves the command where it is.
 - `answer`: `text` goes to the `conversation` of a run that waits. It is **never** a yes: the driver forgets an older one when it takes it.
 
 The driver takes a command by moving it to `commands/taken/<id>.json`, each id once. It answers with the same fields and `result` (`done` or
@@ -144,8 +207,13 @@ The driver takes a command by moving it to `commands/taken/<id>.json`, each id o
 that came too late, and may delete what is older than 30 days. `version` is the one of the standard: another is refused.
 
 A task without a run has no driver to answer to: the answer is a comment on its issue, and then the label that waits goes away.
+When the person asked for a better request, the comment says so and the label stays: write the request again, in a new comment.
 
-**Such a task can ask with options too**, in a comment with this block, whose fields are those of `question` in the state of a run:
+An answer goes 10 seconds after its click, or when the window closes, which takes 10 seconds more at most: until then the person can call it back. To a run that is a command that lies
+in `inbox` and may be gone again, and no driver is opened for it before.
+
+**Such a task can ask with options too**, in a comment with this block, whose fields are those of `question` in the state of a run, with the parts of
+"A request", which are left out here:
 
     ```question
     {"text": "Which door?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
@@ -163,7 +231,7 @@ the label to be put on again: after an answer it is gone.
 
 | The window says | Start, let in | Stop, answer |
 |---|---|---|
-| Sent | It is in the line of the computer, or opened and before stage 3. A start: also refused only for the plan limit, for up to a day from the click | No receipt yet |
+| Sent | It is in the line of the computer, or opened and before stage 3. Also refused only for want of room, or a start only for the plan limit, for up to a day from the click | No receipt yet |
 | Done | Its log got to stage 3 or beyond, or the ledger has a new line of the task that begins with `merged` | The receipt says so. A comment: GitHub took it |
 | Refused, and why | What it saw had changed, or the driver ended before stage 3 | The receipt says so. Or the driver took it and is gone without one, 5 minutes later, or at once for a stop when the task runs again: what it did nobody knows |
 | Not known | The driver is open for 2 minutes and says nothing | The driver died with it, or GitHub did not answer |

@@ -14,13 +14,15 @@ What the screens share and does not draw.
   by names with their ending, so that Node can test them.
 - `acts.ts`: what an act says in Portuguese, and which one a card tells, for how long, which refused starts a nest says, and which of the tasks that wait shows. A new code of `bridge.ts` needs its words here: `tests/kit.test.mjs`.
 - `waiting.ts`: what waits for the person in all the projects: its order, about how many minutes it takes, and where that is not known. No React in it: `tests/waiting.test.mjs`.
+- `day.ts`: what the list of the day holds, of all the projects or of one: its order, its counts, and what nobody read. No React in it: `tests/day.test.mjs`.
+- `request.ts`: from what waits to what the person reads: its kind, title, parts, what lacks and what can be clicked. No React in it: `tests/waiting.test.mjs`.
 - `management.ts`: what "Gestão" says of the finished tasks of a project, how it is rounded, and what was not read. No React in it: `tests/management.test.mjs`.
 - `interview.ts`: the steps of an answer to one question or to several: which is on the card, what is open, "Decidir o resto", and the text that is sent. No React in it.
 - `look.ts`: how the person likes the page, on the root of the page and kept by Python (`ant_farm/settings.py`).
   `tests/test_settings.py` holds the values of both together.
 - `keep.ts`: how each choice is read and sent, only what changed. No React in it, so that Node can test it.
 - `failures.ts`: what an error of the page tells Python, which `ui/src/main.tsx` hears. One that Python raised is not told again (`fromPython` in `bridge.ts`).
-- `steps.ts`: from the steps of a stage to the lines of its list, with the commands between two sentences as one.
+- `steps.ts`: from the steps of a stage to the lines of its list, with the commands between two sentences as one, but one that failed.
 - `format.ts`: dates and times, in the time of this computer.
 - `prototypes.ts` and `usePrototypeVariant.ts`: how a question with variants is declared,
   and which one is on. The type keeps fields that no code here reads yet, for the dev

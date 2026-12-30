@@ -7,7 +7,7 @@ import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick, unsaidOf } from
 import { formatNext } from "../ui/src/lib/format.ts";
 import { decideRest, EMPTY as UNSAID, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write } from "../ui/src/lib/interview.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, unreadOf, unreadWhy, weekOf, whyOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, originalOf, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, underOf, unreadOf, unreadWhy, weekOf, whyOf, wordsOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -68,6 +68,16 @@ test("the search forgets accents and puts what begins with the words first", () 
   assert.deepEqual(best(["Mapa novo", "O mapa", "Conta"], (one) => one, "MAPA", 5), ["Mapa novo", "O mapa"]);
   assert.equal(best(["a", "ab", "abc"], (one) => one, "a", 2).length, 2);
   for (const land of EXAMPLE) assert.equal(new Set(tasksOf(land).map((task) => task.issue)).size, tasksOf(land).length);
+});
+
+test("a task is found by its name in Portuguese and by the title of its issue, which stays under the pointer", () => {
+  const [land] = arrange(EXAMPLE, { typed: "permission to use" }), [task] = tasksOf(land);
+  assert.deepEqual([land, arrange(EXAMPLE, { typed: "permissao" })[0]].map(nowOf), ["Permissão para usar as fotos", "Permissão para usar as fotos"]);
+  for (const typed of ["permissao", "photos"]) assert.deepEqual(best(EXAMPLE.flatMap(tasksOf), wordsOf, typed, 5).map(({ title }) => title), ["Permissão para usar as fotos"]);
+  assert.equal(underOf(task.title, task.original), "Permissão para usar as fotos\nPermission to use the photos");
+  const run = { ...EMPTY, driver: "running", running: [{ issue: 5, title: "Porta", original: "Door" }] };
+  assert.deepEqual([run, { ...run, problem: "x" }].map((land) => [nowOf(land), originalOf(land)]), [["Porta", "Door"], ["Nem tudo foi lido", undefined]]); // only under the line that names it
+  assert.deepEqual([underOf("Paint", null), wordsOf({ title: "Paint", original: null })], ["Paint", "Paint"]);
 });
 
 /** A window over `file`, as Python keeps it. `file.broken`: it cannot be read. `held`: its answers wait for `free`. */
@@ -223,6 +233,11 @@ test("every state of an act has its words", () => {
   assert.deepEqual([line(null, 0), line(null, 2), line({ project: 1, issue: 12 }, 0), line({ project: 1, issue: 12 }, 1), line({ project: null, issue: 3 }, 0), line({ project: 0, issue: 0 }, 0), line({ project: 1, issue: 99 }, 0), line({ project: 0, issue: null }, 1)],
     ["Na vez, começa em instantes", "Na vez, 2 na frente", "Na vez, atrás de Ring twice, de Bells", "Na vez, atrás de Ring twice, de Bells, e mais 1 na frente", "Na vez, atrás de uma tarefa de outro projeto", "Na vez, atrás de uma tarefa que está sendo escolhida",
       "Na vez, atrás da tarefa 99, de Bells", "Na vez, sem saber quem roda agora, e mais 1 na frente"]);
+  // No room for one more run: it stands in the line, and says what one can do
+  for (const [code, words] of [["shares_file", /parar a outra/], ["no_place", /parar uma/], ["low_memory", /Feche o que não está usando/]]) {
+    const { tone, text, line } = actOf({ kind: "start", state: "sent", why: { code } }, lands, 0);
+    assert.deepEqual([tone, line, words.test(text)], ["soft", true, true], code);
+  }
 });
 
 test("the act that a card tells", () => {
@@ -269,9 +284,9 @@ test("a nest says which of its tasks did not start and why, and only what is sti
 });
 
 test("the task that waits and shows stays, whatever comes before it", () => {
-  const [a, b, c] = [1, 2, 3].map((issue) => ({ issue, title: `Paint door ${issue}` })), first = askedOf(null, "x", [a, b]);
+  const [a, b, c] = [1, 2, 3].map((issue) => ({ issue, title: `Paint door ${issue}`, original: `Door ${issue}` })), first = askedOf(null, "x", [a, b]);
   assert.deepEqual([first.wait, askedOf(first.asked, "x", [c, b, a]).wait], [a, a]);
-  assert.deepEqual(askedOf(first.asked, "x", [c, b]), { asked: { land: "x", issue: 1, title: "Paint door 1" }, wait: null }); // it left: nothing takes its place
+  assert.deepEqual(askedOf(first.asked, "x", [c, b]), { asked: { land: "x", issue: 1, title: "Paint door 1", original: "Door 1" }, wait: null }); // it left: nothing takes its place
   assert.deepEqual([askedOf(first.asked, "x", []).asked?.issue, askedOf(null, "x", [])], [1, { asked: null, wait: null }]);
   assert.equal(askedOf(first.asked, "y", [b]).wait, b); // the task 1 of another project is another task
 });
@@ -318,6 +333,8 @@ test("the rest is decided only where each open question has a recommendation, an
   assert.deepEqual(saidOf(rest, three).map(({ picked, taken }) => [picked, taken]), [["Red", false], ["Blue", true], ["Blue", true]]);
   assert.match(textOf(rest, three), /C\?\n\nBlue\n\n---\n\nTaken from the recommendation, and not chosen by the person: the option of question 2, 3\.$/);
   assert.equal(decideRest(rest, three), null); // nothing is open
+  const final = asks([question("A?"), { ...question("B?"), kind: "final" }, question("C?")]), left = decideRest(UNSAID, final);
+  assert.deepEqual([saidOf(left, final).map(({ picked }) => picked), placeOf(left, final), textOf(left, final), decideRest(left, final)], [["Blue", null, "Blue"], 1, null, null]); // what cannot be undone is the person's
   assert.match(textOf(pick(rest, three, "Blue"), three), /the option of question 2\.$/); // a click on one that was taken makes it theirs
   const lacks = asks([question("A?", null), question("B?")]);
   assert.equal(decideRest(UNSAID, lacks), null);

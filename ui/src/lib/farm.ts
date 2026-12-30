@@ -62,9 +62,9 @@ export function calledOf(acts: Act[], project: number, last: Click | null): numb
 export function nestOf(land: Land, answer: Board | NoBoard | null, called: number[]): Nest {
   const board = answer?.error === null ? answer : null, { list, lost, reading, tasks, done } = board?.parts ?? { list: null, lost: null, reading: !answer, tasks: {} as Parts["tasks"], done: [] };
   const found = new Map<number, Leaf>(), queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
-  const add = (task: { issue: number; title: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
+  const add = (task: { issue: number; title: string | null; original?: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
     const { part = null, cut = null } = tasks[task.issue] ?? {};
-    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), part: list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
+    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), original: task.original ?? null, part: list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
     for (const task of board.running) add(task, "runs", null, task.view?.ai);

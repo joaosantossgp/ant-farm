@@ -19,8 +19,9 @@ _asking = threading.Condition()
 
 
 class Project:
-    def __init__(self, config: dict) -> None:
+    def __init__(self, config: dict, computer: int = 1) -> None:
         self.config = config
+        self.computer = computer  # how many runs at once the whole computer takes, of any project
         self.folder = Path(config["root"]) / config["records"] if "records" in config else None  # None: no driver here
         self.files = records.Files()
         self.parts = Parts(config)
@@ -33,12 +34,14 @@ class Project:
         self.unlisted: dict | None = None  # as `failed`, of that list
         self.listing = False
         self._list_asked = float("-inf")
+        self.names: dict[int, str | None] = {}  # what each issue that was read is called in Portuguese; None: it does not say
         self._quotas: dict[Callable, tuple[float, list]] = {}  # by `parse`: when `_logs` looked, and what it found
 
     def look_at_github(self, now: bool = False) -> None:
         """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it goes to
-        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
-        and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
+        the front. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each
+        (and one call more for each `github.ASKED` tasks and deliveries past the first), and two for a list.
+        The others wait as long for each one before them. Without a network each call fails at once."""
         with _asking:
             if now and self._fetch in _turns:
                 _turns.remove(self._fetch)
@@ -55,10 +58,13 @@ class Project:
             except OSError:
                 rows = []  # the board says so; the issues can still be read
             locks, kept, *_ = self._saved_runs()
-            self.github = github.fetch(
-                self.config, {run["issue"] for run in kept} | set(_active(locks)),
-                {entry["pr"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)},
-                {run["pr"] for run in kept if run["held"] and isinstance(run["pr"], int)})
+            prs = {entry["pr"]: entry["issue"] for entry in (*rows, *kept) if isinstance(entry["pr"], int)}
+            unnamed = sorted((pr, issue) for pr, issue in prs.items() if issue not in self.names)[-github.LIMIT:]  # the older ones, at the next look
+            found = github.fetch(
+                self.config, {run["issue"] for run in kept} | set(_active(locks)), set(prs),
+                {run["pr"] for run in kept if run["held"] and isinstance(run["pr"], int)}, dict(unnamed))
+            self.names |= found["names"]
+            self.github = found
             self.failed = None
         except Exception as exc:  # whatever failed, the window says so and keeps what it had
             self.failed = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
@@ -69,6 +75,22 @@ class Project:
     def look_at_parts(self) -> None:
         """Read the local git in the background, when it or GitHub changed. Only for the project whose nest is open."""
         self.parts.look(self.github, self._heads)
+
+    def change(self, pr: int, commit: str) -> dict:
+        """What the pull request of a held run changed, up to `commit`, and how each check of it ended, read now: `Change` in ui/src/lib/bridge.ts."""
+        found, lines = {"parts": None, "checks": None, "why": None}, None
+        try:
+            said = github.change(self.config, pr, commit)
+            lines, found["checks"] = said["lines"], said["checks"]
+        except Exception as exc:  # the local git may still name the files
+            found["why"] = str(exc) or type(exc).__name__
+            failures.caught(exc)
+        try:
+            found["parts"] = self.parts.change(self.github, commit, lines) if self.github else None
+        except Exception as exc:
+            found["why"] = found["why"] or str(exc) or type(exc).__name__
+            failures.caught(exc)
+        return found
 
     def _heads(self, gh: dict) -> dict[int, list[str]]:
         """Where the work of each task is, for git: the commit of its pull request, and then its branch."""
@@ -89,13 +111,21 @@ class Project:
     def _list(self) -> None:
         try:
             at, found = datetime.now().astimezone(), github.opened(self.config)
+            self.names |= {issue["issue"]: issue["name"] for issue in found}
             self.listed = {"at": at, "open": found, "done": self.listed and self.listed["done"], "done_at": self.listed and self.listed["done_at"]}  # shown while the longer one is read
-            self.listed, self.unlisted = self.listed | {"done": github.finished(self.config), "done_at": at}, None
+            done = github.finished(self.config)
+            self.names |= {issue["issue"]: issue["name"] for issue in done}
+            self.listed, self.unlisted = self.listed | {"done": done, "done_at": at}, None
         except Exception as exc:
             self.unlisted = {"at": datetime.now().astimezone(), "why": str(exc) or type(exc).__name__}
             failures.caught(exc)
         finally:
             self.listing = False
+
+    def titled(self, task: dict) -> dict:
+        """The task as the page shows it: its title is its name in Portuguese, when it has one that says something else, and then `original` is the title of the issue."""
+        name = self.names.get(task["issue"])
+        return task | ({"title": name, "original": task["title"] or None} if name and name != task["title"] else {"original": None})
 
     def tasks(self) -> dict:
         """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the
@@ -110,15 +140,15 @@ class Project:
 
         def add(group: str, issue: dict, at: datetime | None = None, why: str | None = None) -> None:
             known = opened.get(issue["issue"], issue)
-            rows.setdefault(issue["issue"], {"issue": issue["issue"], "title": known["title"], "group": group, "why": why,
-                                             "at": at if group in ("waits", "runs") else known.get("at")})
+            rows.setdefault(issue["issue"], self.titled({"issue": issue["issue"], "title": known["title"], "group": group, "why": why,
+                                                         "at": at if group in ("waits", "runs") else known.get("at")}))
 
         look = gh
         if listed:
             since = {issue["issue"]: issue["since"] for issue in gh["waiting"]} if gh else {}
             look = (gh or {"issues": {}, "prs": {}, "closing": {}, "branches": {}}) | {
                 "ready": [issue for issue in listed["open"] if labels["ready"] in issue["labels"]],
-                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "outsider": None}
+                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "version": None, "explained": None, "outsider": None}
                             for issue in listed["open"] if labels["waits"] in issue["labels"]]}
         for issue in active:
             add("runs", {"issue": issue, "title": _titles([], kept, look).get(issue)})
@@ -222,7 +252,7 @@ class Project:
         titles = _titles(rows or [], kept, gh)
         running = [self._running(lock["issue"], folder, clock, rows or [], titles) for lock in locks if lock["state"] == "alive"]
         kept, unrecorded = _split(kept, gh)
-        needs, following = self._needs(kept, gh, active), self._next(kept, gh, active)
+        needs, following = ([self.titled(task) for task in found] for found in (self._needs(kept, gh, active), self._next(kept, gh, active)))
         delivered = None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh)
         # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
         begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
@@ -232,7 +262,7 @@ class Project:
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),
             "needs": needs, "running": running, "lock": _state(locks),
-            "last_run": {**{key: rows[-1][key] for key in ("issue", "title", "result", "ended")}, "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
+            "last_run": {**self.titled({key: rows[-1][key] for key in ("issue", "title", "result", "ended")}), "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": following, "delivered": delivered,
             "parts": self.parts.answer(now, delivered or [], built, waits=gh is not None or self.failed is None),
             "quota": records.quota(rows or [], self._logs(), now),
@@ -303,7 +333,7 @@ class Project:
         return records.run_view(self._log(folder, issue), now, self.config["root"], self.config["worktrees"])
 
     def _running(self, issue: int, folder: Path, now: datetime, rows: list[dict], titles: dict) -> dict:
-        found = {"issue": issue, "title": titles.get(issue), "view": None, "now": now, "estimate": None}
+        found = self.titled({"issue": issue, "title": titles.get(issue), "view": None, "now": now, "estimate": None})
         try:
             view = self._view(folder, issue, now) if issue else None
         except OSError:
@@ -314,7 +344,7 @@ class Project:
         return found
 
     def _opened(self, issue: int, live: bool, folder: Path, now: datetime, titles: dict) -> dict:
-        found = {"issue": issue, "title": titles.get(issue), "live": live, "view": None, "problem": None}
+        found = self.titled({"issue": issue, "title": titles.get(issue), "live": live, "view": None, "problem": None})
         if folder is None:
             return found
         try:
@@ -336,12 +366,12 @@ class Project:
             pr = gh["prs"].get(run["pr"], {}) if gh and run["held"] else {}
             found.append({"issue": run["issue"], "title": run["title"], "pr": run["pr"], "since": _saved(run),
                           "kind": "green" if run["held"] else "stopped",
-                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "comment": None, "outsider": None,
+                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "says": None, "comment": None, "version": None, "explained": None, "outsider": None,
                           "change": {key: pr[key] for key in ("title", "body")} if pr.get("isCrossRepository") is False else None})
         seen = {item["issue"] for item in found} | set(active) | {run["issue"] for run in kept if _closed(run, gh)}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
-                         "kind": "label", "why": None, "body": issue["body"], "comment": issue["comment"], "outsider": issue["outsider"],
-                         "change": None}
+                         "kind": "label", "why": None, "body": issue["body"], "says": github.called(issue["body"] or "")[1],
+                         "comment": issue["comment"], "version": issue.get("version"), "explained": issue.get("explained"), "outsider": issue["outsider"], "change": None}
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
     def _next(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
@@ -381,11 +411,13 @@ class Project:
         issue = gh and gh["issues"].get(run["issue"])
         if not issue:
             return "waits for you" if _waits(run) else "?"
-        if (state := gh["prs"].get(run["pr"], {}).get("state", "OPEN")) != "OPEN":
+        pr = gh["prs"].get(run["pr"]) if isinstance(run["pr"], int) else None
+        state = pr.get("state") if pr else None
+        if state and state != "OPEN":
             return f"its pull request is {state.lower()}"
         if _waits(run) and not _released(run, gh, self.config["labels"]["waits"]) and not _closed(run, gh):
             return "waits for you"
-        return self._refusal(issue, gh, None)
+        return self._refusal(issue, gh, None) or ("?" if isinstance(run["pr"], int) and not state else None)
 
     def _trees(self) -> dict[int, str]:
         """The work folder of each issue that has one."""
@@ -417,7 +449,7 @@ class Project:
 
     def _delivered(self, rows: list[dict], unrecorded: list[dict], gh: dict | None) -> list[dict]:
         took = self._took(rows)
-        return [item | {"minutes": took.get(item["issue"]),
+        return [self.titled(item) | {"minutes": took.get(item["issue"]),
                         "published": _published(gh["prs"].get(item["pr"]) if gh else None, gh)}
                 for item in self._merged(rows, unrecorded, gh)]
 
@@ -500,7 +532,8 @@ def _released(run: dict, gh: dict | None, label: str) -> bool:
 def _closed(run: dict, gh: dict | None) -> bool:
     """GitHub says that its task is closed, or the pull request that waits for the yes: the driver only did not end the run yet."""
     issue = gh and gh["issues"].get(run["issue"])
-    return bool(issue and not issue["open"] or gh and run["held"] and gh["prs"].get(run["pr"], {}).get("state", "OPEN") != "OPEN")
+    pr = gh and gh["prs"].get(run["pr"])
+    return bool(issue and not issue["open"] or run["held"] and pr and pr.get("state") not in (None, "OPEN"))
 
 
 def _published(pr: dict | None, gh: dict | None) -> dict:

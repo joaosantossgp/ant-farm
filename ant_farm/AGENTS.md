@@ -11,17 +11,21 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   every few seconds.
 - **The icon on the desktop, and a window with no terminal:** `desktop_icon.py`: the shortcut, the message box of an error at the start, and the one
   window that a second double click brings to the front. At its top it imports only what comes with Python. An error that keeps the window
-  from opening is raised in `main` as `CannotOpen`, with its sentence in Portuguese. **Never run `--make-icon` yourself:** it writes on the real desktop.
+  from opening is raised in `main` as `CannotOpen`, with its sentence in Portuguese. **Run `--make-icon` only when the owner asks for it:** it writes on the real desktop.
 - **The board:** `Project.board` in `board.py` puts the sections together and decides:
   what waits, what comes next, what was published.
 - **Every project at once:** `every` in `land.py`, asked by `Api.land`: each project in a short form,
   made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
+- **What a request to the person must say:** `asking.py`, by rules and with no AI. A driver runs it as a command, and `records.py` makes the same
+  check of what waits.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task is
-  read beside it.
+  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task, and what
+  a held run changed, are read beside it.
 - **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
   read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
+- **What a held run changed, and its checks:** `change` in `github.py` and in `Parts`, asked by `Project.change`, which only `Api.change` calls, when its card opens.
+- **The tree of a project:** `Tree` and `read_file` in `tree.py`, loaded lazily and asked only by `Api.tree` and `Api.tree_file`: main branch level by level agreeing with `parts.py`, `AGENTS.md`/`README.md` descriptions, running diffs vs planned "Files it touches", counted sensitivity rules, and bounded UTF-8 file reading from git.
 - **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched, asked by `Api.researches` and `Api.research`, only when the
   person opens them. The answer to one is a pick, `research/<name of the file>`: read it with `picks`. Their form: `docs/driver.md`.
 - **All the tasks of a project:** `opened`, `finished` and `text` in `github.py`, asked by `Project.look_at_tasks` and `Api.task_text`,
@@ -39,6 +43,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   lends its clock. The rest of the code reads it as a live run.
 - **How the person likes the page:** `settings.py`, with every name and value it takes. The stars and the soils are
   kept already, and no screen uses them yet.
+- **Whether a delivered task was useful to the person:** `verdicts.py` keeps the answers of the card, and `sums` adds them up for "Gestão".
 - **What failed in the app itself:** `failures.py` keeps it, only while a window is open, and as a command lists it. An `except` that hides what
   nobody expected calls `failures.caught`. What is no defect goes in `EXPECTED`, with its reason, and a refusal with a sentence for the person
   is raised as `failures.Foreseen`. **Never give it a text that was read.**
@@ -88,14 +93,15 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Nothing is sent before it is in the file of the acts**, and nothing slow (`gh`, a dialog) happens while that file is held.
 - **A step of a research is filed by its mark**, a hash of its words and of the name of the file (`_steps` in `reports.py`). Change how it is made, and every step already filed can be filed again.
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
-  imported only by `Api.replay_start`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
+  imported only by `Api.replay_start`, `tree.py` only by `Api._tree`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.
 - **A broken file of ours:** it is reported and left as it is. Never write over it.
+- **The name of a task:** what goes to the page with a `title` passes once through `Project.titled`, at the end: twice, and the title of the issue is lost.
 - **The page's types:** nothing compares a field here with `ui/src/lib/bridge.ts`.
   Change both.
 
 ## Check
 
 `tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
-`tests/test_parts.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_desktop_icon.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
+`tests/test_parts.py`, `tests/test_tree.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_verdicts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_desktop_icon.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

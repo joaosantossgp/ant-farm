@@ -6,6 +6,10 @@
   "pr": 18,
   "stopped": "it changes a screen",
   "held": true,
+  "review": {
+    "head": "8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a",
+    "points": [{"text": "O preço sumia em telas pequenas", "fixed": true}]
+  },
   "owner_asked": true,
   "conversation": "b1946ac9-0000-4000-8000-000000000008"
 }

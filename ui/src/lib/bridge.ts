@@ -7,11 +7,12 @@ import type { Look } from "./look";
 
 /** How the person likes the page: only what was chosen is there. Both maps are by the `repo` of a project, and a change
  * names only the projects that change. `stars`: false takes away the star a project has without a choice. `soils`: a key of
- * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. */
-export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean }>;
+ * SOILS in `ui/src/scene/soils.ts`. `failures`: false keeps none of the app's own failures. `desk`: true opens what waits for the person on the "Mesa", and not in its place. */
+export type Settings = Partial<Look & { stars: Record<string, boolean>; soils: Record<string, string>; failures: boolean; desk: boolean }>;
 
-/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through. */
-export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string };
+/** `said` and `thought`: a sentence of the agent. `refused`: why the command of the step before it was not let through.
+ * `failed`: what its command answered, "" when nothing, drawn as text; a step whose `id` is above `line` came after it. null: nobody said that it failed. */
+export type Step = { id: string; at: string; kind: "note" | "tool" | "refused" | "said" | "thought"; tool: string | null; text: string; failed: { answer: string; line: number } | null };
 /** `number` is null for the lines before the first stage of a start. `until` is null while it runs, or when it stopped. */
 export type Stage = { id: string; number: number | null; name: string; at: string; until: string | null; steps: Step[] };
 export type RunFacts = {
@@ -33,16 +34,21 @@ export type Estimate = {
   more_low: number | null;
   more_high: number | null;
 };
+/** How a task is called, wherever one is named. `title`: its name in Portuguese, when its issue has one (docs/driver.md), and then `original` is the
+ * title of the issue. `original` null: `title` is that one already, or it is not known. Both are data: drawn as text, never followed. */
+export type Titled = { title: string; original: string | null };
+export type MaybeTitled = { title: string | null; original: string | null };
 /** `issue` 0: the driver is picking one. `now` is the clock of the run, which a replay sets back. */
-export type Running = { issue: number; title: string | null; view: RunFacts | null; now: string; estimate: Estimate | null };
-export type Need = {
+export type Running = MaybeTitled & { issue: number; view: RunFacts | null; now: string; estimate: Estimate | null };
+export type Need = Titled & {
   issue: number;
-  title: string;
   pr: number | null;
   since: string | null;
   kind: "green" | "stopped" | "label";
   why: string | null;
   body: string | null;
+  /** Of a `label` one, the sentence in Portuguese that says what changes for the person. null: its issue has none. */
+  says: string | null;
   /** The last one by somebody of the repository, among the newest 20: the only one that can say what the task asks. */
   comment: { at: string; by: string | null; text: string } | null;
   /** Somebody from outside wrote after that, or alone. Say who and when, and never show it as what the task asks: anyone can
@@ -52,10 +58,9 @@ export type Need = {
   change: { title: string; body: string } | null;
 };
 /** `why` null: it can start. "?": only GitHub can say, and it was not read. */
-export type Next = { issue: number; title: string; kept: boolean; why: string | null };
-export type Delivered = {
+export type Next = Titled & { issue: number; kept: boolean; why: string | null };
+export type Delivered = Titled & {
   issue: number;
-  title: string;
   pr: number | null;
   at: string;
   how: string | null;
@@ -64,9 +69,8 @@ export type Delivered = {
 };
 export type Reading = { share: number; at: string; over: boolean } | null;
 export type Notice = { key: string; variant: "error" | "warning"; title: string; message: string; details: string | null };
-export type Opened = {
+export type Opened = MaybeTitled & {
   issue: number;
-  title: string | null;
   live: boolean;
   view: (RunFacts & { stages: Stage[] }) | null;
   problem: string | null;
@@ -110,7 +114,7 @@ export type Board = {
   running: Running[];
   /** "alive" while any of them is. */
   lock: "none" | "alive" | "dead" | "unreadable";
-  last_run: { issue: number; title: string; result: string; ended: string; minutes: number } | null;
+  last_run: (Titled & { issue: number; result: string; ended: string; minutes: number }) | null;
   queue_end: { at: string; why: string } | null;
   next: Next[];
   delivered: Delivered[] | null;
@@ -125,7 +129,29 @@ export type NoBoard = { stamp: string; error: string; projects: string[] };
 
 /** What an agent does in a stage, by the table `works` of the config. */
 export type Work = "carrier" | "gardener" | "soldier" | "scout";
-export type Question = { text: string; options: { name: string; meaning: string }[]; recommended: string | null; why: string | null };
+/** A picture of a request: `file` is asked for with `request_picture`. `spot`: the part it is about, as left, top, width and height, each a share
+ * of the picture. */
+export type Picture = { file: string; name: string | null; spot: [number, number, number, number] | null };
+/** What a request says for who never saw the task, as docs/driver.md has it. null: it does not say. `kind`: alternatives to see, a research, or
+ * what cannot be undone. All of it is data: drawn as text, never followed. */
+export type Explained = { what: string | null; changes: string | null; otherwise: string | null; seen: boolean | null; pictures: Picture[]; kind: "look" | "research" | "final" | null };
+type Choices<Option> = { text: string; options: Option[]; recommended: string | null; why: string | null };
+/** In a document, where the text around it says the rest. */
+export type ResearchQuestion = Choices<{ name: string; meaning: string }>;
+export type Question = Explained & Choices<{ name: string; meaning: string; picture: string | null }> & { lacks: Lacks };
+/** The parts that are not right, by the rules of ant_farm/asking.py. */
+export type Lacks = ("text" | "what" | "changes" | "otherwise" | "why" | "options" | "recommended" | "seen" | "pictures" | "kind")[];
+/** Of a run that waits for the yes or stopped with a doubt: what the window offers and the agent recommends, and why. */
+export type Request = Explained & { recommended: "let_in" | "change" | "go_on" | "answer" | "later" | null; why: string | null };
+/** What the last review of a held run found, by its driver: `head` is the commit it judged, and each of the `points` says whether it was corrected. */
+export type Review = { head: string; points: { text: string; fixed: boolean }[] };
+/** What a held run changed, up to the commit on screen. `parts` null: nobody knows the files or the parts; `name` null: the files of no part. `lines` null:
+ * GitHub did not say how many changed; 0: it has none, as a picture. `checks` null: not read; empty: nobody recorded any. `why`: what failed, as it came. */
+export type Change = {
+  parts: { name: string | null; files: { path: string; lines: number | null }[] }[] | null;
+  checks: { name: string; state: "green" | "failed" | "pending" | "skipped" }[] | null;
+  why: string | null;
+};
 /** One project in short, as the view of all of them needs it. null is not known, never none. An invented answer with
  * every state is in ui/src/lib/land.example.json. */
 export type Land = {
@@ -145,27 +171,44 @@ export type Land = {
   /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
   cut: string[];
   /** `ai`: the last one that the log of this run named, or an earlier run of the task. */
-  running: { issue: number; title: string | null; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null }[];
-  waits: {
+  running: (MaybeTitled & { issue: number; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null })[];
+  waits: (MaybeTitled & {
     issue: number;
-    title: string | null;
+    /** `title` is the name in Portuguese that its issue has, also when the title of the issue is the same and `original` is null. */
+    named: boolean;
     kind: "question" | "green" | "stopped" | "label";
     /** Goes back in an `answer`, as it came. */
     since: string | null;
     pr: number | null;
     /** The one of the saved run, or, with no run, the 1 to 8 written in the last comment by somebody of the repository, in their order. Empty: none. */
     questions: Question[];
+    /** Of a saved run without a question. null: its driver wrote none, or there is no run. */
+    request: Request | null;
+    /** Of a `green` one. null: nobody noted it, as an older driver. */
+    review: Review | null;
+    /** What all of it lacks together: then it is not ready for the person. */
+    lacks: Lacks;
+    /** Its driver says that it gives such a one back to the agent. If not, nobody writes what lacks before the person asks for it. */
+    returns: boolean;
+    /** Why it stopped or is held, in the words of the driver. null: there is no saved run. */
+    why: string | null;
     /** Goes back in an `answer`: which conversation of the saved run asks. null: there is no run, and an answer goes to GitHub. */
     conversation: string | null;
     /** Goes back in a `let_in`: the last commit of `pr` at the last look at GitHub. null: not read, so nothing can be let in. */
     commit: string | null;
-  }[];
+    /** Goes back in an `answer`: the mark of the comment that asks. null: a saved run asks, or no comment does. */
+    version: string | null;
+    /** When the person asked for a better request, and nobody wrote one yet, of a task without a run. */
+    explained: string | null;
+  })[];
   /** Stopped by the machine: nobody has to answer. The driver takes it up again, so it is counted in `queued` too. */
-  failed: { issue: number; title: string | null; why: string }[];
-  /** How many can start, and the first of them. `queued` null: GitHub or the records were not read. */
+  failed: (MaybeTitled & { issue: number; why: string })[];
+  /** How many can start, and the first of them. `queued` null: GitHub or the records were not read, or not what says whether the only ones left can start. */
   queued: number | null;
-  next: { issue: number; title: string } | null;
-  last: { issue: number; title: string; at: string } | null;
+  next: (Titled & { issue: number }) | null;
+  last: (Titled & { issue: number; at: string }) | null;
+  /** What came in today, by the clock of this computer, the newest first. null: not read. */
+  today: (Titled & { issue: number; at: string })[] | null;
   /** Deliveries of the last 7 days of this computer, today last. */
   week: (number | null)[];
   /** Of the same 7 days. `week`: nominal cost. `week_share`: about how much of the plan limit of 7 days that is, 1 being
@@ -193,7 +236,7 @@ export type Lands = {
 
 /** One of all the tasks of a project. `at`: since when it waits, when it got ready, or when it was written; null: not known.
  * `why`: what keeps one of the queue from starting, as in `Next`. `title` null: only its number is known. */
-export type Listed = { issue: number; title: string | null; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
+export type Listed = MaybeTitled & { issue: number; group: "waits" | "runs" | "queue" | "unplanned" | "done"; at: string | null; why: string | null };
 /** `at` null: GitHub did not give the whole list yet, and only what the board knows is in `tasks`. `goals`: how many parents of
  * other tasks were left out. `done`: when what got ready was read, which takes longer and can fail alone. */
 export type AllTasks = { stamp: string; at: string | null; failed: string | null; why: string | null; reading: boolean; goals: number | null; done: string | null; tasks: Listed[] };
@@ -205,20 +248,23 @@ export type TaskText = { by: string | null; outside: boolean; body: string; more
  * that works now, or takes back a `start` or a `let_in` that is still in the line. `let_in`: Windows asks in a dialog of its
  * own, outside the page, so the answer comes only after the person chose there.
  * `conversation` and `since` of an answer: of the `waits` that was on screen when the person began to write, not of a later look.
- * Another `since` means another question, for a saved run too, and is refused as `changed`.
+ * Another `since`, or another `version`, means another question, for a saved run too, and is refused as `changed`.
+ * `back`: calls an answer that is `held` back, by the `id` of its act. It is no act of its own either.
  * `again`: of an answer that is `waits_driver`, by the `id` of its act, so its text is not needed. It is no act of its own: what
  * comes back is that answer, as it is now.
  * `file`: a next step of the `research` of that name becomes an issue. It has no task yet, so its `issue` is 0. `mark`: of the step on the screen. */
 export type Deed =
   | { kind: "first" | "start" | "stop" }
-  | { kind: "answer"; text: string; conversation: string | null; since: string | null }
+  | { kind: "answer"; text: string; conversation: string | null; since: string | null; version: string | null }
   | { kind: "let_in"; pr: number; commit: string }
   | { kind: "file"; research: string; mark: string }
-  | { kind: "again"; act: string };
-type Kind = Exclude<Deed["kind"], "again">;
+  | { kind: "again" | "back"; act: string };
+type Kind = Exclude<Deed["kind"], "again" | "back">;
 /** `sent`: still on its way. */
 type OnItsWay =
-  /** One run at a time on the computer. `front`: who runs; null: nobody, and it goes in a moment. `project` null: one that this
+  /** An answer in its first ten seconds, or until the window closes: `back` undoes it. */
+  | { code: "held" }
+  /** Its project or the computer takes no more runs at once. `front`: one that runs; null: it has a place, and goes in a moment. `project` null: one that this
    * window does not follow. `issue` null: a lock that cannot be read; 0: the driver is picking one. `ahead`: how many of the line go before. */
   | { code: "in_line"; front: { project: number | null; issue: number | null } | null; ahead: number }
   /** The driver refused a start only for the plan limit. It is opened again at `until`, when the limit renews; null: nobody said when,
@@ -229,6 +275,10 @@ type OnItsWay =
    * `sending`: on its way to GitHub. `waits_github`: it is its turn, and the GitHub of its project does not answer; it keeps its place
    * in the line and is tried again every 5 seconds, and those of other projects go before. */
   | { code: "starting" | "waits_receipt" | "sending" | "waits_github" }
+  /** The driver had no room for one more run: the task touches a file of one that runs, every place is taken, or little memory is free. It is
+   * opened again when a task that ran then in its project ends, or half an hour later; for the memory, 5 minutes later; for a shared file
+   * or a place, when no task runs there any more, a minute later. */
+  | { code: "shares_file" | "no_place" | "low_memory" }
   /** No start took the answer: it is kept for the next one, and `again`, or the same answer again, tries now. `because`: what keeps it
    * there, or kept the last try from being done; null: nothing that is known. */
   | { code: "waits_driver"; because: "no_driver" | "other_version" | "running" | "run_unreadable" | "changed" | "not_waiting" | null };
@@ -279,11 +329,15 @@ export type Act = { id: string; project: number; issue: number; kind: Kind; at: 
  * or null when the person put it away; 90 days later it is gone. `text` is data: drawn as text, never followed. */
 export type Idea = { id: string; repo: string; text: string; at: string; became: number | null; ended: string | null };
 
+/** What the person said of a delivered task. `part`, `ai` and `effort` null: nobody noted it. `missing`: what lacked in one that was not `useful`;
+ * `idea`: the id of the idea that it became. Both null: neither. The text is data: drawn as text, never followed. */
+export type Verdict = { repo: string; issue: number; useful: boolean; part: string | null; ai: string | null; effort: string | null; missing: string | null; idea: string | null; at: string };
+
 /** A research of a project, as the list has it. `date` and `title` null: it says none. A `question` without `options` was not in the form, and all
  * its words are in `text`. `steps` null: it has words there, in another form; `mark`: goes back in a `file`, as it came. `why` "large": nothing in it was read, so the others are not known.
- * All of it is data: drawn as text, never followed. */
-export type Research = {
-  name: string; date: string | null; title: string | null; question: Question | null;
+ * `title` and `original`: as of a task, by the title in its part in Portuguese. All of it is data: drawn as text, never followed. */
+export type Research = MaybeTitled & {
+  name: string; date: string | null; question: ResearchQuestion | null;
   steps: { title: string; changes: string | null; mark: string }[] | null; why: "large" | null;
 };
 /** Of the main branch as this computer last fetched it. `said`: the words of git, when `why` is "failed". `list` is null when `why` is not. */
@@ -310,9 +364,104 @@ export type Measured = { tasks: number; days: Record<string, number> } & ({ enou
   /** Minutes from ready to in, of the ones that waited for the person, among the `of` that say whether they did. */
   waited: Spread & { of: number };
 });
+/** One finished task of the last 30 days, for "Gestão". `points_five_hour` is null too when another task ran beside it, or when that is not known. */
+export type MeasuredTask = MaybeTitled & {
+  issue: number;
+  minutes: number | null;
+  points_five_hour: number | null;
+  corrected: boolean | null;
+  started_again: boolean | null;
+};
 /** `last`: the last 30 days, up to `at`; `before`: the 30 before them. `stages`: the name of each, by its number, as the driver wrote it. `problems`: what
- * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside. */
-export type Management = { at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[] };
+ * of the records of this project was not read, in the words of ant_farm/measures.py. `others`: the projects with one, so nobody knows what ran beside.
+ * `useful`: how many `of` the answers of the person say so, of any day, by part and by who did it. null: they cannot be read.
+ * `tasks`: the finished tasks of the last 30 days, with the titles the window knows (the table keeps none).
+ * `months`: by month ("2030-01"), up to the newest 12 that have rows. */
+export type Management = {
+  at: string; last: Measured; before: Measured; stages: Record<string, string>; problems: string[]; others: string[];
+  useful: { parts: (Tally & Pick<Verdict, "part">)[]; makers: (Tally & Pick<Verdict, "ai" | "effort">)[] } | null;
+  tasks: MeasuredTask[];
+  months: Record<string, Measured>;
+};
+export type Tally = { useful: number; of: number };
+
+/** Why a file is counted as sensitive: changed in at least 4 of the last 20 tasks on the main branch (`frequent`), or named in
+ * "Files it touches" by 2 or more open tasks (`shared`). */
+export type SensitiveRule =
+  | { rule: "frequent"; count: number; of: number }
+  | { rule: "shared"; count: number };
+
+/** One folder (or first-level part of the nest) in the tree of the main branch. `about`: first line of its own AGENTS.md or README.md;
+ * null when nobody wrote one, or for a config part spanning more than one folder. With `about` null, `about_file` is one that is there and
+ * could not be read, and null when there is nothing to read. `changed_week`: files changed in the last 7 days; null
+ * on a shallow clone. `running`: running tasks whose branch diff touches here; `planned`: tasks of the line whose "Files it touches" names
+ * something here. `sensitive`: how many sensitive files are inside. */
+export type TreeFolder = {
+  name: string;
+  path: string;
+  part: string | null;
+  files: number;
+  size: number | null;
+  changed_week: number | null;
+  about: string | null;
+  about_file: string | null;
+  running: number[];
+  planned: number[];
+  sensitive: number;
+};
+
+/** One file in the tree of the main branch. `size`: bytes in git; null when the clone lacks its content. `changed_week`: changed in the
+ * last 7 days; null on a shallow clone. `running` and `planned` stay told apart. `sensitive`: each rule it met. */
+export type TreeFile = {
+  name: string;
+  path: string;
+  size: number | null;
+  changed_week: boolean | null;
+  running: number[];
+  planned: number[];
+  sensitive: SensitiveRule[];
+};
+
+/** What could not be read, so nobody knows whether it touches a level: one `lock` entry (`issue` null) when at least one
+ * lock file cannot be read, each running task whose branch diff failed (`running`), and each saved run whose state cannot be read (`saved`). */
+export type TreeUnread =
+  | { kind: "lock"; issue: null }
+  | { kind: "running" | "saved"; issue: number };
+
+/** One level of a project's tree, read from the main branch in the background only while looked at. `folders` and `files` are null while
+ * `reading` is true for the first time, or when git failed or the path was refused (`why`). `github` and `driver` say whether `planned`/`shared`
+ * and `running` could be read. `running` and `planned`: every task that touches this level or something in it, null with `folders`. One that is in
+ * none of its `folders` and `files` touches what the main branch does not have yet, or a folder that holds parts. A planned name that matches no
+ * file, folder or part of the main branch is not shown. `unread`: tasks that could not be read, null with `folders`; when non-empty, empty
+ * `running` or `planned` does not mean nothing touches this level. `about` and `about_file`: as in `TreeFolder`. */
+export type TreeLevel = {
+  stamp: string;
+  path: string;
+  part: string | null;
+  name: string;
+  about: string | null;
+  about_file: string | null;
+  folders: TreeFolder[] | null;
+  files: TreeFile[] | null;
+  running: number[] | null;
+  planned: number[] | null;
+  unread: TreeUnread[] | null;
+  reading: boolean;
+  why: string | null;
+  behind: boolean | null;
+  github: boolean;
+  driver: boolean;
+};
+
+/** One text file of the main branch, read from git up to `limit` bytes. Nothing outside the project, nothing git ignores, and no climbing path. */
+export type TreeFileText = {
+  path: string;
+  size: number | null;
+  limit: number;
+  text: string | null;
+  why: "invalid" | "not_found" | "not_file" | "too_large" | "binary" | "no_branch" | "failed" | null;
+  said: string | null;
+};
 
 export type Bridge = {
   /** Fails only for what a page of ours never asks. */
@@ -330,10 +479,18 @@ export type Bridge = {
   tasks(asked: { project: number; stamp: string | null; now?: boolean }): AllTasks | { stamp: string };
   /** Asks GitHub now, and fails when it does not answer. */
   task_text(asked: { project: number; issue: number }): TaskText;
+  request_picture(asked: { project: number; issue: number; name: string }): { picture: string | null };
+  /** Asks GitHub now, of a `green` one: `pr` and `commit` as they are in its `waits`, the same that go back in a `let_in`. */
+  change(asked: { project: number; pr: number; commit: string }): Change;
   /** The newest first. Asked only when the person opens them, as the next one. */
   researches(asked: { project: number }): Researches;
   /** `name`: of one of that list. */
   research(asked: { project: number; name: string }): OneResearch;
+  /** One level of a project's tree (`path` "" is the first level, which agrees with `Parts`). A folder inside a part is asked with
+   * its `part`. Read in the background only while looked at. */
+  tree(asked: { project: number; path?: string; part?: string | null; stamp?: string | null }): TreeLevel | { stamp: string };
+  /** One text file of the main branch, up to its size limit. */
+  tree_file(asked: { project: number; path: string }): TreeFileText;
   /** Fails when the file is broken, and then the next one fails too: it is never written over. */
   dev_picks(asked: Record<string, never>): Picks;
   /** The person clicked. In place of the pick of before; `variant` null takes it back. All the picks. */
@@ -356,6 +513,11 @@ export type Bridge = {
   ideas(asked: { project: number }): Idea[];
   /** Fails when it does not wait any more. */
   put_away_idea(asked: { id: string }): null;
+  /** null: the person said nothing of it. Fails when the file is broken, and then the next one fails too: it is never written over. */
+  verdict(asked: { project: number; issue: number }): Verdict | null;
+  /** In the place of the answer of before; `useful` null takes it back. Kept on this computer only. Fails when the task was not delivered, when `missing`
+   * has more than 300 characters, or when it could not be kept. */
+  judge(asked: { project: number; issue: number; useful: boolean | null; missing?: string | null; idea?: string | null }): Verdict | null;
   open_link(asked: { url: string }): null;
   replay_runs(asked: { project: number }): number[];
   replay_start(asked: { project: number; issue: number; speed: number }): null;

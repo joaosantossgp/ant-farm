@@ -3,14 +3,19 @@ a next step of a research.
 
 `act` is one click. What it left is kept in `acts.json` of the shared folder, which every window of this computer reads and
 writes, one at a time: so nothing is sent twice, and an act goes on being looked at after its answer. An entry, by its `step`:
-  line      waits for its turn: one run at a time on the computer, in the order of the clicks. With `not_before`: the driver refused it
-            for the plan limit, and until then the others go before
-  opened    the driver was opened for it, as `pid`, at `moved`, and did not say yet that it has the task
+  line      waits for its turn: no more runs at once than its project and the computer allow, in the order of the clicks. With `not_before`:
+            the driver refused it for the plan limit or for want of room, and until then the others go before. `beside`: the tasks that ran
+            in its project at that refusal; when one of them ends it does not wait for that hour
+  opened    the driver was opened for it, as `pid`, at `moved`, and did not say yet that it has the task. `asked`: the click that had put it
+            in the line, from which its day counts if it goes back there: for an answer that is tried again, not `at`
   told      a stop lies in the folder of commands of the driver, or an answer that no start of the driver took. `because` in the `why`
             of that answer: what kept the last try
+  held      an answer to a task without a run, before its comment: the person can still call it back until `not_before`. Its text is in
+            `answers/<id>.json` until it goes. The one to a run waits the same time in the line
   sending   its comment, or the issue of a step, is on the way to GitHub; `label`: the comment is there, and the label is on its way off
   None      it ended, as `state` and `why` say. `known`: the person saw that this start was refused, or asked for the task again,
             or the driver took it since the click
+An answer has the `version` of the question it is for, when that is in a comment (`_comments` in ant_farm/github.py).
 The entry of a step has none of its text: `said` is the mark of its words (ant_farm/reports.py), and `issue` is 0 until it has one.
 A command is `commands/inbox/<id>.json` in the records of the project. The driver moves it to `taken` and answers in `receipts`.
 The states and the codes of `why` are in ui/src/lib/bridge.ts.
@@ -27,29 +32,34 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 import unicodedata
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ant_farm import failures, github, kept, records, reports, settings, shared, usage
+from ant_farm import asking, failures, github, kept, records, reports, settings, shared, usage
 from ant_farm.board import Project, _active, _running, _saved, _split, _waits
 
 TEXT_LIMIT = 10_000  # characters: the driver takes no more
 TITLE_LIMIT = 256  # characters: GitHub takes no more
 FILED = 100  # shortcut: the steps whose task is remembered here; an older one shows its button again, and a click finds the task on GitHub
 DAY = 24 * 3600
+CLOSE_S = 10  # how long the program stays, with its window gone, for the answers that did not go yet
+BACK_S = 10  # an answer goes this long after its click: until then the person can call it back
 OLD_S = {"line": DAY, "opened": 120, "sending": 90, "label": 90}  # how long a step may take before nobody knows, or it is over
 OPENS_S = 3600  # a driver that works has its lock by then: after it, the number of its process may be of any other program
 DIED_S = 300  # a command that the driver took this long ago is over, once that driver is gone without a receipt
 LOST_S = 60  # a comment that is not on GitHub this long after it was sent never got there
 AGAIN_S = 30 * 60  # a start refused for the plan limit is tried again this long after, when nobody said when the limit renews
+# Why the driver had no room for one more run, by words of its line in the log, and how long after that it is asked again if no run ends before.
+ROOM = (("shares ", "shares_file", AGAIN_S), ("place is taken", "no_place", AGAIN_S), ("memory", "low_memory", 5 * 60))
 LOOK_S = 5  # how often the window looks at the line
 OPEN = ("sent", "unknown")
 FIELDS = {"id", "at", "moved", "repo", "root", "folder", "issue", "kind", "said", "conversation", "pr", "since", "seen", "pid", "round", "step", "state", "why"}
 # What each kind brings besides the project and the issue.
-KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since"}, "let_in": {"pr", "commit"}, "file": {"research", "mark"},
-         "again": {"act"}}  # no act of its own: `act` is the id of an answer that waits for the driver
+KINDS = {"first": set(), "start": set(), "stop": set(), "answer": {"text", "conversation", "since", "version"}, "let_in": {"pr", "commit"}, "file": {"research", "mark"},
+         "again": {"act"}, "back": {"act"}}  # no acts of their own: `act` is the id of an answer that waits for the driver, or that the person calls back
 # The reasons of the driver, by words that are in them. The page never gets the text itself.
 RECEIPTS = (("task is over", "over"), ("already ended", "over"), ("already merged", "merged"), ("another author session", "other_session"),
             ("no author session", "no_session"), ("was not running", "not_running"))
@@ -66,8 +76,8 @@ class Refused(Exception):
 def act(projects: list[Project], config: Path, asked: dict) -> dict:
     """Do what one click asks, and say its first state. Raises ValueError for what no page of ours asks."""
     project, entry, text = _entry(projects, asked)
-    if entry["kind"] == "again":
-        return kept.surely(lambda: _again(projects, project, asked))
+    if entry["kind"] in ("again", "back"):
+        return kept.surely(lambda: (_again if entry["kind"] == "again" else _back)(projects, project, asked))
     try:
         if entry["kind"] == "first":
             _first(project, config, entry["issue"])
@@ -120,7 +130,7 @@ def tend(projects: list[Project], closed: threading.Event) -> None:
     """While the window is open: give each of the line its turn, and find out what is not known."""
     while not closed.wait(LOOK_S):
         try:
-            if any(entry["step"] in ("line", "opened", "sending") for entry in _load()):  # one that was opened may come back to the line
+            if any(entry["step"] in ("line", "opened", "held", "sending", "label") for entry in _load()):  # one that was opened may come back to the line
                 look_after(projects)
         except Exception as exc:  # the next look must still come
             print(f"The line of acts failed: {exc!r}", file=sys.stderr)
@@ -129,11 +139,31 @@ def tend(projects: list[Project], closed: threading.Event) -> None:
 
 def look_after(projects: list[Project]) -> None:
     _turn(projects)  # first: a GitHub that hangs in what follows holds nobody's turn
+    _send(projects)
     with _book() as entries:
-        lost = [entry for entry in entries if (entry["step"], entry["state"]) == ("sending", "unknown") and _age(entry["moved"]) > LOST_S]
+        lost = [entry for entry in entries if entry["step"] in ("sending", "label") and entry["state"] == "unknown" and _age(entry["moved"]) > LOST_S]
     for entry in lost:
         if project := _project(projects, entry):
             (_find_filed if entry["kind"] == "file" else _find_comment)(project, entry)
+
+
+def close(projects: list[Project], tending: threading.Thread) -> None:
+    """The window closes: nobody can call an answer back any more, so each goes now, after what `tending` is at. One that does not go in
+    `CLOSE_S` stays in the book, and the next window goes on with it."""
+    def rest() -> None:
+        tending.join()
+        with _book() as entries:
+            held = [entry for entry in entries if _is_held(entry)]
+            for entry in held:
+                entry["not_before"] = _now().isoformat()
+        for _ in held:  # each opens one driver
+            _turn(projects)
+        if held:
+            _send(projects)
+
+    last = threading.Thread(target=rest, daemon=True)  # Python waits for no daemon
+    last.start()
+    last.join(CLOSE_S)
 
 
 # The book of the acts.
@@ -174,6 +204,8 @@ def _put(entry: dict, state: str, code: str | None, step: str | None = None) -> 
     entry |= {"state": state, "why": code and {"code": code}}
     if entry["step"] != step:
         entry |= {"step": step, "moved": _now().isoformat()}
+        for old in ("not_before", "beside"):  # that wait is over: who puts it back in the line for another one says it anew
+            entry.pop(old, None)
     return entry
 
 
@@ -203,7 +235,7 @@ def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
     if _waits_driver(entry):
         because = "no_driver" if "driver" not in _project(projects, entry).config else None if Path(entry["folder"]).is_dir() else "run_unreadable"
         why = why | {"because": because or why.get("because")}
-    if _in_line(entry) and ((front := _front(projects, entries)) or why != {"code": "waits_github"}):
+    if _in_line(entry) and ((front := _front(projects, entries, entry)) or why != {"code": "waits_github"}):
         line = [other["id"] for other in entries if _in_line(other)]
         why = {"code": "in_line", "front": front, "ahead": line.index(entry["id"])}
     return {"project": projects.index(_project(projects, entry)), "why": why, "unsaid": _unsaid(entry),
@@ -212,24 +244,28 @@ def _view(projects: list[Project], entry: dict, entries: list[dict]) -> dict:
 
 # One click.
 
+def _said(conversation: str | None, text: str) -> str:
+    return hashlib.sha256(f"{conversation}\n{text}".encode()).hexdigest()
+
+
 def _entry(projects: list[Project], asked: dict) -> tuple[Project, dict, str]:
     index, issue, kind = (asked.get(key) for key in ("project", "issue", "kind"))
     if type(index) is not int or not 0 <= index < len(projects) or type(issue) is not int or \
             (issue != 0 if kind == "file" else issue < 1) or kind not in KINDS or asked.keys() != {"project", "issue", "kind"} | KINDS[kind]:
         raise ValueError("this is no act on a task of the config")
-    text, conversation, since, pr, commit, mark = (asked.get(key) for key in ("text", "conversation", "since", "pr", "commit", "mark"))
-    if kind == "answer" and not (isinstance(text, str) and isinstance(conversation, str | None) and isinstance(since, str | None)) or \
+    text, conversation, since, version, pr, commit, mark = (asked.get(key) for key in ("text", "conversation", "since", "version", "pr", "commit", "mark"))
+    if kind == "answer" and not (isinstance(text, str) and isinstance(conversation, str | None) and isinstance(since, str | None) and isinstance(version, str | None)) or \
             kind == "let_in" and not (type(pr) is int and isinstance(commit, str) and re.fullmatch("[0-9a-f]{40}", commit)) or \
             kind == "file" and not (isinstance(asked["research"], str) and isinstance(mark, str) and re.fullmatch("[0-9a-f]{64}", mark)) or \
             "act" in asked and not isinstance(asked["act"], str):
         raise ValueError(f"this is no {kind}")
     project, now = projects[index], _now()
-    said = hashlib.sha256(f"{conversation}\n{text}".encode()).hexdigest() if kind == "answer" else mark or commit
+    said = _said(conversation, text) if kind == "answer" else mark or commit
     return project, {
         "id": f"{now.astimezone(timezone.utc):%Y%m%dT%H%M%S.%fZ}-{secrets.token_hex(4)}", "at": now.isoformat(), "moved": now.isoformat(),
         "repo": project.config["repo"], "root": project.config["root"], "folder": str(project.folder) if project.folder and kind != "file" else None,
         "issue": issue, "kind": kind, "said": said, "conversation": conversation, "pr": pr,
-        "since": since and datetime.fromisoformat(since).isoformat(), "seen": None, "pid": None, "round": None,
+        "since": since and datetime.fromisoformat(since).isoformat(), "version": version, "seen": None, "pid": None, "round": None,
         "step": None, "state": "sent", "why": None}, text
 
 
@@ -272,7 +308,7 @@ def _twin(entries: list[dict], entry: dict) -> dict | None:
     for other in entries:
         if not _same_task(entry, other) or (entry["kind"] == "stop") != (other["kind"] == "stop"):
             continue
-        same = (entry["kind"], entry["said"]) == (other["kind"], other["said"])
+        same = all(entry[key] == other.get(key) for key in ("kind", "said", "version"))  # the same words to another question are another answer
         if other["state"] in OPEN and not same:
             raise Refused("other_act", kind=other["kind"])
         # An answer that arrived is the same one while the task waits for the reason it did then.
@@ -318,8 +354,8 @@ def _check(project: Project, entry: dict) -> dict | None:
     if (kind != "answer" or entry["conversation"] is not None) and records.version(project.folder) not in (None, records.VERSION):
         raise Refused("other_version")
     if kind == "stop":
-        lock = records.read_lock(project.folder)
-        if _running(lock) != entry["issue"]:
+        lock = _lock_of(records.read_locks(project.folder), entry["issue"])
+        if not lock:
             with _book() as entries:
                 raise Refused("opening" if any(_same_task(entry, other) and _opening(other) for other in entries) else "not_running")
         entry["pid"] = lock["pid"]
@@ -340,6 +376,8 @@ def _check(project: Project, entry: dict) -> dict | None:
             raise Refused("not_waiting")
         _same_question(entry, facts["since"])
         entry["round"] = str(facts["since"])
+        if facts["version"] != entry.get("version"):
+            raise Refused("changed")
         return facts
     if kind == "let_in":
         if not run or not run["held"]:
@@ -416,17 +454,21 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
         with _book() as entries:
             twin = _twin(entries, entry)  # it can have come between the look and now, and the driver can have the task by now
             if not twin:
-                if entry["kind"] not in ("stop", "file") and project.folder and _running(records.read_lock(project.folder)) == entry["issue"]:
+                if entry["kind"] not in ("stop", "file") and project.folder and _lock_of(records.read_locks(project.folder), entry["issue"]):
                     raise Refused("running")
-                _put(entry, "sent", "sending", "told" if entry["kind"] == "stop" else "line" if by_file or entry["kind"] not in ("answer", "file") else "sending")
+                answers = entry["kind"] == "answer"
+                _put(entry, "sent", "held" if answers else "sending", "told" if entry["kind"] == "stop" else "sending" if entry["kind"] == "file" else "held" if answers and not by_file else "line")
+                if answers:
+                    entry |= {"not_before": (_now() + timedelta(seconds=BACK_S)).isoformat(), "beside": []}
                 for other in entries:
                     if _same_task(entry, other) and _unsaid(other):
                         other["known"] = True
                 entries.append(entry)
                 _save(entries)  # before anything is sent: a window that dies now leaves a trace
-                if by_file:
+                if by_file or answers:
                     try:
-                        _tell(entry, text or "")
+                        _words(entry).parent.mkdir(exist_ok=True)
+                        _tell(entry, text or "") if by_file else kept.write(_words(entry), {"text": text})
                     except OSError as exc:
                         print(f"A command could not be written: {exc!r}", file=sys.stderr)
                         failures.caught(exc)
@@ -434,18 +476,74 @@ def _go(projects: list[Project], project: Project, entry: dict, new: bool, text:
         entry, new = twin or entry, not twin
     try:
         if entry["step"] == "sending" and new:
-            _file(project, entry, facts) if entry["kind"] == "file" else _comment(project, entry, text)
+            _file(project, entry, facts)
         elif entry["state"] == "done" and entry["why"]:
             _unlabel(project, entry)
         elif entry["step"] == "told" and entry["kind"] == "answer" and _command(entry) == "inbox":
             _mark(entry, "sent", None, "line")
         _turn(projects)
+        _send(projects)
         with _book() as entries:
             return _view(projects, next(found for found in entries if found["id"] == entry["id"]), entries)
     except (OSError, ValueError) as exc:
         print(f"An act may have been sent: {exc!r}", file=sys.stderr)
         failures.caught(exc)
         return _view(projects, entry | {"step": None, "state": "unknown", "why": {"code": "no_sign"}}, [])
+
+
+# An answer in its first seconds.
+
+def _is_held(entry: dict) -> bool:
+    """Whether it did not go yet, also when its time is over."""
+    return entry["step"] == "held" or entry["step"] == "line" and entry["why"] == {"code": "held"}
+
+
+def _words(entry: dict) -> Path:
+    """The text of an answer that waits to be a comment."""
+    return shared() / "answers" / f"{entry['id']}.json"
+
+
+def _back(projects: list[Project], project: Project, asked: dict) -> dict:
+    """The person calls an answer back. One that went meanwhile is left alone, and says how it is."""
+    with _book() as entries:
+        found = _answer_of(projects, project, asked, entries)
+        if _is_held(found):
+            path = _words(found) if found["step"] == "held" else Path(found["folder"]) / "commands/inbox" / f"{found['id']}.json"
+            with contextlib.suppress(FileNotFoundError):  # a driver took it
+                kept.patiently(path.unlink)
+                _put(found, "refused", "taken_back")
+        return _view(projects, found, entries)
+
+
+def _send(projects: list[Project]) -> None:
+    """Write the comment of each answer whose time to be called back is over, if the task still asks the same."""
+    with _book() as entries:
+        due = [entry for entry in entries if entry["step"] == "held" and _age(entry["not_before"]) >= 0 and _project(projects, entry)]
+    for entry in due:
+        project, why = _project(projects, entry), None
+        try:
+            _check(project, entry)
+        except Refused as no:
+            why = no.why
+        with _book() as entries:
+            found = next((one for one in entries if one["id"] == entry["id"] and one["step"] == "held"), None)
+            if not found:
+                continue  # called back, or sent by another window
+            if why == {"code": "github"}:
+                _put(found, "sent", "waits_github", "held")  # the next look asks again
+                continue
+            try:
+                text = kept.load(_words(found))["text"]
+            except (OSError, ValueError, KeyError, TypeError):
+                why = why or {"code": "not_sent"}
+            if why:
+                _put(found, "refused", None)["why"] = why
+            else:
+                _put(found, "sent", "sending", "sending")
+        if not why:
+            _comment(project, found, text)
+        with contextlib.suppress(OSError):
+            _words(found).unlink()
 
 
 # An answer that no start of the driver took.
@@ -458,13 +556,18 @@ def _keep(entry: dict, because: str | None = None) -> None:
     _put(entry, "sent", "waits_driver", "told")["why"]["because"] = because
 
 
+def _answer_of(projects: list[Project], project: Project, asked: dict, entries: list[dict]) -> dict:
+    found = next((entry for entry in entries if (entry["id"], entry["issue"], entry["kind"]) == (asked["act"], asked["issue"], "answer")
+                  and _project(projects, entry) is project), None)
+    if not found:
+        raise ValueError("this answer is not kept here")
+    return found
+
+
 def _again(projects: list[Project], project: Project, asked: dict) -> dict:
     """Try it again as it was written. One that went on since it was on screen is left alone, and says how it is."""
     with _book() as entries:
-        found = next((entry for entry in entries if (entry["id"], entry["issue"], entry["kind"]) == (asked["act"], asked["issue"], "answer")
-                      and _project(projects, entry) is project), None)
-        if not found:
-            raise ValueError("this answer is not kept here")
+        found = _answer_of(projects, project, asked, entries)
         if not _waits_driver(found) or _command(found) != "inbox":
             return _view(projects, found, entries)
         _put(found, "sent", None, "line")
@@ -473,14 +576,20 @@ def _again(projects: list[Project], project: Project, asked: dict) -> dict:
 
 # The driver: its line, its start, its commands.
 
-def _front(projects: list[Project], entries: list[dict]) -> dict | None:
-    """Who runs on this computer now, or is about to."""
+def _front(projects: list[Project], entries: list[dict], entry: dict) -> dict | None:
+    """Who keeps this one in the line: a run, or one about to, when its project or the computer takes no more; or a lock that cannot be read."""
     places = {str(project.folder): index for index, project in reversed(list(enumerate(projects))) if project.folder}
-    for folder in dict.fromkeys((*places, *(entry["folder"] for entry in entries if entry["folder"]))):
-        lock = records.read_lock(Path(folder))
-        if lock["state"] in ("alive", "unreadable"):
-            return {"project": places.get(folder), "issue": lock.get("issue")}
-    return next(({"project": places.get(entry["folder"]), "issue": entry["issue"]} for entry in entries if _opening(entry)), None)
+    folders = dict.fromkeys((*places, *(other["folder"] for other in entries if other["folder"])))
+    runs = [(folder, lock.get("issue")) for folder in folders for lock in records.read_locks(Path(folder)) if lock["state"] in ("alive", "unreadable")]
+    runs += [run for other in entries if _opening(other) and (run := (other["folder"], other["issue"])) not in runs]
+    project, here = _project(projects, entry), [run for run in runs if run[0] == entry["folder"]]
+    full = here if len(here) >= project.config.get("at_once", 1) else runs if len(runs) >= project.computer else [run for run in runs if run[1] is None]
+    return {"project": places.get(full[0][0]), "issue": full[0][1]} if full else None
+
+
+def _lock_of(locks: list[dict], issue: int) -> dict | None:
+    """The lock of the live run that has this task."""
+    return next((lock for lock in locks if _running(lock) == issue), None)
 
 
 def _opening(entry: dict) -> bool:
@@ -492,18 +601,20 @@ def _opening(entry: dict) -> bool:
 
 
 def _in_line(entry: dict) -> bool:
-    """Whether only its turn is missing. One that waits for the plan limit to renew keeps nobody else waiting."""
-    return entry["step"] == "line" and ("not_before" not in entry or _age(entry["not_before"]) >= 0)
+    """Whether only its turn is missing. One that waits for the plan limit to renew, or for room, keeps nobody else waiting."""
+    if entry["step"] != "line" or "not_before" not in entry or _age(entry["not_before"]) >= 0:
+        return entry["step"] == "line"
+    beside = entry.get("beside")
+    return bool(beside) and not set(beside) <= set(_active(records.read_locks(Path(entry["folder"]))))
 
 
 def _turn(projects: list[Project]) -> None:
-    """Open the driver for the first of the line, if nobody runs. A project whose GitHub is silent now keeps nobody else waiting."""
+    """Open the driver for the first of the line that has a place. A project that is full, or whose GitHub is silent now, keeps nobody else waiting."""
     silent: list[Project] = []
 
     def first(entries: list[dict]) -> dict | None:
-        if any(_in_line(entry) for entry in entries) and not _front(projects, entries):
-            return next((entry for entry in entries if _in_line(entry) and (project := _project(projects, entry)) and project not in silent), None)
-        return None
+        return next((entry for entry in entries if _in_line(entry) and (project := _project(projects, entry)) and project not in silent
+                     and not _front(projects, entries, entry)), None)
 
     while True:
         with _book() as entries:
@@ -528,6 +639,7 @@ def _turn(projects: list[Project]) -> None:
             elif why:
                 _put(found, "refused", None)["why"] = why
             else:
+                found["asked"] = found["moved"]
                 _put(found, "sent", "starting", "opened")["pid"] = None
                 _save(entries)  # before the driver: a window that dies now must not open it twice
                 try:
@@ -543,10 +655,14 @@ def _turn(projects: list[Project]) -> None:
 
 
 def _open_driver(project: Project, issue: int) -> int:
-    """Open the driver of the config, without a console and without a tie to this window. What it says is in `driver.log`."""
+    """Open the driver of the config, without a console and without a tie to this window. What it says is in a file of its own."""
     command = [part.replace("{issue}", str(issue)) for part in project.config["driver"]]
     environment = {name: value for name, value in os.environ.items() if name != "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"}  # of our window alone
-    with open(shared() / "driver.log", "wb") as log:
+    for old in shared().glob("driver*.log"):
+        with contextlib.suppress(OSError):  # a driver that still runs holds its own
+            if time.time() - old.stat().st_mtime > DAY:
+                old.unlink()
+    with open(shared() / f"driver-{project.config['repo'].replace('/', '-')}-{issue}.log", "wb") as log:
         def start(more: int = 0) -> int:
             return subprocess.Popen(command, cwd=project.config["root"], env=environment, stdin=subprocess.DEVNULL, stdout=log,
                                     stderr=log, creationflags=subprocess.CREATE_NO_WINDOW | more).pid
@@ -573,9 +689,11 @@ def _settle(entry: dict) -> None:
     """What became of an act that has not ended, by what is on this computer."""
     step, kind = entry["step"], entry["kind"]
     late = _age(entry["moved"]) > OLD_S.get(step, DAY)
+    if step == "held":
+        return
     if step in ("sending", "label"):
         if late:
-            _put(entry, *(("done", "label_stays") if step == "label" else ("unknown", "no_sign", step)))
+            _put(entry, "unknown", "no_sign", step)
         return
     place = None
     if kind in ("stop", "answer"):
@@ -589,13 +707,13 @@ def _settle(entry: dict) -> None:
             _put(entry, *(("sent", "waits_driver", "told") if kind == "answer" else ("refused", "too_old")))
         return
     opening = _opening(entry)  # before the lock and the log: when it is over by now, both are written
-    lock = records.read_lock(Path(entry["folder"]))
-    works = _running(lock) == entry["issue"]
-    another = works and kind == "stop" and lock["pid"] != entry["pid"]  # a later run of the task
+    locks = records.read_locks(Path(entry["folder"]))
+    works = _lock_of(locks, entry["issue"])
+    another = works and kind == "stop" and works["pid"] != entry["pid"]  # a later run of the task
     if place == "taken" and (another or not works):  # who took it is gone
         if _command(entry) == "receipts":  # it answered as it ended
             _receive(entry, "receipts")
-        elif another or _age(entry["moved"]) > DIED_S and lock["state"] != "unreadable":
+        elif another or _age(entry["moved"]) > DIED_S and not any(lock["state"] == "unreadable" for lock in locks):
             _put(entry, "refused", "driver_died")
         else:
             _put(entry, "unknown", "no_sign", step)
@@ -605,7 +723,7 @@ def _settle(entry: dict) -> None:
     elif kind == "answer":
         if works or opening:
             _put(entry, "sent", "waits_receipt" if works else "starting", step)
-        elif not _waits_driver(entry):  # else what kept the last try stays
+        elif not _waits_driver(entry) and not _wait_for_room(entry):  # else what kept the last try stays
             _keep(entry)
     else:
         went = _went_on(entry)
@@ -615,17 +733,38 @@ def _settle(entry: dict) -> None:
             _put(entry, "sent", "starting", step)
         elif opening or went is None:
             _put(entry, "unknown", "no_sign", step)
-        elif kind != "start" or not _wait_for_limit(entry):
+        elif not _wait_for_room(entry) and (kind != "start" or not _wait_for_limit(entry)):
             _put(entry, "refused", "driver_refused")
+
+
+def _log_since(entry: dict) -> tuple[list[dict], datetime]:
+    """The log of its task, and from when on it is of the driver that was opened for it."""
+    since = datetime.fromisoformat(entry["moved"]) - timedelta(seconds=1)  # the log has whole seconds
+    try:
+        return records.parse_log(records.read_text(Path(entry["folder"]) / "runs" / str(entry["issue"]) / "run.log")), since
+    except (OSError, ValueError):
+        return [], since
+
+
+def _wait_for_room(entry: dict) -> bool:
+    """Put an act back in the line, if having no room for one more run now was all that the driver refused it for."""
+    lines, since = _log_since(entry)
+    said = [(line["at"], next((room for room in ROOM if room[0] in line["text"]), None))
+            for line in lines if line["at"] >= since and line["text"].startswith("refused: ")]
+    if not said or not all(room for _, room in said):
+        return False
+    at, (_, code, again_s) = said[-1]
+    beside = _active(records.read_locks(Path(entry["folder"])))
+    if code != "low_memory" and not beside:  # the one that was in the way ended before this look
+        again_s = 60
+    _put(entry, "sent", code, "line")
+    entry |= {"moved": entry.get("asked", entry["at"]), "not_before": (at + timedelta(seconds=again_s)).isoformat(), "beside": beside}
+    return True
 
 
 def _wait_for_limit(entry: dict) -> bool:
     """Put a start back in the line, if the plan limit was all that the driver refused it for."""
-    try:
-        lines = records.parse_log(records.read_text(Path(entry["folder"]) / "runs" / str(entry["issue"]) / "run.log"))
-    except (OSError, ValueError):
-        return False
-    refused = records.refused_for_limit(lines, datetime.fromisoformat(entry["moved"]) - timedelta(seconds=1))
+    refused = records.refused_for_limit(*_log_since(entry))
     if not refused:
         return False
     (at, windows), said = refused, usage._kept().get("windows", {})
@@ -637,7 +776,7 @@ def _wait_for_limit(entry: dict) -> bool:
         _put(entry, "refused", "limit_far")
         return True
     _put(entry, "sent", "waits_limit", "line")["why"]["until"] = until and until.isoformat()
-    entry |= {"moved": entry["at"], "not_before": (until or at + timedelta(seconds=AGAIN_S)).isoformat()}  # its day counts from the click
+    entry |= {"moved": entry["at"], "not_before": (until or at + timedelta(seconds=AGAIN_S)).isoformat(), "beside": []}  # its day counts from the click
     return True
 
 
@@ -676,7 +815,7 @@ def _went_on(entry: dict) -> bool | None:
 # The answer to a task that has no run.
 
 def _comment(project: Project, entry: dict, text: str) -> None:
-    said = f"<!-- ant-farm:{entry['id']} -->\nThe owner answered through Ant Farm. This is an answer, not an approval of any change.\n\n{text}\n"
+    said = f"{github.OURS}{entry['id']} -->\nThe owner answered through Ant Farm. This is an answer, not an approval of any change.\n\n{text}\n"
     try:
         github.run(["gh", "issue", "comment", str(entry["issue"]), "--repo", project.config["repo"], "--body-file", "-"], said=said)
     except (RuntimeError, OSError):
@@ -686,6 +825,9 @@ def _comment(project: Project, entry: dict, text: str) -> None:
 
 
 def _unlabel(project: Project, entry: dict) -> None:
+    if entry["said"] == _said(None, asking.EXPLAIN):
+        _mark(entry, "done", None)
+        return project.look_at_github(now=True)
     _mark(entry, "sent", "sending", "label")
     try:
         github.run(["gh", "issue", "edit", str(entry["issue"]), "--repo", project.config["repo"], "--remove-label", project.config["labels"]["waits"]])
@@ -703,8 +845,12 @@ def _find_comment(project: Project, entry: dict) -> None:
         said = github.run(["gh", "issue", "view", str(entry["issue"]), "--repo", project.config["repo"], "--json", "comments", "--jq", ".comments[].body"])
     except (RuntimeError, OSError):
         return  # the next look asks again
-    if f"<!-- ant-farm:{entry['id']} -->" not in said:
+    if f"{github.OURS}{entry['id']} -->" not in said:
+        if _words(entry).exists():  # the program ended before it was sent
+            return _mark(entry, "sent", "held", "held", not_before=_now().isoformat())
         return _mark(entry, "refused", "not_sent")
+    with contextlib.suppress(OSError):
+        _words(entry).unlink()
     try:
         _check(project, entry)
     except Refused as no:

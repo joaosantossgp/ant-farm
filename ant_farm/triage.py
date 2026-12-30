@@ -26,9 +26,6 @@ PARTS = {
     "how we know it is done": ("done_sections", ("How we know it is done", "How to see it again")),
     "the files it touches": ("file_sections", (*github.SECTIONS, "Files it touches, if known")),
 }
-# A comment, which GitHub does not show: to the end when nothing closes it, but only from the start of a line. In a line, it ends in its paragraph.
-# The group is what nothing closes in a line: it stays, and is taken whole, because to try again from each opening in it takes many seconds.
-_HIDDEN = re.compile(r"^ {0,3}<!--.*?(?:-->|\Z)|<!--(?:(?!\n\s*\n).)*?-->|(<!--(?:(?!\n\s*\n|\n {0,3}<!--).)*)", re.DOTALL | re.MULTILINE)
 
 _QUERY = """query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
@@ -68,7 +65,7 @@ def triage(project: Project, now: datetime) -> dict:
         issues = []
         for node in (node for page in pages for node in page["list"]["nodes"]):
             found["cut"] += [f"the {what} of #{node['number']}" for key, what in _INSIDE.items() if node[key]["totalCount"] > len(node[key]["nodes"])]
-            text = _HIDDEN.sub(r"\1", node["body"])
+            text = github.HIDDEN.sub(r"\1", node["body"])
             lacks = [part for part, titles in headings.items() if not _says(text, titles)]
             issue = github._issue(node)
             reasons = _reasons(config["labels"], node, issue, pages[0]["nameWithOwner"], branches.get(node["number"]), lacks)

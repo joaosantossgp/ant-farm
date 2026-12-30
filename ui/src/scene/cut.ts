@@ -57,6 +57,7 @@ export class Cut {
     if (id === null) return;
     this.inside = null;
     if (this.#way) { this.#way.to = 0; return; }
+    this.#nest.whole();
     land.camera.jump(land.camera.back(this.#eye));
     if (this.#still) return this.#rest();
     this.#portrait(1);

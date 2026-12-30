@@ -1,14 +1,14 @@
 import type { Land } from "@/lib/bridge";
-import { agoOf, lastOf, nextOf, nowOf, runningOf, shareBasis, shareWords, staleOf, stateOf, unreadOf, waitOf, weekOf } from "@/lib/projects";
+import { agoOf, lastOf, nextOf, nowOf, runningOf, sentBack, shareBasis, shareWords, staleOf, stateOf, underOf, unreadOf, waitOf, weekOf } from "@/lib/projects";
 
 import { Icon, type IconName } from "./Icon";
 
 /** One line: a sign, what it says, and a quiet end. What does not fit is cut, and whole under the pointer. */
-function Line({ icon, look = "", end, children }: { icon: IconName; look?: string; end?: string; children: string }) {
+function Line({ icon, look = "", original, end, children }: { icon: IconName; look?: string; original?: string | null; end?: string; children: string }) {
   return (
     <p className={`flex items-center gap-[0.5rem] ${look}`}>
       <Icon name={icon} className={look ? "" : "text-soft"} />
-      <span className="min-w-0 flex-1 truncate" title={children}>{children}</span>
+      <span className="min-w-0 flex-1 truncate" title={underOf(children, original)}>{children}</span>
       {end ? <span className="font-normal text-soft">{end}</span> : null}
     </p>
   );
@@ -50,13 +50,13 @@ type Props = {
 
 /** What there is to know about a project before going in: beside its nest, few words, never its tasks one by one. Its name is on the land. */
 export function ProjectCard({ land, now, onEnter }: Props) {
-  const state = stateOf(land), [wait, ...others] = land.waits, unread = unreadOf(land), stale = staleOf(land, now), share = land.spent.week_share, running = runningOf(land), last = lastOf(land, now);
+  const state = stateOf(land), [wait, ...others] = land.waits.filter((one) => !sentBack(one)), unread = unreadOf(land), stale = staleOf(land, now), share = land.spent.week_share, running = runningOf(land), last = lastOf(land, now);
   const about = land.about ?? "Ainda sem descrição";
   return (
     <article aria-label={land.name} className={`part relative grid w-[min(268px,18.6rem)] grid-cols-[minmax(0,1fr)] gap-card-line rounded-[9px] border bg-cave px-[0.85rem] pb-[0.64rem] pt-[0.64rem] ${{ waits: "border-need", failed: "border-bad", runs: "border-frame", quiet: "border-frame" }[state]}`}>
       <p className={`truncate ${land.about ? "" : "text-soft"}`} title={about}>{about}</p>
-      {wait ? <Line icon="bell" look="font-semibold text-need" end={others.length ? `mais ${others.length}` : undefined}>{waitOf(wait)}</Line> : null}
-      {land.failed.length ? <Line icon="alert" look="font-semibold text-bad" end={land.failed.length > 1 ? `mais ${land.failed.length - 1}` : undefined}>{nowOf({ ...land, waits: [] })}</Line> : null}
+      {wait ? <Line icon="bell" look="font-semibold text-need" original={wait.original} end={others.length ? `mais ${others.length}` : undefined}>{waitOf(wait)}</Line> : null}
+      {land.failed.length ? <Line icon="alert" look="font-semibold text-bad" original={land.failed[0].original} end={land.failed.length > 1 ? `mais ${land.failed.length - 1}` : undefined}>{nowOf({ ...land, waits: [] })}</Line> : null}
       {unread ? <Line icon="alert" look="text-bad">{unread}</Line> : null}
       {stale ? <Line icon="history">{stale}</Line> : null}
       <Rule />
@@ -64,9 +64,9 @@ export function ProjectCard({ land, now, onEnter }: Props) {
       {running === 0 && land.queued === 0 ? null : <div className="flex items-center gap-[0.5rem]">
         {land.driver === "none" ? null : <Count icon="ant" value={running} name="rodando" look="text-hot" />}
         <Count icon="leaf" value={land.queued} name="na fila" look="text-soft" />
-        {land.queued === null ? null : <span className="min-w-0 flex-1 truncate text-soft" title={`${land.driver === "none" ? "Anotada" : "A próxima"}: ${nextOf(land)}`}>{nextOf(land)}</span>}
+        {land.queued === null ? null : <span className="min-w-0 flex-1 truncate text-soft" title={underOf(`${land.driver === "none" ? "Anotada" : "A próxima"}: ${nextOf(land)}`, land.next?.original)}>{nextOf(land)}</span>}
       </div>}
-      {land.last ? <Line icon="check" end={agoOf(land.last.at, now)}>{land.last.title}</Line> : last === "nada ainda" ? null : <Line icon="check">{`Entregou: ${last}`}</Line>}
+      {land.last ? <Line icon="check" original={land.last.original} end={agoOf(land.last.at, now)}>{land.last.title}</Line> : last === "nada ainda" ? null : <Line icon="check">{`Entregou: ${last}`}</Line>}
       <div className="flex items-center justify-between gap-[0.5rem] text-soft"><Week week={land.week} /><span className="shrink-0">{weekOf(land)}</span></div>
       {share === 0 || (share === null && land.driver === "none") ? null : <div className="flex items-center gap-[0.8rem] text-soft" title={shareBasis(land)}>
         {share !== null ? <span className="h-[2px] flex-1 bg-rule"><i className="block h-full bg-line" style={{ width: `${Math.min(100, share * 100)}%` }} /></span> : null}

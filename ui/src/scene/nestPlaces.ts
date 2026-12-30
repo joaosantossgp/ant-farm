@@ -1,12 +1,16 @@
 /** Where the tunnels and the chambers of a nest go. Pure: no drawing, no clock, chance with a seed. */
 import { chance, clamp, lerp, type Point } from "./math.ts";
 
+/** Only in a tree (`nestTree.ts`), of a long branch and of the chambers that hang on it: which one, and how far behind the glass it is, 0 to 1. */
+type Hangs = { limb?: number; back?: number };
 /** A tunnel along `line`, `from` thick at its start and `to` at its end. */
-export type Tunnel = { line: Point[]; from: number; to: number };
+export type Tunnel = Hangs & { line: Point[]; from: number; to: number };
 /** A chamber: half its width, half its height, its floor, and the side tunnel that leads to it. */
-export type Room = { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel };
-type Spot = Omit<Room, "id" | "seat"> & { flat: number; thick: number };
+export type Room = Hangs & { id: number; seat: number; x: number; y: number; half: number; tall: number; floor: number; branch: Tunnel };
+export type Spot = Omit<Room, "id" | "seat"> & { flat: number; thick: number };
 export type NestPlan = {
+  /** Where its width starts in the window: what is at its left is covered. */
+  left: number;
   width: number;
   height: number;
   /** The height of the ground, and where the way in is. */
@@ -16,16 +20,18 @@ export type NestPlan = {
   /** Every place that was dug; `rooms` are the ones in use, by the order of `seat`. */
   spots: Spot[];
   rooms: Room[];
+  /** One main tunnel with long branches, under a strip of forest: `nestTree.ts`. */
+  tree?: true;
 };
 
-type Sample = { x: number; y: number; r: number; dx: number; dy: number; first: boolean };
+type Sample = { x: number; y: number; r: number; dx: number; dy: number; first: boolean; of: Tunnel };
 type Candidate = Spot & { hide: number; length: number; clear: number; luck: number; dead: boolean };
-const FLOOR = 0.34;
+export const FLOOR = 0.34;
 /** Room for words over a chamber and under it. How wide they are only `nestTags.ts` knows. */
 const OVER = 27, UNDER = 27;
 
 /** A soft line through all the points. */
-function smooth(points: Point[], step = 7): Point[] {
+export function smooth(points: Point[], step = 7): Point[] {
   const out: Point[] = [], all = [points[0], ...points, points.at(-1)!];
   for (let i = 1; i < all.length - 2; i++) {
     const [a, b, c, d] = [all[i - 1], all[i], all[i + 1], all[i + 2]];
@@ -44,7 +50,7 @@ function smooth(points: Point[], step = 7): Point[] {
 function digTunnels(width: number, height: number, base: number, size: number, below: number, next: () => number): { tunnels: Tunnel[]; mouth: number } {
   const depth = height - base, shafts = clamp(Math.round(Math.sqrt((size * width) / (6.4 * depth)) - 0.15), 1, 9);
   const w = Math.min((width - 52) / shafts, 1e4), left = (width - w * shafts) / 2;
-  const off = (q: number) => (next() - 0.5) * 2 * q, thick = size > 20 ? 12.2 : shafts > 1 ? 15 : 19;
+  const off = (q: number) => (next() - 0.5) * 2 * q, thick = size > 20 ? 15 : shafts > 1 ? 20 : 25;
   const deeper = (line: Point[]): Point[] => [...line, [line.at(-1)![0], height + below]];
   if (shafts === 1) {
     const across = width > depth * 1.6 ? [0.4, 0.385, 0.45, 0.555, 0.545, 0.63] : [0.42, 0.45, 0.56, 0.47, 0.55, 0.5];
@@ -77,13 +83,19 @@ function digTunnels(width: number, height: number, base: number, size: number, b
   return { tunnels: tunnels.filter(Boolean), mouth: tunnels[mid].line[0][0] };
 }
 
+/** Math.hypot takes ten times as long, and this is asked millions of times. */
+const away = (x: number, y: number) => Math.sqrt(x * x + y * y);
+export const samplesOf = (tunnels: Tunnel[]) => tunnels.flatMap((t) => t.line.map((p, i): Sample => {
+  const a = t.line[Math.max(0, i - 2)], b = t.line[Math.min(t.line.length - 1, i + 2)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return { x: p[0], y: p[1], r: lerp(t.from, t.to, i / (t.line.length - 1)), dx: (b[0] - a[0]) / L, dy: (b[1] - a[1]) / L, first: i < 3, of: t };
+}));
 /** How much soil there is between each point and the nearest tunnel, up to 88 pixels. */
-function soilAround(samples: Sample[], width: number, height: number): (x: number, y: number) => number {
+export function soilAround(samples: Pick<Sample, "x" | "y" | "r">[], width: number, height: number): (x: number, y: number) => number {
   const step = 4, far = 88, w = Math.ceil(width / step) + 1, h = Math.ceil(height / step) + 1, air = new Float32Array(w * h).fill(far);
   for (const s of samples) {
     for (let j = Math.max(0, Math.ceil((s.y - far) / step)); j < h && j * step < s.y + far; j++) {
       for (let i = Math.max(0, Math.ceil((s.x - far) / step)); i < w && i * step < s.x + far; i++) {
-        const d = Math.hypot(i * step - s.x, j * step - s.y) - s.r;
+        const d = away(i * step - s.x, j * step - s.y) - s.r;
         if (d < air[j * w + i]) air[j * w + i] = d;
       }
     }
@@ -91,21 +103,20 @@ function soilAround(samples: Sample[], width: number, height: number): (x: numbe
   return (x, y) => air[clamp(Math.round(y / step), 0, h - 1) * w + clamp(Math.round(x / step), 0, w - 1)];
 }
 
-type Ask = { tunnels: Tunnel[]; width: number; height: number; base: number; size: number; seed: number; named: boolean; above: number; kept: Spot[] };
+type Ask = { tunnels: Tunnel[]; width: number; height: number; base: number; size: number; seed: number; named: boolean; above: number; kept: Spot[];
+  /** Of a tree: this size and no other, on short necks from these tunnels, as many on each. `lost`: the branch with one that is seldom there. */
+  only?: { half: number; on: Tunnel[]; lost: number } };
 /** Finds a place for each chamber at the end of its own side tunnel: the largest size at which all of them fit with free
  * soil around each. `named`: with room for a name over each. `above`: only a larger size than this one is of use. `kept`: chambers that are
  * there already. */
-function settle({ tunnels, width, height, base, size, seed, named, above, kept }: Ask): Spot[] | null {
-  const samples = tunnels.flatMap((t) => t.line.map((p, i): Sample => {
-    const a = t.line[Math.max(0, i - 2)], b = t.line[Math.min(t.line.length - 1, i + 2)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return { x: p[0], y: p[1], r: lerp(t.from, t.to, i / (t.line.length - 1)), dx: (b[0] - a[0]) / L, dy: (b[1] - a[1]) / L, first: i < 3 };
-  }));
-  const free = soilAround(samples, width, height), max = kept.length ? kept.at(-1)!.half : largest(size, width * height), up = above > 0;
-  const least = Math.max(9, kept.length ? max * 0.55 : 0); // a chamber dug later is not much smaller than the others
+export function settle({ tunnels, width, height, base, size, seed, named, above, kept, only }: Ask): Spot[] | null {
+  const samples = samplesOf(tunnels), free = soilAround(samples, width, height), max = only?.half ?? (kept.length ? kept.at(-1)!.half : largest(size, width * height)), up = above > 0;
+  const least = only ? max * 0.98 : Math.max(9, kept.length ? max * 0.55 : 0); // a chamber dug later is not much smaller than the others
+  const beside = only ? samples.filter(({ of }) => only.on.includes(of)) : samples, near = only ? 0.45 : 0.16, under = only ? 10 : UNDER;
   let won: Spot[] | null = null;
   for (let q = up ? above * 1.06 : max; q > least && q < max * 1.03; q *= up ? 1.06 : 0.94) {
-    const next = chance(seed * 7 + 1), thick = clamp(q * 0.16, 4, 9) * 1.36, gap = Math.max(8, q * 0.24), side = Math.max(13, q * 0.42), found: Candidate[] = [];
-    for (let i = 0; i < (named ? 1500 : 3000); i++) {
+    const next = chance(seed * 7 + 1), thick = clamp(q * 0.16, 4, 11) * 1.25, gap = Math.max(8, q * 0.24), side = Math.max(13, q * 0.42), found: Candidate[] = [];
+    for (let i = 0; i < (named && !only ? 1500 : 3000); i++) {
       const tall = q * (0.56 + next() * 0.12), flat = q - tall, x = 14 + q + next() * (width - 28 - 2 * q), y = lerp(base + tall + 18, height - 14 - q * FLOOR, next());
       if (y - tall < base + 18 + (named ? 8 : 0) || y + q * FLOOR > height - 12 - UNDER) continue;
       let ok = true;
@@ -113,9 +124,9 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
       if (!ok) continue;
       // the point of a tunnel it hangs from: near, and rather above it than under it
       let from: Sample | null = null, cost = 1e9;
-      for (const s of samples) {
+      for (const s of beside) {
         if (Math.abs(s.y - y) > q * 3 + 60 || s.y < base + 26 || s.first) continue;
-        const d = Math.hypot(Math.max(0, Math.abs(s.x - x) - flat), s.y - y) - tall - s.r;
+        const d = away(Math.max(0, Math.abs(s.x - x) - flat), s.y - y) - tall - s.r;
         if (d > q * 2.6 + 30) continue;
         const under = s.y - y, k = d + Math.max(0, under + 6) * 0.9 + (under > -tall * 0.2 && Math.abs(s.x - x) < q * 1.2 ? 1e4 : 0);
         if (k < cost) [cost, from] = [k, s];
@@ -133,12 +144,13 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
       }
       if (line.some((p) => Math.hypot(p[0] - from!.x, p[1] - from!.y) > from!.r + 13 && (p[1] < base + 14 || free(p[0], p[1]) < thick + 3))) continue;
       const hide = named ? [-70, -35, 0, 35, 70].filter((d) => free(x + d, y - tall - 19) < 7).length * 0.13 + (over ? 0.25 : 0) : 0;
-      found.push({ hide, x, y, half: q, tall, flat, thick, length: L, clear: 1e9, luck: next(), dead: false, floor: y + q * FLOOR, branch: { line, from: thick * 1.05, to: thick * 0.9 } });
+      const { limb, back } = from.of;
+      found.push({ hide, x, y, half: q, tall, flat, thick, length: L, clear: 1e9, luck: next(), dead: false, floor: y + q * FLOOR, branch: { line, from: thick * 1.05, to: thick * 0.9 }, ...(only && { limb, back }) });
     }
-    const goal = named ? Math.sqrt((width * (height - base)) / size) * 0.5 : q * 0.95, done: Spot[] = [];
+    const goal = only ? q * 0.6 : named ? Math.sqrt((width * (height - base)) / size) * 0.5 : q * 0.95, done: Spot[] = [];
     const between = (c: Spot, o: Spot) => Math.hypot(Math.max(0, Math.abs(c.x - o.x) - c.flat - o.flat), c.y - o.y) - c.tall - o.tall;
-    const crosses = (c: Spot, o: Spot) => o.branch.line.some((p, i) => i > 2 && Math.hypot(Math.max(0, Math.abs(p[0] - c.x) - c.flat), p[1] - c.y) < c.tall + o.thick + gap * 0.8);
-    const covers = (c: Spot, o: Spot) => Math.abs(c.x - o.x) < o.half && c.y - c.tall - OVER - 6 < o.y + o.half * FLOOR + 4 + UNDER && c.y - c.tall > o.y - o.tall - 4;
+    const crosses = (c: Spot, o: Spot) => o.branch.line.some((p, i) => i > 2 && away(Math.max(0, Math.abs(p[0] - c.x) - c.flat), p[1] - c.y) < c.tall + o.thick + gap * 0.8);
+    const covers = (c: Spot, o: Spot) => Math.abs(c.x - o.x) < o.half && c.y - c.tall - OVER - 6 < o.y + o.half * FLOOR + 4 + under && c.y - c.tall > o.y - o.tall - 4;
     const add = (spot: Spot) => {
       done.push(spot);
       for (const c of found) {
@@ -147,15 +159,16 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
         c.clear = Math.min(c.clear, d);
         if (d > q * 6 + 200) continue;
         c.dead = d < Math.max(9, q * 0.26) || crosses(c, spot) || crosses(spot, c) || (named && (covers(c, spot) || covers(spot, c)))
-          || c.branch.line.some((p, i) => i > 1 && spot.branch.line.some((o, j) => j > 1 && Math.hypot(p[0] - o[0], p[1] - o[1]) < c.thick + spot.thick + 6));
+          || c.branch.line.some((p, i) => i > 1 && spot.branch.line.some((o, j) => j > 1 && away(p[0] - o[0], p[1] - o[1]) < c.thick + spot.thick + 6));
       }
     };
     kept.forEach(add);
     while (done.length < size) {
       let best: Candidate | null = null, top = -1e9;
+      const held = only?.on.map(({ limb }) => done.filter((spot) => spot.limb === limb).length + (limb === only.lost ? 0.5 : 0));
       for (const c of found) {
         if (c.dead) continue;
-        const value = Math.min(c.clear, goal) / goal - (0.16 * c.length) / q + c.luck * 0.1 - c.hide;
+        const value = Math.min(c.clear, goal) / goal - (near * c.length) / q + c.luck * 0.1 - c.hide - (held ? held[only!.on.findIndex(({ limb }) => limb === c.limb)] * 3 : 0);
         if (value > top) [top, best] = [value, c];
       }
       if (!best) break;
@@ -166,7 +179,7 @@ function settle({ tunnels, width, height, base, size, seed, named, above, kept }
       if (up) return won;
       continue;
     }
-    won = done.map(({ x, y, half, tall, floor, branch, flat, thick: t }) => ({ x, y, half, tall, floor, branch, flat, thick: t }));
+    won = done.map(({ x, y, half, tall, floor, branch, flat, thick: t, limb, back }) => ({ x, y, half, tall, floor, branch, flat, thick: t, ...(only && { limb, back }) }));
     if (!up) return won;
   }
   return won;
@@ -185,12 +198,12 @@ function dig(size: number, width: number, height: number, below: number): Omit<N
       const spots = settle({ ...net, width, height, base, size, seed: 5 + s, named, above: best?.spots[0].half ?? 0, kept: [] });
       if (spots) best = { ...net, spots };
     }
-    if (best) return { width, height, base, ...best };
+    if (best) return { left: 0, width, height, base, ...best };
   }
   // no room at this size: the plan of a larger window, made smaller
   const z = 1.4, large = dig(size, width * z, height * z, below * z), shrink = (t: Tunnel): Tunnel => ({ line: t.line.map(([x, y]) => [x / z, y / z]), from: t.from / z, to: t.to / z });
   const spots = large.spots.map((s) => ({ x: s.x / z, y: s.y / z, half: s.half / z, tall: s.tall / z, floor: s.floor / z, flat: s.flat / z, thick: s.thick / z, branch: shrink(s.branch) }));
-  return { width, height, base: large.base / z, mouth: large.mouth / z, tunnels: large.tunnels.map(shrink), spots };
+  return { left: 0, width, height, base: large.base / z, mouth: large.mouth / z, tunnels: large.tunnels.map(shrink), spots };
 }
 
 /** More places in a nest that is there already, none of the old ones moved. null: there is no soil left for them. */
@@ -230,8 +243,15 @@ export function placeNest(chambers: { id: number }[], width: number, height: num
   return { ...plan, rooms };
 }
 
+/** The same nest, with its width starting at `left`. */
+export function shift(plan: NestPlan, left: number): NestPlan {
+  const by = left - plan.left, move = <T extends Tunnel>(tunnel: T): T => ({ ...tunnel, line: tunnel.line.map(([x, y]): Point => [x + by, y]) });
+  const all = <T extends Spot>(spots: T[]) => spots.map((spot) => ({ ...spot, x: spot.x + by, branch: move(spot.branch) }));
+  return by ? { ...plan, left, mouth: plan.mouth + by, tunnels: plan.tunnels.map(move), spots: all(plan.spots), rooms: all(plan.rooms as (Room & Spot)[]) } : plan;
+}
+
 /** The same chamber, smaller, at the end of the same tunnel. */
-export function smaller(room: Room, share: number): Room {
+export function smaller<T extends Omit<Room, "id" | "seat">>(room: T, share: number): T {
   const [doorX, doorY] = room.branch.line.at(-1)!, half = room.half * share, tall = room.tall * share, over = doorY < room.y - room.tall * 0.5;
   const x = over ? room.x : doorX - Math.sign(doorX - room.x) * half * 0.93, y = over ? doorY + tall * 0.8 : doorY - half * 0.12;
   return { ...room, x, y, half, tall, floor: y + half * FLOOR };

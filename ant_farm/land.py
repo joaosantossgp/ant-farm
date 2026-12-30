@@ -87,7 +87,7 @@ def land(project: Project, index: int, now: datetime, rates: dict[str, float | N
     unknown = {
         "index": index, "name": project.config["name"], "repo": project.config["repo"], "about": project.config.get("about"),
         "driver": "unreadable" if project.folder else "none", "can_start": "driver" in project.config, "limited": None, "problem": None, "cut": [], "running": [], "waits": [], "failed": [],
-        "queued": None, "next": None, "last": None, "week": [None] * DAYS,
+        "queued": None, "next": None, "last": None, "today": None, "week": [None] * DAYS,
         "spent": {"week": None, "week_share": None, "tasks": 0}, "usual": {"minutes": None, "week_share": None}, "github": project.github_look()}
     try:
         return unknown | _read(project, now, rates)
@@ -127,23 +127,26 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     found = {
         "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in active],
         "waits": _waiting(project, kept, gh, active),
-        "failed": [{"issue": run["issue"], "title": run["title"], "why": why} for run in kept if (why := _failure(run, locks, gh))]}
+        "failed": [project.titled({"issue": run["issue"], "title": run["title"], "why": why}) for run in kept if (why := _failure(run, locks, gh))]}
     if gh and not unlisted:
-        ready = [item for item in project._next(kept, gh, active) if item["why"] is None]
-        found |= {"queued": len(ready), "next": {key: ready[0][key] for key in ("issue", "title")} if ready else None}
+        following = project._next(kept, gh, active)
+        ready = [item for item in following if item["why"] is None]
+        if ready or all(item["why"] != "?" for item in following):  # else one may be able to start, and 0 would be a guess
+            found |= {"queued": len(ready), "next": project.titled({key: ready[0][key] for key in ("issue", "title")}) if ready else None}
     if project.folder is None:
-        return found | (_delivered(project._merged([], [], gh), now) if gh else {})
+        return found | (_delivered(project, project._merged([], [], gh), now) if gh else {})
     found["driver"] = {"alive": "running", "none": "idle"}.get(state, state)
     if rows is not None:
         since = records.week(now)
-        found |= _delivered(project._merged(rows, unrecorded, gh), now) | {"spent": _spent(rows, since, rates["seven_day"])}
+        found |= _delivered(project, project._merged(rows, unrecorded, gh), now) | {"spent": _spent(rows, since, rates["seven_day"])}
     return found
 
 
-def _delivered(merged: list[dict], now: datetime) -> dict:
+def _delivered(project: Project, merged: list[dict], now: datetime) -> dict:
     """`merged`: the newest first."""
     days = [item["at"].date() for item in merged]
-    return {"last": {key: merged[0][key] for key in ("issue", "title", "at")} if merged else None,
+    named = lambda item: project.titled({key: item[key] for key in ("issue", "title", "at")})  # noqa: E731
+    return {"last": named(merged[0]) if merged else None, "today": [named(item) for item, day in zip(merged, days) if day == now.date()],
             "week": [days.count(now.date() - timedelta(days=DAYS - 1 - day)) for day in range(DAYS)]}
 
 
@@ -153,7 +156,8 @@ def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titl
     except OSError:
         view = None  # no log yet
     stage = view and view["stage"] and {key: view["stage"][key] for key in ("number", "name")}
-    return {"issue": issue, "title": titles.get(issue), "stage": stage,
+    return project.titled({"issue": issue, "title": titles.get(issue)}) | {
+            "stage": stage,
             "work": project.config.get("works", {}).get(str(stage["number"])) if stage else None,
             # The saved state of an issue that runs is not opened: its log says this, or an earlier run of it.
             "ai": view and view["ai"] or next((row["ai"] for row in reversed(rows) if row["issue"] == issue and row["ai"]), None),
@@ -162,12 +166,15 @@ def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titl
 
 def _waiting(project: Project, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
     runs = {run["issue"]: run for run in kept}
+    whole = project.folder is not None and records.asks_whole(project.folder)
     found = []
     for need in project._needs(kept, gh, active):
         run = runs.get(need["issue"]) if need["kind"] != "label" else None
         questions = [run["question"]] if need["kind"] == "stopped" and run["question"] else records.written_questions(need["comment"]["text"]) if need["comment"] else []
-        found.append({key: need[key] for key in ("issue", "title", "since", "pr")}
-                     | {"kind": "question" if questions else need["kind"], "questions": questions,
+        found.append(project.titled({key: need[key] for key in ("issue", "title", "since", "pr", "version", "explained")})
+                     | {"named": bool(project.names.get(need["issue"])), "kind": "question" if questions else need["kind"], "questions": questions,
+                        "request": run["request"] if run else None, "review": run["review"] if run else None, "why": need["why"],
+                        "returns": whole, "lacks": run["lacks"] if run else records.written_lacks(need["comment"]["text"] if need["comment"] else ""),
                         "conversation": (run["conversation"] or "") if run else None,
                         "commit": gh["prs"].get(need["pr"], {}).get("headRefOid") if gh and need["kind"] == "green" else None})
     return found

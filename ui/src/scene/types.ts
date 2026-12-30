@@ -30,12 +30,16 @@ export type Part = {
   /** Tasks let in that belong to it, since ever; and how many of them are recent. null: not known, so nothing grows there. */
   delivered: number | null;
   recent: number | null;
+  /** Parts with the same word belong together. Only a tree asks, and gives them one branch. */
+  kin?: string;
 };
 /** A task as a leaf. "called": the person clicked, and the driver gave no sign yet. "done": it was let in just now, and `delivered`
  * of its part counts it already. */
 export type Leaf = {
   id: number;
   title: string;
+  /** The title of its issue, when `title` is another. */
+  original?: string | null;
   /** The part it touches most; null when nobody knows. */
   part: string | null;
   state: "queued" | "called" | "runs" | "waits" | "failed" | "done";
@@ -94,14 +98,18 @@ export interface LandView {
   stop(): void;
 }
 export interface NestView {
-  /** At the right and at the bottom the soil goes on, but nothing is dug there. */
+  /** At the left, at the right and at the bottom the soil goes on, but nothing is dug there. */
   margin: Margin;
+  /** The look of #248, that the owner has not seen moving yet: the page of the app leaves it off. Set it before the first `show`. */
+  tree: boolean;
   /** Digs it ahead when nobody is inside yet. */
   show(plot: Plot, inside: Inside, look: Look): void;
   /** Keeps one task lit, or none. */
   focus(id: number | null): void;
   /** Lights a task wherever it is, as the pointer does. */
   point(id: number | null): void;
+  /** Goes near the chamber of a part, by its id, null for what belongs nowhere; without one, back to all of the nest. `right`: what the page has there meanwhile. */
+  near(part?: string | null, right?: number): void;
   /** The page wrote the words in their boxes: puts each where it has room. */
   fit(): void;
   stop(): void;
