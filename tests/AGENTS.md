@@ -23,6 +23,9 @@ by `test_kit.py` and `test_scene.py`.
 - `test_verdicts.py`: whether a delivered task was useful: kept, changed, taken back, added up by part and by AI, and that a broken file stays.
 - `test_failures.py`: the app's own failures, kept once each and without a private name. It turns the keeping on for itself: a test that runs
   `main` of the window must stand in for `failures.start`, or every test after it keeps them too.
+- `test_desktop_icon.py`: the icon on the desktop, in a folder of its own and **never the real one**, what is said when the window cannot open, and
+  the second double click. The message box is a stand-in: a real one would wait for a person.
+- `draw_icon.mjs`: draws the icon of the app with the ant of the page, in Edge. Not one of the checks; run it by hand.
 - `test_habits.py`: what was used in the window, only counted, that nothing else can be kept, and that its lists are the ones of the app.
 - `test_measures.py`: the row of each finished task, the table that keeps them and its summary.
 - `test_levels.py`: the level of four answers, a refused answer, and what a folder has and lacks, in folders it makes.

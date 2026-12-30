@@ -395,7 +395,7 @@ class Open(Shared):
     def test_the_window_listens_while_it_is_open_and_leaves_no_folder(self):
         folder, heard = self.folder / "windows" / str(os.getpid()), []
 
-        def start():
+        def start(icon):
             until = time.monotonic() + 5
             while not (folder / "window.json").exists() and time.monotonic() < until:
                 time.sleep(0.01)
@@ -404,8 +404,9 @@ class Open(Shared):
         page = Page(lambda command: {"ok": True, "shows": None})
         page.events.before_show = mock.MagicMock()
         webview = SimpleNamespace(settings={}, create_window=lambda *_, **__: page, start=start)
-        with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(sys, "argv", ["ant_farm"]), \
-                mock.patch.object(window, "PAGE", self.write("index.html", "")), mock.patch.object(window.failures, "start") as keeps:  # else for every test after it
+        config = str(self.write("demo.local.json", '{"projects": []}'))
+        with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(sys, "argv", ["ant_farm", "--config", config]), \
+                mock.patch.object(window.desktop_icon, "has_webview2", return_value=True), mock.patch.object(window, "PAGE", self.write("index.html", "")), mock.patch.object(window.failures, "start") as keeps:  # else for every test after it
             window.main()
         keeps.assert_called_once()
         self.assertEqual((heard, folder.exists()), ([True], False))
