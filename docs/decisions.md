@@ -346,7 +346,7 @@ of `AGENTS.md`: one issue, in the `repo` of the config.
 
 `--make-icon` writes a shortcut to `pythonw.exe` of the environment that runs it (#198). No installer, and nothing to keep running.
 
-- **PowerShell writes the shortcut**, with an object that Windows has. The price: it knows only the letters of the language of the computer.
+- **PowerShell writes the shortcut**, with an object that Windows has. The price: it knows only the letters of the language of the computer, and refuses a folder with others.
 - **With no terminal, an error at the start is a message box** in Portuguese, and is kept with the other failures of the app. By a command it is
   printed. A config that is missing or broken stops only the window of the icon: by a command it opens as before, and the page says it too.
 - **WebView2 is looked for before the window is made**, in the registry, where Microsoft says to. Without it pywebview would take the old engine of Internet

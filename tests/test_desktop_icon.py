@@ -39,6 +39,11 @@ class Icon(Shared):
             "TargetPath": str(Path(sys.executable).with_name("pythonw.exe")).lower(), "Arguments": "-m ant_farm",
             "WorkingDirectory": str(ROOT).lower(), "IconLocation": f"{ROOT / 'ant_farm' / 'ant-farm.ico'},0".lower()})
 
+    def test_a_folder_that_the_shortcut_cannot_hold_is_refused(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        with mock.patch.object(desktop_icon, "HOME", self.folder / "蟻"), self.assertRaisesRegex(RuntimeError, "cannot hold the folder"):
+            desktop_icon.make(self.folder)
+
     def test_windows_says_where_the_desktop_is(self):
         self.assertTrue(desktop_icon.desktop().is_absolute())
 
@@ -131,6 +136,19 @@ class Start(Shared):
                   "sys.modules['ant_farm.acts'] = None; sys.stderr = None; runpy.run_module('ant_farm', run_name='__main__')")
         done = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertIn("Falta uma parte do programa", done.stdout)
+
+    def test_an_error_after_the_real_pywebview_is_loaded_is_said_too(self):
+        """pywebview puts streams of its own where `pythonw` has none, and then nobody could tell that there is no terminal."""
+        said = self.folder / "said.txt"
+        script = ("import sys\nfrom pathlib import Path\nconfig, page, said = map(Path, sys.argv[1:])\nsys.stdout = sys.stderr = None; sys.modules['clr'] = None\n"
+                  "from ant_farm import __main__ as window, desktop_icon\n"
+                  "window.PAGE, desktop_icon.has_webview2 = page, lambda: True\n"
+                  "desktop_icon._box = lambda words: said.write_text(words, encoding='utf-8')\n"
+                  "sys.excepthook, sys.argv = desktop_icon.failed, ['ant_farm', '--config', str(config)]\nwindow.main()")
+        subprocess.run([Path(sys.executable).with_name("pythonw.exe"), "-c", script, str(self.config), str(self.page), str(said)], cwd=ROOT, env=os.environ | {"ANT_FARM_SHARED": str(self.folder)},
+                       capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+        self.assertTrue(said.exists(), "no box: the person double clicks and nothing happens")
+        self.assertIn("pythonnet", said.read_text(encoding="utf-8"))
 
     def test_a_second_double_click_rings_and_opens_nothing(self):
         def again():

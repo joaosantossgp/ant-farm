@@ -16,14 +16,16 @@ from pathlib import Path
 HOME = Path(__file__).resolve().parents[1]
 ICON = HOME / "ant_farm/ant-farm.ico"  # drawn by tests/draw_icon.mjs
 # The paths go in as variables, so none of them can be read as code.
-# shortcut: this object of Windows writes only the letters of the language of the computer, use IShellLinkW when a folder has others
+# shortcut: this object of Windows writes only the letters of the language of the computer and refuses a folder with others, use IShellLinkW when there is one
 _MAKE = """$ErrorActionPreference = 'Stop'
-$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:ANT_FARM_LINK)
+$shell = New-Object -ComObject WScript.Shell
+$link = $shell.CreateShortcut($env:ANT_FARM_LINK)
 $link.TargetPath = $env:ANT_FARM_PYTHON
 $link.Arguments = '-m ant_farm'
 $link.WorkingDirectory = $env:ANT_FARM_HOME
 $link.IconLocation = $env:ANT_FARM_ICON + ',0'
-$link.Save()"""
+$link.Save()
+if ($shell.CreateShortcut($env:ANT_FARM_LINK).WorkingDirectory -ne $env:ANT_FARM_HOME) { throw "the shortcut cannot hold the folder $env:ANT_FARM_HOME" }"""
 _WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"  # where Microsoft says to look for it
 _ALREADY_EXISTS = 183
 

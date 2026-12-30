@@ -439,7 +439,9 @@ def main() -> None:
             return
     desktop_icon.own_identity()
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = BROWSER  # read when the window is created
+    streams = sys.stdout, sys.stderr
     import webview  # noqa: PLC0415 - after the arguments, so a wrong one answers at once
+    sys.stdout, sys.stderr = streams  # with no terminal pywebview puts its own there: an error would go nowhere, or fail at a letter
 
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False  # a new window is a navigation, which `guard` cancels
     webview.settings["ALLOW_FILE_URLS"] = False
