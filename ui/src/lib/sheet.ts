@@ -1,6 +1,6 @@
 /** What the one sheet at the right can hold. `ant_farm/habits.py` has the same names. */
-export type SheetName = "limit" | "list" | "management" | "more" | "part" | "queue" | "reports" | "research" | "settings" | "task" | "tasks" | "unread" | "who";
-/** `id`: which task, part (null: what belongs nowhere) or research. */
+export type SheetName = "front" | "limit" | "list" | "management" | "more" | "part" | "queue" | "reports" | "research" | "settings" | "task" | "tasks" | "unread" | "who";
+/** `id`: which front, task, part (null: what belongs nowhere) or research. */
 export type View = { name: SheetName; id?: string | number | null };
 /** What is open, each one opened from the one before it. Only the last shows, and Esc goes back one. */
 export type Stack = readonly View[];

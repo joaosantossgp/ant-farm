@@ -13,6 +13,7 @@ import { actOf, askedOf, oneClick, unsaidOf, type Asked } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land } from "@/lib/bridge";
 import { callsOf } from "@/lib/day";
 import { calledOf, nestOf, partOf, placesOf, type Click, type Place } from "@/lib/farm";
+import { crowdOf, touchedBy } from "@/lib/fronts";
 import { useSettings } from "@/lib/look";
 import { isOpen, type View } from "@/lib/sheet";
 import { keyOf, type Waiting } from "@/lib/waiting";
@@ -27,6 +28,7 @@ import { Day } from "./Day";
 import { Ended } from "./Deeds";
 import { Desk, Where } from "./Desk";
 import { Farm } from "./Farm";
+import { FrontPanel } from "./Fronts";
 import { KeptFailures } from "./KeptFailures";
 import { LimitLines, LimitPanel, plansOf } from "./Limits";
 import { Management } from "./Management";
@@ -120,6 +122,9 @@ export function Home() {
   const [{ answer: told, failed: unasked }, readActs] = useActs(), requests = told?.acts ?? NO_ACTS;
   const known = Boolean(answer && (answer.error !== null || answer.parts.list || !answer.parts.reading)) || late === ahead?.id;
   const nest = useMemo(() => (ahead && known ? { place: ahead, inside: nestOf(ahead.land, answer, calledOf(requests, ahead.land.index, last)) } : null), [ahead, known, answer, requests, last]);
+  // The front in the sheet stays lit in the nest while a task of it is open over it.
+  const front = here && (stack.find(({ name }) => name === "front")?.id as number | undefined) || null, crowd = useMemo(() => crowdOf(here ? board?.fronts.list ?? [] : [], board?.parts.tasks ?? {}), [here, board]);
+  const touched = useMemo(() => { const one = here && board?.fronts.list?.find(({ number }) => number === front); return one ? touchedBy(one, board!.parts.tasks) : null; }, [here, board, front]);
   useEffect(() => { if (last?.act && requests.some(({ id }) => id === last.act!.id)) setLast(null); }, [last, requests]); // from here on the list tells it
 
   const [unsorted, setUnsorted] = useState<string | null>(null); // why the last task was not put first
@@ -291,6 +296,7 @@ export function Home() {
     if (view.name === "task") return <Task {...shared} steps land={here.land} issue={view.id as number} listed={tasks?.tasks.find(({ issue }) => issue === view.id)} listedAt={tasks?.at ?? null} onLater={pickedWait && (() => leaveIt({ land: here.land, wait: pickedWait }))} onDesk={pickedWait && (() => seeOnDesk(pickedWait.issue))} />;
     if (view.name === "queue") return <Queue land={here.land} board={board} now={now} onTask={openTask} onFirst={board?.replay ? null : putFirst} />;
     if (view.name === "part") return nest && <PartPanel part={partOf(nest.inside, board, view.id as string | null)} driver={here.land.driver} now={now} onTask={openTask} onStructure={view.id ? () => openStructure(view.id as string) : undefined} />;
+    if (view.name === "front") return board && <FrontPanel front={board.fronts.list?.find(({ number }) => number === view.id) ?? null} land={here.land} places={board.parts.tasks} parts={board.parts.list} onTask={openTask} onAll={() => sheets.into({ name: "tasks" })} />;
     if (view.name === "tasks") return <AllTasks land={here.land} answer={tasks} failed={untold} now={now} onAgain={readAllNow} onTask={({ issue }) => openTask(issue)} />;
     if (view.name === "reports") return <Reports land={here.land} name={stack[at + 1]?.name === "research" ? stack[at + 1].id as string : null} behind={board?.parts.behind ?? null} now={now} acts={requests} unread={unasked} onAct={act} onTask={openTask} onOpen={(name) => sheets.into({ name: "research", id: name })} />;
     if (view.name === "management") return <Management land={here.land} now={now} onTask={openTask} />;
@@ -307,7 +313,7 @@ export function Home() {
       {dev ? <Suspense><DevBar project={here?.land.index ?? 0} replay={replay} onChange={() => { sheets.put(null); readBoard(); }} onLeave={leaveDev} /></Suspense> : null}
       <main ref={page} className="part relative min-h-0 flex-1 overflow-hidden bg-sky">
         <Farm
-          scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} part={top?.name === "part" ? top.id as string | null : undefined} chamber={chamber} margins={margins}
+          scene={scene} places={places} look={look} now={now} inside={here ? inside : null} nest={nest} picked={picked} part={top?.name === "part" ? top.id as string | null : undefined} chamber={chamber} crowd={crowd} lit={touched} margins={margins}
           onNear={onNear} onClose={setClose} onEnter={goIn} onLeave={leave} onPick={(issue) => { if (desk && here?.land.waits.some((wait) => wait.issue === issue)) return toDesk(here.land.index, issue); leaf(issue); if (chamber && issue !== picked) openTask(issue); else show({ name: "task", id: issue }); }}
           onPart={(id) => show({ name: "part", id })}
           onStructure={(id) => openStructure(id)}
@@ -339,6 +345,7 @@ export function Home() {
           <Day
             holder={day} width={dayWide} onUnfold={dayShut ? () => toDay() : null} onClose={dayFolds ? () => setOpen(null) : null}
             lands={projects} inside={here?.land ?? null} now={now} old={failed !== null} most={window.innerHeight < 780 ? [3, 4, 2] : window.innerHeight < 960 ? [4, 5, 3] : [6, 7, 6]} picked={picked ?? wait?.issue ?? null}
+            fronts={here && board ? board.fronts : null} unheard={unheard !== null || (answer !== null && !board)} front={front} onFront={(id) => show({ name: "front", id })}
             onTask={enterAt} onQueue={() => show({ name: here ? "queue" : "list" })} onUnread={() => show({ name: "unread" })} onAll={() => show({ name: "tasks" })} onLand={leave}
           />
         )}

@@ -375,8 +375,8 @@ def _checked(said: dict) -> dict:
 
 
 def _names(gh: dict) -> dict[int, list[str]]:
-    """Each task that GitHub told of, with the files its text names."""
-    return {issue["issue"]: issue["names"] for issue in (*gh["ready"], *gh["waiting"], *gh["issues"].values())}
+    """Each task that GitHub told of, with the files its text names. A front has open ones that nobody planned yet."""
+    return {issue["issue"]: issue["names"] for issue in (*gh["opened"], *gh["ready"], *gh["waiting"], *gh["issues"].values())}
 
 
 def _named(folders: list[str]) -> list[dict]:

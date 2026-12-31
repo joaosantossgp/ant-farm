@@ -297,7 +297,8 @@ not a task, and to know its issue would ask for up to 100 more texts at each loo
 
 ### The fronts of a project
 
-`fronts` in the answer of `read` (`ant_farm/board.py`), worked out from the open milestones and open issues that come in the same GraphQL call of `fetch` in `ant_farm/github.py` (no extra network call; adds about 5 GraphQL points). Nothing is drawn yet.
+`fronts` in the answer of `read` (`ant_farm/board.py`), worked out from the open milestones and open issues that come in the same GraphQL call of `fetch` in `ant_farm/github.py` (no extra network call; adds about 5 GraphQL points). The words are in `ui/src/lib/fronts.ts`, and the list and the sheet in `ui/src/screens/Fronts.tsx`. The part of each open task, planned or not, is found
+as for any other (`tasks` of `parts`): from it come the chambers a front lights, and how many fronts have somebody in one.
 
 | Field | From | When it is not known |
 |---|---|---|

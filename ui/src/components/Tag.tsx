@@ -63,18 +63,18 @@ export function LeafName(props: Props) {
 }
 
 /** The name of a chamber, with how much was delivered there: a grain and its number, "?" when nobody knows, and nothing while it is being read.
- * `lost`: what belongs nowhere. */
-export function PartName({ name, delivered, tasks, lost = false, reading = false, open, onOpen }: Pick<Part, "name" | "delivered"> & { tasks: number; lost?: boolean; reading?: boolean; open: boolean; onOpen: () => void }) {
-  const much = delivered === null ? "entregas não lidas" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`;
+ * `lost`: what belongs nowhere. `fronts`: how many have somebody there now. `lit`: whether the front that is open touches it; null: none is open. */
+export function PartName({ name, delivered, tasks, fronts = 0, lit = null, lost = false, reading = false, open, onOpen }: Pick<Part, "name" | "delivered"> & { tasks: number; fronts?: number; lit?: boolean | null; lost?: boolean; reading?: boolean; open: boolean; onOpen: () => void }) {
+  const pale = lit === false, crowd = fronts > 1 ? `${fronts} frentes` : "", much = delivered === null ? "entregas não lidas" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`;
   const number: ReactNode = (lost && !delivered) || (reading && delivered === null) ? null : (
-    <span className="flex items-center gap-[0.3rem] font-normal text-soft tabular-nums"><i className="h-[0.62rem] w-[0.62rem] rounded-full border border-cave" style={{ background: GARDEN.grain }} />{delivered ?? "?"}</span>
+    <span className={`flex items-center gap-[0.3rem] font-normal tabular-nums ${pale ? "" : "text-soft"}`}><i className="h-[0.62rem] w-[0.62rem] rounded-full border border-cave" style={{ background: GARDEN.grain }} />{delivered ?? "?"}</span>
   );
   return (
     <button
-      type="button" aria-expanded={open} onClick={onOpen} aria-label={[name, number ? much : "", tasks ? `${tasks} ${tasks === 1 ? "tarefa" : "tarefas"}` : ""].filter(Boolean).join(", ")} title={`${name}${number ? `: ${much}` : ""}`}
-      className={`part flex h-[max(24px,1.9rem)] max-w-full items-center gap-[0.5rem] rounded-full border bg-cave px-[0.8rem] hover:border-line aria-expanded:border-hot ${lost ? "border-dashed border-line/60" : "border-edge font-semibold"}`}
+      type="button" aria-expanded={open} onClick={onOpen} aria-label={[name, number ? much : "", tasks ? `${tasks} ${tasks === 1 ? "tarefa" : "tarefas"}` : "", crowd, lit ? "a frente aberta mexe aqui" : ""].filter(Boolean).join(", ")} title={`${name}${number ? `: ${much}` : ""}${crowd ? `\n${crowd} têm tarefas aqui agora` : ""}`}
+      className={`part flex h-[max(24px,1.9rem)] max-w-full items-center gap-[0.5rem] rounded-full border bg-cave px-[0.8rem] hover:border-line aria-expanded:border-hot ${lost ? "border-dashed" : pale ? "" : "font-semibold"} ${lit ? "border-hot" : pale ? "border-rule text-faint" : lost ? "border-line/60" : "border-edge"}`}
     >
-      <span className="min-w-0 truncate">{name}</span>{number}
+      <span className="min-w-0 truncate">{name}</span>{number}{crowd ? <small className={`shrink-0 text-note font-normal whitespace-nowrap ${pale ? "" : "text-soft"}`}>{crowd}</small> : null}
     </button>
   );
 }

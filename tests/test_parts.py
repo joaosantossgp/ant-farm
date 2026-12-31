@@ -436,6 +436,15 @@ class Places(Repository):
         # 3: its path has no beginning, and one file ends so. 4: a tie is not looked for elsewhere. 6: files of two parts end so.
         self.assertEqual({number: self.task(number) for number in range(1, 7)}, {1: "Tools", 2: "Baskets", 3: "Baskets", 4: None, 5: "Tools", 6: None})
 
+    def test_an_open_task_that_nobody_planned_has_its_part_for_its_front(self):
+        self.shop()
+        self.github()
+        task = {"title": "Paint", "open": True, "labels": [], "blocked": [], "parent": False, "milestone": 3, "updated": NOW}
+        self.project.github["opened"] = [task | {"issue": 1, "names": ["tools/a.py"]}, task | {"issue": 2, "names": []}]
+        self.look()
+        found = self.project.board()["parts"]["tasks"]
+        self.assertEqual([found[number]["part"] for number in (1, 2)], ["Tools", None])
+
     def test_what_a_held_run_changed_is_by_part_also_when_github_does_not_answer(self):
         self.shop()
         head, check = self.branch("feat/1-sum", "tools/sum.py", "shop/basket/x.py", "README.md"), {"name": "tests", "state": "green"}

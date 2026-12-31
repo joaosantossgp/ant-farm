@@ -15,6 +15,7 @@ What the screens share and does not draw.
 - `acts.ts`: what an act says in Portuguese, and which one a card tells, for how long, which refused starts a nest says, and which of the tasks that wait shows. A new code of `bridge.ts` needs its words here: `tests/kit.test.mjs`.
 - `waiting.ts`: what waits for the person in all the projects: its order, about how many minutes it takes, and where that is not known. No React in it: `tests/waiting.test.mjs`.
 - `day.ts`: what the list of the day holds, of all the projects or of one: its order, its counts, and what nobody read. No React in it: `tests/day.test.mjs`.
+- `fronts.ts`: what the fronts of a project say beside its nest: the blocks of the bar, whether one is stuck, the chambers it touches, what of the day is in none, and what was not read. No React in it: `tests/fronts.test.mjs`.
 - `request.ts`: from what waits to what the person reads: its kind, title, parts, what lacks and what can be clicked. No React in it: `tests/waiting.test.mjs`.
 - `management.ts`: what "Gestão" says of the finished tasks of a project, how it is rounded, and what was not read. No React in it: `tests/management.test.mjs`.
 - `interview.ts`: the steps of an answer to one question or to several: which is on the card, what is open, "Decidir o resto", and the text that is sent. No React in it.

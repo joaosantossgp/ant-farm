@@ -3,12 +3,14 @@ import { useState, type ReactNode, type RefObject } from "react";
 import { Icon, type IconName } from "@/components/Icon";
 import { Key, OutlineButton } from "@/components/OutlineButton";
 import { useFocusKept, walkButtons } from "@/components/useFocusBack";
-import type { Land } from "@/lib/bridge";
+import type { Fronts, Land } from "@/lib/bridge";
 import { callWords, dayOf, lostOf, namesOf, signOf, type Day as Held } from "@/lib/day";
+import { outsideOf, unreadFronts } from "@/lib/fronts";
 import { agoOf, fromOf, minutesOf, sentBack, staleOf, stopsOf, titleOf, underOf, unreadOf, waitOf, WAITS } from "@/lib/projects";
 import { isReady, KINDS } from "@/lib/request";
 import { aboutOf, keyOf, type Waiting } from "@/lib/waiting";
 
+import { FrontList } from "./Fronts";
 import { Ideas } from "./Ideas";
 
 type LineProps = { icon: IconName; look?: string; title: string; under?: string; beside?: string; note?: string; current?: boolean; onOpen: () => void };
@@ -76,22 +78,34 @@ type ListProps = {
   onLand: () => void;
 };
 
-/** The sections of the day: each says when there is nothing, when nobody knows, and when it is from before. */
-export function List({ day, inside, now, old, most: [waits, runs, done], picked, onTask, onQueue, onUnread, onAll, onLand }: Omit<ListProps, "lands"> & { day: Held }) {
+type HeldProps = Omit<ListProps, "lands"> & { day: Held };
+/** The lines of the day: what waits, what failed or runs, what came in, and what waits elsewhere or was not read. */
+function linesOf({ day, inside, now, picked, onTask, onQueue, onUnread, onLand }: HeldProps) {
   const lost = lostOf(day.lost), from = new Set(day.others.map(({ land }) => land)), is = (land: Land, issue: number) => land === inside && issue === picked, on = (land: Land) => (inside ? "" : `\n${land.name}`);
-  const known = inside ? !day.lost.includes(inside) && !day.reading.includes(inside) : day.lost.length + day.reading.length === 0; // or the line under it says what is not
+  const waits = day.waits.map((one) => <Line key={`${one.land.index} ${keyOf(one)}`} icon={KINDS[one.wait.questions[0]?.kind ?? one.wait.kind].icon} look={sentBack(one.wait) ? undefined : "text-need"} title={waitOf(one.wait)} under={underOf(`${waitOf(one.wait)}\n${fromOf(one.land, one.wait)}`, one.wait.original)} note={noteOf(one, inside !== null, now)} current={is(one.land, one.wait.issue)} onOpen={() => onTask(one.land.index, one.wait.issue)} />);
+  const today = (day.today ?? []).map(({ land, issue, at, ...task }) => <Line key={`${land.index} ${issue}`} icon="check" title={titleOf({ issue, ...task })} under={underOf(`${titleOf({ issue, ...task })}${on(land)}`, task.original)} beside={agoOf(at, now)} current={is(land, issue)} onOpen={() => onTask(land.index, issue)} />);
+  const others = <>
+    {from.size ? <Line icon="bell" look="text-need" title={`mais ${day.others.length} em ${namesOf([...from])}`} onOpen={() => (from.size === 1 ? onTask(day.others[0].land.index, null) : onLand())} /> : null}
+    {day.reading.length ? <Words>{`Ainda lendo ${namesOf(day.reading)}`}</Words> : null}
+    {lost ? <Lost why={whyOf(day.lost, now)}>{lost}</Lost> : null}
+  </>;
   const moving = [
     ...day.failed.map(({ land, issue, why, ...task }) => <Line key={`f${land.index} ${issue}`} icon="alert" look="text-bad" title={titleOf({ issue, ...task })} under={underOf(`${titleOf({ issue, ...task })}${on(land)}\n${stopsOf(why)}`, task.original)} beside="falhou" current={is(land, issue)} onOpen={() => onTask(land.index, issue)} />),
     ...(day.broken.length ? [<Line key="b" icon="alert" look="text-bad" title={inside ? unreadOf(inside)! : day.broken.length === 1 ? `${day.broken[0].name}: ${unreadOf(day.broken[0])}` : `Com problema: ${namesOf(day.broken)}`} under={whyOf(day.broken, now)} onOpen={() => (inside ? onUnread() : day.broken.length === 1 ? onTask(day.broken[0].index, null) : onQueue())} />] : []),
     ...day.runs.map(({ land, issue, minutes, ...task }) => <Line key={`r${land.index} ${issue}`} icon="ant" look="text-hot" title={titleOf({ issue, ...task })} under={underOf(`${titleOf({ issue, ...task })}${on(land)}`, task.original)} beside={minutes === null ? "" : minutesOf(minutes)} current={is(land, issue)} onOpen={() => onTask(land.index, issue || null)} />),
   ];
+  return { waits, moving, today, others };
+}
+
+/** The sections of the day: each says when there is nothing, when nobody knows, and when it is from before. */
+export function List(props: HeldProps) {
+  const { day, inside, old, most: [waits, runs, done], onQueue, onAll } = props, { waits: waiting, moving, today, others } = linesOf(props);
+  const known = inside ? !day.lost.includes(inside) && !day.reading.includes(inside) : day.lost.length + day.reading.length === 0; // or the line under it says what is not
   return <>
     <Part name="Com você" count={day.asks} need={day.asks > 0} beside={aboutOf(day.waits.filter(({ wait }) => isReady(wait)))}>
-      <Some most={waits}>{day.waits.map((one) => <Line key={`${one.land.index} ${keyOf(one)}`} icon={KINDS[one.wait.questions[0]?.kind ?? one.wait.kind].icon} look={sentBack(one.wait) ? undefined : "text-need"} title={waitOf(one.wait)} under={underOf(`${waitOf(one.wait)}\n${fromOf(one.land, one.wait)}`, one.wait.original)} note={noteOf(one, inside !== null, now)} current={is(one.land, one.wait.issue)} onOpen={() => onTask(one.land.index, one.wait.issue)} />)}</Some>
-      {day.waits.length ? null : old ? <Words>Nada esperava você na última leitura</Words> : known ? <Words>Nada espera você agora</Words> : null}
-      {from.size ? <Line icon="bell" look="text-need" title={`mais ${day.others.length} em ${namesOf([...from])}`} onOpen={() => (from.size === 1 ? onTask(day.others[0].land.index, null) : onLand())} /> : null}
-      {day.reading.length ? <Words>{`Ainda lendo ${namesOf(day.reading)}`}</Words> : null}
-      {lost ? <Lost why={whyOf(day.lost, now)}>{lost}</Lost> : null}
+      <Some most={waits}>{waiting}</Some>
+      {waiting.length ? null : old ? <Words>Nada esperava você na última leitura</Words> : known ? <Words>Nada espera você agora</Words> : null}
+      {others}
     </Part>
     <Part name="Andando" count={day.runs.length}>
       <Some most={runs}>{moving}</Some>
@@ -100,11 +114,29 @@ export function List({ day, inside, now, old, most: [waits, runs, done], picked,
         : day.queued || inside ? <Line icon="leaf" title={day.queued ? `${day.queued} na fila${day.queueLost ? ", do que foi lido" : ""}` : day.queueLost ? "A fila não foi lida" : "Nada na fila"} onOpen={onQueue} /> : day.queueLost ? <Words>A fila não foi lida</Words> : null}
     </Part>
     <Part name="Entregue hoje" count={day.today?.length} beside={day.today?.length && day.todayLost ? "só do que foi lido" : ""}>
-      <Some most={done}>{(day.today ?? []).map(({ land, issue, at, ...task }) => <Line key={`${land.index} ${issue}`} icon="check" title={titleOf({ issue, ...task })} under={underOf(`${titleOf({ issue, ...task })}${on(land)}`, task.original)} beside={agoOf(at, now)} current={is(land, issue)} onOpen={() => onTask(land.index, issue)} />)}</Some>
+      <Some most={done}>{today}</Some>
       {day.today === null ? <Lost>As entregas não foram lidas</Lost> : day.today.length ? null : <Words>{old ? "Nada até a última leitura" : day.todayLost ? "Nada ainda, do que foi lido" : "Nada ainda"}</Words>}
       {inside ? <Line icon="history" title="As de antes" onOpen={onAll} /> : null}
     </Part>
   </>;
+}
+
+/** Under the fronts of a nest, short: what waits, failed or runs and is in none of them, how much waits elsewhere, what came in today and the queue. */
+export function Rest(props: HeldProps) {
+  const { day, onQueue, onAll } = props, { waits, moving, today, others } = linesOf(props), [came, setCame] = useState(false);
+  const many = today.length, doubt = day.todayLost ? "?" : "", foot = "flex min-h-[max(24px,2rem)] min-w-0 items-center gap-[0.5rem] rounded-control px-[0.5rem] text-soft -outline-offset-2! hover:bg-wash";
+  const queue = day.queued ? `${signOf(day.queued, day.queueLost)} na fila` : day.queueLost ? "fila não lida" : "nada na fila", arrived = day.today === null ? "entregas não lidas" : `${many || !doubt ? many : ""}${doubt} ${many === 1 ? "entregue" : "entregues"} hoje`;
+  return (
+    <div role="group" aria-label="Fora das frentes" className="scroll-thin max-h-[36vh] shrink-0 overflow-y-auto border-t border-rule p-[0.35rem]">
+      {waits.length + moving.length ? <><h2 className="px-[0.5rem] text-note text-soft">Sem frente</h2><Some most={2}>{[...waits, ...moving]}</Some></> : null}
+      {others}
+      <div className="flex flex-wrap gap-x-[0.3rem]">
+        <button type="button" aria-expanded={came} onClick={() => setCame(!came)} title={doubt ? "Só do que foi lido" : undefined} className={foot}><Icon name={day.today === null ? "alert" : "check"} className={day.today === null ? "text-bad" : ""} /><span className="truncate">{arrived}</span><Icon name="caret" className={came ? "rotate-180" : ""} /></button>
+        <button type="button" onClick={onQueue} title={queue} className={foot}><Icon name="leaf" /><span className="truncate">{queue}</span></button>
+      </div>
+      {came ? <>{today}<Line icon="history" title="As de antes" onOpen={onAll} /></> : null}
+    </div>
+  );
 }
 
 /** The same in signs, at the foot, where a list beside a nest and the sheet leaves no room for the nest. */
@@ -125,18 +157,29 @@ type Props = ListProps & {
   width: number;
   /** Whether it is folded, and what a click on it does; null: it is always open. `onClose` null: there is no folding it. */
   onUnfold: (() => void) | null; onClose: (() => void) | null;
+  /** Of the project the person is in: null before its board came, and `unheard` when that failed. */
+  fronts: Fronts | null; unheard: boolean;
+  /** The front that is in the sheet. */
+  front: number | null; onFront: (front: number) => void;
 };
 
-/** The day in one list, always at the left: what waits for the person, what goes on, what came in today, and the field for an idea. The arrows walk it. */
-export function Day({ holder, width, onUnfold, onClose, ...list }: Props) {
-  const day = dayOf(list.lands, list.inside);
+/** The day in one list, always at the left: what waits for the person, what goes on, what came in today, and the field for an idea. The arrows walk it.
+ * In a nest that has fronts, they take the place of its sections, and what is in none of them goes under them. */
+export function Day({ holder, width, onUnfold, onClose, fronts, unheard, front, onFront, ...list }: Props) {
+  const day = dayOf(list.lands, list.inside), shown = list.inside && fronts?.list?.length ? { land: list.inside, fronts, list: fronts.list } : null, unread = list.inside && unreadFronts(fronts, unheard);
   useFocusKept(holder);
   return (
-    <aside ref={holder} tabIndex={-1} aria-label="O seu dia" onKeyDown={(event) => walkButtons(event, holder.current!)} className={`part pointer-events-none absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex flex-col items-start outline-none! *:pointer-events-auto ${onUnfold || onClose ? "bottom-[8px] justify-end" : "bottom-[12px]"}`}>
+    <aside ref={holder} tabIndex={-1} aria-label={shown ? "Frentes" : "O seu dia"} onKeyDown={(event) => walkButtons(event, holder.current!)} className={`part pointer-events-none absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 flex flex-col items-start outline-none! *:pointer-events-auto ${onUnfold || onClose ? "bottom-[8px] justify-end" : "bottom-[12px]"}`}>
       {onUnfold ? <Folded day={day} onOpen={onUnfold} /> : (
         <div style={{ width }} className="flex min-h-0 flex-col rounded-panel border border-frame bg-cave shadow-panel">
-          {onClose ? <button type="button" onClick={onClose} data-close="" aria-label="Fechar o seu dia" className="mr-[0.6rem] mt-[0.5rem] flex min-h-[24px] items-center gap-[0.45rem] self-end rounded-control px-[0.4rem] text-soft hover:text-line"><Icon name="x" /><Key>Esc</Key></button> : null}
-          <div data-lines="" className="scroll-thin min-h-0 flex-1 overflow-y-auto p-[0.5rem]"><List key={list.inside?.index} day={day} {...list} /></div>
+          {onClose ? <button type="button" onClick={onClose} data-close="" aria-label={shown ? "Fechar as frentes" : "Fechar o seu dia"} className="mr-[0.6rem] mt-[0.5rem] flex min-h-[24px] items-center gap-[0.45rem] self-end rounded-control px-[0.4rem] text-soft hover:text-line"><Icon name="x" /><Key>Esc</Key></button> : null}
+          {shown ? <FrontList key={shown.land.index} {...shown} now={list.now} open={front} onOpen={onFront} /> : (
+            <div data-lines="" className="scroll-thin min-h-0 flex-1 overflow-y-auto p-[0.5rem]">
+              {!unread ? null : unread.bad ? <Lost>{unread.says}</Lost> : <Words>{unread.says}</Words>}
+              <List key={list.inside?.index} day={day} {...list} />
+            </div>
+          )}
+          {shown ? <Rest key={shown.land.index} {...list} day={outsideOf(day, shown.list)} /> : null}
           <Ideas land={list.inside} lands={list.lands} now={list.now} onTask={(issue) => list.onTask(list.inside!.index, issue)} />
         </div>
       )}

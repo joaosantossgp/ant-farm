@@ -99,6 +99,7 @@ choice.** An agent adds a line, or changes one, only for what the owner said, wi
 | No scroll | From 900 px up the page never scrolls; lists and the sheet scroll by themselves | | 2026-12-27 | design, "Everywhere" |
 | Replay | A strip over the full width says that it is a replay | | 2026-12-27 | design, "Everywhere" |
 | The day in one list | One narrow column, always open at the left: "Com você", "Andando", "Entregue hoje", and "Guardar uma ideia" at its foot. Read with no click, on the land and in a nest | A panel for each of them: too many places to click | 2026-12-28 | #232 |
+| Fronts of a project | "Ao lado do ninho": they are the list at the left inside a project, and the one that is open lights in the nest what it touches | The two other live drawings: "Painel", a card for each, and "Esteira", a line for each | 2026-12-30 | #230 |
 | Something new | It goes in a place that exists, or takes the place of something | One more card, screen or button for each new thing | 2026-12-28 | #225 |
 
 ## Movement
