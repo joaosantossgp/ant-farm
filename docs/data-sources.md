@@ -55,7 +55,7 @@ kept, and the file stays as it was until the person corrects or deletes it.
 ## The acts
 
 `%USERPROFILE%\.ant-farm\acts.json`: what the person clicked, for every window of this computer. The text of an answer is not in it,
-only a mark to know the same one again, nor that of a step of a research. Ended ones stay a day, but the last 100 steps that were filed stay; the others up to 7 days, and so does a start that was refused
+only a mark to know the same one again (for 10 seconds, until it goes to GitHub, the text is in `answers/<id>.json` beside it, and then that file is deleted), nor that of a step of a research. Ended ones stay a day, but the last 100 steps that were filed stay; the others up to 7 days, and so does a start that was refused
 after its click until the person saw it: the nest says it until its card shows, the task is asked for again, or it runs or is delivered all the same. What the last driver said while it was opened
 is in `driver-<repo>-<issue>.log` beside it, one for each task, for a day at least. When the file is broken nothing is sent, the act is refused (`disk`), and it stays as it was.
 
@@ -67,7 +67,7 @@ is in `driver-<repo>-<issue>.log` beside it, one for each task, for a day at lea
 | That the driver had no room: a shared file, every place taken, little memory | The log, by the words in `docs/driver.md`. It is opened again when a task that ran then in the project ends, or half an hour later (memory: 5 minutes; a shared file or a place, when no task runs there any more: a minute), up to a day from the click that put it in the line, and those of the line go before meanwhile | Other words are a refusal like any other, "O executor não aceitou" |
 | Before a click, that a start would wait | The newest reading of the plan limit is above the newest `cap` that a refusal in the logs of the project names. The driver writes it only when it refuses, so one that was changed since is not seen: the note says that it is of the last refusal | The button says nothing of the limit: the driver never said what it accepts |
 | A stop, an answer to a run | The receipt of the driver. An answer is refused before it is sent when the run was saved again since it was on screen: it may ask something else | No receipt, and no run. When the driver had taken it, that is refused after 5 minutes (`driver_died`), or at once for a stop when the task runs again, and a new click can go |
-| An answer to a task without a run | GitHub took the comment; then the label | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
+| An answer to a task without a run | GitHub took the comment; then the label. It is for one comment: the page sends back its `version`, a mark of the words of the one that asks, and when the newest is another, at the click or 10 seconds later, it is refused (`changed`). The comments of this window ask nothing, so the newest is one of somebody else. One that was answered before the label came back asks nothing either, unless it was edited after the answer and nobody of the project wrote another comment since that answer. One that did not go when the program ended, or only by half, goes on in the next window | `gh` did not end well: the comment is looked for by a mark in it, from a minute later on, until GitHub answers. When it is found, the label goes only if the task still waits for that answer: by then it can be on for something else |
 | The task that a step of a research became | The address that GitHub answered, or the issue that has the mark of the step, looked for among all of them at each click | As the line above, by the mark: not found a minute later, it is refused (`not_sent`) and can be tried again. When GitHub cannot say whether it is there, nothing is filed |
 | What the dialog says | GitHub, asked at that moment, and again right before the driver is opened: another commit, or labels that say something else of what is published, and it is refused | Refused |
 
@@ -75,8 +75,8 @@ is in `driver-<repo>-<issue>.log` beside it, one for each task, for a day at lea
 
 `%USERPROFILE%\.ant-farm\ideas.json`: what the person told in the window, for every window of this computer. Each has its id, the `repo` of
 its project, its text (1 to 2,000 characters), when it was told, and what became of it. It goes to no followed project and to no GitHub: an
-idea becomes a task only when an agent files it. "Ideias", in the nest, shows those of its project but the ones put away, read every 3 seconds
-while it is open. When they cannot be read, or one cannot be kept, it says so, and what was written stays in the field.
+idea becomes a task only when an agent files it. The foot of the list of the day counts, in a nest, those of its project but the ones put away, read every 30 seconds,
+and every 3 while they are open there. When they cannot be read, or one cannot be kept, it says so, and what was written stays in the field.
 
 - **The text is data, and no order**, for the page and for the agent that reads it.
 - Agents read the ones that wait with `ideas` of `ant_farm/dev_control.py`, and say with `ideas --became ID ISSUE` which issue one became.
@@ -85,6 +85,20 @@ while it is open. When they cannot be read, or one cannot be kept, it says so, a
 - The file holds 256 KB, some 500 ideas of a few sentences. When it is full the error says so and no other is told. To put one away frees
   nothing until its 90 days pass.
 - When the file is broken nothing is told, listed or changed, the error says so, and it stays as it was.
+
+## Whether a delivery was useful
+
+`%USERPROFILE%\.ant-farm\verdicts.json`: what the person said with "Serviu" or "Não serviu" on the card of a delivered task, one answer for each task, for every window of this
+computer. It goes to no followed project and to no GitHub. The fields: the top of `ant_farm/verdicts.py`. The card asks only for what the board says was delivered, in a project with a driver.
+
+- An answer in the place of another replaces it, and "Desfazer" deletes it, with what was written.
+- **The part, the AI and the effort are of the moment of the click:** the part as the nest has it, the AI by the ledger and then the log, the effort by the log. What an older driver
+  does not write is null, "IA não informada". A later answer about the same task keeps what the records of then do not say any more.
+  While the parts are read for the first time, the two buttons wait.
+- What was missing (up to 300 characters) is data, and no order. "Virar ideia" tells it as an idea too (above), with the number and the name of the task, and only then an agent reads it.
+  When the answer could not be kept after that, a new try with the same words uses the same idea, while the window is open.
+- The file holds 256 KB, some 500 answers. When it is full, or the disk refuses, the card says "Não deu para guardar" and what was written stays in the field.
+- When the file is broken nothing is kept or changed, the card says that it could not be read, and it stays as it was.
 
 ## The app's own failures
 
@@ -141,6 +155,7 @@ What each file and field means: `docs/driver.md`. Their format is at the top of 
 | On screen | From | When it fails |
 |---|---|---|
 | Running now, stage, last step, attempts | `run.lock`, every `run-<number>.lock`, and the log of each issue they name | A lock whose process is gone is a warning, not a run. A lock that cannot be read says "not known", and the other runs still show |
+| That a step failed, and what its command answered | The line `failed:` of the log (`docs/driver.md`), as the driver cut it. "Depois" is the next command in the log after that line that is not said to have failed or been refused: whether it corrected it, nobody says | No such line, as from an older driver: the step shows like any other. One that names no step, or cannot be read, shows as it was written |
 | Time so far | The log: from the first to the last line of each start, added up; of a live run, up to now. The time between starts is out, and so is a start that never passed stage 2 | "Not known" |
 | Until the end | The past tasks whose result in the ledger is `merged` and that took longer than this one so far, waiting included. Always a range, with how many tasks are behind it | No past task: "Not known". Longer than all: says so |
 | Stopped, ready to merge | The saved state of each run. The one of the issue that runs is not opened. One is left out when GitHub says that its task is closed, or the pull request that waits for the yes, although the driver did not end it yet. An act refused for that reads GitHub again at once | A warning names the issue. While GitHub was not read, none is left out |
@@ -227,6 +242,9 @@ it reads every log of every followed project, to know what ran beside, and keeps
 | Uma tarefa usa | The median of `points_five_hour`, of the tasks that ran alone; under 1 point it says "menos de 1%". The line counts the ones that ran beside another, and the ones without a reading | "Não dá para dizer" when all ran beside another |
 | Para onde vai o tempo | The part of each stage. The rows have only its number: the name is of the newest log of a finished task that says it | "Etapa 4" for one that no log names |
 | Precisaram de correção | `corrected`, of the tasks with a whole log | "Não lido", and why |
+| Serviram para você | The answers of the person ("Whether a delivery was useful", above), **of any day**: by part, the best share first, and by who did it in the details. Under 5 answers a part, or an AI, has only how many there are | "Nenhuma resposta ainda"; "Não lido" when their file is broken. "Sem lugar certo": nobody knew the part |
+| Tarefas | The rows of the last 30 days, longest first and sortable by column: title from what the window knows (the table keeps none), minutes, share of the 5 hours of the tasks that ran alone, and a sign when it needed a correction or a second start | "Tarefa N" when no title is known; "não medido" (never 0, always last in any order) for any missing figure; when it started again without a whole log, "recomeçou, correção não medida" (also last) |
+| Meses | Up to the newest 12 months that have rows, newest first: tasks finished, middle time, middle share of the 5 hours, and how many needed a correction | Under 5 tasks: count only and "poucas para dizer". In a full month, a time or share with 1 to 4 measured tasks says "poucas", and any figure with none says "não medido" |
 
 Under 5 tasks, in all or behind one figure, it says "Ainda são poucas para dizer" and how many there are. What was not read is named under the lines. When the table is
 broken, or Python does not answer, the panel says why, and the figures of before stay.
@@ -254,29 +272,41 @@ missing, and one with three or more counts, because only one of them can be that
 For what is shown: two `gh` calls, read-only, and one local `git` for branches, in the background: on
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
 asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
-worst, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+worst, with one call and 20 seconds more for each 300 tasks and deliveries past the first 300, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
+The card of a task that can be let in makes one more call, when it opens and after each new look at GitHub: "Before the yes", below.
 
 | On screen | From |
 |---|---|
 | Waits for you, with no saved run | Open issues with the `waits` label. The label carries no reason: the text of the issue is shown, and its last comment by somebody of the repository (owner, member or collaborator), among the newest 20. A newer one from outside is only said to be there |
 | Ready to be let in: what changed | The first sentence of the text of its pull request, which the agent wrote, with the commit of the same look at GitHub. Not shown, and no button, when it was not read or comes from another repository. Its pictures are only counted: the policy of the page loads none from outside |
-| The name of a task, wherever one is named | The section "Em português" of its issue (`docs/driver.md`). The title of the issue is then under the pointer and in "Ver o texto todo", and a search finds both. With no section, an empty one, or an issue that was not read: the title, as GitHub, the ledger or the saved run has it. The dialog of Windows always says the title |
+| The name of a task, wherever one is named | The section "Em português" of its issue (`docs/driver.md`). The title of the issue is then under the pointer and in "Ver o texto todo", and a search finds both; a name equal to the title is said once. With no section, an empty one, or an issue that was not read: the title, as GitHub, the ledger or the saved run has it. The dialog of Windows always says the title |
 | What a task with only the label changes for the person | The sentence of the same section. Without it, the first words of the issue |
 | The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
-| Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts |
+| Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts. A saved run whose issue or pull request was not in the last look is shown as not known until the next one, and its pull request is never taken for open. When nothing else can start, the whole queue then says that it was not read, and not 0 |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 
 Up to 100 issues of each label are read. Past that, a warning says the list was cut.
 
 **What the names ask of GitHub:** nothing more for what waits, runs or is ready, whose text came already. For a delivery, the text of the issue that its pull request
-closes comes in the same call, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
-none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Tarefas" reads it. A delivery without a pull request,
+closes comes with its state, in no call of its own, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
+none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Todas as tarefas" reads it. A delivery without a pull request,
 or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
 not a task, and to know its issue would ask for up to 100 more texts at each look.
 
+### Before the yes
+
+What the card shows over the button that lets a task in, always for the commit that the button is about (`change` in `ant_farm/github.py` and in
+`ant_farm/parts.py`; the words are in `ui/src/lib/request.ts`). Kept nowhere. While it is read, the card says "Lendo o que mudou". The button does not wait for it.
+
+| On screen | From | When it is not known |
+|---|---|---|
+| Each part that changed, and a bar | The files of the pull request, by the part of the project they are in; files of no part are "Resto do projeto". The bar is the lines added and removed, against the part with the most. The files are under "Detalhes" | When GitHub does not answer, or the pull request has a newer commit, the files come from the local git, with no bar. When git does not know them either, the card says so |
+| The checks | The newest run of each check of that commit on GitHub: all passed, how many failed, how many still run. Past the first 100, the others count as one | "Ninguém anotou as conferências" when the commit has none; "Conferências não lidas", and why, when GitHub did not answer |
+| The review | `review` in the state of the run (`docs/driver.md`): passed, with how many points corrected, or how many are open | "Ninguém anotou a revisão"; "A revisão é de antes da última mudança" when it judged another commit |
+
 ### All the tasks of a project
 
-Asked only when the person opens "Tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
+Asked only when the person opens "Todas as tarefas" in a nest, and again when the list is older than 5 minutes or by "Ler de
 novo". The open ones are read first and show at once; then the ones that got ready, which take three times as long. One page
 of 100 at a time, with the text of each issue for its name, at most 60 seconds for each of the two, in the same single thread as the rest of GitHub. The last list
 stays with its age when a new one fails, and the ones that got ready with their own. Without any, only what the board
@@ -327,12 +357,16 @@ nor of a file that is gone.
 | Failed | A saved run that the machine stopped, or whose process is gone. One is left out when GitHub says that its task is closed | While GitHub was not read, none is left out |
 | Kind of work | The number of the stage, by `works` in the config | null, never a guess |
 | AI of a running task | `model: <id>` in its log, the last one, or `ai` in the ledger line of an earlier run of it: the saved state of a live run is not opened. An id like `claude-opus-5-6` shows as "Opus 5.6", another as it came | null: the card of the task says "IA não informada", and so does what shows over its name in the nest |
-| Deliveries of the week | The delivered list, by day of this computer, today and the 6 before. Without a driver: the last 100 pull requests that were merged | null in each day when the ledger, or that GitHub, was not read |
+| Deliveries of today, one by one, and of the week | The delivered list, by day of this computer, today and the 6 before. Without a driver: the last 100 pull requests that were merged | null in each day when the ledger, or that GitHub, was not read |
 | Cost of the same days | `usage.cost_usd` in the ledger. A line has the total of its issue so far, so it counts for what is above the line before it, and whole when it is below: that run was discarded and started again. **Still short:** one started again whose first line is already above the last line of the discarded one counts only for the difference, and a run that was killed counts with the next line of its issue | null when no line of those days has a cost. `tasks` says how many issues have one |
 | Share of the plan limit that is | That cost, times how much the used share rose for each unit of cost (`quota_before` and `quota_after`), over the past runs of all the projects. A fall is a reset and is left out. **An estimate, on the high side:** what the person or another project used during a run is in the rise too | null when the rises add up to less than 5% of the limit, or before the first run of the project ends |
 | How many tasks still fit | What is left of the limit, divided by the share of a dear past task (75th percentile) and of a cheap one (25th). It counts up to 100% of the limit, not up to where a driver stops. The page never says more for the 5 hours than for the week | null under 5 merged tasks with a cost, or when the reading is older than its window. The page says which, or that it was not read |
 | What a task usually takes, on the card of one that can start | The past tasks of the project, from the 25th to the 75th percentile, each range with its own number of tasks. Time: the minutes in the summary of the kept rows (above), as new as the last time that command ran; the file is read again only when it changed. Share of the week: their cost in the ledger, times the same rise for each unit of cost as above | null for that range under 5 tasks. Time: also without kept rows, or when they are broken. Share: also without a cost in the ledger, or when the rise is not known or the week turned after the last reading. The card says the other one, or "Ainda não dá para dizer quanto leva" |
-| About how many minutes what waits takes ("O que espera você") | `ui/src/lib/waiting.ts`: the words of all the questions of a task and of their options at 180 a minute, never under half a minute for the task, and a fixed figure for each other kind, chosen by hand and not measured. The sum is rounded up | A project whose records or GitHub were not read, or not whole, is named under the list: the sum has only what is known. A broken ledger alone does not count: nothing in it waits |
+| What a request says of itself: what it is, what changes, what happens with no choice, whether it is seen, its pictures | `what`, `changes`, `otherwise`, `seen`, `pictures` and `kind` of the same `question`, or of `request` in the saved state (`docs/driver.md`, "A request") | Each one that is missing or of another form comes as not known |
+| What a request lacks, and whether its driver gives such a one back | The rules of `ant_farm/asking.py` over the text as it was written; `requests` in `<records>/standard.json` | With no text at all: every part lacks. When `<records>/standard.json` cannot be read: the driver does not say it |
+| `explained`: when the person asked for a better request | The newest comment has the words of `EXPLAIN` in `ant_farm/asking.py`. The question of the comment before it still counts | null: nobody asked, or a newer request came |
+| A picture of a request | `<records>/pictures/<issue>/<file>`, read when its card opens, by its name alone and up to 4 MB | "A foto não pôde ser lida" |
+| About how many minutes what waits takes ("Com você" and "Mesa") | `ui/src/lib/waiting.ts`: the words of all the questions of a task and of their options at 180 a minute, never under half a minute for the task, and a fixed figure for each other kind, chosen by hand and not measured. The sum is rounded up | A project whose records or GitHub were not read, or not whole, is named under them: the sum has only what is known. A broken ledger alone does not count: nothing in it waits |
 
 The logs of all the projects are looked at for the plan limit at most every 30 seconds.
 
@@ -371,6 +405,21 @@ time (it was 34 before `MIMALLOC_EAGER_COMMIT=0`), and what is kept takes 0.1 to
 
 Measured the same day on the same kind of laptop with three projects, from the opening of the window until the parts of each were known: 4.0 to 5.6, 5.2 to 7.2 and 6.3 to 8.5 s
 in four tries without a click, 1 to 2.6 s after GitHub answered for each. Before, they were read only after the click, and it took 0.6 to 6.5 s from there.
+
+## The tree of a project
+
+`tree` and `tree_file` (`ant_farm/tree.py`), read from the main branch **as this computer last fetched it**, without the network and
+without opening files on disk. Loaded and read only while somebody opens it, in the background off the window thread, and cached by the commit of
+the main branch so levels after the first read answer from memory.
+
+| What | From | When it is not known |
+|---|---|---|
+| Levels, file count, size | `git ls-tree` of the main branch, served one folder at a time. The first level puts the parts of `ant_farm/parts.py` first in the same order and with the same file counts, then any folders outside them and root files | `folders` and `files` are null while reading for the first time, or when git failed (`why`). File size is null on a clone without its files |
+| What a folder is for (`about`) | First descriptive line of its own `AGENTS.md`, or else `README.md`, read from git (skipping leading headings, blank lines, hidden comments, a block of metadata, blocks of code, lines that begin with a tag, and lines with only images; falls back to the heading when there is no other line). Never inherited and never invented | null: nobody wrote one, or the part of the config spans more than one folder. null with an `about_file`: that file is there and could not be read (over 256 KB, not a text, a link, or a clone without its files) |
+| Changed this week (`changed_week`) | `git log` of the main branch, by the same reading as the parts (`Parts.read` in `ant_farm/parts.py`): count of files changed in the last 7 days per folder, and true or false per file | null on a shallow clone (`why` says so) |
+| What touches it (`running`, `planned`, `unread`) | Kept apart. `running`: tasks with a live lock whose branch diff against the main branch touches the file or folder (including new files not on main yet), by the branch on this computer first, and then by its pull request; a running task whose branch is not known yet or whose diff failed is looked for again each minute. Each level also has its own two lists, with the tasks that none of its folders and files shows, such as one that adds a file at the root. `planned`: tasks of the line (saved runs and ready issues) whose "Files it touches" names the file, folder, a unique path suffix, or a new file inside it. Ambiguous suffixes, tasks without that section, and a planned name that matches no file, folder or part of the main branch are not shown | `driver` false when there is no readable driver; `github` false while GitHub was not read. `unread` has one `lock` entry when at least one lock file could not be read, and names each running task whose every `git diff` failed (`running`) and each saved run that could not be read (`saved`), so a level is never shown as untouched when one of them could not be read |
+| Sensitive files (`sensitive`) | Counted rules on each file, and how many sensitive files lie inside each folder. `frequent`: changed in at least 4 of the last 20 changes on the main branch (`RECENT_TASKS`, `FREQUENT_CHANGES`). `shared`: named in "Files it touches" by 2 or more open tasks known from GitHub (`SHARED_OPEN`). Each entry names the rule and its count | Empty when no rule is met; `shared` waits for GitHub |
+| Reading a file (`tree_file`) | One regular file of the main branch from git, UTF-8 text up to 256 KB (`FILE_LIMIT`). Files git ignores, untracked files, symlinks, paths outside the project or with `..`, backslashes or a root prefix are refused | `why`: `invalid`, `not_found`, `not_file`, `too_large`, `binary`, `no_branch` or `failed` |
 
 ## What the AI says of its own limit
 

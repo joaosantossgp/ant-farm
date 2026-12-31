@@ -1,62 +1,107 @@
-/** The ways in a nest: over the ground, down the tunnels, and along the edge of a chamber to its floor. Pure: no drawing and no clock. */
+/** The ways in a nest: over the ground, down the tunnels, and into a chamber to its far end, each one a sheet to walk on. Pure: no drawing and no clock. */
+import { even, mixAt, RIB, Sheet, type Mound, type Rib } from "./cave.ts";
 import { clamp, lerp, soft, type Point } from "./math.ts";
 import { rim, surface } from "./nestGround.ts";
 import type { NestPlan, Room, Tunnel } from "./nestPlaces.ts";
 
 /** From one point of the way to another, by the ground walked from its start. */
-export type Stretch = [from: number, to: number];
-/** `roll`: 1 with the feet at the left of who walks down, -1 at the right, and between them while it goes from one wall to the other. */
-export type Stand = { x: number; y: number; angle: number; roll: number };
+type Stretch = [from: number, to: number];
 
-const STEP = 4;
-/** Feet do not go down to the last of the air: the walls are drawn a little uneven. */
-const FEET = 0.84;
-/** The size at which an ant with its leaf still fits between two walls, for each pixel of half the width. */
-const FITS = 0.035;
+/** How far back the ground goes, and a tunnel and a chamber for each pixel of half their width. */
+export const GROUND = 76, TUNNEL = 1.7, CHAMBER = 0.64;
+/** The ground goes round the edge of the mouth, and does not break there. */
+const LIP = 18;
 
-/** A point of the middle of a tunnel. `r`: half its width there, 0 where the way is not a tunnel. */
+/** A point of the middle of a tunnel. `r`: half its width there. */
 type Mid = { x: number; y: number; r: number };
 const nearest = (line: Point[], [x, y]: Point) => line.reduce((best, p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); return d < best.d ? { d, i } : best; }, { d: Infinity, i: 0 });
-const slope = (points: { x: number; y: number }[], i: number, reach: number): Point => {
-  const a = points[Math.max(0, i - reach)], b = points[Math.min(points.length - 1, i + reach)], L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  return [(b.x - a.x) / L, (b.y - a.y) / L];
-};
-/** Each value as the mean of its neighbours. */
-const even = (values: number[], reach: number) => values.map((_, i) => { let sum = 0, n = 0; for (let j = Math.max(0, i - reach); j <= Math.min(values.length - 1, i + reach); j++, n++) sum += values[j]; return sum / n; });
+/** A tunnel as it was dug: its walls are a little uneven. `door`: it opens to this at its end. */
+function cut({ line, from, to }: Tunnel, last = line.length - 1, door = 0): Mid[] {
+  const n = line.length - 1, s = line[0][0] * 0.13;
+  return line.slice(0, last + 1).map(([x, y], i): Mid => { const r = lerp(from, to, i / n) * (1 + 0.09 * Math.sin(i * 0.31 + s) + 0.05 * Math.sin(i * 0.83 + s * 2)); return { x, y, r: Math.max(r, lerp(r, door, soft(i, n * 0.45, n))) }; });
+}
+const branchOf = (room: Room) => cut(room.branch, undefined, room.half * 0.23);
 
-/** The middle of the tunnels, from the mouth to the door: each one begins at a point of the one before. */
-function shafts(plan: NestPlan, room: Room): Mid[] {
-  const cut = (t: Tunnel, last: number) => t.line.slice(0, last + 1).map(([x, y], i): Mid => ({ x, y, r: lerp(t.from, t.to, i / (t.line.length - 1)) }));
-  let way = cut(room.branch, room.branch.line.length - 1), from: Tunnel = room.branch;
+/** The middle of the tunnels, from the mouth to the door: each one begins at a point of the one before. `fork`: where the last one begins. */
+function shafts(plan: NestPlan, room: Room): { way: Mid[]; fork: number } {
+  let way = branchOf(room), from: Tunnel = room.branch, fork = 0;
   for (let i = 0; i < plan.tunnels.length && from.line[0][0] !== plan.mouth; i++) {
     const start = from.line[0], others = plan.tunnels.filter((t) => t !== from).map((t) => ({ t, ...nearest(t.line, start) }));
     if (!others.length) break;
-    const next = others.reduce((a, b) => (b.d < a.d ? b : a));
-    way = [...cut(next.t, next.i), ...way.slice(1)];
+    const next = others.reduce((a, b) => (b.d < a.d ? b : a)), before = cut(next.t, next.i);
+    way = [...before, ...way.slice(1)];
+    fork += before.length - +(i > 0); // one point of the two ways is the same
     from = next.t;
   }
-  return way;
+  return { way, fork };
 }
-
 /** The main tunnel, from the mouth down to where it leaves the window. */
-function depths(plan: NestPlan): Mid[] {
-  const main = plan.tunnels.find((t) => t.line[0][0] === plan.mouth)!;
-  return main.line.map(([x, y], i): Mid => ({ x, y, r: lerp(main.from, main.to, i / (main.line.length - 1)) }));
-}
+const depths = (plan: NestPlan): Mid[] => cut(plan.tunnels.find((t) => t.line[0][0] === plan.mouth)!);
+
+/** What lies on the floor of a chamber may grow, and all the ways that lead there know it at once. */
+export type Bed = { mound: Mound | null };
 /** The three ways there are in a nest: from the ground into a chamber, from the ground to the deep, and from the deep into a chamber. */
 export type Ways = { ground: Road; deep: Road; under: Road };
-export function waysOf(plan: NestPlan, room: Room, sky: number, out: Out): Ways {
-  const down = depths(plan), into = shafts(plan, room), fork = into.findIndex((p, i) => p.x !== down[i]?.x || p.y !== down[i]?.y);
-  return { ground: new Road(plan, room, sky, out), deep: new Road(plan, null, sky, out, down), under: new Road(plan, room, sky, null, [...down.slice(fork - 1).reverse(), ...into.slice(fork)]) };
+export function waysOf(plan: NestPlan, room: Room, out: Out, bed: Bed = { mound: null }): Ways {
+  const down = depths(plan), { way, fork } = shafts(plan, room), leaves = way.findIndex((p, i) => p.x !== down[i]?.x || p.y !== down[i]?.y);
+  return { ground: new Road(plan, room, out, way, bed, fork), deep: deepOf(plan, out), under: new Road(plan, room, null, [...down.slice(leaves - 1).reverse(), ...way.slice(leaves)], bed) };
+}
+/** From the ground to the deep. */
+export const deepOf = (plan: NestPlan, out: Out): Road => new Road(plan, null, out, depths(plan), { mound: null });
+/** The way begins `far` out on the ground, at the right (1) or the left (-1) of the mouth. */
+export type Out = { dir: 1 | -1; far: number };
+/** The leaves lie where there is more room. */
+export const dirOf = ({ left, width, mouth }: NestPlan): Out["dir"] => (mouth < left + width / 2 ? 1 : -1);
+
+/** The same line with a point at each RIB of it. */
+function evenly(points: Mid[]): Mid[] {
+  const out: Mid[] = [];
+  let left = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i], L = Math.hypot(b.x - a.x, b.y - a.y);
+    for (; left < L; left += RIB) { const k = left / L; out.push({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), r: lerp(a.r, b.r, k) }); }
+    left -= L;
+  }
+  out.push(points.at(-1)!);
+  return out;
+}
+/** A line of `n` points, equally far from each other. */
+function spread(points: Point[], n: number): Point[] {
+  const sums = [0];
+  for (let i = 1; i < points.length; i++) sums.push(sums[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  let j = 0;
+  return Array.from({ length: n }, (_, i): Point => {
+    const want = (sums.at(-1)! * i) / (n - 1);
+    while (j < points.length - 2 && sums[j + 1] < want) j++;
+    const k = clamp((want - sums[j]) / (sums[j + 1] - sums[j] || 1), 0, 1);
+    return [lerp(points[j][0], points[j + 1][0], k), lerp(points[j][1], points[j + 1][1], k)];
+  });
+}
+const slopeOf = (mids: Mid[], i: number, reach = 3): Point => {
+  const a = mids[Math.max(0, i - reach)], b = mids[Math.min(mids.length - 1, i + reach)], L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return [(b.x - a.x) / L, (b.y - a.y) / L];
+};
+/** The cuts of a tunnel, square to its middle. `hand` 1: `a` is the wall at the left of who sees it from the glass and goes along. */
+function ribsOf(mids: Mid[], hand: 1 | -1): Rib[] {
+  return mids.map((p, i): Rib => { const [dx, dy] = slopeOf(mids, i), n = p.r * hand; return { a: [p.x + dy * n, p.y - dx * n], b: [p.x - dy * n, p.y + dx * n], deep: p.r * TUNNEL, cave: 1 }; });
+}
+/** A main tunnel by itself, for who paints it. */
+export const tubeOf = (plan: NestPlan, tunnel: Tunnel): Sheet => new Sheet(ribsOf(evenly(cut(tunnel).filter((p) => p.y > surface(plan, plan.mouth) + LIP)), 1), 1);
+
+/** The mouth of a nest, round on both sides, for who paints it: the ways of the ants go over one of them. */
+export function throatOf(plan: NestPlan): Sheet {
+  const [{ a, b, deep }] = ribsOf(evenly(depths(plan).filter((p) => p.y > surface(plan, plan.mouth) + LIP)), 1), arc = Math.ceil((LIP * 1.6) / RIB) * 2;
+  const [L, R] = [a, b].sort((p, q) => p[0] - q[0]), wall = (p: Point, out: number, i: number): Point => { const u = (i / arc) * (Math.PI / 2), x = p[0] + out * LIP; return [lerp(x, p[0], Math.sin(u)), lerp(surface(plan, x), p[1], 1 - Math.cos(u))]; };
+  return new Sheet(Array.from({ length: arc + 1 }, (_, i): Rib => ({ a: wall(R, 1, i), b: wall(L, -1, i), deep: lerp(GROUND, deep, soft(i, 0, arc)), cave: soft(i, 0, arc) })), 1);
 }
 
-/** On which wall the feet are, so that nobody hangs from a ceiling: the cheapest order of walls, where each change costs.
- * `first`: the wall next to the ground it comes from; 0 when it does not come from there. */
+/** On which wall one stands, so that nobody hangs from a ceiling: the cheapest order of walls, where each change costs. 1 is the wall at the
+ * right hand of the line. `first`: the one next to the ground it comes from; 0 when it does not come from there. */
 function walls(mids: Mid[], first: 1 | -1 | 0): (1 | -1)[] {
-  const change = 5, back: [number, number][] = [];
+  const change = 12, back: [number, number][] = [];
   let cost = [first < 0 ? 30 : 0, first > 0 ? 30 : 0];
   mids.forEach((_, i) => {
-    const [dx] = slope(mids, i, 2), hangs = [1, -1].map((s) => (Math.max(0, -s * dx - 0.2) ** 2) * STEP), from = [cost[1] + change < cost[0] ? 1 : 0, cost[0] + change < cost[1] ? 0 : 1];
+    const [dx] = slopeOf(mids, i, 2), hangs = [1, -1].map((s) => Math.max(0, -s * dx - 0.2) ** 2 * RIB), from = [cost[1] + change < cost[0] ? 1 : 0, cost[0] + change < cost[1] ? 0 : 1];
     back.push(from as [number, number]);
     cost = [0, 1].map((k) => cost[from[k]] + (from[k] === k ? 0 : change) + hangs[k]);
   });
@@ -66,97 +111,74 @@ function walls(mids: Mid[], first: 1 | -1 | 0): (1 | -1)[] {
   return out;
 }
 
-/** The way begins `far` out on the ground, at the right (1) or the left (-1) of the mouth. */
-export type Out = { dir: 1 | -1; far: number };
-
-export class Road {
-  readonly length: number;
-  /** Where who watches stands, in the side tunnel, and where the others work. */
-  readonly door: Stretch;
+export class Road extends Sheet {
+  /** Where who watches stands, just inside, and where the others work. */
+  readonly door: number;
   readonly floor: Stretch;
   /** 1 when the chamber is entered to the right, -1 to the left. */
   readonly side: 1 | -1;
-  /** For each STEP of ground: the feet, the feet on the other wall, the wall, how much of a tunnel it is, and the size that fits. */
-  #feet: Point[]; #across: Point[]; #walls: number[]; #tunnel: number[]; #fits: number[];
-  #inside: Stretch;
-  #end: number;
+  /** Where the side tunnel of the chamber begins. */
+  readonly fork: number;
+  /** In a tree they walk on the walls and the dome of a chamber too. */
+  readonly domes: boolean;
+  /** For each rib: 0 with the floor at `a`, 1 at `b`; and how steep it is. */
+  #floors: number[]; #steep: number[]; #caves: number[];
+  #far: number; #middle: number;
 
-  /** `sky`: how far up the ground may be seen, under what the page has there. `out`: null does not touch the ground. `room`: null ends in the
-   * tunnel. */
-  constructor(plan: NestPlan, room: Room | null, sky: number, out: Out | null, tunnel?: Mid[]) {
-    const { mouth } = plan, { dir, far: end } = out ?? { dir: 1, far: 0 }, high = surface(plan, mouth);
-    const over: Mid[] = [];
-    for (let off = end; off > plan.tunnels[0].from + 3; off -= STEP) over.push({ x: mouth + dir * off, y: surface(plan, mouth + dir * off), r: 0 });
-    // the same steps everywhere, so that a mean of neighbours is a mean of ground
-    const down = evenly((tunnel ?? shafts(plan, room!)).filter((p) => p.y > high + 5)), on = walls(down, !out ? 0 : dir > 0 ? -1 : 1), side = this.side = on.at(-1)!;
-    const wall = even(even(on, 3), 2), foot = (p: Mid, i: number, s: number): Point => { const [dx, dy] = slope(down, i, 2); return [p.x - dy * p.r * FEET * s, p.y + dx * p.r * FEET * s]; };
-    const near = down.map((p, i) => foot(p, i, wall[i])), far = down.map((p, i) => foot(p, i, -wall[i]));
-    // along the edge of the chamber: from the point where the tunnel lets it in, down, and over most of the floor
-    const edge = room ? rim(room).slice(0, 56) : [], start = nearest(edge, near.at(-1)!).i, into: Point[] = [];
-    for (let k = 0, i = start; room && k < 56; k++, i = (i - side + 56) % 56) {
-      const [x, y] = edge[i];
-      if (y >= near.at(-1)![1] - 1 || Math.abs(x - room.x) > room.half * 0.5) into.push([x, y - 1]);
-      if (y > room.floor - 3 && (x - room.x) * side > room.half * 0.76) break;
+  /** `out`: null does not touch the ground. `room`: null ends in the tunnel. `way`: the middle of its tunnels, whose last one begins at `fork`. */
+  constructor(plan: NestPlan, room: Room | null, out: Out | null, way: Mid[], bed: Bed, fork = 0) {
+    const hand = out?.dir ?? 1, high = surface(plan, plan.mouth), down = evenly(way.filter((p) => p.y > high + LIP)), tunnel = ribsOf(down, hand), on = walls(down, out ? (-hand as 1 | -1) : 0);
+    const ribs: Rib[] = [], floors = on.map((s) => +(s * hand > 0)), steep = down.map((_, i) => Math.abs(slopeOf(down, i)[1]));
+    if (out) {
+      const { a: A, b: B, deep } = tunnel[0], x0 = A[0] + hand * LIP, y0 = surface(plan, x0), arc = Math.ceil((LIP * 1.6) / RIB);
+      for (let off = out.far; off > Math.abs(x0 - plan.mouth) + 1; off -= RIB) { const x = plan.mouth + hand * off, p: Point = [x, surface(plan, x)]; ribs.push({ a: p, b: p, deep: GROUND, cave: 0 }); }
+      for (let i = 0; i < arc; i++) {
+        const u = (i / arc) * (Math.PI / 2), k = soft(i, 0, arc), a: Point = [lerp(x0, A[0], Math.sin(u)), lerp(y0, A[1], 1 - Math.cos(u))];
+        ribs.push({ a, b: [lerp(a[0], B[0], k), lerp(a[1], B[1], k)], deep: lerp(GROUND, deep, k), cave: k });
+      }
+      floors.unshift(...ribs.map(() => 0)); steep.unshift(...ribs.map(() => 0));
     }
-    const all = [
-      ...over.map(({ x, y }) => ({ x, y, X: x, Y: y, wall: -dir, tunnel: 0, r: 0, part: 0 })),
-      ...down.map(({ r }, i) => ({ x: near[i][0], y: near[i][1], X: far[i][0], Y: far[i][1], wall: wall[i], tunnel: 1, r, part: 1 })),
-      ...into.map(([x, y]) => ({ x, y, X: x, Y: y, wall: side, tunnel: 0, r: 0, part: 2 })),
-    ];
-    const way = evenly(all), of = (pick: (p: (typeof way)[number]) => number, reach = 2) => even(way.map(pick), reach), pair = (a: number[], b: number[]) => a.map((x, i): Point => [x, b[i]]);
-    this.length = (way.length - 1) * STEP;
-    this.#feet = pair(of((p) => p.x), of((p) => p.y));
-    this.#across = pair(of((p) => p.X), of((p) => p.Y));
-    this.#walls = of((p) => p.wall, 0);
-    this.#tunnel = of((p) => +(p.part === 1), 3);
-    const last = down.at(-1)!.r, free = way.map((p) => (p.part === 0 ? clamp((high - sky) / 78, 0.2, 0.6) : (p.part === 1 ? p.r || last : last) * FITS));
-    this.#fits = even(free.map((_, i) => Math.min(...free.slice(Math.max(0, i - 4), i + 5))), 4);
-    const at = (test: (p: (typeof way)[number]) => boolean) => Math.max(0, way.findIndex(test)) * STEP;
-    this.#end = end;
-    this.door = this.floor = [this.length, this.length];
-    this.#inside = [this.length, this.length + 1];
+    const over = ribs.length, start = over + tunnel.length;
+    ribs.push(...tunnel);
+    const side = on.at(-1)!, floorAtB = side * hand > 0;
+    if (room) {
+      // along both edges of the chamber, by the floor and by the ceiling, until they meet at the far end
+      const edge = rim(room).slice(0, 56), end = side > 0 ? 0 : 28, last = tunnel.at(-1)!, lips = floorAtB ? [last.b, last.a] : [last.a, last.b];
+      const [low, top] = lips.map((lip, n) => { const line: Point[] = [lip], go = n ? side : -side; for (let i = nearest(edge, lip).i, k = 0; k < 56; k++, i = (i + go + 56) % 56) { line.push(edge[i]); if (i === end) break; } return line; });
+      const n = Math.max(8, Math.round(low.reduce((sum, p, i) => sum + (i ? Math.hypot(p[0] - low[i - 1][0], p[1] - low[i - 1][1]) : 0), 0) / RIB)), F = spread(low, n), C = spread(top, n);
+      F.forEach((f, i) => {
+        if (!i) return;
+        const u = Math.min(1, Math.abs(f[0] - room.x) / (room.half * 1.03)), deep = Math.max(3, room.half * CHAMBER * Math.sqrt(1 - u ** 3), last.deep * (1 - (i / n) * 3));
+        ribs.push({ a: floorAtB ? C[i] : f, b: floorAtB ? f : C[i], deep, cave: 1 }); floors.push(+floorAtB); steep.push(0);
+      });
+    }
+    const pick = (of: (rib: Rib) => number) => even(ribs.map(of), 2), ax = pick((r) => r.a[0]), ay = pick((r) => r.a[1]), bx = pick((r) => r.b[0]), by = pick((r) => r.b[1]), deep = pick((r) => r.deep), cave = pick((r) => r.cave);
+    super(ribs.map((_, i): Rib => ({ a: [ax[i], ay[i]], b: [bx[i], by[i]], deep: deep[i], cave: cave[i] })), hand);
+    this.bed = bed; this.domes = plan.tree === true;
+    this.#floors = even(floors, 9); this.#steep = even(steep, 5); this.#caves = cave;
+    this.#far = out?.far ?? 0; this.side = side; this.fork = 0; this.#middle = this.door = this.length; this.floor = [this.length, this.length];
     if (!room) return;
-    const door = at((p) => p.part === 2), middle = at((p) => p.part === 2 && p.y > room.floor - 3 && (p.x - room.x) * side >= 0), reach = room.half * 0.24;
-    this.floor = [middle - reach, Math.min(this.length, middle + reach)];
-    this.#inside = [door - 4, Math.max(door + 8, middle - reach * 0.9)];
-    // out of the way of who goes on down, and not yet in the chamber
-    const { from: thick } = room.branch, first = nearest(this.#feet.slice(0, door / STEP), room.branch.line[0]).i * STEP, body = 50 * this.size(door - 12, 1);
-    this.door = [Math.min(door - 6, first + thick * 2 + body), door - 6];
+    this.inside = start * RIB;
+    const { x: fx, y: fy } = way[Math.max(0, fork - 1)]; // the last point of the tunnel before it
+    this.fork = (over + nearest(down.map(({ x, y }): Point => [x, y]), [fx, fy]).i) * RIB;
+    const floor = floorAtB ? this.ribs.map((r) => r.b) : this.ribs.map((r) => r.a);
+    const middle = floor.findIndex(([x, y], i) => i > start && y > room.floor - 4 && (x - room.x) * side >= 0);
+    this.#middle = middle < 0 ? (this.inside + this.length) / 2 : middle * RIB; // a chamber of some 40 pixels has no rib that low
+    this.floor = [this.#middle - room.half * 0.24, this.#middle + room.half * 0.24];
+    this.door = start * RIB + room.half * 0.1;
   }
-  /** A point of the ground, `off` pixels from the mouth. The ground is nearly flat, so a pixel to the side is a pixel walked. */
-  onGround(off: number): number { return Math.max(0, this.#end - off); }
-  /** The ground walked to the point of the way that is nearest to this one. */
-  nearest(x: number, y: number): number { return nearest(this.#feet, [x, y]).i * STEP; }
+  /** Of a point of the ground, `off` pixels from the mouth. The ground is nearly flat, so a pixel to the side is a pixel walked. */
+  onGround(off: number): number { return Math.max(0, this.#far - off); }
   /** Where on the floor a point `off` pixels from the middle is. */
-  onFloor(off: number): number { return (this.floor[0] + this.floor[1]) / 2 + off * this.side; }
-  /** `fits` in the tunnels, on the way to `whole`, the size it has in its chamber. */
-  size(d: number, whole: number): number { return lerp(Math.min(whole, mix(this.#fits, d)), whole, soft(d, ...this.#inside)); }
-  /** How much of a tunnel there is round it: 0 on the ground and in the chamber. */
-  tunnel(d: number): number { return mix(this.#tunnel, d); }
-  /** `lane`: 1 on its own wall, -1 on the other one. `reach`: of its body, to each side. */
-  at(d: number, lane: number, reach: number): Stand {
-    const other = ((1 - lane) / 2) * this.tunnel(d), [x, y] = dot(this.#feet, d), [X, Y] = dot(this.#across, d);
-    const [ax, ay] = dot(this.#feet, d - reach), [bx, by] = dot(this.#feet, d + reach), roll = mix(this.#walls, d) * (1 - 2 * other), s = roll < 0 ? -1 : 1;
-    return { x: lerp(x, X, other), y: lerp(y, Y, other), angle: Math.atan2(s * (by - ay), s * (bx - ax)), roll };
+  onFloor(off: number): number { return this.#middle + off * this.side; }
+  /** `up`: how far from the floor at the glass, 0, round by the back to the ceiling, 1. */
+  lane(d: number, up: number): number { return lerp(up, 1 - up, mixAt(this.#floors, d)); }
+  /** Between which `v` one walks there: never under a ceiling, but everywhere in a tunnel that goes down, and in the dome of a tree. */
+  reach(d: number): Stretch {
+    const s = mixAt(this.#floors, d), hangs = 0.36 * (1 - soft(mixAt(this.#steep, d), 0.45, 0.8)) * (this.domes && d > this.inside ? 1 - soft(d, this.inside, this.inside + 24) : 1), cave = mixAt(this.#caves, d);
+    return [0.05 + s * hangs, lerp(0.43, 0.95 - (1 - s) * hangs, cave)];
   }
-}
-
-const cell = (d: number, n: number): [number, number] => { const q = clamp(d / STEP, 0, n - 1), i = Math.min(n - 2, Math.floor(q)); return [i, q - i]; };
-const mix = (values: number[], d: number) => { const [i, k] = cell(d, values.length); return lerp(values[i], values[i + 1], k); };
-const dot = (points: Point[], d: number): Point => { const [i, k] = cell(d, points.length); return [lerp(points[i][0], points[i + 1][0], k), lerp(points[i][1], points[i + 1][1], k)]; };
-/** The same line with a point at each STEP of it. What else a point says is that of the one before, or between the two. */
-function evenly<T extends { x: number; y: number; r: number }>(points: T[]): T[] {
-  const out: T[] = [];
-  let left = 0;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1], b = points[i], L = Math.hypot(b.x - a.x, b.y - a.y);
-    for (; left < L; left += STEP) {
-      const k = left / L, p = { ...a };
-      for (const key of ["x", "y", "X", "Y", "r", "wall"] as (keyof T)[]) if (key in a && (key !== "r" || (a.r && b.r))) p[key] = lerp(a[key] as number, b[key] as number, k) as T[keyof T];
-      out.push(p);
-    }
-    left -= L;
-  }
-  out.push(points.at(-1)!);
-  return out;
+  /** The last `v` a foot finds there: the ground ends where it goes back from the glass. */
+  edge(d: number): number { return lerp(0.47, 0.988, mixAt(this.#caves, d)); }
+  steep(d: number): number { return mixAt(this.#steep, d); }
 }

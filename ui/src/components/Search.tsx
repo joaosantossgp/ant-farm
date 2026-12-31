@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import type { Land } from "@/lib/bridge";
-import { best, nowOf, stateOf, tasksOf, underOf, urgent, waitOf, wordsOf, WORKS, type Task } from "@/lib/projects";
+import { best, nowOf, originalOf, stateOf, tasksOf, underOf, urgent, wordsOf, WORKS, type Task } from "@/lib/projects";
 
 import { Icon, type IconName } from "./Icon";
 import { Modal } from "./Modal";
@@ -30,9 +30,9 @@ export function Search({ projects, functions, onProject, onTask, onClose }: Prop
   const groups = useMemo(() => {
     const functionsOf = (limit: number): Found[] => best(functions, (one) => `${one.name} ${one.words ?? ""}`, typed, limit).map((one) => ({ key: `f${one.name}`, title: one.name, icon: one.icon, look: "", beside: "", go: one.run }));
     if (!typed.trim()) {
-      const waiting = projects.filter((land) => land.waits.length).sort(urgent).slice(0, 4);
+      const waiting = projects.filter((land) => stateOf(land) === "waits").sort(urgent).slice(0, 4);
       return [
-        { name: "Esperam você", found: waiting.map((land): Found => ({ key: `w${land.index}`, title: waitOf(land.waits[0]), original: land.waits[0].original, icon: "bell", look: LOOK.waits, beside: land.name, go: () => onProject(land.index) })) },
+        { name: "Esperam você", found: waiting.map((land): Found => ({ key: `w${land.index}`, title: nowOf(land), original: originalOf(land), icon: "bell", look: LOOK.waits, beside: land.name, go: () => onProject(land.index) })) },
         { name: "Abrir", found: functionsOf(5) },
       ].filter((group) => group.found.length);
     }

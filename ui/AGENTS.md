@@ -22,6 +22,6 @@ The page of the window: React, Tailwind and Vite, built into `ui/dist`, which gi
 ## Check
 
 The pictures that GitHub takes of each pull request, at 1366 x 720 and in the smallest window, in both modes; the states of
-`tests/stand_in.mjs`, such as no project or a failed reading, only in the smallest. What they do not show, and how to see it: `docs/workflow.md`, A change.
+`tests/stand_in.mjs`, such as no project or a failed reading, in one of the two, mostly the smallest. What they do not show, and how to see it: `docs/workflow.md`, A change.
 What the parts say, how they sort and their contrast: `tests/kit.test.mjs`. What goes from Python to the drawing:
 `tests/window.test.mjs`.

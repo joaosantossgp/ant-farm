@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useState } from "react";
 
 import { Icon } from "@/components/Icon";
-import { Key, OutlineButton } from "@/components/OutlineButton";
-import { useFocusBack, useFocusKept } from "@/components/useFocusBack";
+import { InSheet, Sheet } from "@/components/Sheet";
 import { actOf, follow } from "@/lib/acts";
 import { callBridge, type Act, type Deed, type Land, type OneResearch, type Picks, type Research, type Researches } from "@/lib/bridge";
 import { agoOf, WORKS } from "@/lib/projects";
 
-import { Came, Main, Quiet } from "./Deeds";
-import { Empty, Item } from "./NestBar";
-import { Options, Said, Whole } from "./Task";
+import { Came, Quiet } from "./Deeds";
+import { Empty, Item } from "./Queue";
+import { Choices } from "./Request";
+import { Said, Whole } from "./Task";
 
 /** `all` null: not read yet, or `failed` says why. */
 type Kept = { all: Picks | null; failed: string | null };
@@ -50,24 +50,9 @@ function Failed({ says, why }: { says: string; why: string | null }) {
 /** Why there is nothing to show. */
 const Nothing = ({ why, says, said }: { why: string | null; says: string; said: string | null }) => (why === "failed" ? <Failed says={says} why={said} /> : <Empty>{says}</Empty>);
 
-type SheetProps = { land: Land; style?: CSSProperties; onClose: () => void };
-/** Over the nest, where the list of all the tasks opens too. It has the keyboard from the start, so the arrows scroll it. Esc is in `Home.tsx`. */
-function Sheet({ land, style, onBack, onClose, children }: SheetProps & { onBack?: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLElement>(null);
-  useFocusBack(ref);
-  useFocusKept(ref);
-  return (
-    <section ref={ref} tabIndex={-1} aria-label={`Pesquisas de ${land.name}`} style={style} className="part scroll-thin absolute left-screen top-[calc(22px+var(--spacing-control))] z-10 max-h-[calc(100%-22px-var(--spacing-control)-8px-max(34px,2.9rem)-12px)] overflow-y-auto rounded-panel border border-frame bg-cave shadow-panel outline-none! transition-[opacity,translate] duration-200 starting:-translate-x-[22px] starting:opacity-0">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-[0.6rem] bg-cave pb-[0.6rem] pl-[1rem] pr-[0.9rem] pt-[0.9rem]">
-        {onBack ? <OutlineButton icon="arrow-left" hotkey="Esc" onClick={onBack}>Pesquisas</OutlineButton> : <h2 className="text-name font-semibold">Pesquisas</h2>}
-        <button type="button" aria-label="Fechar" onClick={onClose} className="flex h-[2.6rem] items-center gap-[0.45rem] rounded-control px-[0.4rem] text-soft hover:text-line"><Icon name="x" />{onBack ? null : <Key>Esc</Key>}</button>
-      </header>
-      <div className="flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] px-[1rem] pb-[1rem]">{children}</div>
-    </section>
-  );
-}
-
-type ListProps = SheetProps & {
+const INNER = "flex flex-col gap-[calc(0.5rem+0.3rem*var(--air))] p-panel *:shrink-0";
+type ListProps = {
+  land: Land;
   heard: Researches | null;
   kept: Kept;
   /** GitHub has changes that were not fetched to this computer. null: not known. */
@@ -76,7 +61,7 @@ type ListProps = SheetProps & {
   onOpen: (name: string) => void;
 };
 /** Every research of a project, with the sign of who waits on each one that asks something and has no answer. */
-export function List({ heard, kept, behind, now, onOpen, ...sheet }: ListProps) {
+export function List({ land, heard, kept, behind, now, onOpen }: ListProps) {
   const noteOf = (one: Research) => {
     if (one.why) return NO_TEXT[one.why];
     if (!one.question || !kept.all) return undefined;
@@ -84,12 +69,12 @@ export function List({ heard, kept, behind, now, onOpen, ...sheet }: ListProps) 
     return answer ? `Respondida: ${answer.variant}` : "Espera você";
   };
   return (
-    <Sheet {...sheet}>
+    <Sheet title="Pesquisas" icon="search" beside={land.name} walks inner={INNER}>
       {!heard ? <p role="status" className="text-soft">Lendo as pesquisas</p> : heard.why ? <Nothing why={heard.why} says={NO_LIST[heard.why]} said={heard.said} /> : heard.list?.length ? (
         <div>
           {heard.list.map((one) => {
             const waits = one.question !== null && kept.all !== null && !answerOf(one, kept.all);
-            return <Item key={one.name} icon={waits ? "bell" : WORKS.scout.icon} look={waits ? "text-need" : undefined} title={one.title ?? one.name} original={one.original}beside={dayOf(one.date, now)} note={noteOf(one)} onOpen={() => onOpen(one.name)} />;
+            return <Item key={one.name} icon={waits ? "bell" : WORKS.scout.icon} look={waits ? "text-need" : undefined} title={one.title ?? one.name} original={one.original} beside={dayOf(one.date, now)} note={noteOf(one)} onOpen={() => onOpen(one.name)} />;
           })}
         </div>
       ) : <Empty>{NO_LIST.no_folder}</Empty>}
@@ -101,26 +86,23 @@ export function List({ heard, kept, behind, now, onOpen, ...sheet }: ListProps) 
 
 /** The question, and the answer that is kept on this computer for an agent to read. */
 function Question({ research, question, kept, now, onAnswer }: { research: Research; question: NonNullable<Research["question"]>; kept: Kept; now: Date; onAnswer: (variant: string) => Promise<void> }) {
-  const [picked, setPicked] = useState<string | null>(null), [busy, setBusy] = useState(false), [failed, setFailed] = useState<string | null>(null);
-  const answer = answerOf(research, kept.all), chosen = picked ?? answer?.variant ?? null;
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState<string | null>(null);
+  const answer = answerOf(research, kept.all);
   if (!question.options.length) return <><Whole text={question.text} /><p className="text-note text-soft">A pergunta veio sem opções para clicar. Responda na conversa com o agente.</p></>;
   const send = (variant: string) => {
     setBusy(true);
     setFailed(null);
-    onAnswer(variant).then(() => setPicked((now) => (now === variant ? null : now)), (error: unknown) => setFailed(whyOf(error))).finally(() => setBusy(false));
+    onAnswer(variant).catch((error: unknown) => setFailed(whyOf(error))).finally(() => setBusy(false));
   };
   return (
     <>
       <h3 className="select-text whitespace-pre-line text-[1.5rem]/[1.25] font-semibold wrap-anywhere">{question.text}</h3>
-      <Options question={question} picked={chosen} whole onPick={(name) => setPicked(name === chosen ? null : name)} />
-      {question.why ? <Said>{question.why}</Said> : null}
+      <Choices ask={{ why: question.why, choices: question.options.map(({ name, meaning }) => ({ does: "option", name, then: meaning, picture: null, recommended: name === question.recommended })) }} picked={answer?.variant ?? null} held={busy} onPick={({ name }) => { if (name !== answer?.variant) send(name); }} />
+      {question.why && question.recommended === null ? <Said>{question.why}</Said> : null}
       {answer ? <p role="status" className="flex items-start gap-[0.5rem] wrap-anywhere"><Icon name="check" className="mt-[0.05em] shrink-0" /><span>{answer.by === "agent" ? "Um agente anotou" : "Você respondeu"}: {answer.variant}<span className="text-soft">, {agoOf(answer.picked_at, now)}</span></span></p> : null}
       {kept.failed ? <Failed says="O que você já respondeu não pôde ser lido" why={kept.failed} /> : null}
       {failed ? <Failed says="Não deu para guardar" why={failed} /> : null}
-      <div className="flex flex-wrap items-center gap-x-[1rem] gap-y-[0.5rem]">
-        <Main icon="arrow-right" disabled={busy || !chosen || chosen === answer?.variant} onClick={() => send(chosen!)}>Responder</Main>
-        <p className="text-note text-soft">Fica neste computador, para um agente ler. Não vai ao GitHub e não aprova nada.</p>
-      </div>
+      <p className="text-note text-soft">Um clique responde, e dá para trocar. Fica neste computador, para um agente ler. Não vai ao GitHub e não aprova nada.</p>
     </>
   );
 }
@@ -166,19 +148,19 @@ function Steps({ research, next, unread, ...rest }: StepProps & { land: Land; re
   );
 }
 
-type OneProps = SheetProps & StepProps & { heard: OneResearch | null; kept: Kept; now: Date; onBack: () => void; onAnswer: (variant: string) => Promise<void> };
+type OneProps = StepProps & { land: Land; heard: OneResearch | null; kept: Kept; now: Date; onAnswer: (variant: string) => Promise<void> };
 /** One research, whole: what the person needs to decide comes first. */
-export function One({ heard, kept, now, onAnswer, acts, unread, onAct, onTask, ...sheet }: OneProps) {
+export function One({ land, heard, kept, now, onAnswer, acts, unread, onAct, onTask }: OneProps) {
   const research = heard?.research;
   return (
-    <Sheet {...sheet}>
+    <Sheet title="Pesquisa" icon="search" beside={research ? dayOf(research.date, now) : ""} inner={INNER}>
       {!heard ? <p role="status" className="text-soft">Lendo a pesquisa</p> : heard.why ? <Nothing why={heard.why} says={NO_TEXT[heard.why]} said={heard.said} /> : null}
       {research ? (
         <>
-          <div><h2 className="select-text text-name font-semibold wrap-anywhere" title={research.original ?? undefined}>{research.title ?? research.name}</h2><p className="text-note text-soft">{dayOf(research.date, now)}</p></div>
+          <h3 className="select-text text-lead/[1.25] font-semibold wrap-anywhere" title={research.original ?? undefined}>{research.title ?? research.name}</h3>
           {research.part ? <Whole text={research.part} /> : null}
           {research.question ? <Question research={research} question={research.question} kept={kept} now={now} onAnswer={onAnswer} /> : null}
-          {research.next ? <Steps land={sheet.land} research={research} next={research.next} now={now} acts={acts} unread={unread} onAct={onAct} onTask={onTask} /> : null}
+          {research.next ? <Steps land={land} research={research} next={research.next} now={now} acts={acts} unread={unread} onAct={onAct} onTask={onTask} /> : null}
           {research.part || research.question || research.next ? null : <p className="text-soft">Esta pesquisa não tem a parte em português, para decidir.</p>}
           {research.rest ? <div className="border-t border-rule pt-[0.5rem]"><Whole text={research.rest} /></div> : null}
         </>
@@ -193,16 +175,18 @@ function Opened({ name, ...rest }: Omit<OneProps, "heard"> & { name: string }) {
 }
 
 type Props = Omit<ListProps, "heard" | "kept"> & StepProps & {
-  /** The one that is open. null: the list. */
+  /** The one that was opened from the list. null: none. */
   name: string | null;
-  onBack: () => void;
 };
-/** The researches of a project. Nothing is asked before it opens. */
-export function Reports({ name, onBack, acts, unread, onAct, onTask, ...list }: Props) {
+/** The researches of a project, and over them the one that is open. Nothing is asked before they open. */
+export function Reports({ name, acts, unread, onAct, onTask, ...list }: Props) {
   const heard = useOnce(() => callBridge("researches", { project: list.land.index }), (said): Researches => ({ why: "failed", said, list: null }));
   const read = useOnce<Kept>(() => callBridge("dev_picks", {}).then((all) => ({ all, failed: null })), (failed) => ({ all: null, failed }));
-  const [newer, setNewer] = useState<Picks | null>(null), kept = newer ? { all: newer, failed: null } : read ?? { all: null, failed: null };
-  if (name === null) return <List {...list} heard={heard} kept={kept} />;
-  const { land, style, now, onClose } = list;
-  return <Opened key={name} name={name} land={land} style={style} now={now} kept={kept} acts={acts} unread={unread} onAct={onAct} onTask={onTask} onBack={onBack} onClose={onClose} onAnswer={(variant) => callBridge("dev_pick", { prototype: pickOf(name), variant }).then(setNewer)} />;
+  const [newer, setNewer] = useState<Picks | null>(null), kept = newer ? { all: newer, failed: null } : read ?? { all: null, failed: null }, place = useContext(InSheet), { land, now } = list;
+  return (
+    <>
+      <InSheet.Provider value={{ ...place, on: place.on && name === null }}><List {...list} heard={heard} kept={kept} /></InSheet.Provider>
+      {name === null ? null : <InSheet.Provider value={{ ...place, deep: true }}><Opened key={name} name={name} land={land} now={now} kept={kept} acts={acts} unread={unread} onAct={onAct} onTask={onTask} onAnswer={(variant) => callBridge("dev_pick", { prototype: pickOf(name), variant }).then(setNewer)} /></InSheet.Provider>}
+    </>
+  );
 }

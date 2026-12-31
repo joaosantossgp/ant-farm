@@ -12,6 +12,7 @@ from unittest import mock
 from ant_farm import __main__ as window
 from ant_farm import board, github, land, measures, records, usage
 from ant_farm.board import Project
+from test_asking import QUESTION as WHOLE
 from test_records import LOG, Demo, ledger_line
 
 DRIVER = {"records", "worktrees", "stages"}
@@ -20,19 +21,25 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "ui/src/lib/land.example.json"
 # The answer of `land`, as ui/src/lib/bridge.ts says it. A set: one of these values. A tuple: one of these shapes.
 TEXT, COUNT, MAYBE_TEXT, MAYBE_COUNT = str, int, (str, None), (int, None)
 USUAL = ({"low": float, "high": float, "tasks": COUNT}, None)
+SAYS = {"what": MAYBE_TEXT, "changes": MAYBE_TEXT, "otherwise": MAYBE_TEXT, "seen": (bool, None), "kind": ({"look", "research", "final"}, None),
+        "pictures": [{"file": TEXT, "name": MAYBE_TEXT, "spot": ([float], None)}]}
+LACKS = [{"text", "what", "changes", "otherwise", "why", "options", "recommended", "seen", "pictures", "kind"}]
 LAND = {
     "index": COUNT, "name": TEXT, "repo": TEXT, "about": MAYBE_TEXT, "driver": {"running", "idle", "dead", "unreadable", "none"},
     "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
     "problem": MAYBE_TEXT, "cut": [TEXT],
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
                  "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
-    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
-               "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT}],
-                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT}],
-               "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT}],
+    "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "named": bool, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
+               "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT, "picture": MAYBE_TEXT}],
+                                                "recommended": MAYBE_TEXT, "why": MAYBE_TEXT, "lacks": LACKS} | SAYS],
+               "request": ({"recommended": ({"let_in", "change", "go_on", "answer", "later"}, None), "why": MAYBE_TEXT} | SAYS, None),
+               "review": ({"head": TEXT, "points": [{"text": TEXT, "fixed": bool}]}, None), "returns": bool, "lacks": LACKS, "why": MAYBE_TEXT,
+               "conversation": MAYBE_TEXT, "commit": MAYBE_TEXT, "version": MAYBE_TEXT, "explained": MAYBE_TEXT}],
     "failed": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "why": TEXT}],
     "queued": MAYBE_COUNT, "next": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT}, None),
-    "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None), "week": [MAYBE_COUNT],
+    "last": ({"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}, None),
+    "today": ([{"issue": COUNT, "title": TEXT, "original": MAYBE_TEXT, "at": TEXT}], None), "week": [MAYBE_COUNT],
     "spent": {"week": (float, None), "week_share": (float, None), "tasks": COUNT},
     "usual": {"minutes": USUAL, "week_share": USUAL},
     "github": {"at": MAYBE_TEXT, "failed": MAYBE_TEXT, "why": MAYBE_TEXT, "reading": bool}}
@@ -105,6 +112,9 @@ NOW = datetime(2030, 1, 8, 12).astimezone()
 NOTHING = {"five_hour": None, "seven_day": None}
 QUESTION = {"text": "Which color?", "options": [{"name": "Blue", "meaning": "As the house"}, {"name": "Red", "meaning": "It stands out"}],
             "recommended": "Blue", "why": "It is the one of the house"}
+# What an old one, as `QUESTION`, does not say, and the page gets as not known.
+SILENT = {"what": None, "changes": None, "otherwise": None, "seen": None, "pictures": [], "kind": None}
+SHOWN = QUESTION | SILENT | {"lacks": ["text", "what", "changes", "otherwise", "why", "options", "seen"], "options": [option | {"picture": None} for option in QUESTION["options"]]}
 
 
 class Land(Demo):
@@ -139,7 +149,8 @@ class Land(Demo):
         self.save(5, stopped="the disk is full", stopped_machine=True)
         self.lock(os.getpid(), 7)
         body = "### Em português\n\nCor da porta\nVocê escolhe a cor.\n"
-        self.github([(4, ["size:s"])], {5: ["size:s"], 7: []}, waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": body, "comment": None, "outsider": None}])
+        self.github([(4, ["size:s"])], {5: ["size:s"], 7: []}, prs={105: {"state": "OPEN"}},
+                    waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": body, "comment": None, "outsider": None}])
         said, asked = self.project.github | {"names": {1: None, 2: "Porta 2", 4: "Porta 4", 5: "Porta 5", 7: "Porta 7", 8: "Cor da porta"}}, []
         with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or said), mock.patch.object(Project, "look_at_parts"):
             self.project._fetch()
@@ -155,6 +166,11 @@ class Land(Demo):
         for task, shown in ((found["last_run"], 2), (answer["last"], 2), (answer["next"], 5), (answer["failed"][0], 5)):
             self.assertEqual(shows(task), (shown, f"Porta {shown}", f"Paint door {shown}"))
         self.assertEqual(shows(answer["waits"][0]), (8, "Cor da porta", "Pick a color"))
+        self.assertEqual(shows(self.project.titled({"issue": 2, "title": "Porta 2"})), (2, "Porta 2", None))  # the same words are not said twice
+        for name, original, named in (("Cor da porta", "Pick a color", True), ("Pick a color", None, True), (None, None, False)):
+            self.project.names[8] = name
+            [waits] = self.land()["waits"]
+            self.assertEqual((*shows(waits), waits["named"]), (8, name or "Pick a color", original, named))
 
     def test_the_names_of_many_deliveries_are_asked_for_a_few_at_a_time(self):
         self.ledger(*(self.delivery(issue, NOW) for issue in range(1, github.LIMIT + 6)))
@@ -225,7 +241,7 @@ class Land(Demo):
     def test_driver_none(self):
         project = Project({key: value for key, value in self.project.config.items() if key not in DRIVER} | {"about": "Sells doors"})
         self.github([(1, ["size:s"])], waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": "", "comment": None, "outsider": None}])
-        self.assertEqual((self.land(project=project)["week"], project.board()["delivered"]), ([None] * 7, None))  # GitHub was not read
+        self.assertEqual((self.land(project=project)["week"], self.land(project=project)["today"], project.board()["delivered"]), ([None] * 7, None, None))  # GitHub was not read
         project.github = self.project.github | {"merged": [
             {"issue": pr, "title": f"Door {pr}", "pr": pr, "at": NOW - timedelta(days=days)} for pr, days in ((5, 9), (6, 1), (7, 1))]}
         answer = self.land(project=project)
@@ -243,24 +259,25 @@ class Land(Demo):
         self.save(4, stopped="a decision is missing", question=[QUESTION])  # a run asks one, and never a list
         waits = {item["issue"]: item for item in self.land()["waits"]}
         self.assertEqual({issue: item["kind"] for issue, item in waits.items()}, {1: "question", 2: "stopped", 3: "green", 4: "stopped"})
-        self.assertEqual((waits[1]["questions"], waits[1]["pr"], waits[2]["questions"], waits[3]["pr"]), ([QUESTION], None, [], 103))
+        self.assertEqual((waits[1]["questions"], waits[1]["pr"], waits[2]["questions"], waits[3]["pr"]), ([SHOWN], None, [], 103))
+        self.assertEqual({(item["request"], item["returns"], item["why"] is None) for item in waits.values()}, {(None, False, False)})
 
     def written(self, text: str, who: str = "OWNER") -> dict:
         """What waits, when this is the last comment of a task without a run."""
-        node = {"createdAt": "2030-01-05T10:00:00Z", "authorAssociation": who, "author": {"login": "ana"}, "body": text}
+        node = {"createdAt": "2030-01-05T10:00:00Z", "lastEditedAt": None, "authorAssociation": who, "author": {"login": "ana"}, "body": text}
         self.github([], waiting=[{"issue": 8, "title": "Pick a color", "since": NOW, "body": ""} | github._comments({"comments": {"nodes": [node]}})])
-        return self.land()["waits"][0]
+        return self.land()["waits"][-1]  # after the saved runs, if there are any
 
     def test_a_question_written_in_a_comment_is_asked(self):
         for block in (json.dumps(QUESTION), json.dumps(QUESTION, indent=2).replace("\n", "\r\n")):
             found = self.written(f"Before.\r\n\r\n```question\r\n{block}\r\n```\r\nAfter.")
-            self.assertEqual((found["kind"], found["questions"], found["conversation"], found["since"]), ("question", [QUESTION], None, NOW))
+            self.assertEqual((found["kind"], found["questions"], found["conversation"], found["since"]), ("question", [SHOWN], None, NOW))
 
     def test_a_comment_asks_up_to_eight_questions_in_their_order(self):
         for count in (1, 2, 8):
-            asked = [QUESTION | {"text": f"Which color for door {number}?"} for number in range(count)]
-            found = self.written(f"```question\n{json.dumps(asked)}\n```")
-            self.assertEqual((found["kind"], found["questions"]), ("question", asked), count)
+            asked = [{"text": f"Which color for door {number}?"} for number in range(count)]
+            found = self.written(f"```question\n{json.dumps([QUESTION | one for one in asked])}\n```")
+            self.assertEqual((found["kind"], found["questions"]), ("question", [SHOWN | one for one in asked]), count)
 
     def test_questions_too_long_for_the_answer_to_quote_are_none(self):
         for last, kind in ((1_000, "question"), (1_001, "label")):
@@ -280,6 +297,73 @@ class Land(Demo):
         for who, kind in (("NONE", "label"), ("CONTRIBUTOR", "label"), ("COLLABORATOR", "question")):
             self.assertEqual(self.written(whole, who)["kind"], kind, who)
 
+    def test_the_parts_reach_the_page_with_what_each_one_lacks(self):
+        whole = WHOLE | {"kind": "look", "seen": True, "pictures": [{"file": "door.png", "spot": [0, 0, 0.5, 1]}, {"file": "../door.png"}]}
+        ready = {key: whole[key] for key in ("what", "changes", "otherwise", "why")} | {"recommended": "let_in", "seen": False}
+        self.save(1, stopped="a decision is missing", question=whole)
+        self.save(2, stopped="a decision is missing", question=QUESTION)
+        self.save(3, stopped="it changes a screen", held=True, request=ready)
+        self.save(4, stopped="a doubt", request={"what": " ", "recommended": "Blue"})
+        self.save(5, stopped="a doubt")
+        waits = lambda: {item["issue"]: item for item in self.land()["waits"]}
+        asked, = waits()[1]["questions"]
+        self.assertEqual({key: asked[key] for key in (*SILENT, "why")}, {key: whole[key] for key in (*SILENT, "why")} | {"pictures": [{"file": "door.png", "name": None, "spot": [0, 0, 0.5, 1]}]})
+        self.assertEqual(waits()[3]["request"], SILENT | ready)
+        self.assertEqual((waits()[4]["request"], waits()[5]["request"]), (SILENT | {"recommended": None, "why": None}, None))
+        self.assertEqual({item["returns"] for item in waits().values()}, {False})  # its driver does not say that it writes them
+        (self.records / "standard.json").write_text('{"version": 1, "requests": 1}', encoding="utf-8")
+        self.assertEqual({item["returns"] for item in waits().values()}, {True})
+        every = ["what", "changes", "otherwise", "why", "recommended", "seen"]
+        self.assertEqual({issue: item["lacks"] for issue, item in waits().items()},
+                         {1: ["pictures"], 2: ["text", "what", "changes", "otherwise", "why", "options", "seen"], 3: [], 4: every, 5: every})
+        self.assertEqual(self.written("Which color?")["lacks"], every)
+        block = lambda asked: self.written(f"```question\n{json.dumps(asked)}\n```")
+        whole |= {"pictures": whole["pictures"][:1]}
+        self.assertEqual((block(whole)["lacks"], block([whole, whole | {"why": None}, whole])["lacks"]), ([], ["why"]))
+        self.assertEqual([one["lacks"] for one in block([whole, whole | {"why": None}])["questions"]], [[], ["why"]])
+
+    def test_a_question_that_cannot_be_shown_is_never_taken_for_whole(self):
+        nine = self.written(f"```question\n{json.dumps([WHOLE] * 9)}\n```")
+        self.assertEqual((nine["questions"], nine["lacks"]), ([], ["text"]))
+        self.save(1, stopped="a decision is missing", question=[WHOLE, WHOLE])
+        self.assertEqual([(item["questions"], item["lacks"]) for item in self.land()["waits"]], [([], ["text"])] * 2)
+
+    def test_a_held_run_is_judged_by_its_request_and_not_by_what_it_asked_before(self):
+        ready = {key: WHOLE[key] for key in ("what", "changes", "otherwise", "why")} | {"recommended": "let_in", "seen": False}
+        self.save(1, stopped="it changes a screen", held=True, request=ready, question=QUESTION)
+        self.save(2, stopped="it changes a screen", held=True, question=WHOLE)
+        self.assertEqual([item["lacks"][:1] for item in self.land()["waits"]], [[], ["what"]])
+
+    def test_a_review_that_is_not_whole_is_not_known_and_never_one_that_passed(self):
+        point, head = {"text": "The door is cut", "fixed": False}, "a1" * 20
+        good = [{"head": head, "points": points} for points in ([], [point, point | {"fixed": True}])]
+        bad = [None, "passed", {}, {"head": head}, {"points": []}, {"head": None, "points": []}, {"head": head, "points": {}}, {"head": head, "points": [point, "x"]},
+               {"head": head, "points": [{"text": "The door is cut"}]}, {"head": head, "points": [point | {"text": " "}]}, {"head": head, "points": [point | {"fixed": 1}]}]
+        for issue, said in enumerate((*good, *bad), 1):
+            self.save(issue, stopped="it changes a screen", held=True, review=said)
+        self.save(50, stopped="a doubt", review=good[0])  # it waits for no yes
+        self.assertEqual({item["issue"]: item["review"] for item in self.land()["waits"] if item["review"]}, dict(enumerate(good, 1)))
+
+    def test_the_driver_can_delete_a_picture_that_is_being_read(self):
+        folder = self.records / "pictures/8"
+        folder.mkdir(parents=True)
+        (folder / "door.png").write_bytes(b"blue")
+        plain, opened = os.fdopen, []
+        with mock.patch.object(records.os, "fdopen", side_effect=lambda *more: opened.append((folder / "door.png").unlink()) or plain(*more)):
+            self.assertEqual(records.picture(self.records, 8, "door.png"), "data:image/png;base64,Ymx1ZQ==")
+        self.assertEqual(opened, [None])
+
+    def test_a_picture_of_a_request_comes_whole_and_only_by_its_name(self):
+        (self.records / "pictures/8").mkdir(parents=True)
+        (self.records / "pictures/8/door.jpg").write_bytes(b"blue")
+        self.assertEqual(records.picture(self.records, 8, "door.jpg"), "data:image/jpeg;base64,Ymx1ZQ==")
+        self.assertIsNone(records.picture(self.records, 7, "door.jpg"))
+        with mock.patch.object(records, "PICTURE_LIMIT", 3):
+            self.assertIsNone(records.picture(self.records, 8, "door.jpg"))
+        for name in ("../8/door.jpg", "C:/door.jpg", "door.txt", ""):
+            with self.assertRaises(ValueError):
+                records.picture(self.records, 8, name)
+
     def test_week_is_seven_local_days_with_today_last(self):
         def day(number: int, *clock: int) -> datetime:
             return datetime(2030, 1, number, *clock).astimezone()
@@ -290,7 +374,8 @@ class Land(Demo):
         answer = self.land()
         self.assertEqual(answer["week"], [1, 0, 0, 1, 2, 0, 1])
         self.assertEqual(answer["last"], {"issue": 7, "title": "Paint door 7", "original": None, "at": day(8, 0, 0)})
-        self.assertEqual(self.land(day(9, 0, 0))["week"], [0, 0, 1, 2, 0, 1, 0])
+        self.assertEqual(answer["today"], [answer["last"]])
+        self.assertEqual([self.land(day(9, 0, 0))[key] for key in ("week", "today")], [[0, 0, 1, 2, 0, 1, 0], []])
 
     def test_what_the_week_spent_is_unknown_when_no_run_says_it(self):
         def cost(value) -> dict:
@@ -307,7 +392,7 @@ class Land(Demo):
         self.save(1, stopped="the disk is full", stopped_machine=True)
         answer = self.land()
         self.assertEqual((answer["queued"], answer["next"], answer["github"]), (None, None, {"at": None, "failed": None, "why": None, "reading": False}))
-        self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]})
+        self.github([(2, ["size:s"]), (3, [])], labels={1: ["size:s"]}, prs={101: {"state": "OPEN"}})
         self.assertEqual((self.land()["queued"], self.land()["next"]), (2, {"issue": 1, "title": "Paint door 1", "original": None}))
 
     def test_machine_stop_is_failed_and_not_waits(self):
@@ -641,6 +726,8 @@ class Example(unittest.TestCase):
         projects = example["projects"]
         self.assertEqual([project["index"] for project in projects], list(range(12)))
         self.assertEqual({len(project["week"]) for project in projects}, {7})
+        for project in projects:  # both are of today
+            self.assertEqual(project["week"][-1], None if project["today"] is None else len(project["today"]), project["name"])
         self.assertEqual({project["driver"] for project in projects}, LAND["driver"])
         running, waits = ([item for project in projects for item in project[key]] for key in ("running", "waits"))
         self.assertEqual({item["work"] for item in running}, {"carrier", "gardener", "soldier", "scout", None})

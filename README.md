@@ -51,6 +51,7 @@ Fill in two files that git ignores:
 The second one replays the past run of issue 12, marked as a replay on screen. Inside
 the window, Ctrl+Alt+D enters and leaves dev mode, where a replay can be started too.
 The last one opens no window: it says what each project of the config lacks.
+`.\.venv\Scripts\python.exe -m ant_farm --make-icon` puts an icon on the desktop that opens the window with no terminal.
 
 Rules for changing the code: [AGENTS.md](AGENTS.md).
 

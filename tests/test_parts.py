@@ -367,6 +367,14 @@ class History(Repository):
         self.look()
         self.assertEqual([part["name"] for part in self.answer()["list"]], ["Shop", "Basket", "Tools"])
 
+    def test_what_a_held_run_changed_says_why_a_clone_of_one_change_has_no_parts(self):
+        self.commit("One (#1)", "shop/a.py")
+        self.commit("Two (#2)", "shop/a.py")
+        self.clone("--depth", "1")
+        self.github()
+        with mock.patch.object(github, "change", return_value={"lines": {"shop/a.py": 5}, "checks": []}):
+            self.assertEqual(self.project.change(101, "1" * 40), {"parts": None, "checks": [], "why": parts.SHORT})
+
     def test_a_clone_without_the_files_downloads_nothing(self):
         self.shop()
         self.commit("One (#11)", "tools/b.py")
@@ -427,6 +435,33 @@ class Places(Repository):
         self.look()
         # 3: its path has no beginning, and one file ends so. 4: a tie is not looked for elsewhere. 6: files of two parts end so.
         self.assertEqual({number: self.task(number) for number in range(1, 7)}, {1: "Tools", 2: "Baskets", 3: "Baskets", 4: None, 5: "Tools", 6: None})
+
+    def test_what_a_held_run_changed_is_by_part_also_when_github_does_not_answer(self):
+        self.shop()
+        head, check = self.branch("feat/1-sum", "tools/sum.py", "shop/basket/x.py", "README.md"), {"name": "tests", "state": "green"}
+        self.github()
+
+        def ask(commit: str = head, **said) -> tuple:
+            with mock.patch.object(github, "change", **said):
+                found = self.project.change(101, commit)
+            return {part["name"]: {file["path"]: file["lines"] for file in part["files"]} for part in found["parts"] or ()}, found["checks"], found["why"]
+
+        lines = {"tools/sum.py": 5, "shop/basket/x.py": 0, "README.md": 2}
+        self.assertEqual(ask(return_value={"lines": lines, "checks": [check]}), ({"Tools": {"tools/sum.py": 5}, "Baskets": {"shop/basket/x.py": 0}, None: {"README.md": 2}}, [check], None))
+        unsized = {"Tools": {"tools/sum.py": None}, "Baskets": {"shop/basket/x.py": None}, None: {"README.md": None}}
+        self.assertEqual(ask(return_value={"lines": None, "checks": []}), (unsized, [], None))  # another commit is on GitHub by now
+        self.assertEqual(ask(side_effect=RuntimeError("no network")), (unsized, None, "no network"))
+        self.assertEqual(ask("1" * 40, side_effect=RuntimeError("no network")),({}, None, "no network"))  # nor is it here
+
+    def test_the_parts_that_the_folders_make_are_read_when_the_nest_did_not_yet(self):
+        head = self.branch("feat/1-sum", "tools/sum.py")
+        self.github()
+        with mock.patch.object(github, "change", return_value={"lines": {"tools/sum.py": 5}, "checks": []}):
+            self.assertEqual(self.project.change(101, head)["parts"], [{"name": "Tools", "files": [{"path": "tools/sum.py", "lines": 5}]}])
+            self.git("update-ref", "-d", "refs/remotes/origin/main")
+            found = self.project.change(101, head)
+        self.assertEqual((found["parts"], found["checks"]), (None, []))
+        self.assertIn("does not know origin/main", found["why"])
 
     def test_a_branch_that_is_only_on_github_is_known_by_its_name_there(self):
         self.shop()

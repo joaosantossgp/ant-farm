@@ -17,7 +17,6 @@ KNOWN = {
     ("ui/src/components/OutlineButton.tsx", "text-[0.92em]"): 1,
     ("ui/src/components/ProjectCard.tsx", "rounded-[9px]"): 2,
     ("ui/src/components/ProjectList.tsx", "rounded-[0.5rem]"): 1,
-    ("ui/src/components/ProjectList.tsx", "rounded-[0.8rem]"): 1,
     ("ui/src/components/Search.tsx", "rounded-[0.5rem]"): 1,
     ("ui/src/components/Search.tsx", "rounded-[1rem]"): 1,
     ("ui/src/components/SmallMap.tsx", "rounded-[0.8rem]"): 1,
@@ -26,7 +25,7 @@ KNOWN = {
     ("ui/src/screens/Home.tsx", "rounded-[50%]"): 4,
     ("ui/src/screens/Home.tsx", "text-[1.32rem]"): 1,
     ("ui/src/screens/Reports.tsx", "text-[1.5rem]"): 1,
-    ("ui/src/screens/Task.tsx", "text-[1.5rem]"): 3,
+    ("ui/src/screens/Task.tsx", "text-[1.5rem]"): 1,
 }
 
 TAKE = "take a value of ui/src/tokens.css"

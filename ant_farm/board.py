@@ -37,8 +37,8 @@ class Project:
 
     def look_at_github(self, now: bool = False, first: bool = False) -> None:
         """Read GitHub in the background, when the last look is old enough. `now`: the person asked for it, so it is read and goes to
-        the front. `first`: the person is in its nest, so its turn is before the others. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each,
-        and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
+        the front. `first`: the person is in its nest, so its turn is before the others. At worst it waits for the one being read: a minute for a board, whose three calls take up to `github.CALL_S` each
+        (and one call more for each `github.ASKED` tasks and deliveries past the first), and two for a list. The others wait as long for each one before them. Without a network each call fails at once."""
         with _turns.lock:
             if self._fetch not in _turns.waiting:
                 if self.reading or not now and time.monotonic() - self._asked < GITHUB_EVERY_S:
@@ -72,6 +72,22 @@ class Project:
         """Read the local git in the background, when it or GitHub changed. `first`: the person is in its nest, so its turn is before the others."""
         self.parts.look(self.github, self._heads, first)
 
+    def change(self, pr: int, commit: str) -> dict:
+        """What the pull request of a held run changed, up to `commit`, and how each check of it ended, read now: `Change` in ui/src/lib/bridge.ts."""
+        found, lines = {"parts": None, "checks": None, "why": None}, None
+        try:
+            said = github.change(self.config, pr, commit)
+            lines, found["checks"] = said["lines"], said["checks"]
+        except Exception as exc:  # the local git may still name the files
+            found["why"] = str(exc) or type(exc).__name__
+            failures.caught(exc)
+        try:
+            found["parts"] = self.parts.change(self.github, commit, lines) if self.github else None
+        except Exception as exc:
+            found["why"] = found["why"] or str(exc) or type(exc).__name__
+            failures.caught(exc)
+        return found
+
     def _heads(self, gh: dict) -> dict[int, list[str]]:
         """Where the work of each task is, for git: the commit of its pull request, and then its branch."""
         found = {issue: [name, f"origin/{name}"] for issue, name in gh["branches"].items()}
@@ -102,9 +118,9 @@ class Project:
             self.listing = False
 
     def titled(self, task: dict) -> dict:
-        """The task as the page shows it: its title is its name in Portuguese, when it has one, and then `original` is the title of the issue."""
+        """The task as the page shows it: its title is its name in Portuguese, when it has one that says something else, and then `original` is the title of the issue."""
         name = self.names.get(task["issue"])
-        return task | ({"title": name, "original": task["title"] or None} if name else {"original": None})
+        return task | ({"title": name, "original": task["title"] or None} if name and name != task["title"] else {"original": None})
 
     def tasks(self) -> dict:
         """Every task in its group, by the same rules as the board: `waits`, `runs`, `queue` in the order of the driver, the
@@ -127,7 +143,7 @@ class Project:
             since = {issue["issue"]: issue["since"] for issue in gh["waiting"]} if gh else {}
             look = (gh or {"issues": {}, "prs": {}, "closing": {}, "branches": {}}) | {
                 "ready": [issue for issue in listed["open"] if labels["ready"] in issue["labels"]],
-                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "outsider": None}
+                "waiting": [issue | {"since": since.get(issue["issue"]), "body": None, "comment": None, "version": None, "explained": None, "outsider": None}
                             for issue in listed["open"] if labels["waits"] in issue["labels"]]}
         for issue in active:
             add("runs", {"issue": issue, "title": _titles([], kept, look).get(issue)})
@@ -345,12 +361,12 @@ class Project:
             pr = gh["prs"].get(run["pr"], {}) if gh and run["held"] else {}
             found.append({"issue": run["issue"], "title": run["title"], "pr": run["pr"], "since": _saved(run),
                           "kind": "green" if run["held"] else "stopped",
-                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "says": None, "comment": None, "outsider": None,
+                          "why": why if run["held"] else f"at stage {run['stage']}: {why}", "body": None, "says": None, "comment": None, "version": None, "explained": None, "outsider": None,
                           "change": {key: pr[key] for key in ("title", "body")} if pr.get("isCrossRepository") is False else None})
         seen = {item["issue"] for item in found} | set(active) | {run["issue"] for run in kept if _closed(run, gh)}
         return found + [{"issue": issue["issue"], "title": issue["title"], "pr": None, "since": issue["since"],
                          "kind": "label", "why": None, "body": issue["body"], "says": github.called(issue["body"] or "")[1],
-                         "comment": issue["comment"], "outsider": issue["outsider"], "change": None}
+                         "comment": issue["comment"], "version": issue.get("version"), "explained": issue.get("explained"), "outsider": issue["outsider"], "change": None}
                         for issue in (gh["waiting"] if gh else ()) if issue["issue"] not in seen]
 
     def _next(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
@@ -390,11 +406,13 @@ class Project:
         issue = gh and gh["issues"].get(run["issue"])
         if not issue:
             return "waits for you" if _waits(run) else "?"
-        if (state := gh["prs"].get(run["pr"], {}).get("state", "OPEN")) != "OPEN":
+        pr = gh["prs"].get(run["pr"]) if isinstance(run["pr"], int) else None
+        state = pr.get("state") if pr else None
+        if state and state != "OPEN":
             return f"its pull request is {state.lower()}"
         if _waits(run) and not _released(run, gh, self.config["labels"]["waits"]) and not _closed(run, gh):
             return "waits for you"
-        return self._refusal(issue, gh, None)
+        return self._refusal(issue, gh, None) or ("?" if isinstance(run["pr"], int) and not state else None)
 
     def _trees(self) -> dict[int, str]:
         """The work folder of each issue that has one."""
@@ -498,7 +516,8 @@ def _released(run: dict, gh: dict | None, label: str) -> bool:
 def _closed(run: dict, gh: dict | None) -> bool:
     """GitHub says that its task is closed, or the pull request that waits for the yes: the driver only did not end the run yet."""
     issue = gh and gh["issues"].get(run["issue"])
-    return bool(issue and not issue["open"] or gh and run["held"] and gh["prs"].get(run["pr"], {}).get("state", "OPEN") != "OPEN")
+    pr = gh and gh["prs"].get(run["pr"])
+    return bool(issue and not issue["open"] or run["held"] and pr and pr.get("state") not in (None, "OPEN"))
 
 
 def _published(pr: dict | None, gh: dict | None) -> dict:

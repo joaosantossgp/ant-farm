@@ -1,4 +1,5 @@
-"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]], or only looks: --check-projects"""
+"""Opens the window: python -m ant_farm [--config FILE] [--replay ISSUE [--speed N]], or only looks: --check-projects, or puts
+the icon that opens it on the desktop: --make-icon"""
 from __future__ import annotations
 
 import argparse
@@ -14,7 +15,12 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ant_farm import acts, failures, github, ideas, land, parts, reports, settings, shared
+from ant_farm import desktop_icon
+
+if __name__ == "__main__":
+    sys.excepthook = desktop_icon.failed  # before the other imports: one that fails is said too
+
+from ant_farm import acts, failures, github, ideas, land, parts, records, reports, settings, shared, verdicts
 from ant_farm.board import Project
 from ant_farm.usage import Usage
 
@@ -37,6 +43,7 @@ class Api:
     def __init__(self, config: Path) -> None:
         self._config = config
         self._projects: list[Project] = []
+        self._trees: dict[int, object] = {}
         self._problem = None
         self._replay = None
         self._replayed = 0  # the project of the replay
@@ -101,6 +108,16 @@ class Api:
         """What the task `issue` says and its last comments, read from GitHub now. Raises when it does not answer."""
         return github.text(self._projects[asked.get("project") or 0].config, asked["issue"])
 
+    def change(self, asked: dict) -> dict:
+        """What the person sees before the yes: the files that `pr` changed up to `commit`, the one on screen, by part, and each check of it.
+        The page asks when the card opens."""
+        return self._projects[asked["project"]].change(asked["pr"], asked["commit"])
+
+    def request_picture(self, asked: dict) -> dict:
+        """A picture of what the task `issue` asks, as `data:`. None: it cannot be shown."""
+        folder = self._projects[asked["project"]].folder
+        return {"picture": folder and records.picture(folder, asked["issue"], asked["name"])}
+
     def researches(self, asked: dict) -> dict:
         """The researches of `project`, as `every` in ant_farm/reports.py says them. The page asks when the person opens them."""
         return reports.every(self._projects[asked["project"]].config["root"])
@@ -109,13 +126,46 @@ class Api:
         """The one that the list calls `name`, whole."""
         return reports.whole(self._projects[asked["project"]].config["root"], asked["name"])
 
+    def _tree(self, index: int):
+        if index not in self._trees:
+            from ant_farm.tree import Tree  # loaded only when somebody opens the tree
+            self._trees[index] = Tree(self._projects[index])
+        return self._trees[index]
+
+    def tree(self, asked: dict) -> dict:
+        """One level of `project`'s tree from the main branch, read in the background only while looked at. Only {"stamp"} when unchanged."""
+        index = asked.get("project") or 0
+        tree = self._tree(index)
+        tree.look()
+        return _stamped(tree.level(asked.get("path") or "", asked.get("part")), asked)
+
+    def tree_file(self, asked: dict) -> dict:
+        """One text file of `project`'s main branch, up to its size limit."""
+        return self._tree(asked.get("project") or 0).file(asked["path"])
+
     def management(self, asked: dict) -> dict:
-        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it. The page asks when the person opens it. Raises when the kept
-        table is broken."""
+        """How the work of `project` goes, as `lately` in ant_farm/measures.py says it, with the titles the window knows for `tasks`,
+        and `useful`, what the person said of it, as `sums` in ant_farm/verdicts.py; None: it cannot be read.
+        The page asks when the person opens it. Raises when the kept table is broken."""
         from ant_farm import measures  # its memory is paid only by who opens the panel, or has kept rows
 
         projects = [Project(each.config) for each in self._projects]  # every log is read whole: with these, all of it is let go at the end
-        return measures.lately(projects, projects[asked["project"]], datetime.now().astimezone())
+        project, live = projects[asked["project"]], self._projects[asked["project"]]
+        found = measures.lately(projects, project, datetime.now().astimezone())
+        try:
+            ledger, _ = project._ledger()
+        except OSError:
+            ledger = []
+        listed, gh = live.listed or {}, live.github
+        known = (*ledger, *(listed.get("done") or ()), *(listed.get("open") or ()),
+                 *((*gh["issues"].values(), *gh["ready"], *gh["waiting"]) if gh else ()))
+        titles = {one["issue"]: one["title"] for one in known if one.get("title")}
+        found["tasks"] = [live.titled(task | {"title": titles.get(task["issue"])}) for task in found["tasks"]]
+        try:
+            return found | {"useful": verdicts.sums(project.config["repo"])}
+        except (OSError, ValueError) as exc:  # the measures still hold
+            failures.caught(exc)
+            return found | {"useful": None}
 
     def refresh_limit(self, _: dict) -> None:
         """Ask the AI again how much of the plan is used."""
@@ -174,6 +224,14 @@ class Api:
     def put_away_idea(self, asked: dict) -> None:
         """The person wants the idea `id` no more. Raises when it does not wait."""
         ideas.end(asked["id"], None)
+
+    def verdict(self, asked: dict) -> dict | None:
+        """What the person said of the delivered task `issue`: was it useful. None: nothing yet. Raises when the file is broken."""
+        return verdicts.of(self._projects[asked["project"]].config["repo"], asked["issue"])
+
+    def judge(self, asked: dict) -> dict | None:
+        """Keep on this computer whether the task `issue` was `useful`; None takes it back. Raises when it was not delivered or cannot be kept."""
+        return verdicts.judge(self._projects[asked["project"]], asked["issue"], asked["useful"], asked.get("missing"), asked.get("idea"))
 
     def open_link(self, asked: dict) -> None:
         """Open a page of GitHub in the person's browser. No other address."""
@@ -294,8 +352,9 @@ def guard(window) -> None:
     window.events.maximized += lambda: look(True)
 
 
-def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
-    """Let the agents' command find this window in `folder`, and hand on what it leaves there."""
+def listen(window, folder: Path, config: Path, closed: threading.Event, bell: int | None = None) -> None:
+    """Let the agents' command find this window in `folder`, and hand on what it leaves there. Come to the front when a second
+    double click on the icon rings the `bell`."""
     window.events.loaded.wait()
     shutil.rmtree(folder, ignore_errors=True)  # of a killed window that had the same process id
     folder.mkdir(parents=True, exist_ok=True)
@@ -309,6 +368,12 @@ def listen(window, folder: Path, config: Path, closed: threading.Event) -> None:
                 dev.take(folder, window)
         except Exception as exc:  # the next command must still be heard
             print(f"A command of an agent failed: {exc!r}", file=sys.stderr)
+            failures.caught(exc)
+        try:
+            if bell and desktop_icon.rung(bell):
+                desktop_icon.to_front(window)
+        except Exception as exc:  # and the next double click
+            print(f"The window could not come to the front: {exc!r}", file=sys.stderr)
             failures.caught(exc)
 
 
@@ -334,16 +399,30 @@ def main() -> None:
     parser.add_argument("--replay", type=int, metavar="ISSUE", help="open in dev mode and replay this past run")
     parser.add_argument("--speed", type=float, default=20, help="how many times faster the replay goes (default 20)")
     parser.add_argument("--check-projects", action="store_true", help="open nothing, and say what each project lacks of docs/driver.md")
+    parser.add_argument("--make-icon", action="store_true", help="open nothing, and put on the desktop the icon that opens the window with no terminal")
     args = parser.parse_args()
+    config = args.config.resolve()
+    if args.make_icon:
+        print(desktop_icon.make(desktop_icon.desktop()))
+        return
     if args.check_projects:
-        sys.exit(check_projects(args.config.resolve()))
-    if not PAGE.exists():
-        parser.error("the page is not built: npm --prefix ui install, then npm --prefix ui run build")
+        sys.exit(check_projects(config))
     if args.speed <= 0:
         parser.error("--speed must be above 0")
-    failures.start(args.config.resolve())
-    api = Api(args.config.resolve())
+    failures.start(config)
+    if not PAGE.exists():
+        raise desktop_icon.CannotOpen(f"A página do Ant Farm ainda não foi montada.\n\nNa pasta {HOME}, rode:\n"
+                                      "npm --prefix ui ci\nnpm --prefix ui run build")
+    if not desktop_icon.has_webview2():
+        raise desktop_icon.CannotOpen("Falta o WebView2, a parte do Windows que mostra a janela.\n\nInstale o \"Evergreen Runtime\" da Microsoft "
+                                      "e abra de novo:\nhttps://developer.microsoft.com/microsoft-edge/webview2")
+    api = Api(config)
     api._asks = True
+    if api._problem:
+        if desktop_icon.no_terminal():
+            raise desktop_icon.CannotOpen(f"A configuração está quebrada. Corrija o arquivo {config}\n\n{api._problem}" if config.exists() else
+                                          f"Falta a configuração. Copie config.example.json, da pasta {HOME}, para este arquivo e preencha:\n{config}")
+        print(api._problem, file=sys.stderr)  # and the page says it
     parts.begin([project.parts for project in api._projects])
     if args.replay is not None:
         try:
@@ -351,22 +430,36 @@ def main() -> None:
         except (OSError, ValueError, IndexError) as exc:
             parser.error(f"#{args.replay} cannot be replayed: {exc}")
 
+    bell = None  # a replay is not the window that a double click looks for
+    if args.replay is None:
+        bell, is_open = desktop_icon.bell(config)
+        if is_open and desktop_icon.no_terminal():  # a command still opens another one: an agent may need its own
+            desktop_icon.ring(bell)
+            desktop_icon.let_go(bell)
+            return
+    desktop_icon.own_identity()
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = BROWSER  # read when the window is created
+    streams = sys.stdout, sys.stderr
     import webview  # noqa: PLC0415 - after the arguments, so a wrong one answers at once
+    sys.stdout, sys.stderr = streams  # with no terminal pywebview puts its own there: an error would go nowhere, or fail at a letter
 
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False  # a new window is a navigation, which `guard` cancels
     webview.settings["ALLOW_FILE_URLS"] = False
-    page, background = address(args.config.resolve())
+    page, background = address(config)
     window = webview.create_window("Ant Farm", url=page, js_api=api, width=1366, height=768, maximized=True,
                                    min_size=(900, 600), background_color=background)
     window.events.before_show += guard
     folder, closed = shared() / "windows" / str(os.getpid()), threading.Event()
-    threading.Thread(target=listen, args=(window, folder, args.config.resolve(), closed), daemon=True).start()
-    threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True).start()
-    webview.start()
+    threading.Thread(target=listen, args=(window, folder, config, closed, bell), daemon=True).start()
+    tending = threading.Thread(target=acts.tend, args=(api._projects, closed), daemon=True)
+    tending.start()
+    webview.start(icon=str(desktop_icon.ICON))
     closed.set()
+    if bell:
+        desktop_icon.let_go(bell)  # what is left to do may take a while, and a double click must open a new window by now
     shutil.rmtree(folder, ignore_errors=True)
     api.replay_stop({})
+    acts.close(api._projects, tending)
 
 
 if __name__ == "__main__":

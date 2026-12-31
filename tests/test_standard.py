@@ -63,16 +63,19 @@ class Example(Demo):
         asks, green = short["waits"]
         self.assertEqual((asks["issue"], asks["kind"], asks["questions"][0]["recommended"], asks["conversation"][-1]), (7, "question", "Blue", "7"))
         self.assertEqual((green["issue"], green["kind"], green["pr"]), (8, "green", 18))
+        self.assertEqual(green["review"], {"head": "8a" * 20, "points": [{"text": "O preço sumia em telas pequenas", "fixed": True}]})
         self.assertEqual([(item["issue"], item["pr"], item["minutes"]) for item in board["delivered"]], [(5, 15, 40)])
         self.assertEqual((short["last"]["title"], short["spent"]["tasks"], board["quota"]["five_hour"]["share"]), ("Sell green doors", 1, 0.1))
         view = project.board(opened=7)["opened"]["view"]
         self.assertEqual((view["stage"]["number"], view["ai"]), (4, "demo-1"))
-        self.assertEqual([step["kind"] for step in view["stages"][-1]["steps"]], ["said", "tool", "tool", "refused", "thought", "said", "note"])
+        steps = view["stages"][-1]["steps"]
+        self.assertEqual([step["kind"] for step in steps], ["said", "tool", "tool", "tool", "refused", "thought", "said", "note"])
+        self.assertEqual([step["failed"] and step["failed"]["answer"] for step in steps[1:3]], ["File does not exist.\nDid you mean src/doors.py?", None])
 
     def test_the_commands_of_the_example_are_the_ones_the_window_writes_and_reads(self):
         written, = (EXAMPLE / "logs/commands/inbox").glob("*.json")
         given = json.loads(written.read_text(encoding="utf-8"))
-        _, entry, text = acts._entry([self.shop()], {"project": 0, "kind": "answer", "since": None} | {key: given[key] for key in ("issue", "text", "conversation")})
+        _, entry, text = acts._entry([self.shop()], {"project": 0, "kind": "answer", "since": None, "version": None} | {key: given[key] for key in ("issue", "text", "conversation")})
         acts._tell(entry | {"id": given["id"]}, text)
         self.assertEqual(json.loads((self.place / "logs/commands/inbox" / written.name).read_text(encoding="utf-8")), given)
         self.assertEqual(written.stem, given["id"])
