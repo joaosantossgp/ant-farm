@@ -47,7 +47,7 @@ const SIX = [
   front(5, "Entregar em qualquer cidade do país, também nas que ficam longe e nas ilhas", "Quem mora longe também recebe, e sabe o dia antes de pagar", { done: 2, total: 3, to_come: [next(48, "Prazo para as ilhas", "blocked by #42")], still_days: 9, stuck: [{ kind: "blocked", issue: 48, why: "blocked by #42" }] }),
   front(6, "Cartazes e promoções", null, { done: 0, total: 0, nothing_open: true }),
 ];
-const SEVEN = [...SIX, front(7, "Portas sob medida", "A pessoa desenha a porta dela", { done: 1, total: 2, waits: [part(50, "Escolher as madeiras")] })];
+const SEVEN = [...SIX, front(7, "Portas sob medida", "A pessoa desenha a porta dela", { done: 1, total: 3, waits: [part(50, "Escolher as madeiras"), part(51, "Escolher as ferragens")] })];
 
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
  * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, what to `write` where the focus is, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
@@ -74,7 +74,7 @@ export const STATES = [
   { name: "fronts-stuck-one-open", wide: true, change: fronted(SIX), find: "Loja", at: "nest", words: ["4 de 8"], then: [{ click: "Entregar em qualquer cidade", words: ["Prazo para as ilhas", "Espera a tarefa 42"] }] },
   { name: "fronts-with-nothing-open", wide: true, change: fronted(SIX), find: "Loja", at: "nest", words: ["4 de 8"], then: [{ click: "Medidas certas", words: ["O app não fecha a frente sozinho", "5 tarefas"] }] },
   { name: "fronts-that-scroll", change: fronted(SEVEN), find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
-    { press: "d", on: "Comprar sem dúvida", words: ["1 espera você mais abaixo"] }, { click: "1 espera você mais abaixo", words: ["1 espera você mais acima"], seen: "Portas sob medida" },
+    { press: "d", on: "Comprar sem dúvida", words: ["2 esperam você mais abaixo"] }, { click: "2 esperam você mais abaixo", words: ["1 espera você mais acima"], seen: "Portas sob medida" },
   ] },
   { name: "fronts-gone-with-their-nest", wide: true, change: fronted(SIX), find: "Loja", at: "land", words: ["4 de 8"], then: [{ press: "Escape", on: "", words: [], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: ["Entregue hoje"], gone: "4 de 8" }] },
   { name: "fronts-that-nobody-read", wide: true, change: fronted(null), find: "Loja", at: "nest", words: ["As frentes não foram lidas", "Entregue hoje"] },

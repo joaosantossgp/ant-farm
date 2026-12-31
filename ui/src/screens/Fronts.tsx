@@ -44,7 +44,7 @@ function Row({ front, land, open, onOpen }: { front: Front; land: Land; open: bo
       <span className="flex items-baseline justify-between gap-[0.5rem]"><b className="truncate font-semibold" title={underOf(front.name, front.original)}>{front.name}</b><small className="text-note whitespace-nowrap text-soft tabular-nums">{countOf(front)}</small></span>
       <small className="truncate text-note leading-[1.3] text-soft" title={front.sentence ?? NO_SENTENCE}>{front.sentence ?? NO_SENTENCE}</small>
       <Blocks front={front} land={land} className="my-[0.3rem] h-[0.45rem]" />
-      {asks ? <span data-waits="" className="grid grid-cols-1"><Says icon="bell" look="text-need" strong under={underOf(asks, first.task.original)} end={others.length ? `mais ${others.length}` : ""}>{asks}</Says></span> : null}
+      {asks ? <span data-waits={1 + others.length} className="grid grid-cols-1"><Says icon="bell" look="text-need" strong under={underOf(asks, first.task.original)} end={others.length ? `mais ${others.length}` : ""}>{asks}</Says></span> : null}
       {stuck?.bad ? <Stuck {...stuck} /> : null}
       {run ? <Says icon="ant" look="text-hot" under={underOf(titleOf(run), run.original)} end={runs.length ? `mais ${runs.length}` : timeOf(land, run.issue)}>{titleOf(run)}</Says> : null}
       {stuck && !stuck.bad ? <Stuck {...stuck} /> : null}
@@ -57,10 +57,11 @@ function Row({ front, land, open, onOpen }: { front: Front; land: Land; open: bo
 export function FrontList({ fronts, list, land, now, open, onOpen }: { fronts: Fronts; list: Front[]; land: Land; now: Date; /** The front that is in the sheet. */ open: number | null; onOpen: (front: number) => void }) {
   const holder = useRef<HTMLDivElement>(null), [hidden, setHidden] = useState({ above: 0, below: 0 });
   const out = () => {
-    const box = holder.current!.getBoundingClientRect(), all = [...holder.current!.querySelectorAll("[data-waits]")].map((one) => ({ one, at: one.getBoundingClientRect() }));
+    const box = holder.current!.getBoundingClientRect(), all = [...holder.current!.querySelectorAll<HTMLElement>("[data-waits]")].map((one) => ({ one, at: one.getBoundingClientRect() }));
     return { above: all.filter(({ at }) => at.top < box.top - 1), below: all.filter(({ at }) => at.bottom > box.bottom + 1) };
   };
-  const look = () => { const { above, below } = out(); setHidden((old) => (old.above === above.length && old.below === below.length ? old : { above: above.length, below: below.length })); };
+  const many = (rows: ReturnType<typeof out>["above"]) => rows.reduce((sum, { one }) => sum + Number(one.dataset.waits), 0); // tasks, and not fronts
+  const look = () => { const { above, below } = out(), now = { above: many(above), below: many(below) }; setHidden((old) => (old.above === now.above && old.below === now.below ? old : now)); };
   useLayoutEffect(look); // eslint-disable-line -- each time: a front can grow by a line
   useLayoutEffect(() => { const sized = new ResizeObserver(look); sized.observe(holder.current!); return () => sized.disconnect(); }, []); // eslint-disable-line -- once
   const go = () => { const { above, below } = out(); (below[0] ?? above.at(-1))?.one.scrollIntoView({ block: "center" }); };
