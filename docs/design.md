@@ -58,10 +58,12 @@ What the owner chose and turned down, one line each: `docs/choices.md`.
   However many wait in one chamber, one mark and one soldier on each side of it are enough: the names under it say how many.
 - **A name covers nothing.** Where the names of the tasks have no room there is the first one and "mais 4", and then only their signs. Where one
   of them waits for the person, they have their place before the names of the parts; these are cut short before one is left out.
-- **What is not known is said:** "?" beside the grain when nobody counted what was let in, and "Sem lugar certo" for a task whose part nobody
+- **What is not known is said:** "?" beside the grain when nobody counted what was let in, and "Sem lugar certo" for a task that was read and has no part anybody
   knows, in a chamber with a broken line. Its place is kept from the start, so that nobody moves when it is needed, and it is as large as the largest
   part: what waits for the person is often there. A task that nobody knows how much is built keeps its leaf whole, and its carriers go there and
   back with nothing.
+- **What is still being read is not drawn as anything:** a chamber has no number and no "?", a task without a known place is not there, and "Lendo as partes" is said once,
+  at the top.
 - **Who carries keeps its wall, and who comes the other way steps over to the opposite one**, as they do in nature.
 - **They walk as leafcutters do:** a foot on the ground stays there while the body goes on, three are always down, and more under a leaf. Who
   carries is slower. Those who meet stop and touch feelers, and one alone sometimes stops to clean its own.

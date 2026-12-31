@@ -48,8 +48,9 @@ export type Leaf = {
   /** 0 to 1: how much of it is built, 1 only when the building ended. */
   cut: number;
 };
-/** What a nest holds. `lost`: what was delivered and belongs to no part. */
-export type Inside = { parts: Part[]; lost: Pick<Part, "delivered" | "recent">; leaves: Leaf[] };
+/** What a nest holds. `lost`: what was delivered and belongs to no part. `reading`: more of it is still to come, and a leaf that comes next was there
+ * all the time. */
+export type Inside = { parts: Part[]; lost: Pick<Part, "delivered" | "recent">; leaves: Leaf[]; reading?: boolean };
 
 /** Space at each side of the window that something else covers, in pixels. */
 export type Margin = { left: number; top: number; right: number; bottom: number };

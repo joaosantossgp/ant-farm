@@ -293,18 +293,19 @@ export class Colony {
   #moves = true;
   #called: Job | null = null;
 
-  /** `delivered`: of each part, with the ones that were just let in. `seen`: the person looks, so what changes is played. */
-  set(leaves: Leaf[], homes: Home[], delivered: Map<string | null, number | null>, seen: boolean, moves: boolean): void {
+  /** `delivered`: of each part, with the ones that were just let in. `seen`: the person looks, so what changes is played. `read`: what is new
+   * was there before and only its place was not known, so it is found at work. */
+  set(leaves: Leaf[], homes: Home[], delivered: Map<string | null, number | null>, seen: boolean, moves: boolean, read = false): void {
     this.#homes = new Map(homes.map((home) => [home.part, home]));
     this.#delivered = delivered;
     this.#moves = moves;
-    const play = seen && moves, old = play ? this.jobs : new Map<number, Job>(), at = this.#order(leaves), running = leaves.filter((l) => l.state === "runs").length;
+    const play = seen && moves, found = new Set<Job>(), old = play ? this.jobs : new Map<number, Job>(), at = this.#order(leaves), running = leaves.filter((l) => l.state === "runs").length;
     if (!play) { this.ants = []; this.glows = []; }
     this.jobs = new Map();
     for (const leaf of leaves) {
       const home = this.#homes.get(leaf.part) ?? this.#homes.get(null);
       if (leaf.state !== "done") this.#laid.delete(leaf.id);
-      else if (!play) this.#laid.add(leaf.id);
+      else if (!play || (read && !old.has(leaf.id))) this.#laid.add(leaf.id);
       if (!home || this.#laid.has(leaf.id)) continue;
       const had = old.get(leaf.id);
       if (had && had.home.part !== home.part) { // step() takes it over there, when nothing of it is left here
@@ -320,11 +321,11 @@ export class Colony {
       if (!job.returns) job.hauler = null; // who came for its pieces works with the others
       if (leaf.state !== was.state || leaf.work !== was.work) for (const ant of this.ants) if (ant.job === job) ant.again();
       this.jobs.set(leaf.id, job);
-      if (!play) this.#settle(job, at.get(leaf.id) ?? FIRST);
+      if (!play || (read && !had)) { found.add(job); this.#settle(job, at.get(leaf.id) ?? FIRST); }
     }
     // told no more: nobody knows what became of it, so its ants go home, and what is in its chamber stays for a while
     for (const [id, job] of old) if (!this.jobs.has(id) && (job.pile || job.laid || this.ants.some((a) => a.job === job))) { this.jobs.set(id, job); job.untold ||= 0.001; }
-    this.#staff(!play);
+    this.#staff(found);
   }
   /** Told again: what is neither in its chamber nor in the jaws of somebody lies outside, though it was going from there. */
   #again(job: Job): void {
@@ -362,8 +363,8 @@ export class Colony {
     const built = state === "runs" && (work === "gardener" || work === "soldier");
     Object.assign(job, { at, met: on, falls: 0, left: built ? 0 : on ? 1 - cut : 1, pile: built ? 1 : on ? cut : 0, chewed: work === "soldier" ? 1 : work === "gardener" ? 0.5 : 0, lit: +(state !== "queued") });
   }
-  /** Sends for who is missing, and home who has no more to do. */
-  #staff(settle: boolean): void {
+  /** Sends for who is missing, and home who has no more to do. `found`: the tasks whose ants are at work already. */
+  #staff(found: Set<Job> | null = null): void {
     const any = this.#homes.values().next().value, jobs = [...this.jobs.values()];
     for (const job of jobs) job.quiet = jobs.some((o) => o.home === job.home && o.leaf.state === job.leaf.state && !o.untold && o.spot < job.spot && (job.spot - o.spot) % 2 === 0);
     for (const ant of this.ants) ant.look();
@@ -377,7 +378,7 @@ export class Colony {
         const count = duty === "carrier" ? job.crew : 1;
         for (let have = this.ants.filter((a) => a.job === job && a.duty === duty && !a.retires).length; have < count; have++) {
           const ant = new Ant(this, duty, job, job.home, have, have * 1.4);
-          if (settle) ant.begin(this.#moves);
+          if (found?.has(job)) ant.begin(this.#moves);
           this.ants.push(ant);
         }
       }
@@ -423,7 +424,7 @@ export class Colony {
     Object.assign(moved, { left: job.left, falls: job.falls, lit: job.lit });
     this.#spot(moved, [...this.jobs.values()]);
     this.jobs.set(id, moved);
-    this.#staff(false);
+    this.#staff();
   }
 }
 /** Seconds. */

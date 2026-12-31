@@ -54,7 +54,8 @@ starts there. `land.pick` lights a project from a list and `land.zoom` is for th
 - **The ground ends where the camera can no longer stop:** `Camera.reach` says how far that is, and `widen` in `ground.ts` takes
   the ground there. Let the camera go farther and `reach` must know, or the window shows a bare band with a straight edge.
 - **Nobody comes or goes in sight, and no piece is made or lost.** Who has no more to do goes home by the tunnel, and what was brought in goes
-  back out before a leaf is whole again. A new state of a task needs its way there and back in `colony.ts`, and a case in its tests.
+  back out before a leaf is whole again. A new state of a task needs its way there and back in `colony.ts`, and a case in its tests. The one exception
+  is what was only being read (`reading` of `Inside`): it was there all the time, so it is found at work.
 - **Places are kept:** one more project or chamber moves none of the others. A change in the sums of
   `places.ts` or in the order of the random numbers moves every project of the owner.
 - **Random numbers have an order.** The drawing was compared point by point with the one the owner approved. A call

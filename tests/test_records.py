@@ -482,7 +482,7 @@ class Folder(Demo):
 
     def test_a_failure_is_shown_and_the_last_look_stays(self):
         self.github([(1, ["size:s"])])
-        with mock.patch("ant_farm.github.run", side_effect=RuntimeError("no network")):
+        with mock.patch("ant_farm.github.run", side_effect=RuntimeError("no network")), mock.patch.object(Project, "look_at_parts"):
             self.project._fetch()
         board = self.project.board()
         self.assertEqual([notice["title"] for notice in board["notices"]], ["GitHub could not be read"])

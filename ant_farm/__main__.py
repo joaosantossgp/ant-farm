@@ -20,9 +20,8 @@ from ant_farm import desktop_icon
 if __name__ == "__main__":
     sys.excepthook = desktop_icon.failed  # before the other imports: one that fails is said too
 
-from ant_farm import acts, failures, github, ideas, land, records, reports, settings, shared, verdicts
+from ant_farm import acts, failures, github, ideas, land, parts, records, reports, settings, shared, verdicts
 from ant_farm.board import Project
-from ant_farm.parts import wrong
 from ant_farm.usage import Usage
 
 HOME = Path(__file__).resolve().parents[1]
@@ -62,7 +61,7 @@ class Api:
                     raise ValueError(f"works has {', '.join(map(str, other))}, and knows only {', '.join(sorted(land.WORKS))}")
                 if other := [stage for stage in project.get("works", {}) if not stage.isdecimal()]:
                     raise ValueError(f"works has the stage {', '.join(other)}, and a stage is a number")
-                if why := _wrong_driver(project) or wrong(project):
+                if why := _wrong_driver(project) or parts.wrong(project):
                     raise ValueError(why)
             self._projects = [Project(project, found.get("at_once", 1)) for project in projects]
         except FileNotFoundError:
@@ -77,8 +76,8 @@ class Api:
         index = asked.get("project") or 0
         project = self._projects[index]
         self._put_in_order()
-        project.look_at_github()
-        project.look_at_parts()
+        project.look_at_github(first=True)
+        project.look_at_parts(first=True)
         replay = self._replay if self._replayed == index else None
         board = project.board(asked.get("opened"), replay) | {
             "projects": [each.config["name"] for each in self._projects], "repo": project.config["repo"],
@@ -424,6 +423,7 @@ def main() -> None:
             raise desktop_icon.CannotOpen(f"A configuração está quebrada. Corrija o arquivo {config}\n\n{api._problem}" if config.exists() else
                                           f"Falta a configuração. Copie config.example.json, da pasta {HOME}, para este arquivo e preencha:\n{config}")
         print(api._problem, file=sys.stderr)  # and the page says it
+    parts.begin([project.parts for project in api._projects])
     if args.replay is not None:
         try:
             api.replay_start({"issue": args.replay, "speed": args.speed})

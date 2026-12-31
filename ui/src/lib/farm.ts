@@ -44,8 +44,9 @@ export function plotsOf(places: Place[]): Plot[] {
   });
 }
 
-/** A nest, with the name of the chamber for what belongs to no part, or to nobody knows which. */
-export type Nest = Inside & { nowhere: string };
+/** A nest, with the name of the chamber for what belongs to no part, or to nobody knows which. `reading`: something of it is still to come, and what
+ * nobody knows yet is not shown. */
+export type Nest = Inside & { nowhere: string; reading: boolean };
 /** The last click on "Começar". `act` null: Python did not answer it yet. */
 export type Click = { project: number; issue: number; act: Act | null };
 
@@ -58,13 +59,20 @@ export function calledOf(acts: Act[], project: number, last: Click | null): numb
 }
 
 /** The parts of a project and its tasks: `land` says who waits, failed and runs, and its board, once it is read, the whole queue, the parts
- * and what was let in just now. A task that two of them tell shows once, as what asks more of the person. */
+ * and what was let in just now. A task that two of them tell shows once, as what asks more of the person. One whose part is still being read is not
+ * there yet: it would stand in a place that is not its own. */
 export function nestOf(land: Land, answer: Board | NoBoard | null, called: number[]): Nest {
   const board = answer?.error === null ? answer : null, { list, lost, reading, tasks, done } = board?.parts ?? { list: null, lost: null, reading: !answer, tasks: {} as Parts["tasks"], done: [] };
   const found = new Map<number, Leaf>(), queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
+  const failed = Boolean(board && (board.parts.why || !board.github.at)); // else GitHub only did not name a task yet
+  let unread = false;
   const add = (task: { issue: number; title: string | null; original?: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
-    const { part = null, cut = null } = tasks[task.issue] ?? {};
-    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), original: task.original ?? null, part: list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
+    const said = tasks[task.issue], { part, cut = null } = said ?? {};
+    if (part === undefined) {
+      if (reading || (board && !said)) return; // the board names every task there is, so it is only some seconds behind
+      unread = true;
+    }
+    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), original: task.original ?? null, part: part && list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
     for (const task of board.running) add(task, "runs", null, task.view?.ai);
@@ -74,20 +82,20 @@ export function nestOf(land: Land, answer: Board | NoBoard | null, called: numbe
   land.failed.forEach((task) => add(task, "failed"));
   queue.forEach((task) => add(task, "queued"));
   for (const issue of done) add(board?.delivered?.find((task) => task.issue === issue) ?? { issue, title: null }, "done");
-  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], nowhere: reading ? "Lendo as partes" : list ? "Sem lugar certo" : "As partes não foram lidas" };
+  return { parts: list ?? [], lost: lost ?? { delivered: null, recent: null }, leaves: [...found.values()], reading, nowhere: list && !(unread && failed) ? "Sem lugar certo" : reading ? "Lendo as partes" : "As partes não foram lidas" };
 }
 
 /** Who needs the person comes first, wherever tasks of a part are together. */
 const RANK: Record<Leaf["state"], number> = { waits: 0, failed: 1, runs: 2, called: 3, done: 4, queued: 5 };
 export const byNeed = (a: Leaf, b: Leaf) => RANK[a.state] - RANK[b.state];
 /** One part of a nest, or what belongs to none (`id` null): the tasks that are there, and its deliveries, null when they were not read. */
-export function partOf({ parts, lost, nowhere, leaves }: Nest, board: Board | null, id: string | null) {
+export function partOf({ parts, lost, nowhere, reading, leaves }: Nest, board: Board | null, id: string | null) {
   const part = parts.find((one) => one.id === id), { tasks = {}, behind = null } = board?.parts ?? {};
   return {
     /** GitHub has deliveries that were not fetched to this computer. null: nobody knows. */
-    behind,
+    behind, reading,
     name: part?.name ?? nowhere, delivered: (part ?? lost).delivered, here: leaves.filter((leaf) => leaf.part === id && leaf.state !== "done").sort(byNeed),
-    done: board?.delivered?.filter(({ issue }) => (tasks[issue]?.part ?? null) === id) ?? null,
+    done: board?.delivered?.filter(({ issue }) => { const at = tasks[issue]?.part; return (at === undefined && !reading ? null : at) === id; }) ?? null,
   };
 }
 

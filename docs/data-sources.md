@@ -271,7 +271,7 @@ missing, and one with three or more counts, because only one of them can be that
 
 For what is shown: two `gh` calls, read-only, and one local `git` for branches, in the background: on
 opening, on Refresh, and at most every 5 minutes. One project at a time, in the order they were
-asked, but a Refresh goes to the front. Each call has 20 seconds, so one project takes a minute at
+asked, but a Refresh and the project that is opened go to the front. Each call has 20 seconds, so one project takes a minute at
 worst, with one call and 20 seconds more for each 300 tasks and deliveries past the first 300, and waits for what is read before it. When a look fails, the one before stays with its time, and the header and a notice say it failed.
 The card of a task that can be let in makes one more call, when it opens and after each new look at GitHub: "Before the yes", below.
 
@@ -372,20 +372,25 @@ The logs of all the projects are looked at for the plan limit at most every 30 s
 
 ## The parts of a project
 
-`parts` in the answer of `read`, so only for the project whose nest is open. It comes from the local git of `root`, without the network: the main
-branch **as this computer last fetched it** (origin/HEAD, or the main branch that GitHub names). Read in the background, whole at the first nest of a project and
+`parts` in the answer of `read`, of the project whose nest is open. It is read of every project, though, one at a time, as soon as GitHub answered for each: while
+the person is on the land, so that a nest is known before it opens. The opened one goes before the others that wait, for GitHub and for git. It comes from the local git of `root`, without the network: the main
+branch **as this computer last fetched it** (origin/HEAD, or the main branch that GitHub names). Read in the background, whole the first time and
 then only what is new; again when a ref of `origin` changes, seen by the time of two files of git, and after each look at GitHub. Nothing is
 written there, and no work folder is opened: a clone without its files (`--filter`) is told not to download them. Kept in memory, until the window closes.
 
+**Only this is kept on the computer**, in `%USERPROFILE%\.ant-farm\parts.json`: for each project, under a short hash of its `repo`, the names of its parts and the number
+of each task that GitHub told of last, with its part. The next window begins with it and corrects it when the reading comes. It is a copy of what git says, so a
+broken or an old file counts as none and the next reading mends it; when it cannot be written, the next window only begins with less.
+
 | What | From | When it is not known |
 |---|---|---|
-| The list | `parts` of the config. Without it, the folders where the work lands: one with less than 3% of it is no part, one with more than a quarter gives way to the folders in it, at most 12, by the order of their names. What begins with a dot and folders that are gone do not count, and the newest changes, up to a fifth of all, not yet: so one more merge changes nothing | null: no list, and git was not read, or the clone has too little of the history to tell. Empty: every file is at the root |
+| The list | `parts` of the config. Without it, the folders where the work lands: one with less than 3% of it is no part, one with more than a quarter gives way to the folders in it, at most 12, by the order of their names. What begins with a dot and folders that are gone do not count, and the newest changes, up to a fifth of all, not yet: so one more merge changes nothing | Until git is read, the one that was found last. null: there is none, or the clone has too little of the history to tell. Empty: every file is at the root |
 | `size` | How many files git follows there | null while git was not read, never 0 |
 | `delivered`, `recent` | One for each pull request that was merged, in the part where most of its files are; `recent` in the last 7 days of this computer. A pull request is a change of the main branch called "Merge pull request #N" or ending in "(#N)". Of two with one number the merge counts, and then the older. **One merged with other words, or by "Rebase and merge", has no number there**: it counts only while the board says it was delivered (the line below), and one pushed by hand with such an end counts too. When the main branch was merged into one's own line and that was pushed as the main one, its first parents are that line: what others merged meanwhile is one change, of no number | null while git was not read, and when the clone has only the newest history (`--depth`): `why` says so then. The ones of a tie, or of files of no part, are in `lost` |
 | One that is merged and not fetched here yet | What the board says was delivered, with a pull request that the main branch does not have. Its part: from its last commit, when it was made on this computer, and else the one its task had. Ten are looked for at each look at GitHub | It counts in `lost` |
 | `behind` | The main branch of GitHub, at its last look, has a commit that was not fetched here: the numbers are of before it. The app never fetches | null while git or GitHub was not read |
-| `reading` | "Not yet": the history was not read, or GitHub did not tell of the tasks yet | It ends when each was read once, or failed |
-| The part of a task | The files its pull request or its branch (`<type>/<number>-...`) changed since the main branch, when this git has the commits: what is not in a commit yet is not seen. Before that, the files its issue names; a path without its beginning counts when all the files that end so are of one part. Most files win | null: nobody knows, or a tie. Never a guess |
+| `reading` | "Not yet": the history was not read, or GitHub did not tell of the tasks yet, or it told of a new one. The nest has its chambers without a number, and says "Lendo as partes" at the top | It ends when each was read once, or failed. The tries after a failure do not count |
+| The part of a task | The files its pull request or its branch (`<type>/<number>-...`) changed since the main branch, when this git has the commits: what is not in a commit yet is not seen. Before that, the files its issue names; a path without its beginning counts when all the files that end so are of one part. Most files win | null: it was read and belongs to none, or a tie. Never a guess. No `part` at all: it was not read yet, so the nest does not show the task while `reading`; when the reading failed, or GitHub never answered, it is in "As partes não foram lidas". One that GitHub only did not name yet is in "Sem lugar certo" until its next look. When git fails, each task stays where it was found last |
 | `cut` | The time so far in the stages that are `carrier` in `works`, against the middle one of the merged tasks. At most 0.95 until the log says that the stage ended, and again while it is corrected. A run that was discarded does not count: the next one has nothing saved until it makes its work folder again, in stage 3. Later in a run nothing saved is its end, and what was built counts. 0 for one that nobody began | null: no past task has a time, no stage is known to build, or the log is gone. Also for all of a project without a driver, and for a task with a branch, a pull request or a work folder and no run: somebody may have built it, and nobody notes how much. And for all that nobody began here, when GitHub has more branches or open pull requests than the 100 that were read |
 | `done` | What was delivered after the window opened and less than 10 minutes ago. The page shows each one once, and what was merged with the window closed is only a grain | Empty |
 | "Called": the person clicked, and the driver gave no sign yet | `acts` already says it: a `start` that is `sent` with `starting`, and from the click until `act` answers, the click itself | After 2 minutes without a sign it is `unknown`: the leaf lies as before, and its card says so |
@@ -395,8 +400,11 @@ written there, and no work folder is opened: a clone without its files (`--filte
 folder (`tests`, `docs`, `e2e`, `spec`) and by their name (test_x, x.test, those that end in .md).
 
 Measured on 2026-12-28 on three projects of 19, 529 and 864 changes, on a laptop at work: the first reading took 0.6 to 3 s, 0.3 s of it when Windows has the
-files at hand; the ones after it, 0.2 to 2.2 s, most of it one `git` for each task with a branch. Each `git` reserves 36 MB while it lasts, one at a
-time, and what is kept takes 0.1 to 1.9 MB. The board took as long as before.
+files at hand; the ones after it, 0.2 to 2.2 s, most of it one `git` for each task with a branch. Each `git` reserves 4 to 12 MB while it lasts, one at a
+time (it was 34 before `MIMALLOC_EAGER_COMMIT=0`), and what is kept takes 0.1 to 0.9 MB. The board took as long as before.
+
+Measured the same day on the same kind of laptop with three projects, from the opening of the window until the parts of each were known: 4.0 to 5.6, 5.2 to 7.2 and 6.3 to 8.5 s
+in four tries without a click, 1 to 2.6 s after GitHub answered for each. Before, they were read only after the click, and it took 0.6 to 6.5 s from there.
 
 ## The tree of a project
 

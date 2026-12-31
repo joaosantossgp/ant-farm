@@ -2,7 +2,7 @@
 
 The Python side: opens the window, reads the records and GitHub, and gives the page one
 object, the board. In a followed project it does only what the person clicks, in `acts.py`. What it keeps is its
-own: the settings of the person, in `settings.local.json` beside the config, and the acts, the last reading of the limit, its own failures and what dev
+own: the settings of the person, in `settings.local.json` beside the config, and the acts, the last reading of the limit, the parts found last, its own failures and what dev
 mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hold a private name.
 
 ## Where to enter
@@ -20,10 +20,10 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **What a request to the person must say:** `asking.py`, by rules and with no AI. A driver runs it as a command, and `records.py` makes the same
   check of what waits.
 - **GitHub:** `fetch` in `github.py`, asked by `Project.look_at_github`. One
-  thread reads the boards and the lists of all the projects, one at a time, and a Refresh goes to the front. Only the text of a task, and what
+  thread reads the boards and the lists of all the projects, one at a time (`Turns` in `turns.py`), and a Refresh or the opened project goes to the front. Only the text of a task, and what
   a held run changed, are read beside it.
-- **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`, which only `Api.read` calls: nobody in a nest, nothing
-  read. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
+- **The parts of a project, and the part of a task:** `Parts` in `parts.py`, asked by `Project.look_at_parts`: for every project when GitHub answered for it,
+  one at a time, and by `Api.read` for the opened one, which goes first. What it found last is kept for the next window; only `main` turns that on (`begin`), so a test keeps nothing. The rules are functions above it, without git. How much of a task is built: `built` in `records.py`.
 - **What a held run changed, and its checks:** `change` in `github.py` and in `Parts`, asked by `Project.change`, which only `Api.change` calls, when its card opens.
 - **The tree of a project:** `Tree` and `read_file` in `tree.py`, loaded lazily and asked only by `Api.tree` and `Api.tree_file`: main branch level by level agreeing with `parts.py`, `AGENTS.md`/`README.md` descriptions, running diffs vs planned "Files it touches", counted sensitivity rules, and bounded UTF-8 file reading from git.
 - **The researches of a project:** `every` and `whole` in `reports.py`, from the main branch that was fetched, asked by `Api.researches` and `Api.research`, only when the
@@ -95,7 +95,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
   imported only by `Api.replay_start`, `tree.py` only by `Api._tree`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.
-- **A broken file of ours:** it is reported and left as it is. Never write over it.
+- **A broken file of ours:** it is reported and left as it is. Never write over it. The one exception is the file with the parts found last (`_kept` in `parts.py`): it is only a copy of what git says, so the next reading mends it.
 - **The name of a task:** what goes to the page with a `title` passes once through `Project.titled`, at the end: twice, and the title of the issue is lost.
 - **The page's types:** nothing compares a field here with `ui/src/lib/bridge.ts`.
   Change both.

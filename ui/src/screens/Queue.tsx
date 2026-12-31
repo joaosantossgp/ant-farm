@@ -46,7 +46,7 @@ export function Queue({ land, board, now, onTask, onFirst }: { land: Land; board
 
 const SHOWN = 30, ICON = { waits: "bell", failed: "alert", runs: "ant", called: "leaf", queued: "leaf", done: "check" } as const;
 /** What is in one part: who is there now, the ones that need the person first, and what was let in. */
-export function PartPanel({ part: { name, delivered, here, done, behind }, driver, now, onTask, onStructure }: { part: ReturnType<typeof partOf>; driver: Land["driver"]; now: Date; onTask: OnTask; onStructure?: () => void }) {
+export function PartPanel({ part: { name, delivered, here, done, behind, reading }, driver, now, onTask, onStructure }: { part: ReturnType<typeof partOf>; driver: Land["driver"]; now: Date; onTask: OnTask; onStructure?: () => void }) {
   const shown = done?.slice(0, SHOWN) ?? [];
   const foot = onStructure ? (
     <div className="shrink-0 border-t border-rule px-panel py-[0.5rem]">
@@ -60,7 +60,7 @@ export function PartPanel({ part: { name, delivered, here, done, behind }, drive
       {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} original={leaf.original} beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
       {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} original={task.original} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
-      {shown.length ? null : delivered === null ? <Empty>O que já foi entregue aqui não foi lido</Empty> : !done ? <Empty>A lista de entregas não foi lida</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
+      {shown.length ? null : delivered === null ? <Empty>{reading ? "Lendo o que já foi entregue aqui" : "O que já foi entregue aqui não foi lido"}</Empty> : !done ? <Empty>A lista de entregas não foi lida</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}
       {shown.length && (shown.length < done!.length || shown.length < (delivered ?? 0)) ? <p className="mt-[0.4rem] text-note text-soft">{`Das entregas, só as ${driver === "none" ? "mais recentes do GitHub" : `${shown.length < done!.length ? `${SHOWN} últimas ` : ""}que o executor registrou`}`}</p> : null}
       {behind ? <p className="mt-[0.4rem] text-note text-soft">O GitHub tem entregas mais novas, que este computador ainda não baixou</p> : null}
     </Sheet>

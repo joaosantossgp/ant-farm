@@ -39,7 +39,7 @@
     "behind": null,
     "reading": true,
     "why": null,
-    "tasks": { "7": { "part": null, "cut": 0 } },
+    "tasks": { "7": { "cut": 0 } },
     "done": []
   },
   "no_git": {

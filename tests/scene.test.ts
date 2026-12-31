@@ -183,7 +183,7 @@ const colony = (count: number, tree = false) => {
   const { plan, ways, beds } = dug(count, 1366, 718, tree);
   const homes = plan.rooms.map((room, i) => ({ part: `p${room.id}`, room, seed: room.seat, ways: ways[i], bed: beds[i] }));
   const c = Object.assign(new Colony(), { whole: sizeIn(plan), larger: largerIn(plan) }), told = new Map<string | null, number | null>(homes.map((h) => [h.part, 3]));
-  const tell = (leaves: Partial<Told>[], seen = true, moves = true) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves);
+  const tell = (leaves: Partial<Told>[], seen = true, moves = true, read = false) => c.set(leaves.map((l, i) => ({ id: i + 1, title: "Inventada", part: "p0", state: "runs", work: null, ai: null, cut: 0, ...l })), homes, told, seen, moves, read);
   /** Steps on, and holds that nobody comes, goes or jumps in sight, and that no piece of a leaf is made or lost. */
   const live = (seconds: number, each?: () => void) => {
     for (let t = 0; t < seconds; t += 1 / 30) {
@@ -592,9 +592,9 @@ test("tree: all of it is painted from afar and from near, by day and by night, a
 });
 
 // ---------------------------------------------------------------- a nest without a page: what it tells, and never what it draws
-const laid: unknown[][] = [];
+const laid: unknown[][] = [], turned: number[] = [];
 let screen: object;
-const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? screen : key === "drawImage" ? (_: unknown, ...at: unknown[]) => laid.push(at) : () => pen), set: () => true });
+const pen: object = new Proxy({}, { get: (_, key) => (key === "canvas" ? screen : key === "drawImage" ? (_: unknown, ...at: unknown[]) => laid.push(at) : key === "rotate" ? (by: number) => turned.push(by) : () => pen), set: () => true });
 class Box {
   className = ""; style = {}; width = 0; height = 0; classList = { add() {}, remove() {}, toggle() {} };
   hears = new Map<string, (e: object) => void>();
@@ -612,11 +612,11 @@ const nested = async (motion: "normal" | "little") => {
   screen = canvas;
   // while it is busy only the newest order waits, as in helper.ts
   const helper = { busy: false, waits: () => {}, free() { const { waits } = helper; helper.busy = false; helper.waits = () => {}; waits(); } };
-  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); helper.waits = () => done({ plan: plan ?? shift(placeNest(rooms, planWidth, planHeight, 140), planLeft), front: picture(), back: picture(), shines: [] }); if (!helper.busy) helper.free(); } };
+  const dig = { ask: (_: string, __: string, { rooms, planLeft, planWidth, planHeight, before, plan, scale, view }: import("../ui/src/scene/helper.worker.ts").NestAsk, done: (dug: object) => void) => { asked.push({ scale, k: view.k }); const dug = plan ?? shift(placeNest(rooms, planWidth, planHeight, 140, before && shift(before, 0)), planLeft); if (!plan) dug.rooms = dug.rooms.filter(({ id }) => rooms.find((room) => room.id === id)!.share); helper.waits = () => done({ plan: dug, front: picture(), back: picture(), shines: [] }); if (!helper.busy) helper.free(); } };
   const nest = new Nest(canvas as never, new Box() as never, { onOver: (id) => over.push(id), onTags: ({ leaves }) => tags.push([...leaves.keys()]), onPart: (part) => said.push(part), onLeave: () => said.push("out") }, dig as never);
   nest.size(1366, 768, 1);
   const parts = ["a", "b"].map((id) => ({ id, name: id, size: 5, delivered: 3, recent: 0 }));
-  const show = (leaves: Partial<Told>[]) => nest.show({ id: "invented", soil: "red" } as never, { parts, lost: { delivered: 1, recent: 0 }, leaves: leaves.map((leaf, i) => ({ id: i + 1, title: "Inventada", part: "a", state: "queued", work: null, ai: null, cut: 0, ...leaf })) }, { mode: "dark", motion, letter: 16, spacing: "normal" } as never);
+  const show = (leaves: Partial<Told>[], reading = false, lost = 1) => nest.show({ id: "invented", soil: "red" } as never, { parts, reading, lost: { delivered: lost, recent: 0 }, leaves: leaves.map((leaf, i) => ({ id: i + 1, title: "Inventada", part: "a", state: "queued", work: null, ai: null, cut: 0, ...leaf })) }, { mode: "dark", motion, letter: 16, spacing: "normal" } as never);
   return { nest, show, over, tags, asked, said, helper, hear: (name: string, x = 0, y = 0) => canvas.hears.get(name)!({ clientX: x, clientY: y }) };
 };
 
@@ -628,6 +628,20 @@ test("nest: the way out takes the name under the pointer with it", async () => {
   assert.equal(over.at(-1), 1);
   nest.close();
   assert.equal(over.at(-1), null);
+});
+
+test("nest: what was still being read is found in its place, also when its chamber is dug meanwhile", async () => {
+  const { nest, show, helper } = await nested("normal"), leaves: Partial<Told>[] = [{ part: null, state: "waits", cut: 0 }];
+  show([], true, 0);
+  nest.open();
+  helper.busy = true;
+  show(leaves); // another chamber: the picture is asked for
+  show(leaves); // and the page tells again before it is there
+  helper.free();
+  turned.length = 0;
+  nest.paint(0);
+  assert.ok(turned.includes(-0.42), "its leaf lies on the ground, and does not turn in the air");
+  nest.close();
 });
 
 test("nest: no leaf lies under the list at its left nor under the card at its right", async () => {
@@ -719,6 +733,22 @@ test("nest: a leaf in the queue keeps its button when its part is known", async 
   for (let i = 0; i < 90; i++) nest.paint(1 / 30);
   assert.deepEqual(tags.at(-1), [1, 2]);
   nest.close();
+});
+
+test("parts: a task whose place was only read now is found at work, and nobody else is disturbed", () => {
+  const { c, tell, live, told } = colony(3), job = (id: number) => c.jobs.get(id)!, inside = (id: number) => c.ants.filter((a) => a.job?.leaf.id === id && a.inRoom).length;
+  tell([{ work: "carrier", cut: 0.5 }], false);
+  live(5);
+  const before = c.ants.map((a) => [a, a.d] as const);
+  told.set("p2", 4);
+  tell([{ work: "carrier", cut: 0.5 }, { part: "p1", work: "gardener", cut: 1 }, { part: "p2", state: "waits", cut: 1 }, { part: "p2", state: "done", cut: 1 }, { part: "p1", state: "queued" }], true, true, true);
+  for (const [ant, d] of before) assert.ok(c.ants.includes(ant) && ant.d === d);
+  assert.deepEqual([job(2).pile, job(2).left, job(3).pile, job(5).falls], [1, 0, 1, 0]);
+  assert.ok(inside(2) && inside(3), "their ants are at work");
+  assert.deepEqual([c.jobs.has(4), c.shown("p2")], [false, 4], "what was let in lies already");
+  live(10);
+  tell([{ work: "carrier", cut: 0.5 }, { part: "p1", work: "gardener", cut: 1 }, { part: "p2", state: "waits", cut: 1 }, { part: "p2", state: "done", cut: 1 }, { part: "p1", state: "queued" }, { part: "p1", work: "gardener", cut: 1 }]);
+  assert.equal(inside(6), 0, "from then on who comes is seen coming");
 });
 
 test("parts: what was delivered and is not known is not zero", () => {

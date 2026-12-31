@@ -80,7 +80,7 @@ class WithoutDriver(Demo):
         self.assertEqual([(item["issue"], item["why"]) for item in board["next"]], [(1, None)])
 
     def test_github_is_read_without_a_folder(self):
-        with mock.patch("ant_farm.github.fetch", return_value={"names": {}}) as fetch:
+        with mock.patch("ant_farm.github.fetch", return_value={"names": {}}) as fetch, mock.patch.object(Project, "look_at_parts"):
             self.project._fetch()
         self.assertEqual((fetch.call_args.args, self.project.failed), ((self.project.config, set(), set(), set(), {}), None))
 
@@ -152,7 +152,7 @@ class Land(Demo):
         self.github([(4, ["size:s"])], {5: ["size:s"], 7: []}, prs={105: {"state": "OPEN"}},
                     waiting=[{"issue": 8, "title": "Pick a color", "since": None, "body": body, "comment": None, "outsider": None}])
         said, asked = self.project.github | {"names": {1: None, 2: "Porta 2", 4: "Porta 4", 5: "Porta 5", 7: "Porta 7", 8: "Cor da porta"}}, []
-        with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or said):
+        with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or said), mock.patch.object(Project, "look_at_parts"):
             self.project._fetch()
             self.project._fetch()
         self.assertEqual(asked, [{101: 1, 102: 2, 105: 5}, {}])  # what was read once is not asked for again
@@ -175,7 +175,8 @@ class Land(Demo):
     def test_the_names_of_many_deliveries_are_asked_for_a_few_at_a_time(self):
         self.ledger(*(self.delivery(issue, NOW) for issue in range(1, github.LIMIT + 6)))
         asked = []
-        with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or {"names": dict.fromkeys(args[-1].values())}):
+        with mock.patch.object(board.github, "fetch", lambda *args: asked.append(args[-1]) or {"names": dict.fromkeys(args[-1].values())}), \
+                mock.patch.object(Project, "look_at_parts"):
             for _ in range(3):
                 self.project._fetch()
         self.assertEqual([sorted(found.values()) for found in asked], [list(range(6, github.LIMIT + 6)), [1, 2, 3, 4, 5], []])
@@ -685,7 +686,7 @@ class Land(Demo):
             return {"names": {}}
 
         projects = [Project(self.project.config) for _ in range(4)]
-        with mock.patch.object(board.github, "fetch", fetch):
+        with mock.patch.object(board.github, "fetch", fetch), mock.patch.object(Project, "look_at_parts"):
             for project in projects * 2:  # asked again while it waits for its turn: once is enough
                 project.look_at_github()
             until = time.monotonic() + 10
@@ -702,7 +703,7 @@ class Land(Demo):
             return {"names": {}}
 
         first, second, third, last = (Project(self.project.config | {"name": name}) for name in ("first", "second", "third", "last"))
-        with mock.patch.object(board.github, "fetch", fetch):
+        with mock.patch.object(board.github, "fetch", fetch), mock.patch.object(Project, "look_at_parts"):
             first.look_at_github()
             until = time.monotonic() + 10
             while not order and time.monotonic() < until:

@@ -60,6 +60,8 @@ export class Nest implements NestView {
   #want: Order | null = null;
   #dug: Dug | null = null;
   #key = "";
+  /** The parts were still being read when the picture that is on its way was asked for. */
+  #late = false;
   #open = false;
   #colony = new Colony();
   #t = 0;
@@ -135,6 +137,7 @@ export class Nest implements NestView {
     this.#were.clear();
     this.#dug = this.#want = null;
     this.#key = this.#told = this.#behind = this.#glass = "";
+    this.#late = false;
     this.#over = this.#ringed = null;
     this.#colony = new Colony();
     this.#leaves.clear();
@@ -214,8 +217,9 @@ export class Nest implements NestView {
     // needed, and it is a large one: what waits for the person is often there, and one size for few and for many digs nothing again in sight.
     const { tree } = this, rooms = [...parts.map(({ size, kin }, id) => ({ id, kin, share: size === null ? 0.85 : Math.round(lerp(0.66, 1, Math.sqrt(size / most)) * 20) / 20, grown: grown(parts[id].delivered) })), { id: parts.length, lost: true, share: +!!(some || !parts.length), grown: grown(lost.delivered) }];
     const key = JSON.stringify([plot.id, plot.soil, light, this.#width, this.#height, planLeft, planWidth, planHeight, this.#scale, this.#margin.top, rooms, parts.map(({ id }) => id)]);
-    if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { Object.assign(this.#dug, want); this.#live(true); } return; }
+    if (key === this.#key) { if (this.#dug?.plot.id === plot.id) { const { reading } = this.#dug.inside; Object.assign(this.#dug, want); this.#live(true, reading); } return; }
     this.#key = key;
+    this.#late ||= this.#dug?.inside.reading ?? false;
     const width = this.#width, height = this.#height, scale = this.#fine;
     // first as half of its points, for that is there in a quarter of the time; nobody waits for the others
     const ask = { rooms, tree, planLeft, planWidth, planHeight, width, height, soil: plot.soil, light }, there = this.#dug?.plot.id === plot.id ? this.#dug.plan : undefined, first = there ? scale : scale / 2;
@@ -239,7 +243,8 @@ export class Nest implements NestView {
       this.#dug = { ...this.#want, key, plan, made, close: null, halls, dir };
       this.#aim(false);
       this.#sharpen();
-      this.#live(kept !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)));
+      this.#live(kept !== null && [...this.#colony.jobs.values()].every((job) => halls.some(({ home }) => home === job.home)), this.#late);
+      this.#late = false;
       this.onReady?.();
     }, (message) => { this.#key = ""; this.#events.onFail?.(message); this.onBroken?.(); });
   }
@@ -251,15 +256,16 @@ export class Nest implements NestView {
     this.#let(dug.made); this.#let(dug.close);
     dug.made = dug.close = null;
   }
-  /** Tells the ants what is so now. `seen`: the person looks at this very nest, so what changed is played. */
-  #live(seen: boolean): void {
+  /** Tells the ants what is so now. `seen`: the person looks at this very nest, so what changed is played. `read`: what is new was only
+   * read now, and is found at work. */
+  #live(seen: boolean, read = false): void {
     if (!this.#open) return;
     const { halls, plan, dir, inside: { parts, lost, leaves }, look } = this.#dug!, colony = this.#colony, moves = look.motion === "normal";
     const room = (dir > 0 ? this.#free[1] - plan.mouth : plan.mouth - this.#free[0]) - FIRST - 44, lies = leaves.filter(({ state, cut }) => state === "called" || (state !== "queued" && state !== "done" && cut < 1)).length;
     let waiting = Math.min(LEAVES, Math.floor(room / PITCH) + 1 - lies);
     colony.whole = sizeIn(plan); colony.larger = largerIn(plan);
     colony.pitch = clamp(room / Math.max(1, lies - 1), 22, PITCH);
-    colony.set(leaves.filter(({ state }) => state !== "queued" || waiting-- > 0), halls.map(({ home }) => home), new Map([...parts, { id: null, ...lost }].map(({ id, delivered }) => [id, delivered])), seen, moves);
+    colony.set(leaves.filter(({ state }) => state !== "queued" || waiting-- > 0), halls.map(({ home }) => home), new Map([...parts, { id: null, ...lost }].map(({ id, delivered }) => [id, delivered])), seen, moves, read);
     if (!seen || !moves) for (const hall of halls) hall.lights = this.#lightsOf(hall);
     this.#furnish();
     this.loop.wake();
