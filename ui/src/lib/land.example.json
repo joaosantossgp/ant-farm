@@ -12,7 +12,7 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 41, "title": "Mostrar o frete antes de pagar", "original": null, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 18}
+        {"issue": 41, "title": "Mostrar o frete antes de pagar", "original": null, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "effort": "high", "choosing": false, "minutes": 18}
       ],
       "waits": [
         {"issue": 38, "title": "Escolher a cor do botão de comprar", "original": null, "named": false, "kind": "question", "since": "2030-01-08T13:20:00-03:00", "pr": null, "questions": [{"text": "Qual cor fica no botão de comprar?", "options": [{"name": "Azul", "meaning": "Igual ao resto da loja", "picture": null}, {"name": "Verde", "meaning": "Chama mais atenção", "picture": null}, {"name": "Laranja", "meaning": "Igual ao cartaz da promoção", "picture": null}], "recommended": "Azul", "why": "É a cor que a loja já usa", "what": "O botão que leva à página de pagamento, em todas as portas da loja.", "changes": "A cor do botão que você vê ao abrir uma porta.", "otherwise": "Continua cinza como hoje.", "seen": true, "pictures": [{"file": "botao.png", "name": null, "spot": [0.6, 0.7, 0.3, 0.12]}], "kind": "look", "lacks": []}, {"text": "Onde fica o botão?", "options": [{"name": "Embaixo da foto", "meaning": "Aparece antes do texto", "picture": null}, {"name": "No fim da página", "meaning": "Quem chega nele já leu tudo", "picture": null}], "recommended": "Embaixo da foto", "why": null, "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null, "lacks": ["what", "changes", "otherwise", "why", "seen"]}, {"text": "O que o botão diz?", "options": [{"name": "Comprar", "meaning": "Uma palavra só", "picture": null}, {"name": "Levar esta porta", "meaning": "Mais no jeito da loja", "picture": null}], "recommended": "Comprar", "why": "É o que todo mundo procura", "what": null, "changes": null, "otherwise": null, "seen": null, "pictures": [], "kind": null, "lacks": ["what", "changes", "otherwise", "seen"]}], "request": null, "review": null, "returns": false, "lacks": ["what", "changes", "otherwise", "why", "seen"], "why": null, "conversation": null, "commit": null, "version": "0a1b2c3d4e5f6071", "explained": null}
@@ -37,7 +37,7 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 12, "title": "Procurar textos repetidos", "original": null, "stage": {"number": 2, "name": "Look around"}, "work": "scout", "ai": null, "minutes": 3}
+        {"issue": 12, "title": "Procurar textos repetidos", "original": null, "stage": {"number": 2, "name": "Look around"}, "work": "scout", "ai": null, "effort": null, "choosing": false, "minutes": 3}
       ],
       "waits": [],
       "failed": [],
@@ -60,7 +60,7 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 7, "title": "Girar a foto deitada", "original": null, "stage": {"number": 5, "name": "Local checks"}, "work": "gardener", "ai": "Demo B", "minutes": 44}
+        {"issue": 7, "title": "Girar a foto deitada", "original": null, "stage": {"number": 5, "name": "Local checks"}, "work": "gardener", "ai": "Demo B", "effort": null, "choosing": false, "minutes": 44}
       ],
       "waits": [],
       "failed": [],
@@ -83,8 +83,8 @@
       "problem": null,
       "cut": ["refs"],
       "running": [
-        {"issue": 103, "title": "Calcular porções", "original": null, "stage": {"number": 7, "name": "Checks and review"}, "work": "soldier", "ai": "Demo A", "minutes": 61},
-        {"issue": 104, "title": "Imprimir em uma folha só", "original": null, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "minutes": 9}
+        {"issue": 103, "title": "Calcular porções", "original": null, "stage": {"number": 7, "name": "Checks and review"}, "work": "soldier", "ai": "Demo A", "effort": null, "choosing": false, "minutes": 61},
+        {"issue": 104, "title": "Imprimir em uma folha só", "original": null, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo A", "effort": null, "choosing": false, "minutes": 9}
       ],
       "waits": [
         {"issue": 98, "title": "Capa nova do caderno", "original": null, "named": false, "kind": "green", "since": "2030-01-08T09:10:00-03:00", "pr": 99, "questions": [], "request": {"what": "A capa do caderno, com a foto do bolo no lugar do desenho.", "changes": "A primeira página que abre passa a ter foto.", "otherwise": "Fica guardada, e a capa antiga continua.", "seen": true, "pictures": [{"file": "capa-antes.png", "name": "Antes", "spot": null}, {"file": "capa-agora.png", "name": "Agora", "spot": [0.2, 0.1, 0.6, 0.5]}], "kind": null, "recommended": "let_in", "why": "Outro agente revisou, e as conferências passaram."}, "review": {"head": "6262626262626262626262626262626262626262", "points": [{"text": "A foto ficava cortada em telas pequenas.", "fixed": true}]}, "returns": true, "lacks": [], "why": "it changes a screen", "conversation": "b1946ac9-0000-4000-8000-000000000098", "commit": "6262626262626262626262626262626262626262", "version": null, "explained": null}
@@ -267,7 +267,7 @@
       "problem": null,
       "cut": [],
       "running": [
-        {"issue": 8, "title": null, "original": null, "stage": null, "work": null, "ai": null, "minutes": null}
+        {"issue": 8, "title": null, "original": null, "stage": null, "work": null, "ai": null, "effort": null, "choosing": true, "minutes": null}
       ],
       "waits": [],
       "failed": [],

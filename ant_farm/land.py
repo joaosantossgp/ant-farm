@@ -151,16 +151,21 @@ def _delivered(project: Project, merged: list[dict], now: datetime) -> dict:
 
 
 def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titles: dict) -> dict:
+    view, choosing = None, False
     try:
         view = project._view(project.folder, issue, now)
+        choosing = view["choosing"]
+    except FileNotFoundError:
+        choosing = True  # no log yet
     except OSError:
-        view = None  # no log yet
+        pass
     stage = view and view["stage"] and {key: view["stage"][key] for key in ("number", "name")}
     return project.titled({"issue": issue, "title": titles.get(issue)}) | {
             "stage": stage,
             "work": project.config.get("works", {}).get(str(stage["number"])) if stage else None,
-            # The saved state of an issue that runs is not opened: its log says this, or an earlier run of it.
-            "ai": view and view["ai"] or next((row["ai"] for row in reversed(rows) if row["issue"] == issue and row["ai"]), None),
+            # The saved state of an issue that runs is not opened: its log alone says this. An earlier run may have had another AI.
+            "ai": view and view["ai"], "effort": view and view["effort"],
+            "choosing": choosing and (not rows or any(row["ai"] for row in rows)),  # a driver that never named one will not now
             "minutes": int(view["minutes"]) if view and view["started"] else None}
 
 

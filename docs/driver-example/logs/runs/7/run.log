@@ -7,6 +7,7 @@
 10:00:06 stage 3 done
 10:00:07 stage 4 started: Author session
 10:00:08 model: demo-1
+10:00:08 effort: high
 10:00:20 said: Vou ver como as outras portas da loja foram pintadas.
 10:00:31 Read src/door.py
 10:00:32 failed: {"action": "Read src/door.py", "answer": "File does not exist.\nDid you mean src/doors.py?"}

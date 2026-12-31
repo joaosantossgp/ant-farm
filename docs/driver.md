@@ -61,7 +61,10 @@ window never holds one open against the driver.
   two can run at once, so the window finds it by its words and not by its place. `answer` is what it answered, cut by the driver to 5 lines and 600
   characters, with `\n` between the lines, and `""` when it said nothing. It can hold a path, so it stays in these records, and the window draws it
   as text. Without the line the window shows the action as any other, and does not say that it failed.
-- `model: <id>`: which AI works from here on. Without it the window takes the `ai` of an earlier run of the task, and with neither says that nobody told.
+- `model: <id>`: which AI works from here on, written as soon as it is chosen, before its program starts or a folder is made for it, and again when another
+  takes over. Until then the window says that the AI is being chosen; when the agent already works without it, that nobody told. It never takes the AI of an earlier run.
+- `effort: <level>`, right after `model:`: how hard that AI thinks, as `low`, `medium`, `high`, `xhigh` or `max`. Without it the window says the one that
+  the id ends in, or none.
 
 **A start refused for the plan limit** says so in `run.log`, before stage 3 and with no other `refused:` line:
 `refused: 84% of the 5-hour Claude quota is used (cap 80%)`, or `7-day`. The window then keeps the start in its line and opens the

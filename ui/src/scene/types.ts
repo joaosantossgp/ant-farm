@@ -45,6 +45,8 @@ export type Leaf = {
   state: "queued" | "called" | "runs" | "waits" | "failed" | "done";
   work: Body;
   ai: string | null;
+  /** It runs, and its AI was not chosen yet. */
+  choosing?: boolean;
   /** 0 to 1: how much of it is built, 1 only when the building ended. */
   cut: number;
 };

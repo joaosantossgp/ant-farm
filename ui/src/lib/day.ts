@@ -30,7 +30,7 @@ export type Day = {
 };
 
 /** A driver that runs and has no task yet: an issue 0. */
-const PICKING: Land["running"][number] = { issue: 0, title: null, original: null, stage: null, work: null, ai: null, minutes: null };
+const PICKING: Land["running"][number] = { issue: 0, title: null, original: null, stage: null, work: null, ai: null, effort: null, choosing: true, minutes: null };
 const by = <T>(lands: Land[], of: (land: Land) => T[]): With<T>[] => lands.flatMap((land) => of(land).map((one) => ({ ...one, land })));
 
 export function dayOf(lands: Land[], inside: Land | null): Day {

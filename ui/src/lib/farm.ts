@@ -2,7 +2,7 @@ import type { Inside, Leaf, Plot } from "../scene/types.ts";
 import { placeLand } from "../scene/places.ts";
 import { SOILS } from "../scene/soils.ts";
 import type { Act, Board, Land, NoBoard, Parts, Settings, Work } from "./bridge";
-import { nowOf, stateOf, titleOf } from "./projects.ts";
+import { nowOf, stateOf, titleOf, whoOf } from "./projects.ts";
 
 /**
  * What the scene draws, from what Python reads. Nothing is invented here: a part, a kind of work or an AI that nobody
@@ -66,17 +66,17 @@ export function nestOf(land: Land, answer: Board | NoBoard | null, called: numbe
   const found = new Map<number, Leaf>(), queue = board ? board.next.filter(({ why }) => why === null) : land.next ? [land.next] : [];
   const failed = Boolean(board && (board.parts.why || !board.github.at)); // else GitHub only did not name a task yet
   let unread = false;
-  const add = (task: { issue: number; title: string | null; original?: string | null }, state: Leaf["state"], work: Work | null = null, ai: string | null = null) => {
+  const add = (task: { issue: number; title: string | null; original?: string | null }, state: Leaf["state"], work: Work | null = null, { ai, choosing = false }: Pick<Leaf, "ai" | "choosing"> = { ai: null }) => {
     const said = tasks[task.issue], { part, cut = null } = said ?? {};
     if (part === undefined) {
       if (reading || (board && !said)) return; // the board names every task there is, so it is only some seconds behind
       unread = true;
     }
-    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), original: task.original ?? null, part: part && list?.some(({ id }) => id === part) ? part : null, state, work, ai, cut: cut ?? 0 });
+    if (task.issue && !found.has(task.issue)) found.set(task.issue, { id: task.issue, title: titleOf(task), original: task.original ?? null, part: part && list?.some(({ id }) => id === part) ? part : null, state, work, ai, choosing, cut: cut ?? 0 });
   };
   if (board?.replay) { // a past run in place of the live one, which `land` tells
-    for (const task of board.running) add(task, "runs", null, task.view?.ai);
-  } else for (const task of land.running) add(task, "runs", task.work, task.ai);
+    for (const task of board.running) add(task, "runs", null, task.view ?? undefined);
+  } else for (const task of land.running) add(task, "runs", task.work, task);
   land.waits.forEach((task) => add(task, "waits"));
   for (const issue of called) add([...queue, ...land.failed].find((task) => task.issue === issue) ?? { issue, title: null }, "called");
   land.failed.forEach((task) => add(task, "failed"));
@@ -102,3 +102,5 @@ export function partOf({ parts, lost, nowhere, reading, leaves }: Nest, board: B
 const WORKING: Record<Work, string> = { scout: "pesquisando", carrier: "construindo", gardener: "testando", soldier: "revisando" };
 /** What happens to a task, in a word or two. */
 export const saysOf = ({ state, work }: Leaf) => ({ queued: "na fila", called: "a vigia foi ver", runs: work ? WORKING[work] : "rodando", waits: "espera você", failed: "parou", done: "entrou" })[state];
+/** The same, and who does it when it runs. */
+export const tellsOf = (leaf: Leaf) => (leaf.state === "runs" ? `${saysOf(leaf)} · ${whoOf(leaf)}` : saysOf(leaf));

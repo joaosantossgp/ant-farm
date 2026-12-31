@@ -1,6 +1,6 @@
 import type { Management, Measured, MeasuredTask, Spread, Tally } from "./bridge";
 import { MONTHS } from "./format.ts";
-import { aiOf, effortOf, minutesOf, percentOf, stageOf, titleOf } from "./projects.ts";
+import { aiOf, hardOf, minutesOf, percentOf, stageOf, titleOf } from "./projects.ts";
 
 /** What "Gestão" says of a project, in Portuguese: seven lines, each with its details. A program works all of it out, and gives no advice. */
 
@@ -111,7 +111,7 @@ function served({ useful: heard }: Management): Line {
   if (!heard) return { name, ...no("Não lido"), details: ["O arquivo com o que você disse não pôde ser lido"] };
   if (!heard.parts.length) return { name, ...no("Nenhuma resposta ainda"), details: ["Diga no cartão de uma tarefa pronta se ela serviu"] };
   const parts = [...heard.parts].sort(best).map((one) => (one.of < FEW ? `${one.part ?? "Sem lugar certo"}: ${answersOf(one.of)}` : `${one.part === null ? "Sem lugar certo:" : `${one.part} acerta`} ${one.useful} de ${one.of}`));
-  const makers = [...heard.makers].sort(best).map(({ ai, effort, ...one }) => `${[aiOf(ai), effort && effortOf(effort)].filter(Boolean).join(", ")}: ${one.of < FEW ? answersOf(one.of) : `${one.useful} de ${one.of}`}`);
+  const makers = [...heard.makers].sort(best).map(({ ai, effort, ...one }) => `${[aiOf(ai), hardOf(ai, effort)].filter(Boolean).join(", ")}: ${one.of < FEW ? answersOf(one.of) : `${one.useful} de ${one.of}`}`);
   const more = parts.length - SHOWN;
   return { name, says: parts[0], note: [...parts.slice(1, SHOWN), more > 0 ? `mais ${more} ${more === 1 ? "parte" : "partes"}` : ""].filter(Boolean).join("; "), known: heard.parts.some(({ of }) => of >= FEW), details: [...parts.slice(SHOWN), "Por quem fez:", ...makers] };
 }

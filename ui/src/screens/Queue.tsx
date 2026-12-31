@@ -2,7 +2,7 @@ import { Icon, type IconName } from "@/components/Icon";
 import { Sheet } from "@/components/Sheet";
 import { oneClick } from "@/lib/acts";
 import type { Board, Land } from "@/lib/bridge";
-import { saysOf, type partOf } from "@/lib/farm";
+import { tellsOf, type partOf } from "@/lib/farm";
 import { agoOf, endsOf, underOf, whyOf, WORKS } from "@/lib/projects";
 
 export const Empty = ({ children }: { children: string }) => <p className="py-[0.8rem] text-soft">{children}</p>;
@@ -57,7 +57,7 @@ export function PartPanel({ part: { name, delivered, here, done, behind, reading
   ) : undefined;
   return (
     <Sheet title={name} icon="nest" walks beside={delivered === null ? "" : `${delivered} ${delivered === 1 ? "entrega" : "entregas"}`} foot={foot}>
-      {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} original={leaf.original} beside={saysOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
+      {here.map((leaf) => <Item key={leaf.id} icon={leaf.state === "runs" && leaf.work ? WORKS[leaf.work].icon : ICON[leaf.state]} title={leaf.title} original={leaf.original} beside={tellsOf(leaf)} onOpen={() => onTask(leaf.id)} />)}
       {here.length && shown.length ? <hr className="my-[0.4rem] border-rule" /> : null}
       {shown.map((task) => <Item key={task.issue} icon="check" title={task.title} original={task.original} beside={agoOf(task.at, now)} onOpen={() => onTask(task.issue)} />)}
       {shown.length ? null : delivered === null ? <Empty>{reading ? "Lendo o que já foi entregue aqui" : "O que já foi entregue aqui não foi lido"}</Empty> : !done ? <Empty>A lista de entregas não foi lida</Empty> : delivered ? <Empty>O que já entrou aqui não está na lista de entregas</Empty> : here.length ? null : <Empty>Nada aqui ainda</Empty>}

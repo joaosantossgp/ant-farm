@@ -67,7 +67,7 @@ class Example(Demo):
         self.assertEqual([(item["issue"], item["pr"], item["minutes"]) for item in board["delivered"]], [(5, 15, 40)])
         self.assertEqual((short["last"]["title"], short["spent"]["tasks"], board["quota"]["five_hour"]["share"]), ("Sell green doors", 1, 0.1))
         view = project.board(opened=7)["opened"]["view"]
-        self.assertEqual((view["stage"]["number"], view["ai"]), (4, "demo-1"))
+        self.assertEqual((view["stage"]["number"], view["ai"], view["effort"]), (4, "demo-1", "high"))
         steps = view["stages"][-1]["steps"]
         self.assertEqual([step["kind"] for step in steps], ["said", "tool", "tool", "tool", "refused", "thought", "said", "note"])
         self.assertEqual([step["failed"] and step["failed"]["answer"] for step in steps[1:3]], ["File does not exist.\nDid you mean src/doors.py?", None])
