@@ -62,8 +62,9 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int], unname
         return {"issue": number, "title": TITLES[number % 6], "open": True, "labels": ["ready", "size:s"], "blocked": [], "names": []}
 
     return {"at": datetime.now().astimezone(), "base": "main", "head": "", "unreleased": None, "release": None, "waiting": [], "ready": [issue(n) for n in range(80, 88)],
+            "opened": [], "milestones": [],
             "issues": {n: issue(n) for n in issues}, "prs": {n: {"number": n, "state": "OPEN", "mergedAt": None, "baseRefName": "main", "headRefOid": "", "mergeCommit": None} for n in prs},
-            "merged": [{"issue": n, "title": TITLES[n % 6], "pr": n, "head": "", "at": NOW - timedelta(hours=9 * n)} for n in range(1, 30)], "names": {}, "closing": {}, "heads": {}, "branches": {}, "cut": []}
+            "merged": [{"issue": n, "title": TITLES[n % 6], "pr": n, "head": "", "at": NOW - timedelta(hours=9 * n)} for n in range(1, 30)], "names": {}, "closing": {}, "heads": {}, "branches": {}, "cut": [], "fronts_cut": []}
 
 
 def tasks(_: dict) -> list[dict]:

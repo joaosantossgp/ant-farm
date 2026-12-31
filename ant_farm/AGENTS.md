@@ -13,7 +13,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
   window that a second double click brings to the front. At its top it imports only what comes with Python. An error that keeps the window
   from opening is raised in `main` as `CannotOpen`, with its sentence in Portuguese. **Run `--make-icon` only when the owner asks for it:** it writes on the real desktop.
 - **The board:** `Project.board` in `board.py` puts the sections together and decides:
-  what waits, what comes next, what was published.
+  what waits, what comes next, what was published, and the fronts from GitHub milestones (sharing `Project.standing` with `land.py`).
 - **Every project at once:** `every` in `land.py`, asked by `Api.land`: each project in a short form,
   made from the same reading as its board. One that fails says so and leaves the others alone.
 - **One file of the records:** `records.py`. Its first lines describe the format.
@@ -102,6 +102,6 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 
 ## Check
 
-`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub,
+`tests/test_records.py`, `tests/test_land.py` for every project at once, `tests/test_tasks.py` for all the tasks and the limit, `tests/test_github.py` for the answers of GitHub, `tests/test_fronts.py` for the fronts of a project,
 `tests/test_parts.py`, `tests/test_tree.py`, `tests/test_reports.py`, `tests/test_settings.py`, `tests/test_acts.py`, `tests/test_verdicts.py`, `tests/test_failures.py`, `tests/test_habits.py`, `tests/test_desktop_icon.py`, `tests/test_standard.py`, and `tests/test_dev.py` for dev mode. For a new rule, also
 compare the screen with the raw file by hand. Sources, age and failure of each figure: `docs/data-sources.md`.

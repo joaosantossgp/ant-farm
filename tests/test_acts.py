@@ -1698,12 +1698,13 @@ class FromOutside(unittest.TestCase):
             return {"number": number, "isCrossRepository": fork, "headRefOid": f"c{number}", "closingIssuesReferences": {"nodes": [{"number": closed}]}}
 
         page = {"defaultBranchRef": {"name": "main", "target": {"oid": "c9"}}, "waiting": {"totalCount": 5, "nodes": [issue(*one) for one in enumerate(talks)]},
-                "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 2, "nodes": [closes(20, False, 7), closes(21, True, 7), closes(22, True, 8)]},
+                "ready": {"totalCount": 0, "nodes": []}, "opened": {"totalCount": 0, "nodes": []}, "milestones": {"totalCount": 0, "nodes": []},
+                "open": {"totalCount": 2, "nodes": [closes(20, False, 7), closes(21, True, 7), closes(22, True, 8)]},
                 "refs": {"totalCount": 0, "nodes": []}, "releases": {"nodes": []}}
         asked = []
         with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
                 json.dumps({"data": {"repository": page}}) if command[0] == "gh" else "")):
-            found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}}, set(), set())
+            found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready", "goal": "epic"}}, set(), set())
         self.assertEqual([(one["comment"] and (one["comment"]["by"], one["comment"]["text"]), one["outsider"] and (one["outsider"]["by"], one["outsider"]["at"].day))
                           for one in found["waiting"]],
                          [(None, None), (("ana", "Which color?"), None), (("ana", "Which color?"), ("zed", 2)), (("bia", "Which door?"), None), (None, (None, 4))])
@@ -1711,7 +1712,7 @@ class FromOutside(unittest.TestCase):
         pr = lambda number, **more: {"number": number, "state": "OPEN", "mergedAt": None, "baseRefName": "main", "headRefOid": "c1", "mergeCommit": None} | more
         with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (
                 json.dumps({"data": {"repository": page | {"p5": pr(5), "p6": pr(6, title="Doors", body="Blue", isCrossRepository=False)}}}) if command[0] == "gh" else "")):
-            found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready"}, "file_sections": ["Files"]}, set(), {5, 6}, {6})
+            found = github.fetch({"repo": "demo/demo", "root": "x", "records": "logs", "labels": {"waits": "mine", "ready": "ready", "goal": "epic"}, "file_sections": ["Files"]}, set(), {5, 6}, {6})
         self.assertEqual(found["waiting"][0]["names"], ["doors/blue.py"])
         self.assertIn("p5: pullRequest(number: 5) { ...pull } p6: pullRequest(number: 6) { ...pull title body isCrossRepository }", asked[-2])
         self.assertIn("comments(last: 20) { nodes { createdAt lastEditedAt body authorAssociation author { login } } }", asked[0])
