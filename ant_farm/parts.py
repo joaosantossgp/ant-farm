@@ -166,21 +166,29 @@ class Parts:
         return gh and gh["at"], *map(_changed, (".git/refs/remotes/origin", ".git/packed-refs", ".git/shallow"), (self.root,) * 3)
 
     def _look(self) -> None:
-        (gh, heads), why = self._asked, None
-        self._mark, self._tried = self._now(gh), time.monotonic()
+        gh, heads = self._asked
+        try:
+            self._mark, self._tried = self._now(gh), time.monotonic()
+            self._steps(gh, heads)
+        finally:  # whatever happened, or this project would be "being read" until the window closes
+            self.reading = False
+        if self._asked[0] is not gh:  # GitHub answered meanwhile, and on the land nobody asks again
+            self.look(*self._asked)
+
+    def _steps(self, gh: dict | None, heads: Callable[[dict], dict[int, list[str]]]) -> None:
+        why = None
         for step in (lambda: self._read(f"origin/{gh['base']}" if gh else "origin/HEAD"), lambda: gh and self._place(gh, heads(gh), failed=why is not None)):
             try:
                 step()
             except Exception as exc:  # whatever failed, the page says so and keeps what it had
                 why = why or str(exc) or type(exc).__name__
                 failures.caught(exc)
+                if "timed out" in why:
+                    break  # a git that hangs would hang again for each task, and the other projects wait behind this one
         self._placed |= gh is not None
         self.why = why
         if gh and self.history:
             self._keep(gh)
-        self.reading = False
-        if self._asked[0] is not gh:  # GitHub answered meanwhile, and on the land nobody asks again
-            self.look(*self._asked)
 
     def begin(self, found: dict | None) -> None:
         """Starts with what the last window found, and keeps what this one does."""
@@ -331,9 +339,10 @@ class Parts:
             item["issue"]: told(item["issue"], place(item), 1.0, read=looked or item["pr"] in prs) for item in merged if item["issue"] not in tasks}
         gh = self._asked[0]
         coming = history is None or gh and any("part" not in found.get(issue, {"part": None}) for issue in _names(gh))  # one that GitHub just told of
+        # After a failure another try is no first reading: who has no place stays where the failure put them
         return {
             "list": parts and [part | count(part["id"]) for part in parts], "lost": count(None) if whole else None, "behind": self.behind,
-            "reading": bool(self.reading and coming) or waits and not self._placed, "why": self.why or (SHORT if history and history["short"] else None),
+            "reading": bool(self.reading and coming and self.why is None) or waits and not self._placed, "why": self.why or (SHORT if history and history["short"] else None),
             "tasks": found,
             "done": [item["issue"] for item in merged if self.opened <= item["at"] and now - item["at"] < JUST]}
 
@@ -351,7 +360,7 @@ def _kept() -> dict[str, dict]:
     try:
         return kept.read(shared() / "parts.json", {}, _checked)
     except (OSError, ValueError) as exc:
-        print(f"The parts found last were left out: {exc}", file=sys.stderr)
+        print(f"The parts found last were left out, and are read again: {exc.__cause__ or exc}", file=sys.stderr)
         failures.caught(exc)
         return {}
 

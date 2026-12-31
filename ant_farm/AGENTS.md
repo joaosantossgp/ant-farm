@@ -95,7 +95,7 @@ mode keeps, in `%USERPROFILE%\.ant-farm`. Git sees neither, because both may hol
 - **Memory:** an import at the top of a file is paid at every start. `replay.py` is
   imported only by `Api.replay_start`, `tree.py` only by `Api._tree`, `standard.py` by its command, `measures.py` by its command, by `Api.management` and when there are kept rows, and `dev.py` by the `dev_*` methods and by `listen` at
   the first command. A `Project` keeps every log it parsed: `Api.management` reads all of them, so it makes its own and lets them go.
-- **A broken file of ours:** it is reported and left as it is. Never write over it.
+- **A broken file of ours:** it is reported and left as it is. Never write over it. The one exception is the file with the parts found last (`_kept` in `parts.py`): it is only a copy of what git says, so the next reading mends it.
 - **The name of a task:** what goes to the page with a `title` passes once through `Project.titled`, at the end: twice, and the title of the issue is lost.
 - **The page's types:** nothing compares a field here with `ui/src/lib/bridge.ts`.
   Change both.

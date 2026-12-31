@@ -660,6 +660,47 @@ class Turns(Repository):
         self.assertEqual(self.project.parts._places, {1: "Shop"})
 
 
+    def test_another_try_after_a_failure_is_not_a_first_reading(self):
+        self.git("update-ref", "-d", "refs/remotes/origin/main")
+        self.github([(1, ["ready"])])
+        self.look()
+        entered, go, real = threading.Event(), threading.Event(), parts.Parts._read
+
+        def read(asked: parts.Parts, main: str) -> None:
+            entered.set()
+            go.wait(10)
+            real(asked, main)
+
+        self.project.parts._tried -= parts.AGAIN_S
+        with mock.patch.object(parts.Parts, "_read", read):
+            self.project.look_at_parts()
+            self.assertTrue(entered.wait(10))
+            meanwhile = self.project.parts.answer(NOW, [], {1: 0.0}, waits=True)
+            going = self.project.parts.reading
+            go.set()
+            self.ends()
+        self.assertEqual((going, meanwhile["reading"], bool(meanwhile["why"])), (True, False, True))
+
+    def test_a_look_that_breaks_is_not_being_read_for_ever(self):
+        self.github([(1, ["ready"])])
+        with mock.patch.object(parts.Parts, "_keep", side_effect=KeyError("x")), mock.patch.object(turns.failures, "caught"):
+            self.project.look_at_parts()
+            self.ends()
+
+    def test_a_git_that_hangs_is_asked_once(self):
+        self.github([(number, ["ready"]) for number in range(1, 9)], branches={number: f"feat/{number}" for number in range(1, 9)})
+        with mock.patch.object(parts, "git", side_effect=RuntimeError("git timed out after 60 s")) as git:
+            self.project.look_at_parts()
+            self.ends()
+        self.assertEqual(git.call_count, 1)
+
+    def ends(self) -> None:
+        until = time.monotonic() + 10
+        while self.project.parts.reading and time.monotonic() < until:
+            time.sleep(0.005)
+        self.assertFalse(self.project.parts.reading)
+
+
 HASH = hashlib.sha256(b"demo/demo").hexdigest()[:8]
 
 
