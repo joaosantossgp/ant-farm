@@ -114,10 +114,9 @@ export class Nest implements NestView {
   /** Is this project the one on the screen, or ready to be? */
   isReady(id: string): boolean { return this.#dug?.plot.id === id; }
   /** True when this project is being dug, or asked again from the last `show`. */
-  dig(id: string, look?: Look): boolean {
-    const order = this.#want?.plot.id === id ? this.#want : this.#kept?.plot.id === id ? this.#kept : null;
-    if (!order) return false;
-    this.#want = look && look !== order.look ? { ...order, look } : order;
+  dig(id: string): boolean {
+    if (this.#kept?.plot.id !== id) return false;
+    this.#want = this.#kept;
     this.#ask();
     return true;
   }

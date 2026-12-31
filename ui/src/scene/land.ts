@@ -36,6 +36,8 @@ export class Land implements LandView {
   after: (() => void) | null = null;
   /** Nobody can touch it: the cut goes on, or the person is inside. */
   away = false;
+  /** The person came out and the ground still closes over the nest: a click on a project counts already. */
+  closing: (() => boolean) | null = null;
   /** Somebody clicked and waits for a nest: another one dug ahead would take its place. */
   waits: (() => boolean) | null = null;
   /** Told after every frame: what the map shows of the land may be another. */
@@ -397,6 +399,10 @@ export class Land implements LandView {
       const star = this.#findStar(d.X, d.Y), id = star === null ? this.#find(d.X, d.Y) : null;
       if (star !== null) this.#events.onStar?.(star); else if (id !== null) this.#events.onEnter?.(id);
     };
+    // While the ground closes nothing else moves the land, and the press may end after it did.
+    let early: string | null = null;
+    canvas.addEventListener("pointerdown", (e) => { early = e.button === 0 && this.closing?.() ? this.#find(...at(e)) : null; }, { signal });
+    canvas.addEventListener("click", () => { const id = early; early = null; if (id !== null) this.#events.onEnter?.(id); }, { signal });
     on("pointerup", release);
     on("pointercancel", release);
     on("pointerleave", () => { if (!this.#drag) this.pick(null); });

@@ -166,8 +166,14 @@ async function tryReenter(edge, address) {
       await run("stir()");
       await at("nest");
       if (motion === "normal") {
-        // leave and re-enter via the day list while the ground is still closing
         const leave = () => run(`[...document.querySelectorAll("header button")].find((b) => b.textContent.includes("Terreno")).click()`);
+        // leave and click the project while the ground is still closing
+        await leave();
+        await until("closing cut", () => run(`document.querySelector(".scene")?.dataset.at === "cut"`));
+        for (const type of ["mousePressed", "mouseReleased"]) await tell("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+        await run("stir()");
+        await at("nest");
+        // and the same by the day list
         const pickDay = (want) => run(`(() => { const b = [...document.querySelectorAll('[data-lines] section[aria-label="Com você"] button')].find((one) => one.textContent.includes(${JSON.stringify(want)})); if (!b) return false; b.click(); return true; })()`);
         let name = await run(`document.querySelector("header h1")?.textContent ?? ""`);
         await leave();
