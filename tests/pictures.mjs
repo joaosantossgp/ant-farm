@@ -115,6 +115,86 @@ async function goTo({ find, typed = find, at = "land", words, then = [] }, { tel
   await until(`the ${at} to rest`, () => run(`document.querySelector(".scene").dataset.at === "${at}" && resting()`));
 }
 
+/** Enters a project with the pointer, leaves it by button, Esc, wheel and mid-close, and enters it again with no change from Python. */
+async function tryReenter(edge, address) {
+  for (const motion of ["little", "normal"]) {
+    const page = await openPage(edge, SIZES[1]), { tell, run, until } = page;
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const clickAt = async (x, y) => {
+      await tell("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await wait(120); // past Home.tsx's 60 ms hover wait
+      await tell("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+      await tell("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+    };
+    const at = (where) => until(`${motion}: ${where}`, () => run(`document.querySelector(".scene")?.dataset.at === "${where}" && resting()`));
+    try {
+      await tell("Page.addScriptToEvaluateOnNewDocument", { source: standInOf() });
+      await tell("Page.navigate", { url: `${address}#mode=dark&motion=${motion}` });
+      await at("land");
+      // find a project mouth/name on the land by pointer
+      let spot = null;
+      for (let y = 160; y < 640 && !spot; y += 24) for (let x = 360; x < 1260 && !spot; x += 24) {
+        await tell("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        if (await run(`document.querySelector(".scene-land").style.cursor === "pointer"`)) spot = [x, y];
+      }
+      assert.ok(spot, `${motion}: found no project with the pointer`);
+      const [x, y] = spot;
+      await clickAt(x, y);
+      await run("stir()");
+      await at("nest");
+      // leave with "Terreno", re-enter with pointer
+      await run(`[...document.querySelectorAll("header button")].find((b) => b.textContent.includes("Terreno")).click(); stir()`);
+      await at("land");
+      await clickAt(x, y);
+      await run("stir()");
+      await at("nest");
+      // leave with Esc (closing any open sheet first), re-enter with pointer
+      for (let n = 0; n < 4 && await run(`document.querySelector("header button")?.textContent.includes("Terreno") ?? false`); n++) {
+        for (const type of ["rawKeyDown", "keyUp"]) await tell("Input.dispatchKeyEvent", { type, key: "Escape" });
+        await wait(60);
+      }
+      await run("stir()");
+      await at("land");
+      await clickAt(x, y);
+      await run("stir()");
+      await at("nest");
+      // leave with wheel over the middle of the nest (clear of the day list and sheet), re-enter with pointer
+      await tell("Input.dispatchMouseEvent", { type: "mouseWheel", x: 680, y: 360, deltaX: 0, deltaY: 120 });
+      await run("stir()");
+      await at("land");
+      await clickAt(x, y);
+      await run("stir()");
+      await at("nest");
+      if (motion === "normal") {
+        // leave and re-enter via the day list while the ground is still closing
+        const leave = () => run(`[...document.querySelectorAll("header button")].find((b) => b.textContent.includes("Terreno")).click()`);
+        const pickDay = (want) => run(`(() => { const b = [...document.querySelectorAll("[data-lines] button")].find((one) => one.textContent.includes(${JSON.stringify(want)})); if (!b) return false; b.click(); return true; })()`);
+        let name = await run(`document.querySelector("header h1")?.textContent ?? ""`);
+        await leave();
+        await until("closing cut", () => run(`document.querySelector(".scene")?.dataset.at === "cut"`));
+        if (!(await pickDay(name))) {
+          await at("land");
+          name = "Loja";
+          assert.ok(await pickDay(name), "Loja in the day list");
+          await run("stir()");
+          await at("nest");
+          await leave();
+          await until("closing cut", () => run(`document.querySelector(".scene")?.dataset.at === "cut"`));
+          assert.ok(await pickDay(name), "re-enter Loja while closing");
+        }
+        await run("stir()");
+        await at("nest");
+      }
+    } catch (error) {
+      const fault = `reenter (${motion}): ${error.message}`;
+      edge.faults.push(fault);
+      console.error(fault);
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 /** The three views, or the one of a `state`. */
 async function photograph(edge, address, mode, size, state) {
   const page = await openPage(edge, size), { tell, run, until } = page;
@@ -163,6 +243,7 @@ const edge = await openEdge(folder);
 try {
   await tryTheNet(edge);
   const address = `http://127.0.0.1:${server.httpServer.address().port}/`, left = [];
+  await tryReenter(edge, address);
   for (const mode of MODES) for (const [size, state] of [...SIZES.map((size) => [size]), ...STATES.map((state) => [SIZES[state.wide ? 1 : 0], state])]) { // every dark one before the first light one
     if (performance.now() > LATE_MS && (mode === "light" || edge.faults.length)) left.push(`${mode} ${state?.name ?? size.join("x")}`);
     else await photograph(edge, address, mode, size, state);

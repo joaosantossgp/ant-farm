@@ -58,6 +58,8 @@ export class Nest implements NestView {
   #width = 0; #height = 0; #scale = 1;
   #margin: Margin = { left: 0, top: 0, right: 0, bottom: 0 };
   #want: Order | null = null;
+  /** Last order of `show`: kept across `close` so `enter` can dig again without keeping pictures. */
+  #kept: Order | null = null;
   #dug: Dug | null = null;
   #key = "";
   /** The parts were still being read when the picture that is on its way was asked for. */
@@ -108,14 +110,22 @@ export class Nest implements NestView {
     if (this.#open) this.#fit();
     this.#ask();
   }
-  show(plot: Plot, inside: Inside, look: Look): void { this.#want = { plot, inside, look }; this.#ask(); }
+  show(plot: Plot, inside: Inside, look: Look): void { this.#kept = this.#want = { plot, inside, look }; this.#ask(); }
   /** Is this project the one on the screen, or ready to be? */
   isReady(id: string): boolean { return this.#dug?.plot.id === id; }
+  /** True when this project is being dug, or asked again from the last `show`. */
+  dig(id: string, look?: Look): boolean {
+    const order = this.#want?.plot.id === id ? this.#want : this.#kept?.plot.id === id ? this.#kept : null;
+    if (!order) return false;
+    this.#want = look && look !== order.look ? { ...order, look } : order;
+    this.#ask();
+    return true;
+  }
   /** The canvas was lost and is back. */
   again(): void { this.#key = ""; this.#ask(); }
   focus(id: number | null): void { this.#ringed = id; this.loop.wake(); }
   point(id: number | null): void { if (id !== this.#over) { this.#over = id; this.loop.wake(); } }
-  stop(): void { this.#listening.abort(); this.close(); }
+  stop(): void { this.#listening.abort(); this.close(); this.#kept = null; }
 
   // ---------------------------------------------------------------- in and out
   #fit(): void {

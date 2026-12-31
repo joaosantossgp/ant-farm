@@ -49,7 +49,9 @@ export class Cut {
   enter(id: string): void {
     if (this.inside === id) return;
     this.#want = { id, since: performance.now() };
-    if (this.#nest.isReady(id)) this.#open(id); else this.#land.loop.wake();
+    if (this.#nest.isReady(id)) return this.#open(id);
+    if (!this.#nest.dig(id, this.look ?? undefined)) return this.#giveUp();
+    if (this.#want) this.#land.loop.wake();
   }
   leave(): void {
     this.#giveUp();

@@ -13,13 +13,28 @@ globalThis.document = { fonts: { status: "loaded" } };
 
 test("the page hears the invented examples, at their hour", async () => {
   const { api } = window.pywebview;
-  assert.deepEqual(await api.land({ stamp: null }), EXAMPLE);
+  const got = await api.land({ stamp: null });
+  assert.deepEqual(got, { ...EXAMPLE, stamp: got.stamp });
   const board = await api.read({ project: 0 });
   assert.deepEqual([board.repo, board.next[0].issue, board.delivered[0].issue], ["example-org/loja", 42, 37]);
   assert.deepEqual([board.parts.list, board.parts.tasks[41], board.parts.tasks[38].part, board.parts.done], [PARTS.list, { part: "Telas", cut: 0.4 }, "Dados", []]);
   assert.deepEqual((await api.read({ project: 9 })).next, []);
   assert.ok(Math.abs(new window.Date() - Date.parse(HOUR)) < 5000 && Math.abs(window.Date.now() - Date.parse(HOUR)) < 5000);
   assert.equal(new window.Date(0).getTime(), 0);
+});
+
+test("land, read and tasks answer only their stamp until something changes", async (t) => {
+  const { api } = window.pywebview;
+  t.after(() => window.turn(EXAMPLE));
+  const land = await api.land({ stamp: null }), board = await api.read({ project: 0, opened: null, stamp: null }), list = await api.tasks({ project: 0, stamp: null });
+  assert.deepEqual(await api.land({ stamp: land.stamp }), { stamp: land.stamp });
+  assert.deepEqual(await api.read({ project: 0, opened: null, stamp: board.stamp }), { stamp: board.stamp });
+  assert.deepEqual(await api.tasks({ project: 0, stamp: list.stamp }), { stamp: list.stamp });
+  assert.equal((await api.read({ project: 0, opened: 41, stamp: board.stamp })).opened.issue, 41);
+  window.turn({ ...EXAMPLE, projects: EXAMPLE.projects.map((one, i) => (i ? one : { ...one, next: null })) });
+  const changed = await api.read({ project: 0, opened: null, stamp: board.stamp });
+  assert.deepEqual([changed.next, (await api.land({ stamp: land.stamp })).projects[0].next], [[], null]);
+  assert.notEqual(changed.stamp, board.stamp);
 });
 
 test("each state has a name for its file and words that prove it, and leaves the example as it was", async (t) => {
