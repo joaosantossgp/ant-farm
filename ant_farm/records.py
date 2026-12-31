@@ -472,7 +472,8 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
                 starts[-1]["told"] = True  # work was done: if no AI was named by now, its driver does not say it
             continue
         if model := _MODEL.fullmatch(text):
-            ai, effort = model[1], effort if model[1] == ai else None  # a driver can name it again when its program answers
+            # A driver can name it again when its program answers. The first name of a start says nothing of the effort before it.
+            ai, effort = model[1], effort if model[1] == ai and starts[-1].get("told") else None
             starts[-1]["told"] = True
             continue
         if level := _EFFORT.fullmatch(text):

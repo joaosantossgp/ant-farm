@@ -101,6 +101,7 @@ class Reading(unittest.TestCase):
                 ("an old driver that writes no commands", (*begun, "stage 4 done", "stage 5 started: Local checks"), unsaid),
                 ("started again", (*chosen, opens, ready), choosing),
                 ("a new run", (*chosen, *begun), choosing),
+                ("a new run with the same AI and no effort", (*chosen, opens, ready, "model: demo-1", branch), ("demo-1", None, False)),
                 ("a new run by an old driver", (*chosen, *begun, "Read door.py"), unsaid),
                 ("the same run, with the author again", (*chosen, opens, ready, author), choosing),
                 ("the same run, only to the merge", (*chosen, opens, ready, "stage 9 started: Merge"), ("demo-1", "high", False))):

@@ -145,15 +145,15 @@ class Land(Demo):
         (self.records / "runs/7/run.log").write_text(LOG + "10:12:01 model: demo-2\n10:12:01 effort: low\n", encoding="utf-8")
         self.assertEqual([self.land(at)["running"][0][key] for key in ("ai", "effort", "choosing")], ["demo-2", "low", False])
 
-    def test_the_ai_is_being_chosen_until_the_run_names_it_unless_its_driver_never_did(self):
+    def test_the_ai_is_being_chosen_until_the_run_names_it_whatever_the_ledger_says(self):
         self.lock(os.getpid(), 7)
         says = lambda: [self.land()["running"][0][key] for key in ("ai", "choosing")]
         self.assertEqual(says(), [None, True])  # no log yet
         (self.records / "runs/7").mkdir()
         (self.records / "runs/7/run.log").write_text("\n".join(LOG.split("\n")[:4]), encoding="utf-8")
-        for ai, choosing in (("Demo AI", True), (None, False)):
+        for ai in ("Demo AI", None):  # `ai` is optional there: a driver can name it only in the log
             self.ledger(self.delivery(6, NOW - timedelta(days=30), ai=ai))
-            self.assertEqual(says(), [None, choosing])
+            self.assertEqual(says(), [None, True])
 
     def test_a_task_shows_its_name_in_portuguese_wherever_it_is(self):
         self.ledger(self.delivery(1, NOW - timedelta(days=2)), self.delivery(2, NOW - timedelta(days=1)))

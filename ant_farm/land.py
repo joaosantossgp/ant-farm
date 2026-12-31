@@ -125,7 +125,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         told = {run["issue"] for run in kept if not _closed(run, gh)}
         problems += [". ".join(_died(lock)) for lock in locks if lock["state"] == "dead" and lock["issue"] not in told]
     found = {
-        "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in stood["runs"]],
+        "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, titles) for issue in stood["runs"]],
         "waits": _waiting(project, kept, gh, stood["waits"]),
         "failed": [project.titled({"issue": run["issue"], "title": run["title"], "why": run["why"]}) for run in stood["failed"]]}
     if gh and not unlisted:
@@ -150,7 +150,7 @@ def _delivered(project: Project, merged: list[dict], now: datetime) -> dict:
             "week": [days.count(now.date() - timedelta(days=DAYS - 1 - day)) for day in range(DAYS)]}
 
 
-def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titles: dict) -> dict:
+def _at_work(project: Project, issue: int, now: datetime, titles: dict) -> dict:
     view, choosing = None, False
     try:
         view = project._view(project.folder, issue, now)
@@ -165,7 +165,7 @@ def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titl
             "work": project.config.get("works", {}).get(str(stage["number"])) if stage else None,
             # The saved state of an issue that runs is not opened: its log alone says this. An earlier run may have had another AI.
             "ai": view and view["ai"], "effort": view and view["effort"],
-            "choosing": choosing and (not rows or any(row["ai"] for row in rows)),  # a driver that never named one will not now
+            "choosing": choosing,
             "minutes": int(view["minutes"]) if view and view["started"] else None}
 
 
