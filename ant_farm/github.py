@@ -32,6 +32,21 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
       totalCount
       nodes { ...facts }
     }
+    opened: issues(first: 100, states: OPEN, orderBy: {field: CREATED_AT, direction: ASC}) {
+      totalCount
+      nodes { ...facts updatedAt subIssuesSummary { total } milestone { number state } }
+    }
+    milestones(first: 100, states: [OPEN], orderBy: {field: NUMBER, direction: ASC}) {
+      totalCount
+      nodes {
+        number title description updatedAt
+        open: issues(states: OPEN) { totalCount }
+        done: issues(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) {
+          totalCount
+          nodes { stateReason closedAt subIssuesSummary { total } }
+        }
+      }
+    }
     open: pullRequests(first: 100, states: OPEN) {
       totalCount
       nodes { number isCrossRepository headRefOid closingIssuesReferences(first: 20) { nodes { number } } }
@@ -144,11 +159,15 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
         "waiting": [task(node) | {"since": _labelled(node, labels["waits"]), "body": node["body"]} | _comments(node, _labelled(node, labels["waits"]))
                     for node in raw["waiting"]["nodes"]],
         "ready": [task(node) for node in raw["ready"]["nodes"]],
+        "opened": [task(node) | {"updated": datetime.fromisoformat(node["updatedAt"]).astimezone(), "parent": _parent(node),
+                                 "milestone": node["milestone"]["number"] if node["milestone"] and node["milestone"]["state"] == "OPEN" else None}
+                   for node in raw["opened"]["nodes"]],
+        "milestones": [_milestone(node) for node in sorted(raw["milestones"]["nodes"], key=lambda item: item["number"])],
         "issues": {number: task(raw[f"i{number}"]) for number in issues},
         "prs": {number: _pr(raw[f"p{number}"], number in held) for number in prs},
         "names": {issue: next((called(node["body"])[0] for node in raw[f"p{pr}"]["closingIssuesReferences"]["nodes"] if node["number"] == issue), None)
                   for pr, issue in unnamed.items()}
-        | {node["number"]: called(node["body"])[0] for node in (*raw["waiting"]["nodes"], *raw["ready"]["nodes"], *(raw[f"i{number}"] for number in issues))},
+        | {node["number"]: called(node["body"])[0] for node in (*raw["waiting"]["nodes"], *raw["ready"]["nodes"], *raw["opened"]["nodes"], *(raw[f"i{number}"] for number in issues))},
         "merged": [] if project.get("records") else [
             {"issue": pr["number"], "title": pr["title"], "pr": pr["number"], "head": pr["headRefOid"], "at": datetime.fromisoformat(pr["mergedAt"]).astimezone()}
             for pr in raw["merged"]["nodes"]],
@@ -156,7 +175,8 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
         "heads": {closed["number"]: pr["headRefOid"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
                      if (found := re.match(r"[a-z]+/(\d+)-", name))},
-        "cut": [what for what in ("waiting", "ready", "open", "refs") if raw[what]["totalCount"] > LIMIT],
+        "cut": [what for what in ("waiting", "ready", "opened", "milestones", "open", "refs")
+                if raw[what]["totalCount"] > LIMIT or what == "milestones" and any(item["done"]["totalCount"] > LIMIT for item in raw["milestones"]["nodes"])],
     }
 
 
@@ -305,6 +325,15 @@ def _issue(node: dict) -> dict:
     return {"issue": node["number"], "title": node["title"], "open": node["state"] == "OPEN",
             "labels": [label["name"] for label in node["labels"]["nodes"]],
             "blocked": [other["number"] for other in node["blockedBy"]["nodes"] if other["state"] == "OPEN"]}
+
+
+def _milestone(node: dict) -> dict:
+    name, sentence = called(node["description"] or "")
+    done = [{"at": datetime.fromisoformat(issue["closedAt"]).astimezone()}
+            for issue in node["done"]["nodes"] if issue["stateReason"] in ("COMPLETED", None) and not _parent(issue)]
+    return {"number": node["number"], "title": node["title"], "name": name, "sentence": sentence,
+            "updated": datetime.fromisoformat(node["updatedAt"]).astimezone(),
+            "open_count": node["open"]["totalCount"], "done": done, "cut": node["done"]["totalCount"] > LIMIT}
 
 
 def _labelled(node: dict, label: str) -> datetime | None:

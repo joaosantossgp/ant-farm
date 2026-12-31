@@ -34,8 +34,8 @@ def pr(number: int, state: str = "OPEN", **more) -> dict:
 
 
 def page(**more) -> dict:
-    return {"defaultBranchRef": {"name": "main", "target": {"oid": HEAD}}, "waiting": listed(), "ready": listed(), "open": listed(),
-            "refs": listed(), "releases": {"nodes": []}, "merged": {"nodes": []}} | more
+    return {"defaultBranchRef": {"name": "main", "target": {"oid": HEAD}}, "waiting": listed(), "ready": listed(), "opened": listed(),
+            "milestones": listed(), "open": listed(), "refs": listed(), "releases": {"nodes": []}, "merged": {"nodes": []}} | more
 
 
 def lacking(part, at: str = "") -> Iterator[tuple[str, dict]]:
@@ -181,10 +181,14 @@ class Fetch(Answers):
                 self.assertEqual((found["release"], found["unreleased"]), (None, None))
 
     def test_only_a_list_with_more_than_what_was_read_is_cut(self):
-        lists = ("waiting", "ready", "open", "refs")
+        lists = ("waiting", "ready", "opened", "milestones", "open", "refs")
         for over in ((), *((one,) for one in lists), ("ready", "refs"), lists):
             with self.subTest(over):
                 self.assertEqual(self.fetch(page(**{one: listed(total=101 if one in over else 100) for one in lists}))["cut"], list(over))
+        milestone = {"number": 1, "title": "Front 1", "description": "", "updatedAt": "2030-01-01T10:00:00Z",
+                     "open": {"totalCount": 0}, "done": listed(total=101)}
+        found = self.fetch(page(milestones=listed(milestone)))
+        self.assertEqual((found["cut"], found["milestones"][0]["cut"]), (["milestones"], True))
 
     def test_the_branch_of_a_task_is_found_by_its_whole_number(self):
         others = ("main", "12-door", "feat/door-3", "v1.2")
@@ -227,8 +231,12 @@ class Fetch(Answers):
         pull = pr(101, "MERGED", mergedAt="2030-01-01T10:00:00Z", mergeCommit={"oid": OLD}, title="Blue doors", body="All blue", isCrossRepository=False)
         merged = {"number": 90, "title": "Red doors", "mergedAt": "2030-01-01T10:00:00Z", "headRefOid": OLD}
         task = issue(5, n4="OPEN")
-        whole = page(waiting=listed(task | SINCE | {"comments": {"nodes": [said]}}), ready=listed(task), open=listed(closes),
-                     refs=listed({"name": "feat/5-door"}), releases={"nodes": [release("v1")]}, merged={"nodes": [merged]}, i5=task, p101=pull)
+        opened = task | {"updatedAt": "2030-01-01T10:00:00Z", "subIssuesSummary": {"total": 0}, "milestone": {"number": 1, "state": "OPEN"}}
+        milestone = {"number": 1, "title": "Front 1", "description": "### Em português\n\nFrente 1\nUma frase.", "updatedAt": "2030-01-01T10:00:00Z",
+                     "open": {"totalCount": 1}, "done": listed({"stateReason": "COMPLETED", "closedAt": "2030-01-01T10:00:00Z", "subIssuesSummary": {"total": 0}})}
+        whole = page(waiting=listed(task | SINCE | {"comments": {"nodes": [said]}}), ready=listed(task), opened=listed(opened),
+                     milestones=listed(milestone), open=listed(closes), refs=listed({"name": "feat/5-door"}),
+                     releases={"nodes": [release("v1")]}, merged={"nodes": [merged]}, i5=task, p101=pull)
         return self.silent(github.fetch, whole, {5}, {101}, {101})
 
     def test_an_answer_that_lacks_a_part_raises(self):

@@ -103,6 +103,48 @@ export type Parts = {
    * `delivered` and `recent` of its part count it already. */
   done: number[];
 };
+export type FrontTask = Titled & { issue: number };
+export type FrontFailed = FrontTask & { why: string };
+export type FrontNext = FrontTask & { ready: boolean; why: string | null };
+export type FrontStuck = { kind: "failed" | "blocked"; issue: number; why: string };
+/** One open milestone of GitHub as a front, in the order of its number. `name`, `original` and `sentence` are data: drawn as text. */
+export type Front = {
+  number: number;
+  /** Name in Portuguese from `### Em português` in the milestone description, or the milestone title when missing. */
+  name: string;
+  /** Milestone title when `name` is in Portuguese and differs from it; null otherwise. */
+  original: string | null;
+  /** One sentence in Portuguese saying what the person gets. null: missing from the milestone description. */
+  sentence: string | null;
+  /** Tasks closed as completed (excluding not planned and parent goals). */
+  done: number;
+  /** Tasks in all (`done` plus open tasks in this front). */
+  total: number;
+  running: FrontTask[];
+  waits: FrontTask[];
+  failed: FrontFailed[];
+  to_come: FrontNext[];
+  /** When something in this front last moved (completed closures, open task updates, saved runs, or now while running). null: no task. */
+  moved: string | null;
+  /** True when the front has no open tasks (never called ready). null: open issues were cut past 100 and GitHub still counts open ones here. */
+  nothing_open: boolean | null;
+  /** Whole days since `moved` when 7 or more; null otherwise. */
+  still_days: number | null;
+  /** Non-empty when a task failed, or nothing runs/waits/can start and what is to come is blocked or refused. */
+  stuck: FrontStuck[];
+  /** True when the milestone's closed issues or the repository's open issues were cut past the first 100. */
+  cut: boolean;
+};
+/** An open task with no open milestone, excluding parked tasks and goals, classified by the same standing as the list of the day. */
+export type LooseTask = FrontTask & { state: "runs" | "waits" | "failed" | "to_come"; ready: boolean; why: string | null };
+/** The fronts of a project. `list` and `loose` are null (never empty or zero) while GitHub was not read; `list` is empty when the project has no open milestones.
+ * `stale` is true when the last reading of GitHub is old (15 minutes or more) or the latest try failed. */
+export type Fronts = Land["github"] & {
+  stale: boolean;
+  cut: string[];
+  list: Front[] | null;
+  loose: LooseTask[] | null;
+};
 export type Board = {
   stamp: string;
   error: null;
@@ -123,6 +165,7 @@ export type Board = {
   github: Land["github"];
   opened: Opened | null;
   parts: Parts;
+  fronts: Fronts;
   replay: { issue: number; speed: number; done: boolean } | null;
 };
 /** The config or the records folder cannot be read: there is no board. */

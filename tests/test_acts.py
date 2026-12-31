@@ -1698,7 +1698,8 @@ class FromOutside(unittest.TestCase):
             return {"number": number, "isCrossRepository": fork, "headRefOid": f"c{number}", "closingIssuesReferences": {"nodes": [{"number": closed}]}}
 
         page = {"defaultBranchRef": {"name": "main", "target": {"oid": "c9"}}, "waiting": {"totalCount": 5, "nodes": [issue(*one) for one in enumerate(talks)]},
-                "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 2, "nodes": [closes(20, False, 7), closes(21, True, 7), closes(22, True, 8)]},
+                "ready": {"totalCount": 0, "nodes": []}, "opened": {"totalCount": 0, "nodes": []}, "milestones": {"totalCount": 0, "nodes": []},
+                "open": {"totalCount": 2, "nodes": [closes(20, False, 7), closes(21, True, 7), closes(22, True, 8)]},
                 "refs": {"totalCount": 0, "nodes": []}, "releases": {"nodes": []}}
         asked = []
         with mock.patch.object(github, "run", lambda command: asked.append(" ".join(command)) or (

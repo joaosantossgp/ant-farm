@@ -13,6 +13,9 @@ from ant_farm.parts import Parts
 from ant_farm.turns import Turns
 
 GITHUB_EVERY_S = 5 * 60
+GITHUB_STALE_S = 15 * 60  # from here on, what GitHub said is shown as old
+FRONT_STILL_DAYS = 7  # days without movement before a front says for how long
+_UNKNOWN_WHY = {"?", "the records were not read"}
 _turns = Turns()  # the boards and the lists that are read from GitHub
 
 
@@ -247,7 +250,8 @@ class Project:
         titles = _titles(rows or [], kept, gh)
         running = [self._running(lock["issue"], folder, clock, rows or [], titles) for lock in locks if lock["state"] == "alive"]
         kept, unrecorded = _split(kept, gh)
-        needs, following = ([self.titled(task) for task in found] for found in (self._needs(kept, gh, active), self._next(kept, gh, active)))
+        stood = self.standing(real, kept, gh)
+        needs, following = ([self.titled(task) for task in found] for found in (stood["waits"], stood["next"]))
         delivered = None if rows is None or self.folder is None and not gh else self._delivered(rows, unrecorded, gh)
         # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
         begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
@@ -260,6 +264,7 @@ class Project:
             "last_run": {**self.titled({key: rows[-1][key] for key in ("issue", "title", "result", "ended")}), "minutes": (rows[-1]["ended"] - rows[-1]["started"]).total_seconds() / 60} if rows else None,
             "queue_end": self._queue_end(), "next": following, "delivered": delivered,
             "parts": self.parts.answer(now, delivered or [], built, waits=gh is not None or self.failed is None),
+            "fronts": self._fronts(gh, stood, kept, set(unread), bool(unlisted), now),
             "quota": records.quota(rows or [], self._logs(), now),
             "github": self.github_look(),
             "opened": opened and self._opened(opened, opened in _active(locks), folder, clock, titles),
@@ -349,6 +354,80 @@ class Project:
         except OSError as exc:
             found["problem"] = str(exc)
         return found
+
+    def standing(self, locks: list[dict], kept: list[dict], gh: dict | None) -> dict:
+        """Where every known task stands now: `runs`, `waits`, `failed` and `next`, shared by the list of the day and the fronts."""
+        active = _active(locks)
+        return {
+            "runs": active,
+            "waits": self._needs(kept, gh, active),
+            "failed": [run | {"why": why} for run in kept if (why := _failure(run, locks, gh))],
+            "next": self._next(kept, gh, active),
+        }
+
+    def _fronts(self, gh: dict | None, stood: dict, kept: list[dict], unread: set[int], unlisted: bool, now: datetime) -> dict:
+        """The open milestones of GitHub as fronts, and the open tasks with no milestone, by the same standing as the list of the day."""
+        look = self.github_look()
+        if gh is None:
+            return look | {"stale": False, "cut": [], "list": None, "loose": None}
+        labels = self.config["labels"]
+        runs, waits = set(stood["runs"]), {item["issue"]: item for item in stood["waits"]}
+        failed, following = {item["issue"]: item for item in stood["failed"]}, {item["issue"]: item for item in stood["next"]}
+        saved = {run["issue"]: _saved(run) for run in kept}
+        by_milestone: dict[int, list[dict]] = {}
+        unassigned: list[dict] = []
+        for issue in gh["opened"]:
+            if issue["parent"] or labels["goal"] in issue["labels"]:
+                continue
+            if issue["milestone"] is None:
+                unassigned.append(issue)
+            else:
+                by_milestone.setdefault(issue["milestone"], []).append(issue)
+        fronts = []
+        for milestone in sorted(gh["milestones"], key=lambda item: item["number"]):
+            running, waiting, broke, to_come = [], [], [], []
+            dates = [item["at"] for item in milestone["done"]]
+            for issue in sorted(by_milestone.get(milestone["number"], ()), key=lambda item: item["issue"]):
+                number = issue["issue"]
+                state, ready, why = _where(issue, runs, waits, failed, following, unread, unlisted)
+                titled = self.titled({"issue": number, "title": issue["title"]})
+                dates.append(issue["updated"])
+                if number in saved:
+                    dates.append(saved[number])
+                if state == "runs":
+                    running.append(titled)
+                    dates.append(now)
+                elif state == "waits":
+                    waiting.append(titled)
+                elif state == "failed":
+                    broke.append(titled | {"why": why})
+                else:
+                    to_come.append(titled | {"ready": ready, "why": why})
+            done = len(milestone["done"])
+            open_count = len(running) + len(waiting) + len(broke) + len(to_come)
+            nothing_open = None if open_count == 0 and "opened" in gh["cut"] and milestone["open_count"] > 0 else open_count == 0
+            moved = max(dates) if dates else None
+            still_days = days if moved is not None and (days := (now - moved).days) >= FRONT_STILL_DAYS else None
+            stuck = [{"kind": "failed", "issue": item["issue"], "why": item["why"]} for item in broke]
+            if not running and not waiting and not any(item["ready"] and item["why"] in (None, *_UNKNOWN_WHY) for item in to_come):
+                stuck += [{"kind": "blocked", "issue": item["issue"], "why": item["why"]}
+                          for item in to_come if item["why"] and item["why"] not in _UNKNOWN_WHY]
+            title, name = milestone["title"], milestone["name"]
+            fronts.append({
+                "number": milestone["number"], "name": name or title, "original": title if name and name != title else None,
+                "sentence": milestone["sentence"], "done": done, "total": done + open_count,
+                "running": running, "waits": waiting, "failed": broke, "to_come": to_come,
+                "moved": moved, "nothing_open": nothing_open, "still_days": still_days, "stuck": stuck,
+                "cut": bool(milestone["cut"] or "opened" in gh["cut"]),
+            })
+        loose = []
+        for issue in sorted(unassigned, key=lambda item: item["issue"]):
+            if _parked(issue, labels):
+                continue
+            state, ready, why = _where(issue, runs, waits, failed, following, unread, unlisted)
+            loose.append(self.titled({"issue": issue["issue"], "title": issue["title"]}) | {"state": state, "ready": ready, "why": why})
+        stale = self.failed is not None or (now - gh["at"]).total_seconds() >= GITHUB_STALE_S
+        return look | {"stale": stale, "cut": list(gh["cut"]), "list": fronts, "loose": loose}
 
     def _needs(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
         """What waits for the owner: the saved runs first, then the issues with the label."""
@@ -505,6 +584,37 @@ def _died(lock: dict) -> tuple[str, str]:
 
 def _waits(run: dict) -> bool:
     return bool(run["held"] or run["stopped"] and not run["stopped_machine"])
+
+
+def _failure(run: dict, locks: list[dict], gh: dict | None) -> str | None:
+    """Why a saved run stopped, when it was the machine and not a doubt for the person. One whose task is closed has nothing to try again."""
+    if _waits(run) or _closed(run, gh):
+        return None
+    return run["stopped"] or ("its process is gone" if any(lock["state"] == "dead" and lock["issue"] == run["issue"] for lock in locks) else None)
+
+
+def _where(issue: dict, runs: set[int], waits: dict[int, dict], failed: dict[int, dict], following: dict[int, dict],
+           unread: set[int], unlisted: bool) -> tuple[str, bool, str | None]:
+    """Where one open task stands (`runs`, `waits`, `failed`, `to_come`), whether it is in the queue, and why it cannot start."""
+    number = issue["issue"]
+    if number in runs:
+        return "runs", False, None
+    if number in waits:
+        return "waits", False, waits[number]["why"]
+    if number in failed:
+        return "failed", False, failed[number]["why"]
+    if number in following:
+        why = following[number]["why"]
+        return "to_come", True, why or ("the records were not read" if unlisted or number in unread else None)
+    if number in unread:
+        return "to_come", True, "the records were not read"
+    why = f"blocked by {_numbers(issue['blocked'])}" if issue["blocked"] else ("the records were not read" if unlisted else None)
+    return "to_come", False, why
+
+
+def _parked(issue: dict, labels: dict) -> bool:
+    parked = labels.get("parked")
+    return bool(parked and parked in issue["labels"] or re.search(r"\bparked\b", issue["title"], re.IGNORECASE))
 
 
 def _released(run: dict, gh: dict | None, label: str) -> bool:

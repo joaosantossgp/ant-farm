@@ -282,7 +282,8 @@ class Demo(unittest.TestCase):
 
         self.project.github = {
             "at": datetime.now().astimezone(), "base": "main", "head": "0" * 40, "unreleased": None, "release": None, "waiting": [],
-            "ready": [issue(number, names) for number, names in ready], "closing": {}, "heads": {}, "branches": {}, "cut": [], "merged": [],
+            "ready": [issue(number, names) for number, names in ready], "opened": [], "milestones": [],
+            "closing": {}, "heads": {}, "branches": {}, "cut": [], "merged": [],
             "issues": {number: issue(number, names) for number, names in (labels or {}).items()}, "prs": prs or {}} | more
 
     def lock(self, pid: int, issue: int = 7, name: str = "run.lock") -> None:
@@ -505,8 +506,8 @@ class Folder(Demo):
         self.assertEqual((short()["queued"], short()["next"]), (0, None))
         plain = Project({key: value for key, value in self.project.config.items() if key not in ("records", "worktrees", "stages")})
         answer = {"defaultBranchRef": {"name": "main", "target": {"oid": "a" * 40}}, "waiting": {"totalCount": 0, "nodes": []},
-                  "ready": {"totalCount": 0, "nodes": []}, "open": {"totalCount": 0, "nodes": []},
-                  "refs": {"totalCount": 0, "nodes": []}, "releases": {"nodes": []}}  # lacks `merged`
+                  "ready": {"totalCount": 0, "nodes": []}, "opened": {"totalCount": 0, "nodes": []}, "milestones": {"totalCount": 0, "nodes": []},
+                  "open": {"totalCount": 0, "nodes": []}, "refs": {"totalCount": 0, "nodes": []}, "releases": {"nodes": []}}  # lacks `merged`
         with mock.patch("ant_farm.github.run", lambda command: "" if command[0] == "git" else json.dumps({"data": {"repository": answer}})):
             plain._fetch()
         shown = plain.board()

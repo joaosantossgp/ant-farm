@@ -147,6 +147,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
       stamp: `invented ${project} ${opened}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs, running: [], lock: "none", last_run: null, queue_end: null,
       next: next ? [{ ...next, kept: false, why: null }] : [], delivered: last ? [{ ...last, pr: null, how: null, minutes: null, published: { state: "unknown" } }] : [],
       quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: land.stages ? { stages: land.stages } : null, problem: null } : null, replay: null, parts: { ...parts, tasks, done: [] },
+      fronts: { ...github, stale: false, cut: [], list: [], loose: [] },
     };
   };
   const picture = ({ name }) => { // a page of a shop: its bar, a door and a button, where the `spot` of the examples is

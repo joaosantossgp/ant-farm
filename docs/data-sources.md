@@ -283,15 +283,31 @@ The card of a task that can be let in makes one more call, when it opens and aft
 | What a task with only the label changes for the person | The sentence of the same section. Without it, the first words of the issue |
 | The files a task touches, for its part | The section of the text of each issue above that names them. No other call: it comes with the lists |
 | Next | Saved runs first, then `ready` issues by priority and number. **This order is worked out here**, by the rule the driver follows; the driver decides again when it starts. A saved run whose issue or pull request was not in the last look is shown as not known until the next one, and its pull request is never taken for open. When nothing else can start, the whole queue then says that it was not read, and not 0 |
+| Fronts | Open milestones and open issues of the repository, in the same GraphQL call (no extra call). Details below |
 | Published | Yes when the merge is in the newest release that is not a draft, or before it. Else "not published yet", or "not known" |
 
-Up to 100 issues of each label are read. Past that, a warning says the list was cut.
+Up to 100 issues of each label, 100 open issues, 100 open milestones, and 100 closed issues per milestone are read. Past that, a warning says the list was cut.
 
 **What the names ask of GitHub:** nothing more for what waits, runs or is ready, whose text came already. For a delivery, the text of the issue that its pull request
 closes comes with its state, in no call of its own, once while the window is open, the newest 100 at the first look and the older ones at the next: a look with nothing new asks for
 none. So a name written in an issue after its delivery was read shows when the window opens again, or when "Todas as tarefas" reads it. A delivery without a pull request,
 or whose pull request closes no issue on GitHub, keeps its title. **So does every delivery of a project without a driver:** there it is a pull request and
 not a task, and to know its issue would ask for up to 100 more texts at each look.
+
+### The fronts of a project
+
+`fronts` in the answer of `read` (`ant_farm/board.py`), worked out from the open milestones and open issues that come in the same GraphQL call of `fetch` in `ant_farm/github.py` (no extra network call; adds about 4 GraphQL points). Nothing is drawn yet.
+
+| Field | From | When it is not known |
+|---|---|---|
+| `list` | Open milestones in the order of their numbers. `name` and `sentence` come from `### Em português` in the milestone description (`called` in `ant_farm/github.py`) | `null` (never empty or 0) while GitHub was not read. Empty list when GitHub was read and the project has no open milestones. Without Portuguese lines, `name` is the milestone title and `sentence` is `null` |
+| `done`, `total` | Closed issues of the milestone with `stateReason` `COMPLETED` (or legacy `null`), excluding parent issues, plus its open tasks. Tasks closed as `NOT_PLANNED` (or `DUPLICATE`) are in neither | `cut` is true when closed issues of the milestone or open issues of the repository pass 100 |
+| `running`, `waits`, `failed`, `to_come` | Each open task of the milestone (excluding goals and parent issues), classified by `Project.standing` in `ant_farm/board.py` — the same function `ant_farm/land.py` uses for the list of the day, so the two never disagree | When saved runs cannot be read, `why` says `"the records were not read"` instead of claiming a task can start |
+| `moved`, `still_days` | Newest date among completed closures, open task `updatedAt`, saved runs, and now while a task of the front runs. `still_days` is whole days since `moved` when 7 or more (`FRONT_STILL_DAYS`) | `moved` is `null` when the front has no tasks; `still_days` is `null` under 7 days or without `moved` |
+| `nothing_open` | True when no open task is in the front (never called ready) | `null` when open issues were cut past 100 and GitHub still reports open issues in the milestone |
+| `stuck` | Every failed task of the front, and — when nothing runs, waits, or can start (nor has an unread reason) — every task in `to_come` that is blocked or refused, with its reason | Empty when nothing failed and work can move (or is only unplanned) |
+| `loose` | Open tasks with no open milestone, excluding goals, parent issues, and parked tasks (`labels.parked` or the word "parked" in the title), each with its standing | `null` while GitHub was not read |
+| `at`, `stale`, `failed`, `why`, `reading` | The same look at GitHub as the board. `stale` is true when the last reading is 15 minutes old or more (`GITHUB_STALE_S`), or when a newer look failed | `at` is `null` while GitHub was not read |
 
 ### Before the yes
 

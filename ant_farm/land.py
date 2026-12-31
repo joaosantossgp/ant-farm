@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from ant_farm import failures, records, shared
 from ant_farm.records import DAYS
-from ant_farm.board import ONE_UNREAD, Project, _active, _closed, _died, _one_unread, _split, _state, _titles, _waits
+from ant_farm.board import ONE_UNREAD, Project, _closed, _died, _one_unread, _split, _state, _titles
 
 LOGS_EVERY_S = 30
 WORKS = {"carrier", "gardener", "soldier", "scout"}
@@ -101,7 +101,7 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
     problems, cut = [], gh["cut"] if gh else []
     if project.folder and not project.folder.is_dir():
         # GitHub alone can still say who waits, but not what comes next: that depends on the saved runs.
-        return {"problem": "The records folder does not exist", "cut": cut, "waits": _waiting(project, [], gh, [])}
+        return {"problem": "The records folder does not exist", "cut": cut, "waits": _waiting(project, [], gh, project.standing([], [], gh)["waits"])}
     try:
         rows, bad = project._ledger()
         if bad:
@@ -118,18 +118,18 @@ def _read(project: Project, now: datetime, rates: dict[str, float | None]) -> di
         problems.append(f"A saved run cannot be read, and may wait for you: {', '.join(f'#{issue}' for issue in unread)}")
     titles = _titles(rows or [], kept, gh)
     kept, unrecorded = _split(kept, gh)
-    active, state = _active(locks), _state(locks)
+    state, stood = _state(locks), project.standing(locks, kept, gh)
     if _one_unread(locks):
         problems.append(". ".join(ONE_UNREAD))
     if len(locks) > 1:  # `driver` says it of one alone, and a task with a saved run is told by that run, unless it is closed
         told = {run["issue"] for run in kept if not _closed(run, gh)}
         problems += [". ".join(_died(lock)) for lock in locks if lock["state"] == "dead" and lock["issue"] not in told]
     found = {
-        "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in active],
-        "waits": _waiting(project, kept, gh, active),
-        "failed": [project.titled({"issue": run["issue"], "title": run["title"], "why": why}) for run in kept if (why := _failure(run, locks, gh))]}
+        "problem": "; ".join(problems) or None, "cut": cut, "running": [_at_work(project, issue, now, rows or [], titles) for issue in stood["runs"]],
+        "waits": _waiting(project, kept, gh, stood["waits"]),
+        "failed": [project.titled({"issue": run["issue"], "title": run["title"], "why": run["why"]}) for run in stood["failed"]]}
     if gh and not unlisted:
-        following = project._next(kept, gh, active)
+        following = stood["next"]
         ready = [item for item in following if item["why"] is None]
         if ready or all(item["why"] != "?" for item in following):  # else one may be able to start, and 0 would be a guess
             found |= {"queued": len(ready), "next": project.titled({key: ready[0][key] for key in ("issue", "title")}) if ready else None}
@@ -164,11 +164,11 @@ def _at_work(project: Project, issue: int, now: datetime, rows: list[dict], titl
             "minutes": int(view["minutes"]) if view and view["started"] else None}
 
 
-def _waiting(project: Project, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
+def _waiting(project: Project, kept: list[dict], gh: dict | None, needs: list[dict]) -> list[dict]:
     runs = {run["issue"]: run for run in kept}
     whole = project.folder is not None and records.asks_whole(project.folder)
     found = []
-    for need in project._needs(kept, gh, active):
+    for need in needs:
         run = runs.get(need["issue"]) if need["kind"] != "label" else None
         questions = [run["question"]] if need["kind"] == "stopped" and run["question"] else records.written_questions(need["comment"]["text"]) if need["comment"] else []
         found.append(project.titled({key: need[key] for key in ("issue", "title", "since", "pr", "version", "explained")})
@@ -178,13 +178,6 @@ def _waiting(project: Project, kept: list[dict], gh: dict | None, active: list[i
                         "conversation": (run["conversation"] or "") if run else None,
                         "commit": gh["prs"].get(need["pr"], {}).get("headRefOid") if gh and need["kind"] == "green" else None})
     return found
-
-
-def _failure(run: dict, locks: list[dict], gh: dict | None) -> str | None:
-    """Why a saved run stopped, when it was the machine and not a doubt for the person. One whose task is closed has nothing to try again."""
-    if _waits(run) or _closed(run, gh):
-        return None
-    return run["stopped"] or ("its process is gone" if any(lock["state"] == "dead" and lock["issue"] == run["issue"] for lock in locks) else None)
 
 
 def _spent(rows: list[dict], since: datetime, rate: float | None) -> dict:
