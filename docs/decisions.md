@@ -407,3 +407,12 @@ The owner chose the look from pictures (#248), and it goes into the app after th
   Peak in the dark 414 and 411 MB, in the light 398 and 427 MB. Frames a second with some 30 ants 31 and 37 in the dark, 38 and 33 in the light; with some 8 ants
   63 and 84, 72 and 73. The two are within what one measurement differs from the next. Three of the four peaks are over the 400 MB of hard rule 5, in the second
   nest that is opened, and both looks have it: issue 265.
+
+## 2026-12-31: the fronts take the place of the list of the day inside a project
+
+The owner chose it among three live drawings (#230): beside the nest, and the open one lights the chambers it touches. On the land the list of the day stays.
+
+- **It costs no more memory than the list it replaces.** `tests/measure_window.py`, 40 projects with six fronts each, three windows for each case, taken one
+  after the other. Peak before: 331, 368 and 391 MB. Peak now: 329, 331 and 377 MB. Back on the land, reserved: 269 to 291 MB before, 265 to 269 MB now.
+- **The first measurement found a fault that the tests had not:** 422 to 426 MB, for the fronts of each nest stayed on the page after it was left. The picture
+  `fronts-gone-with-their-nest` fails if that comes back.
