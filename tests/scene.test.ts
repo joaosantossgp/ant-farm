@@ -810,3 +810,85 @@ test("nest: near a chamber and back; the wheel goes there, back to all of it, an
   assert.equal(nest.ground!.at(700), all, "at once, before the ground closes");
   nest.close();
 });
+
+/** A cut over `nested`, with a manual animation clock and a land that counts its frames. */
+const cutting = async (motion: "normal" | "little") => {
+  let frames: FrameRequestCallback[] = [], now = 1000, closed = 0;
+  const setup = await nested(motion);
+  Object.assign(globalThis, {
+    window: globalThis,
+    requestAnimationFrame: (cb: FrameRequestCallback) => { frames.push(cb); return frames.length; },
+    cancelAnimationFrame: () => { frames = []; },
+  });
+  const { Cut } = await import("../ui/src/scene/cut.ts");
+  const { nest, show, asked, helper } = setup;
+  const stage = { dataset: {} as Record<string, string> }, eye = { x: 0, y: 0, z: 1 };
+  const land = {
+    canvas: Object.assign(new Box(), { width: 1366, height: 768 }),
+    camera: { width: 1366, height: 768, eye, isWhole: true, ahead: () => eye, back: () => eye, center: () => eye, jump() {}, whole: () => eye },
+    loop: { start() {}, stop() {}, wake() {} },
+    waits: null as (() => boolean) | null, after: null as (() => void) | null, away: false, seen: true, isStale: false,
+    letGo() {}, where: () => [600, 400] as [number, number], placeOf: () => [600, 400] as [number, number], portrait() {}, ring() {},
+  };
+  const cut = new Cut(land as never, nest, stage as never);
+  cut.look = { mode: "dark", motion, letter: 16, spacing: "normal" };
+  const tick = (count = 1) => { for (let i = 0; i < count; i++) { now += 30; const batch = frames; frames = []; for (const cb of batch) cb(now); } };
+  const close = nest.close.bind(nest);
+  nest.close = () => { closed++; close(); };
+  return { cut, nest, land, stage, show, asked, helper, tick, closed: () => closed };
+};
+
+for (const motion of ["little", "normal"] as const)
+  test(`cut: entering the same project again after leaving (${motion}) digs it anew, and lets go of its memory while outside`, async () => {
+    const { cut, nest, stage, show, asked, helper, tick, closed } = await cutting(motion);
+    show([{}]);
+    cut.enter("invented");
+    tick(30);
+    assert.deepEqual([cut.inside, stage.dataset.at], ["invented", "nest"]);
+    assert.ok(nest.canvas.width > 0);
+
+    cut.leave();
+    tick(30);
+    assert.deepEqual([cut.inside, stage.dataset.at, nest.canvas.width, nest.isReady("invented")], [null, "land", 0, false]);
+    assert.ok(closed() > 0);
+    const outside = asked.length;
+    nest.size(1366, 768, 1);
+    nest.again();
+    assert.equal(asked.length, outside, "nothing is dug while outside");
+
+    helper.busy = true;
+    cut.enter("invented");
+    assert.ok(asked.length > outside, "entering again asks for a new dig");
+    helper.free();
+    tick(30);
+    assert.deepEqual([cut.inside, stage.dataset.at], ["invented", "nest"]);
+    assert.ok(nest.canvas.width > 0);
+    cut.stop(); nest.stop();
+  });
+
+test("cut: entering again while the ground still closes turns around without digging again", async () => {
+  const { cut, nest, stage, show, asked, tick } = await cutting("normal");
+  show([{}]);
+  cut.enter("invented");
+  tick(30);
+  assert.equal(stage.dataset.at, "nest");
+  const before = asked.length;
+  cut.leave();
+  tick(4);
+  assert.equal(stage.dataset.at, "cut");
+  cut.enter("invented");
+  assert.equal(asked.length, before);
+  tick(30);
+  assert.deepEqual([cut.inside, stage.dataset.at], ["invented", "nest"]);
+  cut.stop(); nest.stop();
+});
+
+test("cut: enter never waits for a project that nobody is digging", async () => {
+  const { cut, nest, land, stage, show } = await cutting("little");
+  cut.enter("unknown");
+  assert.deepEqual([cut.inside, stage.dataset.at, land.waits?.()], [null, "land", false]);
+  show([{}]);
+  cut.enter("other");
+  assert.deepEqual([cut.inside, stage.dataset.at, land.waits?.()], [null, "land", false]);
+  cut.stop(); nest.stop();
+});

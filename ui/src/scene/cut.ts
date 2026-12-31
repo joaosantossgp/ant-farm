@@ -36,6 +36,7 @@ export class Cut {
     nest.onReady = () => { if (this.#want && nest.isReady(this.#want.id)) this.#open(this.#want.id); };
     nest.onBroken = () => this.#giveUp();
     land.waits = () => this.#want !== null;
+    land.closing = () => this.#way !== null && this.inside === null;
     land.after = () => {
       const want = this.#want, late = want ? performance.now() - want.since : 0;
       if (!want) return;
@@ -49,7 +50,9 @@ export class Cut {
   enter(id: string): void {
     if (this.inside === id) return;
     this.#want = { id, since: performance.now() };
-    if (this.#nest.isReady(id)) this.#open(id); else this.#land.loop.wake();
+    if (this.#nest.isReady(id)) return this.#open(id);
+    if (!this.#nest.dig(id)) return this.#giveUp();
+    if (this.#want) this.#land.loop.wake();
   }
   leave(): void {
     this.#giveUp();

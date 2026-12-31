@@ -176,18 +176,26 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     postMessage(...given) { jobs++; super.postMessage(...given); }
   };
   window.resting = () => jobs === 0 && performance.now() - since > 500 && document.fonts.status === "loaded";
-  const read = ({ project, opened }) => {
-    const { repo, github, next, last, running, waits } = land.projects[project], names = parts.list.map(({ id }) => id);
+  /** Only `{stamp}` when nothing changed, as `_stamped` in ant_farm/__main__.py does. */
+  const stamped = (answer, asked) => {
+    const { stamp: _, ...body } = answer, text = JSON.stringify(body);
+    let a = 2166136261, b = 2166136261;
+    for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c ^ i, 2246822519); }
+    const stamp = `${(a >>> 0).toString(16)}-${(b >>> 0).toString(16)}`;
+    return asked?.stamp === stamp ? { stamp } : { ...body, stamp };
+  };
+  const read = (asked) => {
+    const { project, opened } = asked, { repo, github, next, last, running, waits } = land.projects[project], names = parts.list.map(({ id }) => id);
     const tasks = Object.fromEntries([...running, ...waits, next, last].filter(Boolean).map(({ issue }, place) => [issue, { part: names[place], cut: [0.4, 1, 0, 1][place] ?? null }]));
     const needs = waits.filter(({ kind }) => kind === "green").map(({ issue, title, pr, since }) => ({
       issue, title, pr, since, kind: "green", why: "it changes a screen", body: null, comment: null, outsider: null, change: { title, body: "A capa mostra o prato do dia." },
     }));
-    return {
-      stamp: `invented ${project} ${opened}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs, running: [], lock: "none", last_run: null, queue_end: null,
+    return stamped({
+      error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs, running: [], lock: "none", last_run: null, queue_end: null,
       next: next ? [{ ...next, kept: false, why: null }] : [], delivered: last ? [{ ...last, pr: null, how: null, minutes: null, published: { state: "unknown" } }] : [],
       quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: land.stages ? { stages: land.stages } : null, problem: null } : null, replay: null, parts: { ...parts, tasks: project ? tasks : { ...tasks, ...land.places }, done: [] },
       fronts: { ...github, stale: false, cut: [], list: project || land.fronts === undefined ? [] : land.fronts, loose: [] },
-    };
+    }, asked);
   };
   const picture = ({ name }) => { // a page of a shop: its bar, a door and a button, where the `spot` of the examples is
     const canvas = document.createElement("canvas"), c = canvas.getContext("2d");
@@ -203,12 +211,12 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   };
   const ideas = ({ project }) => (project ? [] : [{ id: "1", repo: land.projects[0].repo, text: "Mostrar a porta aberta e fechada", at: hour, became: null, ended: null }]);
   const ago = (days) => new Date(Date.parse(hour) - days * 864e5).toISOString(), task = (issue, title, group, days, why = null) => ({ issue, title, original: null, group, at: days === null ? null : ago(days), why });
-  const tasks = ({ project }) => {
-    const { waits, running, next } = land.projects[project], known = [...waits.map((one) => ["waits", one]), ...running.map((one) => ["runs", one]), ...(next ? [["queue", next]] : [])].map(([group, { issue, title }]) => task(issue, title, group, null));
-    return { stamp: "invented", at: ago(0), failed: null, why: null, reading: false, goals: 2, done: ago(0), tasks: [
+  const tasks = (asked) => {
+    const { waits, running, next } = land.projects[asked.project], known = [...waits.map((one) => ["waits", one]), ...running.map((one) => ["runs", one]), ...(next ? [["queue", next]] : [])].map(([group, { issue, title }]) => task(issue, title, group, null));
+    return stamped({ at: ago(0), failed: null, why: null, reading: false, goals: 2, done: ago(0), tasks: [
       ...known, task(60, "Aviso quando a porta volta ao estoque", "queue", null, "blocked by #42"), task(61, "Medidas da porta em centímetros e em polegadas", "unplanned", 3), task(62, "Página de quem somos", "unplanned", 12),
       ...["Foto maior na lista", "Filtro por cor", "Endereço pelo CEP", "Porta aberta na foto"].map((title, place) => task(30 + place, title, "done", 1 + place * 5)),
-    ] };
+    ] }, asked);
   };
   const steps = [{ title: "Frete na lista de portas", changes: "o preço já vem com ele", mark: "m1" }], study = (name, title, more) => ({ name, date: hour.slice(0, 10), title, original: null, question: null, steps: null, why: null, ...more });
   const list = [study("a.md", "Como outras lojas mostram o frete", { steps, question: { text: "Onde mostrar o frete?", options: [{ name: "Na lista", meaning: "Aparece antes de abrir a porta" }, { name: "No fim", meaning: "Só no carrinho, como hoje" }], recommended: "Na lista", why: "Quem compra desiste menos." } }), study("b.md", "Fotos que pesam menos")];
@@ -216,15 +224,15 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     tasks: 12, enough: true, days: Object.fromEntries([2, 0, 3, 1, 4, 2].map((count, back) => [ago(back).slice(0, 10), count])), minutes: spread(of), input: spread(1), cache_read: spread(1), cache_write: spread(1), output: spread(1), points_five_hour: { ...spread(6), tasks: 10, per_task: 6 },
     beside: 2, stages: { tasks: 12, parts: { 4: 0.62, 7: 0.28, 9: 0.1 }, minutes: of }, corrected: { tasks: 3, of: 12 }, started_again: { tasks: 1, of: 12 }, waited: { ...spread(90), of: 12 },
   });
-  const tree = ({ project, path = "", part = null, stamp }) => { // the first part has more files than fit, and one more once the land `grew`; the last is not one folder
-    const { name, running } = land.projects[project], first = parts.list[0].id, inside = part === first, now = `invented ${project} ${part} ${path} ${inside && land.grew} ${land.unread?.length ?? 0}`, runs = running.map(({ issue }) => issue);
+  const tree = (asked) => { // the first part has more files than fit, and one more once the land `grew`; the last is not one folder
+    const { project, path = "", part = null } = asked, { name, running } = land.projects[project], first = parts.list[0].id, inside = part === first, runs = running.map(({ issue }) => issue);
     const file = (path, more) => ({ name: path.split("/").at(-1), path, size: 1200, changed_week: false, running: [], planned: [], sensitive: [], ...more });
     const folders = part !== null ? [] : parts.list.map(({ id, name, size }, place) => ({ name, path: id === parts.list.at(-1).id ? "" : id, part: id, files: place ? size : 300, size: size * 1200, changed_week: place, about: place ? null : "O que a pessoa vê e toca", about_file: null, running: place ? [] : runs, planned: [], sensitive: place ? 0 : 1 }));
     const files = part === null ? [file("README.md")] : !inside ? [] : [
       ...Array.from({ length: 300 }, (_, at) => file(`${first}/tela-${at + 1}.tsx`, at ? {} : { changed_week: true, running: runs, sensitive: [{ rule: "frequent", count: 5, of: 20 }] })), ...(land.grew ? [file(`${first}/porta-nova.tsx`)] : []),
     ];
-    if (land.slow) return { stamp: "invented slow", path, part, name, about: null, about_file: null, folders: null, files: null, running: null, planned: null, unread: null, reading: true, why: null, behind: null, github: true, driver: true }; // its first reading did not end
-    return stamp === now ? { stamp } : { stamp: now, path: path || part || "", part, name: part ?? name, about: inside ? "O que a pessoa vê e toca" : null, about_file: null, folders, files, running: [], planned: [], unread: land.unread ?? [], reading: false, why: null, behind: false, github: true, driver: true };
+    if (land.slow) return stamped({ path, part, name, about: null, about_file: null, folders: null, files: null, running: null, planned: null, unread: null, reading: true, why: null, behind: null, github: true, driver: true }, asked); // its first reading did not end
+    return stamped({ path: path || part || "", part, name: part ?? name, about: inside ? "O que a pessoa vê e toca" : null, about_file: null, folders, files, running: [], planned: [], unread: land.unread ?? [], reading: false, why: null, behind: false, github: true, driver: true }, asked);
   };
   const others = {
     tree, tree_file: ({ path }) => ({ path, size: 1200, limit: 262144, text: "// A porta vista de perto, com a maçaneta.\nexport const porta = 1;", why: null, said: null }), tasks, researches: () => ({ why: null, said: null, list }), research: ({ name }) => ({ why: null, said: null, research: { ...list.find((one) => one.name === name), part: "Seis lojas olhadas. Quatro mostram o frete já na lista.", next: "- Frete na lista de portas: o preço já vem com ele", rest: "" } }),
@@ -248,7 +256,7 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
   const judge = ({ project, issue, useful, missing = null, idea = null }) => (useful === null ? null : { repo: land.projects[project].repo, issue, useful, part: "Telas", ai: "Demo A", effort: "high", missing, idea, at: hour });
   const verdict = ({ project, issue }) => (issue !== 97 ? null : judge({ project, issue, useful: false, missing: "O tempo aparece ao lado do nome, mas some quando a receita tem duas fornadas, e na folha impressa fica embaixo da foto. Também faltou dizer se o forno precisa esquentar antes, porque quem começa pela lista só descobre isso quando a massa já está pronta e não dá mais para esperar." }));
   window.turn = (other) => { land = other; };
-  const answers = { request_picture: picture, change, settings: () => chosen, land: () => land, read, act, acts: () => [...acts], ideas, verdict, judge, note_failure: () => null, ...others };
+  const answers = { request_picture: picture, change, settings: () => chosen, land: (asked) => stamped(land, asked), read, act, acts: () => [...acts], ideas, verdict, judge, note_failure: () => null, ...others };
   window.pywebview = { api: new Proxy(answers, { get: (_, name) => async (asked) => {
     if (Object.hasOwn(fails, name)) throw new Error(fails[name]);
     if (Object.hasOwn(answers, name)) return answers[name](asked);
