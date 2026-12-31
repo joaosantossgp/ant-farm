@@ -20,8 +20,11 @@ export type RunFacts = {
   last: Step | null;
   started: string | null;
   starts: number;
-  /** The last model that the driver named in the log. */
+  /** The last model that the driver named in the log, never of a run before the one that goes on. */
   ai: string | null;
+  effort: string | null;
+  /** Of one that goes on: this start has no AI yet, and may still name it. */
+  choosing: boolean;
   minutes: number;
   sessions: number;
   repairs: number;
@@ -215,8 +218,9 @@ export type Land = {
   problem: string | null;
   /** The lists of GitHub that have more than the 100 that were read. Nothing failed: `queued` is then at least what it says. */
   cut: string[];
-  /** `ai`: the last one that the log of this run named, or an earlier run of the task. */
-  running: (MaybeTitled & { issue: number; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; minutes: number | null })[];
+  /** `ai`: the last one that the log of this run named, and its `effort`. `choosing`: it named none yet, and may still do it; with `ai` null and
+   * `choosing` false its driver does not say it. */
+  running: (MaybeTitled & { issue: number; stage: { number: number; name: string } | null; work: Work | null; ai: string | null; effort: string | null; choosing: boolean; minutes: number | null })[];
   waits: (MaybeTitled & {
     issue: number;
     /** `title` is the name in Portuguese that its issue has, also when the title of the issue is the same and `original` is null. */

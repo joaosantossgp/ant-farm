@@ -32,10 +32,25 @@ export const titleOf = (task: { issue: number; title: string | null }) => task.t
 export const underOf = (title: string, original?: string | null) => (original ? `${title}\n${original}` : title);
 /** What a search looks at: it finds a task by both. */
 export const wordsOf = ({ title, original }: { title: string; original?: string | null }) => (original ? `${title} ${original}` : title);
-/** "Opus 5.6" for `claude-opus-5-6`, with or without the date that some ids end in. An id of another form stays as it came. */
-export function aiOf(ai: string | null): string {
-  const [, family, major, minor] = ai?.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/) ?? [];
-  return family ? `${family[0].toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}` : ai ?? "IA não informada";
+const EFFORTS = new Map([["low", "baixo"], ["medium", "médio"], ["high", "alto"], ["xhigh", "muito alto"], ["max", "máximo"]]);
+export const effortOf = (effort: string) => `esforço ${EFFORTS.get(effort) ?? effort}`;
+const HARD = new RegExp(`-(${[...EFFORTS.keys()].join("|")})$`); // some ids end in their effort
+/** null: an id of a form that is not known here. */
+function nameOf(id: string): string | null {
+  const plain = id.replace(HARD, "");
+  const found = plain.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/) ?? plain.match(/^(gemini)-(\d+)(?:[.-](\d{1,2}))?((?:-[a-z]+)*)$/);
+  if (!found) return null;
+  const [, family, major, minor, words = ""] = found;
+  return [family, minor ? `${major}.${minor}` : major, ...words.split("-").filter(Boolean)].map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
+}
+/** "Opus 5.6" for `claude-opus-5-6`, with or without the date that some ids end in, and "Gemini 4 Neon" for `gemini-4-neon-high`. An id of another form stays as it came. */
+export const aiOf = (ai: string | null) => (ai === null ? "IA não informada" : nameOf(ai) ?? ai);
+/** Who does a task that runs. */
+export const whoOf = ({ ai, choosing }: { ai: string | null; choosing?: boolean }) => (choosing ? "Escolhendo a IA" : aiOf(ai));
+/** How hard an AI thinks: as its driver says, or as its id ends. null: nobody said it. */
+export function hardOf(ai: string | null, effort: string | null): string | null {
+  const said = effort ?? (ai !== null && nameOf(ai) !== null ? ai.match(HARD)?.[1] : null);
+  return said ? effortOf(said) : null;
 }
 export function minutesOf(minutes: number | null): string {
   if (minutes === null) return "tempo não lido";
@@ -122,8 +137,6 @@ export function leadOf(markdown: string): string {
   return found.join(" ") || first;
 }
 
-const EFFORTS = new Map([["low", "baixo"], ["medium", "médio"], ["high", "alto"], ["xhigh", "muito alto"], ["max", "máximo"]]);
-export const effortOf = (effort: string) => `esforço ${EFFORTS.get(effort) ?? effort}`;
 /** `run_view` in ant_farm/records.py writes this line, and counts as a repair every kind but these two. */
 function sessionOf(_: string, number: string, kind: string, facts: string): string {
   const said = facts.replace(/\b1 turns/, "1 rodada").replace("turns", "rodadas").replace(/(\w+) effort/, (_, effort) => effortOf(effort));

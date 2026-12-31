@@ -10,7 +10,7 @@ import { callBridge, type Act, type Board, type Deed, type Estimate, type Land, 
 import { formatDateTime } from "@/lib/format";
 import { decideRest, move, placeOf, saidOf, versionOf } from "@/lib/interview";
 import { KINDS, requestOf } from "@/lib/request";
-import { agoOf, aiOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whyOf, WORKS } from "@/lib/projects";
+import { agoOf, hardOf, leadOf, linesOf, minutesOf, silentOf, stageOf, stateOfTask, stopsOf, titleOf, underOf, UNKNOWN_STOP, usualOf, whoOf, whyOf, WORKS } from "@/lib/projects";
 
 import { Deeds, Ended, idOf, Quiet, useDraft } from "./Deeds";
 import { Choices, Explained, KindLine, Proof, ProofWhole, TIGHTEST, useChange } from "./Request";
@@ -195,7 +195,7 @@ export function Task({ land, lands, board, issue, listed, listedAt, now, acts, u
           </>
         ) : null}
         {failure ? <><h3 className="text-[1.5rem]/[1.25] font-semibold">Não deu certo</h3><Why why={failure.why} whole={whole} />{land.driver === "running" ? <p className="text-soft">O executor tenta de novo sozinho.</p> : land.can_start ? null : <p className="text-soft">Volta quando o executor for aberto de novo.</p>}</> : null}
-        {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", aiOf(live.ai), minutesOf(live.minutes)].join(" · ")}</p> : null}
+        {live ? <p className="text-soft">{[live.work ? WORKS[live.work].does : "Trabalho não informado", whoOf(live), hardOf(live.ai, live.effort), minutesOf(live.minutes)].filter(Boolean).join(" · ")}</p> : null}
         {running ? <Progress running={running} stages={board!.stages} /> : null}
         {state === "waits" && !wait ? <p className="text-soft">Espera você.</p> : null}
         {state === "unplanned" ? <p className="text-soft">Ainda sem plano. Ninguém começa esta tarefa antes disso.</p> : null}

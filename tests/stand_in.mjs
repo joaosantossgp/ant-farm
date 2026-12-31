@@ -15,6 +15,9 @@ const long = held({
   review: { head: "62".repeat(20), points: [{ text: LONG, fixed: false }, { text: "A foto ficava cortada em telas pequenas.", fixed: true }] },
 });
 
+/** The land where the task that runs in "Loja" is made by this AI. */
+const made = (more) => (land) => ({ ...land, projects: land.projects.map((one) => (one.name !== "Loja" ? one : { ...one, running: one.running.map((task) => ({ ...task, ...more })) })) });
+
 /** The land where nothing waits, failed or runs, and with `more` in each project. */
 const still = (more) => (land) => ({ ...land, projects: land.projects.map((one) => ({ ...one, driver: "idle", problem: null, cut: [], waits: [], failed: [], running: [], queued: 0, next: null, today: [], github: land.projects[0].github, ...more })) });
 
@@ -64,6 +67,9 @@ export const STATES = [
   { name: "ready-with-a-long-text", wide: true, change: long, find: "Capa nova do caderno", at: "nest", words: ["1 de 3 conferências falhou, 1 ainda roda", "A revisão deixou 1 ponto em aberto", "Pode entrar"] },
   { name: "ready-in-the-details", wide: true, change: long, find: "Capa nova do caderno", at: "nest", words: ["Pode entrar"], then: [{ click: "Detalhes", words: ["paginas/capa.html", "testes no Windows", "em aberto"] }] },
   { name: "ready-with-github-silent", wide: true, fails: { change: "error connecting to api.github.com" }, find: "Capa nova do caderno", at: "nest", words: ["As partes que mudaram não foram lidas", "Conferências não lidas", "Pode entrar"] },
+  { name: "running-with-its-ai", change: made({ ai: null, effort: null, choosing: true }), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Constrói · Escolhendo a IA · 18 min"], then: [
+    { change: made({ ai: "gemini-4-neon-high", effort: "high" }), words: ["Constrói · Gemini 4 Neon · esforço alto · 18 min"], gone: "Escolhendo a IA" },
+  ] },
   { name: "task-failed", find: "Medir a umidade", at: "nest", words: ["Não deu certo", "O executor parou no meio dela", "Tentar de novo"] },
   { name: "step-that-failed", change: ran("Error: no price for <b>Recife</b>\n1 failed, 11 passed"), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Falhou"], then: [{ click: "Falhou", words: ["O comando não deu certo e respondeu:", "<b>Recife</b>", "Depois: Edit src/cidades.ts"] }] },
   { name: "step-that-failed-by-an-older-driver", change: ran(null), find: "Mostrar o frete antes de pagar", at: "nest", words: ["Vou somar o frete"], then: [{ click: "3 comandos", words: ["frete-por-cidade"], gone: "Falhou" }] },

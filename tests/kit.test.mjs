@@ -7,7 +7,7 @@ import { actOf, askedOf, changeOf, follow, lastOfTask, oneClick, unsaidOf } from
 import { formatNext } from "../ui/src/lib/format.ts";
 import { decideRest, EMPTY as UNSAID, isAnswered, isOlder, move, pick, placeOf, saidOf, textOf, write } from "../ui/src/lib/interview.ts";
 import { keep } from "../ui/src/lib/keep.ts";
-import { agoOf, aiOf, arrange, best, endsOf, FILTERS, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, originalOf, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, underOf, unreadOf, unreadWhy, weekOf, whyOf, wordsOf } from "../ui/src/lib/projects.ts";
+import { agoOf, aiOf, arrange, best, endsOf, FILTERS, hardOf, lastOf, leadOf, linesOf, nearestOf, nextOf, nowOf, ORDERS, originalOf, percentOf, roomOf, runningOf, shareBasis, shareOf, shareWords, shortWhyOf, silentOf, staleOf, stateOf, stateOfTask, stopsOf, stopOf, tasksOf, underOf, unreadOf, unreadWhy, weekOf, whyOf, wordsOf } from "../ui/src/lib/projects.ts";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const EXAMPLE = JSON.parse(read("../ui/src/lib/land.example.json")).projects, NOW = new Date("2030-01-08T15:00:00-03:00");
@@ -159,6 +159,9 @@ test("how the last queue ended, and what ran last", () => {
 test("the AI is told by its name, and an id nobody knows stays as it came", () => {
   assert.deepEqual(["claude-opus-5-6", "claude-haiku-4-5-20251001", "claude-sonnet-4-20250514", "claude-fable-5", "claude-3-5-sonnet-20241022", "claude-opus-5-6-preview", "demo-1", null].map(aiOf),
     ["Opus 5.6", "Haiku 4.5", "Sonnet 4", "Fable 5", "claude-3-5-sonnet-20241022", "claude-opus-5-6-preview", "demo-1", "IA não informada"]);
+  assert.deepEqual(["gemini-4-neon-high", "gemini-4-neon", "gemini-3.5-flash-lite-low", "claude-opus-5-6-max", "gemini-neon-high", "demo-1-high"].map((ai) => [aiOf(ai), hardOf(ai, null)]),
+    [["Gemini 4 Neon", "esforço alto"], ["Gemini 4 Neon", null], ["Gemini 3.5 Flash Lite", "esforço baixo"], ["Opus 5.6", "esforço máximo"], ["gemini-neon-high", null], ["demo-1-high", null]]);
+  assert.equal(hardOf("gemini-4-neon-high", "low"), "esforço baixo"); // what the driver says goes before the id
 });
 
 test("why a run stopped is one short sentence, and what is not known is not guessed", () => {

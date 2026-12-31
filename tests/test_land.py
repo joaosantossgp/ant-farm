@@ -29,7 +29,8 @@ LAND = {
     "can_start": bool, "limited": ({"until": MAYBE_TEXT}, None),
     "problem": MAYBE_TEXT, "cut": [TEXT],
     "running": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "stage": ({"number": COUNT, "name": TEXT}, None),
-                 "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "minutes": MAYBE_COUNT}],
+                 "work": ({"carrier", "gardener", "soldier", "scout"}, None), "ai": MAYBE_TEXT, "effort": MAYBE_TEXT, "choosing": bool,
+                 "minutes": MAYBE_COUNT}],
     "waits": [{"issue": COUNT, "title": MAYBE_TEXT, "original": MAYBE_TEXT, "named": bool, "kind": {"question", "green", "stopped", "label"}, "since": MAYBE_TEXT,
                "pr": MAYBE_COUNT, "questions": [{"text": TEXT, "options": [{"name": TEXT, "meaning": TEXT, "picture": MAYBE_TEXT}],
                                                 "recommended": MAYBE_TEXT, "why": MAYBE_TEXT, "lacks": LACKS} | SAYS],
@@ -136,13 +137,23 @@ class Land(Demo):
         at = datetime(2030, 1, 1, 10, 15, 30).astimezone()
         answer = self.land(at)
         self.assertEqual((answer["driver"], answer["problem"], answer["running"]), ("running", None, [
-            {"issue": 7, "title": "Paint door 7", "original": None, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": "Demo AI",
-             "minutes": 15}]))
+            {"issue": 7, "title": "Paint door 7", "original": None, "stage": {"number": 4, "name": "Author session"}, "work": "carrier", "ai": None,
+             "effort": None, "choosing": False, "minutes": 15}]))  # the agent works, and what an earlier run had is not said of this one
         self.assertEqual(self.land(at + timedelta(seconds=20)), answer)  # the answer changes with the minute, not with the clock
         self.project.config["works"] = {"5": "gardener"}
         self.assertIsNone(self.land(at)["running"][0]["work"])
-        (self.records / "runs/7/run.log").write_text(LOG + "10:12:01 model: demo-2\n", encoding="utf-8")
-        self.assertEqual(self.land(at)["running"][0]["ai"], "demo-2")  # what this run says goes before an earlier one
+        (self.records / "runs/7/run.log").write_text(LOG + "10:12:01 model: demo-2\n10:12:01 effort: low\n", encoding="utf-8")
+        self.assertEqual([self.land(at)["running"][0][key] for key in ("ai", "effort", "choosing")], ["demo-2", "low", False])
+
+    def test_the_ai_is_being_chosen_until_the_run_names_it_whatever_the_ledger_says(self):
+        self.lock(os.getpid(), 7)
+        says = lambda: [self.land()["running"][0][key] for key in ("ai", "choosing")]
+        self.assertEqual(says(), [None, True])  # no log yet
+        (self.records / "runs/7").mkdir()
+        (self.records / "runs/7/run.log").write_text("\n".join(LOG.split("\n")[:4]), encoding="utf-8")
+        for ai in ("Demo AI", None):  # `ai` is optional there: a driver can name it only in the log
+            self.ledger(self.delivery(6, NOW - timedelta(days=30), ai=ai))
+            self.assertEqual(says(), [None, True])
 
     def test_a_task_shows_its_name_in_portuguese_wherever_it_is(self):
         self.ledger(self.delivery(1, NOW - timedelta(days=2)), self.delivery(2, NOW - timedelta(days=1)))

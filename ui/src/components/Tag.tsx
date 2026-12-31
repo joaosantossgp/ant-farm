@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { oneClick } from "@/lib/acts";
-import { saysOf } from "@/lib/farm";
-import { aiOf, WORKS } from "@/lib/projects";
+import { saysOf, tellsOf } from "@/lib/farm";
+import { WORKS } from "@/lib/projects";
 import { GARDEN } from "@/scene/soils";
 import type { Leaf, Part } from "@/scene/types";
 
@@ -17,7 +17,7 @@ const RUNS = { box: "border-hot/65 bg-cave", sign: "text-hot", icon: "ant" as Ic
 const TIP = "pointer-events-none whitespace-nowrap rounded-full border border-edge bg-cave px-[0.8rem] py-[0.2rem] font-normal text-line";
 
 /** What a task is, by its name and in a word or two. */
-export const Tip = ({ leaf }: { leaf: Leaf }) => <>{leaf.title}<span className="text-soft">{` · ${[saysOf(leaf), leaf.state === "runs" ? aiOf(leaf.ai) : ""].filter(Boolean).join(" · ")}`}</span></>;
+export const Tip = ({ leaf }: { leaf: Leaf }) => <>{leaf.title}<span className="text-soft">{` · ${tellsOf(leaf)}`}</span></>;
 export const TIP_LOOK = TIP;
 
 type Props = { leaf: Leaf; /** Its card is open. */ picked: boolean; onOpen: () => void; /** The pointer or the keys are on it, or left it. */ onPoint: (id: number | null) => void };

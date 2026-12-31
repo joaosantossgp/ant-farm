@@ -168,7 +168,7 @@ test("every task is a leaf in its state and in its part, once, and as what asks 
   const parts = { ...READ, tasks: { 1: { part: "Telas", cut: 0.4 }, 2: { part: "Dados", cut: 1 }, 3: { part: null, cut: null }, 4: { part: "Avisos", cut: 0 }, 6: { part: null, cut: 0 }, 9: { part: "Dados", cut: 1 } }, done: [9, 2] };
   const found = nestOf(nest, { ...BOARD, next, delivered: [task(9), task(8)], parts }, []);
   assert.deepEqual(told(found), ["1 runs Telas 0.4", "2 waits Dados 1", "3 failed  0", "4 queued Avisos 0", "6 queued  0", "9 done Dados 1"]);
-  assert.deepEqual(found.leaves[0], { id: 1, title: "Tarefa 1", original: null, part: "Telas", state: "runs", work: "carrier", ai: "demo-1", cut: 0.4 });
+  assert.deepEqual(found.leaves[0], { id: 1, title: "Tarefa 1", original: null, part: "Telas", state: "runs", work: "carrier", ai: "demo-1", choosing: false, cut: 0.4 });
   assert.equal(found.leaves.at(-1).title, "T9");
 });
 

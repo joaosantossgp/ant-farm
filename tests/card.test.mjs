@@ -21,7 +21,7 @@ const land = (index, more) => ({
 });
 const wait = (more) => ({ issue: 5, title: "Paint", kind: "stopped", since: "2030-01-08T10:00:00Z", pr: null, questions: [], request: null, lacks: [], returns: false, why: null, conversation: "c1", commit: null, ...more });
 const draft = (of, text, picked = null) => ({ said: [{ picked, text, taken: false }], at: null, of });
-const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, minutes: 1 };
+const run = { issue: 5, title: "Paint", stage: null, work: null, ai: null, effort: null, choosing: false, minutes: 1 };
 const board = (more) => ({ notices: [], stages: 9, needs: [], running: [], next: [], delivered: [], opened: null, replay: null, parts: { reading: false }, ...more });
 const act = (more) => ({ id: "a1", project: 0, issue: 5, kind: "start", at: "2030-01-08T14:00:00Z", state: "sent", why: { code: "starting" }, ...more });
 const card = (at, more) => renderToStaticMarkup(createElement(Task, { land: at, lands: [at], board: board(), issue: 5, now, acts: [], unread: null, onAct: () => {}, onAway: () => {}, ...more }));
@@ -204,9 +204,19 @@ test("a task that can start says what the past ones took, and no other task does
 });
 
 test("the AI of a task that runs is on its card, also when nobody named it", { skip }, () => {
-  const says = (ai) => card(land(8, { driver: "running", running: [{ ...run, ai }] }));
+  const says = (ai, more) => card(land(8, { driver: "running", running: [{ ...run, ai, ...more }] }));
   assert.match(says("demo-1"), />Trabalho não informado · demo-1 · 1 min</);
   assert.match(says(null), />Trabalho não informado · IA não informada · 1 min</);
+  assert.match(says(null, { choosing: true }), />Trabalho não informado · Escolhendo a IA · 1 min</);
+  assert.match(says("gemini-4-neon-high", { work: "carrier", effort: "high", minutes: 3 }), />Constrói · Gemini 4 Neon · esforço alto · 3 min</);
+});
+
+test("the tag of a task and the panel of its part say the same AI", { skip }, () => {
+  const part = (leaf) => createElement(PartPanel, { driver: "running", now, onTask: none, part: { name: "Screens", delivered: 0, here: [leaf], done: [], behind: null, reading: false } });
+  for (const [more, words] of [[{ ai: "gemini-4-neon-high" }, "construindo · Gemini 4 Neon"], [{ choosing: true }, "construindo · Escolhendo a IA"], [{}, "construindo · IA não informada"]]) {
+    const one = leaf({ state: "runs", work: "carrier", ...more });
+    for (const drawn of [createElement(Tag, { leaf: one, picked: false, onOpen: none, onPoint: none }), part(one)]) assert.ok(said(renderToStaticMarkup(drawn)).includes(words), words);
+  }
 });
 
 test("a task in no list may be new, and is never said to be closed", { skip }, () => {

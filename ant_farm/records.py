@@ -55,6 +55,7 @@ _TOOL = re.compile(r"(Bash|PowerShell|Read|Edit|MultiEdit|Write|NotebookEdit|Gre
                    r"|TodoWrite|StructuredOutput|mcp__\S+)(?: (.*))?$", re.DOTALL)
 _SENTENCE = re.compile(r"(said|thought): (.*\S.*)", re.DOTALL)  # of the agent, in the language of the person
 _MODEL = re.compile(r"model: (\S+)[ \t]*(?:\n.*)?", re.DOTALL)  # a line without a time can be under it
+_EFFORT = re.compile(r"effort: (\S+)[ \t]*(?:\n.*)?", re.DOTALL)
 _USED = re.compile(r"(\d+)% of the (5-hour|7-day) Claude quota is used")
 _REFUSED = re.compile(rf"refused: {_USED.pattern}(?: \(cap (\d+)%\))?")
 _NAMES = {"5-hour": "five_hour", "7-day": "seven_day"}
@@ -438,12 +439,13 @@ def _failure(text: str) -> tuple[str, str] | None:
 
 
 def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees: str = "") -> dict:
-    """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named.
+    """A run log as stages with their steps. `now` is None for a run that is over. `ai`: the last model the driver named, and its
+    `effort`; of one that goes on, never of a run before it. `choosing`: this start has no AI yet, and may still name it.
     `failed` of a step: what its command answered, and the `line` that said so, by which a later step is known. None: nobody said that it failed."""
     stages: list[dict] = []
     starts: list[dict] = []  # each start of the driver on this issue
     sessions: list[dict] = []
-    ai = None
+    ai = effort = None
     for index, line in enumerate(lines):
         text = shorten(line["text"], root, worktrees)
         if START.match(text):
@@ -456,15 +458,26 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
             stages.append({"id": f"{index}", "number": int(stage[1]), "name": stage[2], "at": line["at"],
                            "until": None, "steps": []})
             starts[-1]["counts"] |= int(stage[1]) > 2  # a start refused before is no run, and the ledger has none
+            if int(stage[1]) == START_STAGE:
+                starts[-1]["begins"] = True
+                if now is not None and not starts[-1].get("told"):
+                    ai = effort = None  # what is above it is of a run that was discarded
             if stage[2] == "Author session":
                 sessions.append({"kind": None, "first": not starts[-1].get("session")})
                 starts[-1]["session"] = True
             continue
         if re.fullmatch(r"stage \d+ done", text):
             stages[-1]["until"] = line["at"]
+            if (stages[-1]["number"] or 0) > START_STAGE:
+                starts[-1]["told"] = True  # work was done: if no AI was named by now, its driver does not say it
             continue
         if model := _MODEL.fullmatch(text):
-            ai = model[1]
+            # A driver can name it again when its program answers. The first name of a start says nothing of the effort before it.
+            ai, effort = model[1], effort if model[1] == ai and starts[-1].get("told") else None
+            starts[-1]["told"] = True
+            continue
+        if level := _EFFORT.fullmatch(text):
+            effort = level[1]
             continue
         if failure := _failure(line["text"]):
             action, answer = failure
@@ -489,7 +502,14 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
                      "text": tool[2] or ""}
         if step["tool"] and sessions:
             sessions[-1]["worked"] = True
+        if step["kind"] != "note" or _SESSION.match(text):
+            starts[-1]["told"] = True  # the agent works already
         stages[-1]["steps"].append(step)
+    # A start that only goes on, as to the merge, chooses no AI: the one of its run stands.
+    newest = starts[-1] if starts else {}
+    choosing = now is not None and not newest.get("told") and bool(not newest.get("counts") or newest.get("begins") or newest.get("session"))
+    if choosing:
+        ai = effort = None
     if now is not None and starts:
         starts[-1]["end"] = max(now, starts[-1]["at"])
         starts[-1]["counts"] = True
@@ -498,7 +518,7 @@ def run_view(lines: list[dict], now: datetime | None, root: str = "", worktrees:
     numbered = [stage for stage in stages if stage["number"]]
     stage = numbered[-1] if numbered else None
     return {"stages": stages, "stage": stage, "last": stage["steps"][-1] if stage and stage["steps"] else None,
-            "started": starts[-1]["at"] if starts else None, "starts": len(starts), "ai": ai,
+            "started": starts[-1]["at"] if starts else None, "starts": len(starts), "ai": ai, "effort": effort, "choosing": choosing,
             "minutes": sum((start["end"] - start["at"]).total_seconds() for start in starts if start["counts"]) / 60,
             "sessions": len(sessions),
             "repairs": sum(session["kind"] not in ("first", "continue") if session["kind"] else not session["first"]

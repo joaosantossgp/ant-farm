@@ -78,6 +78,37 @@ class Reading(unittest.TestCase):
         self.assertIsNone(records.run_view(records.parse_log(LOG), None)["ai"])
         self.assertEqual(records.log_quota(text), records.log_quota(LOG))  # an agent that talks of the limit is no reading of it
 
+    def test_a_run_that_goes_on_says_its_own_ai_and_effort_and_never_the_one_of_an_earlier_run(self):
+        def says(*lines: str) -> tuple:
+            text = "".join(f"10:{at // 60:02}:{at % 60:02} {line}\n" for at, line in enumerate(lines))
+            parsed = records.parse_log(text)
+            view = records.run_view(parsed, parsed[-1]["at"])
+            return view["ai"], view["effort"], view["choosing"]
+
+        opens, ready, branch, author = "--- 2030-01-01, issue #7", "stage 2 started: Check", "stage 3 started: Branch", "stage 4 started: Author session"
+        begun = (opens, ready, branch, author)
+        chosen = (*begun, "model: demo-1", "effort: high")
+        choosing, unsaid = (None, None, True), (None, None, False)
+        for name, lines, found in (
+                ("nothing chosen", begun, choosing),
+                ("chosen and not started", chosen, ("demo-1", "high", False)),
+                ("chosen before the branch", (opens, ready, "model: demo-1", "effort: high", branch), ("demo-1", "high", False)),
+                ("two AIs", (*chosen, "Read door.py", "model: demo-2"), ("demo-2", None, False)),
+                ("two AIs with their efforts", (*chosen, "model: demo-2", "effort: low"), ("demo-2", "low", False)),
+                ("the same AI named again", (*chosen, "model: demo-1"), ("demo-1", "high", False)),
+                ("no effort", (*begun, "model: demo-1"), ("demo-1", None, False)),
+                ("an old driver", (*begun, "Read door.py"), unsaid),
+                ("an old driver that writes no commands", (*begun, "stage 4 done", "stage 5 started: Local checks"), unsaid),
+                ("started again", (*chosen, opens, ready), choosing),
+                ("a new run", (*chosen, *begun), choosing),
+                ("a new run with the same AI and no effort", (*chosen, opens, ready, "model: demo-1", branch), ("demo-1", None, False)),
+                ("a new run by an old driver", (*chosen, *begun, "Read door.py"), unsaid),
+                ("the same run, with the author again", (*chosen, opens, ready, author), choosing),
+                ("the same run, only to the merge", (*chosen, opens, ready, "stage 9 started: Merge"), ("demo-1", "high", False))):
+            with self.subTest(name):
+                self.assertEqual(says(*lines), found)
+        self.assertEqual([step["text"] for step in records.run_view(records.parse_log(LOG + "10:12:01 effort: high\n"), None)["stages"][-1]["steps"][1:]], [])
+
     def test_a_failed_command_has_its_answer_found_by_its_words_and_not_by_its_place(self):
         def failed(action: str, answer: object) -> str:
             return f"failed: {json.dumps({'action': action, 'answer': answer})}"
