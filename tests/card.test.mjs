@@ -378,6 +378,49 @@ test("the day in a nest: its own, one line for the others, and what came in befo
   assert.deepEqual([said(html(here, far, first)), fold(here, far, first)], ["1? 0 3 0 D", "O seu dia: 1 espera você, e pode haver mais, 0 rodando, 3 na fila, 0 hoje"]);
 });
 
+const doors = (more) => ({ number: 1, name: "Portas azuis", original: "Blue doors", sentence: "Você vende mais", done: 0, total: 0, running: [], waits: [], failed: [], to_come: [], moved: null, nothing_open: false, still_days: null, stuck: [], cut: false, ...more }), todo = (issue, more) => ({ issue, title: `Door ${issue}`, original: null, ready: true, why: null, ...more });
+
+test("a front says its five things with no click, and only the one that is open is lit", { skip }, async () => {
+  const { FrontList } = await vite.ssrLoadModule("/src/screens/Fronts.tsx"), at = land(70, { waits: [wait({ issue: 4, title: "Which blue?", named: true })], running: [{ ...run, issue: 3, minutes: 12 }] });
+  const draw = (list, open = null) => renderToStaticMarkup(createElement(FrontList, { fronts: { stale: false, at: now.toISOString(), cut: [], list }, list, land: at, now, open, onOpen: none })), says = (more) => said(draw([doors(more)]));
+  const busy = { done: 2, total: 6, running: [todo(3)], waits: [todo(4), todo(8)], failed: [todo(5, { why: "the local check failed" })], to_come: [todo(6)], stuck: [{ kind: "failed", issue: 5, why: "the local check failed" }] };
+  assert.equal(says(busy), "Portas azuis 2 de 6 Você vende mais Which blue? mais 1 Parou: as verificações falharam Door 3 12 min");
+  assert.equal(labels(draw([doors(busy)]))[0], "entrou: 2, rodando: 1, espera você: 2, parou: 1, falta: 1");
+  assert.equal(says({ total: 1, to_come: [todo(6, { why: "blocked by #9" })], still_days: 9, stuck: [{ kind: "blocked", issue: 6, why: "blocked by #9" }], sentence: null }), "Portas azuis 0 de 1 Ninguém escreveu o que você ganha com ela Nada anda há 9 dias: espera a tarefa 9");
+  assert.equal(says({ done: 5, total: 5, nothing_open: true, still_days: 9 }), "Portas azuis 5 de 5 Você vende mais Nada aberto. Falta alguma coisa?"); // and not that it is ready
+  assert.equal(says({ nothing_open: null, cut: true }), "Portas azuis 0 de 0? Você vende mais Não se sabe o que está aberto nela");
+  assert.deepEqual([...draw([doors(), doors({ number: 2 })], 2).matchAll(/aria-expanded="(\w+)"/g)].map(([, open]) => open), ["false", "true"]);
+  assert.match(draw([doors({ name: "<b>x</b>" })]), /&lt;b&gt;x/);
+});
+
+test("the sheet of a front has its tasks in groups, what keeps each one, and what is not known", { skip }, async () => {
+  const { FrontPanel } = await vite.ssrLoadModule("/src/screens/Fronts.tsx"), at = land(71, { waits: [wait({ issue: 4, title: "Which blue?", named: true })], running: [{ ...run, issue: 3, minutes: 12 }] }), places = { 4: { part: "a" }, 6: { part: null } };
+  const panel = (more) => said(renderToStaticMarkup(createElement(FrontPanel, { front: more && doors(more), land: at, places, parts: [{ id: "a", name: "Telas" }], onTask: none, onAll: none }))).replace(" Esc", "");
+  assert.equal(panel({ done: 2, total: 6, running: [todo(3)], waits: [todo(4)], failed: [todo(5, { why: "the local check failed" })], to_come: [todo(6, { why: "blocked by #9" }), todo(7, { ready: false })] }),
+    "Portas azuis Você vende mais 2 de 6 Com você Which blue? Telas Andando Door 5 falhou As verificações falharam Door 3 12 min Falta Door 6 sem lugar certo Espera a tarefa 9 Door 7 Sem plano ainda Já entrou 2 tarefas ver todas");
+  assert.match(panel({ total: 1, to_come: [todo(8)], cut: true }), /Não se sabe que partes do ninho ela toca Pode haver mais tarefas dela no GitHub/);
+  assert.match(panel({ done: 1, total: 1, nothing_open: true }), /Nada aberto\. Falta alguma coisa\? O app não fecha a frente sozinho: quem diz que acabou é você\. Já entrou 1 tarefa ver todas$/);
+  assert.equal(panel(null), "Frente Esta frente não está mais entre as abertas");
+});
+
+test("under the fronts: what is in none of them, the other projects, what came in, and what nobody read", { skip }, async () => {
+  const { Rest } = await vite.ssrLoadModule("/src/screens/Day.tsx"), came = { issue: 7, title: "Door 7", original: null, at: "2030-01-08T13:00:00Z" };
+  const foot = (...lands) => said(renderToStaticMarkup(createElement(Rest, { day: dayOf(lands, lands[0]), inside: lands[0], now, old: false, most: [3, 4, 2], picked: null, onTask: none, onQueue: none, onUnread: none, onAll: none, onLand: none })));
+  assert.equal(foot(land(0, { today: [] })), "0 entregues hoje nada na fila");
+  assert.equal(foot(land(0, { today: [came], queued: 3, running: [run], failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] }), land(1, { waits: [wait()] })), "Sem frente Roof falhou Paint 1 min mais 1 em P1 1 entregue hoje 3 na fila");
+  const waits = [1, 2, 3, 4].map((issue) => wait({ issue, title: `Which door ${issue}?`, named: true }));
+  assert.match(foot(land(0, { today: [], waits: [...waits, wait({ returns: true, lacks: ["what"] })] })), /^Sem frente · 4 esperam você .* mais 3 /); // what went back to its agent does not wait for the person
+  assert.match(foot(land(0, { today: [], waits: waits.slice(0, 1) })), /^Sem frente · 1 espera você Which door 1\?/);
+  assert.equal(foot(land(0, { today: null, queued: null })), "entregas não lidas fila não lida");
+  assert.equal(foot(land(0, { today: [came], problem: "x", queued: 2 })), "Sem frente Nem tudo foi lido Não se sabe tudo o que espera você em P0 1? entregue hoje 2 na fila");
+});
+
+test("a chamber says when two fronts have somebody there, and goes pale when the open one does not touch it", { skip }, () => {
+  const name = (more) => renderToStaticMarkup(createElement(PartName, { name: "Telas", delivered: 3, tasks: 2, open: false, onOpen: none, ...more }));
+  assert.deepEqual([said(name({ fronts: 2 })), said(name({ fronts: 1 })), labels(name({ fronts: 2, lit: true }))[0]], ["Telas 3 2 frentes", "Telas 3", "Telas, 3 entregas, 2 tarefas, 2 frentes, a frente aberta mexe aqui"]);
+  assert.deepEqual([null, true, false].map((lit) => /text-faint/.test(name({ lit }))), [false, false, true]);
+});
+
 test("a request that went back to its agent says so, and asks nothing for it", { skip }, () => {
   const html = said(card(land(41, { waits: [wait({ returns: true, lacks: ["what", "changes"] })] })));
   assert.match(html, /O pedido veio incompleto e voltou para o agente\. Não diz o que é isto, nem o que muda para você\. Você não precisa fazer nada\. Tentar de novo/);

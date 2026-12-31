@@ -102,7 +102,7 @@ async function goTo({ find, typed = find, at = "land", words, then = [] }, { tel
   for (const some of words) await until(`the words "${some}"`, () => says(some));
   for (const { click, press, write, on, change, words, gone, seen } of then) {
     if (change) await run(`turn(${JSON.stringify(change(LAND))})`);
-    else if (press) for (const type of ["rawKeyDown", "keyUp"]) await tell("Input.dispatchKeyEvent", { type, key: press });
+    else if (press) for (const type of [press === "Enter" ? "keyDown" : "rawKeyDown", "keyUp"]) await tell("Input.dispatchKeyEvent", { type, key: press, ...(type === "keyDown" ? { text: "\r" } : {}) }); // Enter clicks a button only with its letter
     else if (write) await tell("Input.insertText", { text: write });
     else await run(`[...document.querySelectorAll("button")].findLast((one) => !one.disabled && one.textContent.startsWith(${JSON.stringify(click)})).click()`);
     for (const some of words) await until(`the words "${some}"`, () => says(some));

@@ -257,7 +257,9 @@ class Project:
         # Somebody may have built what has a branch, a pull request or a work folder of its own, and nobody notes how much.
         begun = {*unread, *self._trees(), *(gh["closing"] if gh else ()), *(gh["branches"] if gh else ())}
         unsure = self.folder is None or unlisted or gh and not {"open", "refs"}.isdisjoint(gh["cut"])  # one of those may be past the first page
-        built = {item["issue"]: None if unsure or item["issue"] in begun else 0.0 for item in (*needs, *following)}
+        came = {item["issue"] for item in delivered or ()}  # one can still be open on GitHub: its place is where its pull request went in
+        still_open = [issue for issue in gh["opened"] if issue["issue"] not in came] if gh else []
+        built = {item["issue"]: None if unsure or item["issue"] in begun else 0.0 for item in (*still_open, *needs, *following)}
         built |= self._built(rows or [], kept, folder, _active(locks), clock)
         return {
             "error": None, "notices": notices, "stages": self.config.get("stages", 0),

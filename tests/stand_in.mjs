@@ -31,6 +31,24 @@ const ran = (answer) => (land) => {
   ] }] };
 };
 
+/** The first six projects, with these fronts in "Loja", where one more task runs in a front and another in none. `places`: the part of each task there, in the place of what `read` says. */
+const fronted = (fronts) => (land) => ({
+  ...land, fronts, places: { 38: { part: "Dados", cut: 1 }, 41: { part: "Telas", cut: 0.4 }, 42: { part: "Relatórios", cut: 0 }, 43: { part: "Telas", cut: 0 }, 45: { part: "Avisos", cut: 0 }, 46: { part: "Relatórios", cut: 0 }, 47: { part: "Telas", cut: 0.4 }, 48: { part: "Avisos", cut: 0 }, 49: { part: "Avisos", cut: 0.2 }, 50: { part: "Dados", cut: 0 } },
+  projects: land.projects.slice(0, 6).map((one) => (one.name !== "Loja" ? one : { ...one, running: [...one.running, ...[[47, "Portas que brilham no escuro"], [49, "Arrumar o aviso de entrega"]].map(([issue, title]) => ({ ...one.running[0], issue, title, minutes: issue - 40 }))] })),
+});
+const part = (issue, title, more) => ({ issue, title, original: null, ...more }), next = (issue, title, why = null, ready = true) => part(issue, title, { ready, why });
+const front = (number, name, sentence, more) => ({ number, name, original: null, sentence, done: 0, total: 0, running: [], waits: [], failed: [], to_come: [], moved: "2030-01-08T14:42:00-03:00", nothing_open: false, still_days: null, stuck: [], cut: false, ...more });
+/** One that asks and runs, a calm one, one that failed, one with nothing open, one with a long name that is stuck, and one without its sentence. */
+const SIX = [
+  front(1, "Comprar sem dúvida", "Quem escolhe uma porta sabe o preço e o prazo", { done: 4, total: 8, running: [part(41, "Mostrar o frete antes de pagar")], waits: [part(38, "Escolher a cor do botão de comprar")], to_come: [next(42, "Guardar o carrinho por um mês"), next(43, "Pagar em duas vezes", "blocked by #41")] }),
+  front(2, "Portas vistas de perto", "As fotos mostram a madeira e a maçaneta", { done: 6, total: 7, to_come: [next(45, "Girar a porta na foto", null, false)] }),
+  front(3, "Loja aberta à noite", "Dá para comprar a qualquer hora", { done: 1, total: 3, running: [part(47, "Portas que brilham no escuro")], failed: [part(46, "Relatório da noite", { why: "the local check failed" })], stuck: [{ kind: "failed", issue: 46, why: "the local check failed" }] }),
+  front(4, "Medidas certas", "A porta que chega cabe no lugar dela", { done: 5, total: 5, nothing_open: true }),
+  front(5, "Entregar em qualquer cidade do país, também nas que ficam longe e nas ilhas", "Quem mora longe também recebe, e sabe o dia antes de pagar", { done: 2, total: 3, to_come: [next(48, "Prazo para as ilhas", "blocked by #42")], still_days: 9, stuck: [{ kind: "blocked", issue: 48, why: "blocked by #42" }] }),
+  front(6, "Cartazes e promoções", null, { done: 0, total: 0, nothing_open: true }),
+];
+const SEVEN = [...SIX, front(7, "Portas sob medida", "A pessoa desenha a porta dela", { done: 1, total: 3, waits: [part(50, "Escolher as madeiras"), part(51, "Escolher as ferragens")] })];
+
 /** What the window is seldom seen with: a picture each, by its `name`. `change`: what is another in the invented land. `fails`: the methods that Python refuses, and
  * its words. `wide`: in the usual window, and not in the smallest. `then`: what comes after, one by one: a `click` on the button that begins so, a key to `press`, which leaves the focus `on` what begins so, what to `write` where the focus is, or another `change`, with `words` that show then. `chosen`: what the person chose of the look. `typed`: in the search. `find`: typed there too, and then opened. `at`: where that leads. `words`: on the screen all together only in this state. */
 export const STATES = [
@@ -45,6 +63,21 @@ export const STATES = [
   { name: "day-that-nobody-read", change: still({ driver: "unreadable", problem: "The records folder does not exist", queued: null, today: null }), words: ["Não se sabe tudo o que espera você em 12 projetos", "As entregas não foram lidas"] },
   { name: "day-opened-by-its-key", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [{ press: "d", on: "Qual cor fica", words: ["Entregue hoje"] }, { press: "ArrowDown", on: "mais 5 em", words: [] }] },
   { name: "day-with-nothing-by-its-key", change: still(), words: ["Nada espera você agora"], then: [{ press: "d", on: "Com você", words: [] }, { press: "ArrowDown", on: "", words: [] }] },
+  { name: "fronts", wide: true, change: fronted(SIX), find: "Loja", at: "nest", words: ["4 de 8", "Parou: as verificações falharam", "Nada aberto. Falta alguma coisa?", "Nada anda há 9 dias", "2 frentes", "Sem frente", "2 entregues hoje"], then: [
+    { press: "Escape", on: "", words: [], gone: "Pergunta 1 de 3" }, { press: "d", on: "Comprar sem dúvida", words: [], seen: "Cartazes e promoções" }, // the last of the six is in sight with no scroll
+  ] },
+  { name: "fronts-one-open", wide: true, change: fronted(SIX), find: "Loja", at: "nest", words: ["4 de 8"], then: [
+    { press: "d", on: "Comprar sem dúvida", words: [] }, { press: "ArrowDown", on: "Portas vistas de perto", words: [] }, { press: "ArrowUp", on: "Comprar sem dúvida", words: [] }, { press: "Enter", on: "", words: ["Já entrou", "Espera a tarefa 41"], gone: "Pergunta 1 de 3" },
+    { press: "ArrowDown", on: "Qual cor fica", words: [] }, { press: "Enter", on: "", words: ["Pergunta 1 de 3"], gone: "Já entrou" }, { press: "Escape", on: "Qual cor fica", words: ["Já entrou"] },
+    { press: "Escape", on: "Comprar sem dúvida", words: [], gone: "Já entrou" }, { press: "Enter", on: "", words: ["Já entrou"] },
+  ] },
+  { name: "fronts-stuck-one-open", wide: true, change: fronted(SIX), find: "Loja", at: "nest", words: ["4 de 8"], then: [{ click: "Entregar em qualquer cidade", words: ["Prazo para as ilhas", "Espera a tarefa 42"] }] },
+  { name: "fronts-with-nothing-open", wide: true, change: fronted(SIX), find: "Loja", at: "nest", words: ["4 de 8"], then: [{ click: "Medidas certas", words: ["O app não fecha a frente sozinho", "5 tarefas"] }] },
+  { name: "fronts-that-scroll", change: fronted(SEVEN), find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
+    { press: "d", on: "Comprar sem dúvida", words: ["2 esperam você mais abaixo"] }, { click: "2 esperam você mais abaixo", words: ["1 espera você mais acima"], seen: "Portas sob medida" },
+  ] },
+  { name: "fronts-gone-with-their-nest", wide: true, change: fronted(SIX), find: "Loja", at: "land", words: ["4 de 8"], then: [{ press: "Escape", on: "", words: [], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: ["Entregue hoje"], gone: "4 de 8" }] },
+  { name: "fronts-that-nobody-read", wide: true, change: fronted(null), find: "Loja", at: "nest", words: ["As frentes não foram lidas", "Entregue hoje"] },
   { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
   { name: "another-answer-and-the-next", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [
     { click: "Azul", words: ["Pergunta 2 de 3"] }, { click: "Anterior", words: ["Pergunta 1 de 3"] }, { click: "Outra resposta", words: ["Próxima"], gone: "Laranja" },
@@ -152,8 +185,8 @@ export function standIn(land, parts, hour, fails = {}, chosen = {}) {
     return {
       stamp: `invented ${project} ${opened}`, error: null, projects: land.projects.map(({ name }) => name), repo, github, notices: [], stages: 9, needs, running: [], lock: "none", last_run: null, queue_end: null,
       next: next ? [{ ...next, kept: false, why: null }] : [], delivered: last ? [{ ...last, pr: null, how: null, minutes: null, published: { state: "unknown" } }] : [],
-      quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: land.stages ? { stages: land.stages } : null, problem: null } : null, replay: null, parts: { ...parts, tasks, done: [] },
-      fronts: { ...github, stale: false, cut: [], list: [], loose: [] },
+      quota: { five_hour: null, seven_day: null }, opened: opened ? { issue: opened, title: null, live: false, view: land.stages ? { stages: land.stages } : null, problem: null } : null, replay: null, parts: { ...parts, tasks: project ? tasks : { ...tasks, ...land.places }, done: [] },
+      fronts: { ...github, stale: false, cut: [], list: project || land.fronts === undefined ? [] : land.fronts, loose: [] },
     };
   };
   const picture = ({ name }) => { // a page of a shop: its bar, a door and a button, where the `spot` of the examples is

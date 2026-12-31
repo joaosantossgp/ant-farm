@@ -7,6 +7,7 @@ The one screen: the land with every project, and the nest of the one the person 
 - `Farm.tsx`: the drawing (`ui/src/scene`) with the cards and the names of parts, tasks and leaves in the boxes it gives.
 - `AllTasks.tsx`: every task of a project. `Limits.tsx`: the limit of each AI, always in the header, and who used it. `More.tsx`: what is under "Mais", and in the search by the same names.
 - `Day.tsx`: the day in one list, always at the left, on the land and in a nest. What goes in it, and in which order, is `ui/src/lib/day.ts`. During a replay it is still the day of now.
+- `Fronts.tsx`: the fronts, in the place of that list in a nest that has any, and the sheet of the one that is open. What of the day is in no front is `Rest` in `Day.tsx`, under them.
 - `Desk.tsx`: the "Mesa", when the settings ask for it (`desk`): all that waits, the one that is open, and the keys 1 to 9, Enter and the arrows.
 - `Request.tsx`: how a request to the person looks, one pattern for each kind, in the sheet and in the "Mesa". What it says is in `ui/src/lib/request.ts`.
 - `Ideas.tsx`: the foot of the list of the day, where the person writes an idea and, in a nest, sees the ones told before. What is written is kept by project, and by itself on the land.

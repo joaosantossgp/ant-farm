@@ -116,9 +116,17 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 - **The day is one list, always at the left** (`ui/src/screens/Day.tsx`): what waits for the person, what failed or runs and what is next, what came in today, and the field
   for an idea. It is there on the land, for all projects, and in a nest, for that one, with one line for what waits in the others. A line opens what there is of it. Each section
   has its words for nothing, for what nobody could read, for what is still being read and for what is from before.
+- **In a nest whose project has fronts, they take the place of that list** (`ui/src/screens/Fronts.tsx`), and the land keeps it. Each says with no click its name, what the person
+  gets, how many tasks came in, a bar with one block for each task (whole: came in; colored: runs, waits or failed; empty: to come), what waits for the person, what runs, and whether
+  it is stuck and why. They stay in the order of GitHub, so none jumps. What waits, failed or runs in no front, how much waits in the other projects, what came in
+  today, the queue and the field for an idea are at the foot, where "Sem frente" counts what waits for the person, for only two lines show. Where the fronts scroll, a line under them counts the ones out of sight that wait for the person. While GitHub
+  was not read the list of the day stays, and says over it that the fronts were not read.
+- **The front that is open lights the nest:** the names of the chambers its open tasks touch have a lit edge and the others go pale, also while a task of it is open over it. When nobody
+  knows its places none goes pale, and the sheet says so. A chamber where two fronts or more have somebody who runs, waits or stopped says "2 frentes".
+- **A front is never called ready:** with nothing open it says "Nada aberto. Falta alguma coisa?", for work that nobody wrote down may be missing.
 - **Something new goes in a place that exists, or takes the place of something.** The places are the land, the nest, the list of the day, the sheet at the right, the
   header, the search, the map and the "Mesa". Before a new panel or button: which of them is its home, and what leaves.
-- **What a click opens comes in one sheet at the right** (`ui/src/components/Sheet.tsx`): a task and its request, the queue, the limit, a part of the nest, all the tasks, the
+- **What a click opens comes in one sheet at the right** (`ui/src/components/Sheet.tsx`): a task and its request, a front, the queue, the limit, a part of the nest, all the tasks, the
   researches, "Gestão", the projects, who is who and the settings. One at a time, always 30 letters wide, and as tall as what it holds, up to the window. Its head is one line:
   what it is, a few quiet words, and how to close it. What was opened from inside it keeps the one before under it, and Esc or the arrow goes back there; × closes all.
   Only the search, "Estrutura" and the dialog of Windows open outside it. "Estrutura" (`ui/src/screens/Structure.tsx`) covers the window, as a file is read
