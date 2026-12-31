@@ -124,11 +124,11 @@ export function List(props: HeldProps) {
 /** Under the fronts of a nest, short: what waits, failed or runs and is in none of them, how much waits elsewhere, what came in today and the queue. */
 export function Rest(props: HeldProps) {
   const { day, onQueue, onAll } = props, { waits, moving, today, others } = linesOf(props), [came, setCame] = useState(false);
-  const many = today.length, doubt = day.todayLost ? "?" : "", foot = "flex min-h-[max(24px,2rem)] min-w-0 items-center gap-[0.5rem] rounded-control px-[0.5rem] text-soft -outline-offset-2! hover:bg-wash";
+  const many = today.length, turn = day.waits.filter(({ wait }) => !sentBack(wait)).length, doubt = day.todayLost ? "?" : "", foot = "flex min-h-[max(24px,2rem)] min-w-0 items-center gap-[0.5rem] rounded-control px-[0.5rem] text-soft -outline-offset-2! hover:bg-wash";
   const queue = day.queued ? `${signOf(day.queued, day.queueLost)} na fila` : day.queueLost ? "fila não lida" : "nada na fila", arrived = day.today === null ? "entregas não lidas" : `${many || !doubt ? many : ""}${doubt} ${many === 1 ? "entregue" : "entregues"} hoje`;
   return (
     <div role="group" aria-label="Fora das frentes" className="scroll-thin max-h-[36vh] shrink-0 overflow-y-auto border-t border-rule p-[0.35rem]">
-      {waits.length + moving.length ? <><h2 className="px-[0.5rem] text-note text-soft">Sem frente</h2><Some most={2}>{[...waits, ...moving]}</Some></> : null}
+      {waits.length + moving.length ? <><h2 className="px-[0.5rem] text-note text-soft">Sem frente{turn ? <b className="font-semibold text-need">{` · ${turn === 1 ? "1 espera" : `${turn} esperam`} você`}</b> : null}</h2><Some most={2}>{[...waits, ...moving]}</Some></> : null}
       {others}
       <div className="flex flex-wrap gap-x-[0.3rem]">
         <button type="button" aria-expanded={came} onClick={() => setCame(!came)} title={doubt ? "Só do que foi lido" : undefined} className={foot}><Icon name={day.today === null ? "alert" : "check"} className={day.today === null ? "text-bad" : ""} /><span className="truncate">{arrived}</span><Icon name="caret" className={came ? "rotate-180" : ""} /></button>

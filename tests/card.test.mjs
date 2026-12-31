@@ -397,8 +397,8 @@ test("the sheet of a front has its tasks in groups, what keeps each one, and wha
   const { FrontPanel } = await vite.ssrLoadModule("/src/screens/Fronts.tsx"), at = land(71, { waits: [wait({ issue: 4, title: "Which blue?", named: true })], running: [{ ...run, issue: 3, minutes: 12 }] }), places = { 4: { part: "a" }, 6: { part: null } };
   const panel = (more) => said(renderToStaticMarkup(createElement(FrontPanel, { front: more && doors(more), land: at, places, parts: [{ id: "a", name: "Telas" }], onTask: none, onAll: none }))).replace(" Esc", "");
   assert.equal(panel({ done: 2, total: 6, running: [todo(3)], waits: [todo(4)], failed: [todo(5, { why: "the local check failed" })], to_come: [todo(6, { why: "blocked by #9" }), todo(7, { ready: false })] }),
-    "Portas azuis 2 de 6 Você vende mais Com você Which blue? Telas Andando Door 5 falhou As verificações falharam Door 3 12 min Falta Door 6 sem lugar certo Espera a tarefa 9 Door 7 Sem plano ainda Já entrou 2 tarefas ver todas");
-  assert.match(panel({ total: 1, to_come: [todo(8)], cut: true }), /Não se sabe que partes do ninho ela toca O GitHub tem mais tarefas dela/);
+    "Portas azuis Você vende mais 2 de 6 Com você Which blue? Telas Andando Door 5 falhou As verificações falharam Door 3 12 min Falta Door 6 sem lugar certo Espera a tarefa 9 Door 7 Sem plano ainda Já entrou 2 tarefas ver todas");
+  assert.match(panel({ total: 1, to_come: [todo(8)], cut: true }), /Não se sabe que partes do ninho ela toca Pode haver mais tarefas dela no GitHub/);
   assert.match(panel({ done: 1, total: 1, nothing_open: true }), /Nada aberto\. Falta alguma coisa\? O app não fecha a frente sozinho: quem diz que acabou é você\. Já entrou 1 tarefa ver todas$/);
   assert.equal(panel(null), "Frente Esta frente não está mais entre as abertas");
 });
@@ -408,6 +408,9 @@ test("under the fronts: what is in none of them, the other projects, what came i
   const foot = (...lands) => said(renderToStaticMarkup(createElement(Rest, { day: dayOf(lands, lands[0]), inside: lands[0], now, old: false, most: [3, 4, 2], picked: null, onTask: none, onQueue: none, onUnread: none, onAll: none, onLand: none })));
   assert.equal(foot(land(0, { today: [] })), "0 entregues hoje nada na fila");
   assert.equal(foot(land(0, { today: [came], queued: 3, running: [run], failed: [{ issue: 9, title: "Roof", original: null, why: "x" }] }), land(1, { waits: [wait()] })), "Sem frente Roof falhou Paint 1 min mais 1 em P1 1 entregue hoje 3 na fila");
+  const waits = [1, 2, 3, 4].map((issue) => wait({ issue, title: `Which door ${issue}?`, named: true }));
+  assert.match(foot(land(0, { today: [], waits: [...waits, wait({ returns: true, lacks: ["what"] })] })), /^Sem frente · 4 esperam você .* mais 3 /); // what went back to its agent does not wait for the person
+  assert.match(foot(land(0, { today: [], waits: waits.slice(0, 1) })), /^Sem frente · 1 espera você Which door 1\?/);
   assert.equal(foot(land(0, { today: null, queued: null })), "entregas não lidas fila não lida");
   assert.equal(foot(land(0, { today: [came], problem: "x", queued: 2 })), "Sem frente Nem tudo foi lido Não se sabe tudo o que espera você em P0 1? entregue hoje 2 na fila");
 });

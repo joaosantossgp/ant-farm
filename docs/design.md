@@ -119,7 +119,7 @@ is real. The ant is the leafcutter, *Atta*. All the sources were read on 2026-12
 - **In a nest whose project has fronts, they take the place of that list** (`ui/src/screens/Fronts.tsx`), and the land keeps it. Each says with no click its name, what the person
   gets, how many tasks came in, a bar with one block for each task (whole: came in; colored: runs, waits or failed; empty: to come), what waits for the person, what runs, and whether
   it is stuck and why. They stay in the order of GitHub, so none jumps. What waits, failed or runs in no front, how much waits in the other projects, what came in
-  today, the queue and the field for an idea are at the foot. Where the fronts scroll, a line under them counts the ones out of sight that wait for the person. While GitHub
+  today, the queue and the field for an idea are at the foot, where "Sem frente" counts what waits for the person, for only two lines show. Where the fronts scroll, a line under them counts the ones out of sight that wait for the person. While GitHub
   was not read the list of the day stays, and says over it that the fronts were not read.
 - **The front that is open lights the nest:** the names of the chambers its open tasks touch have a lit edge and the others go pale, also while a task of it is open over it. When nobody
   knows its places none goes pale, and the sheet says so. A chamber where two fronts or more have somebody who runs, waits or stopped says "2 frentes".

@@ -96,13 +96,13 @@ export function FrontPanel({ front, land, places, parts, onTask, onAll }: { fron
     { name: "Já entrou", items: front.done ? [<Item key="done" icon="check" title={front.done === 1 ? "1 tarefa" : `${front.done} tarefas`} beside="ver todas" onOpen={onAll} />] : [] },
   ];
   return (
-    <Sheet title={front.name} under={underOf(front.name, front.original)} icon="leaf" beside={countOf(front)} walks top={
+    <Sheet title={front.name} under={underOf(front.name, front.original)} icon="leaf" walks top={
       <div className="grid shrink-0 grid-cols-1 gap-[0.5rem] border-b border-rule p-panel">
         <p className={front.sentence ? "" : "text-soft"}>{front.sentence ?? NO_SENTENCE}</p>
-        <Blocks front={front} land={land} className="h-[0.55rem]" />
+        <span className="flex items-center gap-[0.6rem]"><Blocks front={front} land={land} className="h-[0.55rem] min-w-0 flex-1" /><small className="text-note whitespace-nowrap text-soft tabular-nums">{countOf(front)}</small></span>
         {stuckOf(front).map((one) => <Stuck key={one.says} {...one} />)}
         {opened && !touchedBy(front, places) ? <p className="text-note text-soft">Não se sabe que partes do ninho ela toca</p> : null}
-        {front.cut ? <p className="text-note text-soft">O GitHub tem mais tarefas dela do que as que foram lidas</p> : null}
+        {front.cut ? <p className="text-note text-soft">Pode haver mais tarefas dela no GitHub do que as que foram lidas</p> : null}
       </div>
     }>
       {front.nothing_open ? <p className="mb-[0.6rem] text-soft">{`${NOTHING_OPEN} O app não fecha a frente sozinho: quem diz que acabou é você.`}</p> : null}
