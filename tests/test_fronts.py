@@ -41,12 +41,14 @@ def raw_issue(number: int, *labels: str, title: str | None = None, body: str = "
     }
 
 
-def raw_milestone(number: int, title: str, description: str | None, updated: datetime, open_count: int = 0,
-                  done: list[tuple[str | None, datetime, int]] = (), done_total: int | None = None) -> dict:
-    closed = [{"stateReason": reason, "closedAt": at.isoformat(), "subIssuesSummary": {"total": children}} for reason, at, children in done]
+def raw_milestone(number: int, title: str, description: str | None, open_count: int = 0,
+                  done: list[tuple[str | None, datetime, int]] = (), goals: tuple[int, ...] = ()) -> dict:
+    """The closed ones are #901, #902 and so on, in their order. `goals`: which of them have the label of a goal."""
+    closed = [{"number": 901 + place, "stateReason": reason, "closedAt": at.isoformat(), "subIssuesSummary": {"total": children}}
+              for place, (reason, at, children) in enumerate(done)]
     return {
-        "number": number, "title": title, "description": description, "updatedAt": updated.isoformat(),
-        "open": {"totalCount": open_count}, "done": listed(*closed, total=done_total),
+        "number": number, "title": title, "description": description, "open": {"totalCount": open_count},
+        "done": listed(*closed), "goals": {"nodes": [{"number": goal} for goal in goals]},
     }
 
 
@@ -70,11 +72,11 @@ class Fronts(Demo):
     def test_fronts_are_ordered_by_number_with_portuguese_names_counts_and_last_movement(self):
         now = datetime.now().astimezone()
         d1, d2, d3 = now - timedelta(days=1), now - timedelta(days=3), now - timedelta(days=5)
-        m2 = raw_milestone(2, "Window frame", "### Em português\n\nMoldura da janela\nVocê vê a moldura nova.", d2, open_count=2,
-                           done=[("COMPLETED", d3, 0), ("NOT_PLANNED", d1, 0), ("DUPLICATE", d1, 0), ("COMPLETED", d1, 2)])
-        m1 = raw_milestone(1, "Door paint", "### Em português\n\nPintura da porta", d3, open_count=1, done=[(None, d2, 0)])
-        m3 = raw_milestone(3, "No Portuguese", "Only English here.", d2, open_count=1)
-        m4 = raw_milestone(4, "Pintura da porta", "### Em português\n\nPintura da porta\nMesmo nome.", d2, open_count=0)
+        m2 = raw_milestone(2, "Window frame", "### Em português\n\nMoldura da janela\nVocê vê a moldura nova.", open_count=2,
+                           done=[("COMPLETED", d3, 0), ("NOT_PLANNED", d1, 0), ("DUPLICATE", d1, 0), ("COMPLETED", d1, 2), ("COMPLETED", d1, 0)], goals=(905,))
+        m1 = raw_milestone(1, "Door paint", "### Em português\n\nPintura da porta", open_count=1, done=[(None, d2, 0)])
+        m3 = raw_milestone(3, "No Portuguese", "Only English here.", open_count=1)
+        m4 = raw_milestone(4, "Pintura da porta", "### Em português\n\nPintura da porta\nMesmo nome.", open_count=0)
         issues = [
             raw_issue(10, "ready", "size:s", body="### Em português\n\nTinta azul", updated=d3, milestone=1),
             raw_issue(11, "ready", "size:s", updated=d2, milestone=2),
@@ -95,7 +97,7 @@ class Fronts(Demo):
         self.assertEqual((f2["name"], f2["original"], f2["sentence"]), ("Moldura da janela", "Window frame", "Você vê a moldura nova."))
         self.assertEqual((f3["name"], f3["original"], f3["sentence"]), ("No Portuguese", None, None))
         self.assertEqual((f4["name"], f4["original"], f4["sentence"]), ("Pintura da porta", None, "Mesmo nome."))
-        # Counts exclude NOT_PLANNED, DUPLICATE, closed parents, open goals and open parents; legacy None counts as in
+        # Counts exclude NOT_PLANNED, DUPLICATE, closed parents, closed goals with nothing under them, open goals and open parents; legacy None counts as in
         self.assertEqual((f1["done"], f1["total"]), (1, 2))
         self.assertEqual((f2["done"], f2["total"]), (1, 3))
         self.assertEqual([(t["issue"], t["title"], t["original"]) for t in f1["to_come"]], [(10, "Tinta azul", "Paint door 10")])
@@ -114,7 +116,7 @@ class Fronts(Demo):
         self.save(6, stopped=None, stopped_machine=True)  # dead lock -> failed
         self.save(7, stopped="look at it", held=True)  # closed on GitHub -> neither waits nor failed
 
-        m1 = raw_milestone(1, "Front 1", "### Em português\n\nFrente 1\nTudo junto.", d1, open_count=9, done=[("COMPLETED", d1, 0)])
+        m1 = raw_milestone(1, "Front 1", "### Em português\n\nFrente 1\nTudo junto.", open_count=9, done=[("COMPLETED", d1, 0)])
         open_issues = [
             raw_issue(1, "ready", "size:s", updated=d1, milestone=1),
             raw_issue(2, "mine", "size:s", updated=d1, milestone=1),
@@ -153,12 +155,12 @@ class Fronts(Demo):
     def test_nothing_open_and_seven_days_without_movement(self):
         now = datetime.now().astimezone()
         days = lambda n: now - timedelta(days=n)
-        m1 = raw_milestone(1, "Quiet closed", "### Em português\n\nSem abertas\nTudo fechado.", days(10), open_count=0,
+        m1 = raw_milestone(1, "Quiet closed", "### Em português\n\nSem abertas\nTudo fechado.", open_count=0,
                            done=[("COMPLETED", days(10), 0), ("COMPLETED", days(14), 0)])
-        m2 = raw_milestone(2, "Six days", "### Em português\n\nSeis dias\nAinda recente.", days(6), open_count=1)
-        m3 = raw_milestone(3, "Seven days", "### Em português\n\nSete dias\nParada.", days(7), open_count=1)
-        m4 = raw_milestone(4, "Running old", "### Em português\n\nRodando agora\nMexe hoje.", days(12), open_count=1)
-        m5 = raw_milestone(5, "Cut open", "### Em português\n\nCortada\nMais de cem.", days(2), open_count=3)
+        m2 = raw_milestone(2, "Six days", "### Em português\n\nSeis dias\nAinda recente.", open_count=1)
+        m3 = raw_milestone(3, "Seven days", "### Em português\n\nSete dias\nParada.", open_count=1)
+        m4 = raw_milestone(4, "Running old", "### Em português\n\nRodando agora\nMexe hoje.", open_count=1)
+        m5 = raw_milestone(5, "Cut open", "### Em português\n\nCortada\nMais de cem.", open_count=3)
         self.lock(os.getpid(), 40)
         issues = [
             raw_issue(20, "ready", "size:s", updated=days(6), milestone=2),
@@ -181,7 +183,7 @@ class Fronts(Demo):
         self.save(50, stopped="the disk is full", stopped_machine=True)
         self.save(70, stopped=None, stopped_machine=False)  # PR not in gh["prs"] -> why "?"
 
-        milestones = [raw_milestone(n, f"Front {n}", f"### Em português\n\nFrente {n}\nFrase {n}.", d1, open_count=2) for n in range(1, 9)]
+        milestones = [raw_milestone(n, f"Front {n}", f"### Em português\n\nFrente {n}\nFrase {n}.", open_count=2) for n in range(1, 9)]
         issues = [
             # 1: #10 runs, #11 blocked by #10 -> NOT stuck
             raw_issue(10, "ready", "size:s", updated=d1, milestone=1),
@@ -229,10 +231,58 @@ class Fronts(Demo):
         self.assertEqual(by_front[7], [])
         self.assertEqual(by_front[8], [])
 
+    def stuck(self, *issues: dict, open_count: int | None = None, total: int | None = None, **more) -> list[tuple]:
+        """What holds the one front these tasks are in. `total`: the open issues of the repository."""
+        front = raw_milestone(1, "Front 1", "", open_count=len(issues) if open_count is None else open_count)
+        ready = [issue for issue in issues if {"name": "ready"} in issue["labels"]["nodes"]]
+        self.fetched(page(milestones=listed(front), opened=listed(*issues, total=total), ready=listed(*ready), **more))
+        self.front, = self.project.board()["fronts"]["list"]
+        return [(one["kind"], one["issue"], one["why"]) for one in self.front["stuck"]]
+
+    def test_work_that_somebody_began_by_hand_is_not_stuck_but_a_blocked_one_is(self):
+        d1 = datetime.now().astimezone() - timedelta(days=1)
+        task = lambda number, *labels, blocked=(): raw_issue(number, *labels, updated=d1, milestone=1, blocked=blocked)
+        pull = listed({"number": 20, "isCrossRepository": False, "headRefOid": "a" * 40, "closingIssuesReferences": {"nodes": [{"number": 5}]}})
+        branch = listed({"name": "feat/5-door"})
+        five, six = task(5, "ready", "size:s"), task(6, "ready", "size:s", blocked=[5])
+        self.assertEqual(self.stuck(five, six, open=pull), [])
+        self.assertEqual(self.front["to_come"][0]["why"], "pull request #20 already closes it")  # it is still said
+        self.assertEqual(self.stuck(five, six, refs=branch), [])
+        self.assertEqual(self.stuck(task(5), six, refs=branch), [])  # begun with no plan
+        self.assertEqual(self.stuck(task(5, "ready", "size:s", blocked=[99]), refs=branch), [("blocked", 5, "blocked by #99")])
+        self.assertEqual(self.stuck(six), [("blocked", 6, "blocked by #5")])
+        (self.root / ".trees" / "5-door").mkdir(parents=True)
+        self.assertEqual(self.stuck(five, six), [])
+
+    def test_a_saved_run_that_cannot_go_on_is_stuck_also_with_its_own_branch(self):
+        d1 = datetime.now().astimezone() - timedelta(days=1)
+        self.save(5, stopped=None, stage=3, pr=None)
+        self.assertEqual(self.stuck(raw_issue(5, "ready", "size:s", updated=d1, milestone=1), refs=listed({"name": "feat/5-door"})),
+                         [("blocked", 5, "its start never finished: discard it first")])
+
+    def test_a_front_with_an_open_task_that_was_not_read_is_never_called_stuck_nor_still(self):
+        old = datetime.now().astimezone() - timedelta(days=9)
+        blocked = raw_issue(5, "ready", "size:s", updated=old, milestone=1, blocked=[99])
+        says = [("blocked", 5, "blocked by #99")]
+        self.assertEqual((self.stuck(blocked, open_count=2, total=150), self.front["still_days"]), ([], None))
+        self.assertEqual((self.stuck(blocked, open_count=1, total=150), self.front["still_days"]), (says, 9))  # what was cut is of others
+        goal = raw_issue(7, "epic", updated=old, milestone=1)
+        self.assertEqual(self.stuck(blocked, goal, open_count=2, total=150), says)  # GitHub counts the goal too, and it was read
+        self.save(5, stopped="the disk is full", stopped_machine=True)
+        self.assertEqual(self.stuck(blocked, open_count=2, total=150), [("failed", 5, "the disk is full")])
+
+    def test_a_front_is_not_called_stuck_while_the_saved_runs_cannot_be_read(self):
+        d1 = datetime.now().astimezone() - timedelta(days=1)
+        issues = [raw_issue(40, "ready", "size:s", updated=d1, milestone=1, blocked=[99]), raw_issue(41, updated=d1, milestone=1)]
+        self.assertEqual(self.stuck(*issues), [("blocked", 40, "blocked by #99")])
+        with mock.patch("ant_farm.records.kept_runs", side_effect=PermissionError("no access")):
+            self.assertEqual(self.stuck(*issues), [])
+        self.assertEqual(self.front["to_come"][1]["why"], "the records were not read")
+
     def test_open_tasks_with_no_milestone_are_listed_apart_without_parked_or_goals(self):
         now = datetime.now().astimezone()
         d1 = now - timedelta(days=1)
-        m1 = raw_milestone(1, "Front 1", "### Em português\n\nFrente 1\nFrase.", d1, open_count=1)
+        m1 = raw_milestone(1, "Front 1", "### Em português\n\nFrente 1\nFrase.", open_count=1)
         issues = [
             raw_issue(1, "ready", "size:s", updated=d1, milestone=1),
             raw_issue(2, "ready", "size:s", body="### Em português\n\nSolta pronta", updated=d1),
@@ -292,7 +342,7 @@ class Fronts(Demo):
     def test_fronts_shape_matches_bridge_types(self):
         now = datetime.now().astimezone()
         d1 = now - timedelta(days=8)
-        m1 = raw_milestone(1, "Doors", "### Em português\n\nPortas\nTodas pintadas.", d1, open_count=2, done=[("COMPLETED", d1, 0)])
+        m1 = raw_milestone(1, "Doors", "### Em português\n\nPortas\nTodas pintadas.", open_count=2, done=[("COMPLETED", d1, 0)])
         issues = [
             raw_issue(1, "ready", "size:s", updated=d1, milestone=1, blocked=[9]),
             raw_issue(2, updated=d1),

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -374,6 +375,8 @@ class Project:
         runs, waits = set(stood["runs"]), {item["issue"]: item for item in stood["waits"]}
         failed, following = {item["issue"]: item for item in stood["failed"]}, {item["issue"]: item for item in stood["next"]}
         saved = {run["issue"]: _saved(run) for run in kept}
+        begun = {*self._trees(), *gh["closing"], *gh["branches"]} - saved.keys()  # of a saved run, its own reason says whether it can go on
+        read = Counter(issue["milestone"] for issue in gh["opened"])
         by_milestone: dict[int, list[dict]] = {}
         unassigned: list[dict] = []
         for issue in gh["opened"]:
@@ -386,6 +389,8 @@ class Project:
         fronts = []
         for milestone in sorted(gh["milestones"], key=lambda item: item["number"]):
             running, waiting, broke, to_come = [], [], [], []
+            whole = "opened" not in gh["fronts_cut"] or milestone["open_count"] <= read[milestone["number"]]  # every open task of it was read
+            moves = False  # one to come can start, was begun by somebody, or was not read
             dates = [item["at"] for item in milestone["done"]]
             for issue in sorted(by_milestone.get(milestone["number"], ()), key=lambda item: item["issue"]):
                 number = issue["issue"]
@@ -403,22 +408,22 @@ class Project:
                     broke.append(titled | {"why": why})
                 else:
                     to_come.append(titled | {"ready": ready, "why": why})
+                    moves = moves or why in _UNKNOWN_WHY or ready and why is None or number in begun and not issue["blocked"]
             done = len(milestone["done"])
             open_count = len(running) + len(waiting) + len(broke) + len(to_come)
-            nothing_open = None if open_count == 0 and "opened" in gh["cut"] and milestone["open_count"] > 0 else open_count == 0
+            nothing_open = None if open_count == 0 and not whole else open_count == 0
             moved = max(dates) if dates else None
-            still_days = days if moved is not None and (days := (now - moved).days) >= FRONT_STILL_DAYS else None
+            still_days = days if whole and moved is not None and (days := (now - moved).days) >= FRONT_STILL_DAYS else None
             stuck = [{"kind": "failed", "issue": item["issue"], "why": item["why"]} for item in broke]
-            if not running and not waiting and not any(item["ready"] and item["why"] in (None, *_UNKNOWN_WHY) for item in to_come):
-                stuck += [{"kind": "blocked", "issue": item["issue"], "why": item["why"]}
-                          for item in to_come if item["why"] and item["why"] not in _UNKNOWN_WHY]
+            if whole and not running and not waiting and not moves:
+                stuck += [{"kind": "blocked", "issue": item["issue"], "why": item["why"]} for item in to_come if item["why"]]
             title, name = milestone["title"], milestone["name"]
             fronts.append({
                 "number": milestone["number"], "name": name or title, "original": title if name and name != title else None,
                 "sentence": milestone["sentence"], "done": done, "total": done + open_count,
                 "running": running, "waits": waiting, "failed": broke, "to_come": to_come,
                 "moved": moved, "nothing_open": nothing_open, "still_days": still_days, "stuck": stuck,
-                "cut": bool(milestone["cut"] or "opened" in gh["cut"]),
+                "cut": bool(milestone["cut"] or "opened" in gh["fronts_cut"]),
             })
         loose = []
         for issue in sorted(unassigned, key=lambda item: item["issue"]):
@@ -427,7 +432,7 @@ class Project:
             state, ready, why = _where(issue, runs, waits, failed, following, unread, unlisted)
             loose.append(self.titled({"issue": issue["issue"], "title": issue["title"]}) | {"state": state, "ready": ready, "why": why})
         stale = self.failed is not None or (now - gh["at"]).total_seconds() >= GITHUB_STALE_S
-        return look | {"stale": stale, "cut": list(gh["cut"]), "list": fronts, "loose": loose}
+        return look | {"stale": stale, "cut": [*gh["cut"], *gh["fronts_cut"]], "list": fronts, "loose": loose}
 
     def _needs(self, kept: list[dict], gh: dict | None, active: list[int]) -> list[dict]:
         """What waits for the owner: the saved runs first, then the issues with the label."""

@@ -116,7 +116,7 @@ export type Front = {
   original: string | null;
   /** One sentence in Portuguese saying what the person gets. null: missing from the milestone description. */
   sentence: string | null;
-  /** Tasks closed as completed (excluding not planned and parent goals). */
+  /** Tasks closed as completed (excluding not planned and goals). */
   done: number;
   /** Tasks in all (`done` plus open tasks in this front). */
   total: number;
@@ -126,11 +126,11 @@ export type Front = {
   to_come: FrontNext[];
   /** When something in this front last moved (completed closures, open task updates, saved runs, or now while running). null: no task. */
   moved: string | null;
-  /** True when the front has no open tasks (never called ready). null: open issues were cut past 100 and GitHub still counts open ones here. */
+  /** True when the front has no open tasks (never called ready). null: none was read, and GitHub counts open ones here past the 100 read. */
   nothing_open: boolean | null;
-  /** Whole days since `moved` when 7 or more; null otherwise. */
+  /** Whole days since `moved` when 7 or more. null: fewer, or an open task of this front was not read. */
   still_days: number | null;
-  /** Non-empty when a task failed, or nothing runs/waits/can start and what is to come is blocked or refused. */
+  /** Non-empty when a task failed, or when every open task was read, none runs, waits, can start or was begun by somebody, and what is to come is blocked or refused. */
   stuck: FrontStuck[];
   /** True when the milestone's closed issues or the repository's open issues were cut past the first 100. */
   cut: boolean;
@@ -141,6 +141,7 @@ export type LooseTask = FrontTask & { state: "runs" | "waits" | "failed" | "to_c
  * `stale` is true when the last reading of GitHub is old (15 minutes or more) or the latest try failed. */
 export type Fronts = Land["github"] & {
   stale: boolean;
+  /** The lists of GitHub with more than the 100 read. `opened` and `milestones` are said only here, not in the `cut` of the land nor in a notice. */
   cut: string[];
   list: Front[] | null;
   loose: LooseTask[] | null;

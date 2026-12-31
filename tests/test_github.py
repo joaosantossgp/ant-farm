@@ -10,7 +10,7 @@ from unittest import mock
 
 from ant_farm import github
 
-PROJECT = {"repo": "demo/doors", "root": "x", "labels": {"waits": "mine", "ready": "ready"}}  # without a driver: GitHub is asked for what was merged too
+PROJECT = {"repo": "demo/doors", "root": "x", "labels": {"waits": "mine", "ready": "ready", "goal": "epic"}}  # without a driver: GitHub is asked for what was merged too
 HEAD, OLD = "a1" * 20, "b2" * 20
 SINCE = {"timelineItems": {"nodes": [{"createdAt": "2030-01-01T10:00:00Z", "label": {"name": "mine"}}]}}
 
@@ -181,14 +181,15 @@ class Fetch(Answers):
                 self.assertEqual((found["release"], found["unreleased"]), (None, None))
 
     def test_only_a_list_with_more_than_what_was_read_is_cut(self):
-        lists = ("waiting", "ready", "opened", "milestones", "open", "refs")
-        for over in ((), *((one,) for one in lists), ("ready", "refs"), lists):
+        lists, fronts = ("waiting", "ready", "open", "refs"), ("opened", "milestones")
+        for over in ((), *((one,) for one in (*lists, *fronts)), ("ready", "refs"), (*lists, *fronts)):
             with self.subTest(over):
-                self.assertEqual(self.fetch(page(**{one: listed(total=101 if one in over else 100) for one in lists}))["cut"], list(over))
-        milestone = {"number": 1, "title": "Front 1", "description": "", "updatedAt": "2030-01-01T10:00:00Z",
-                     "open": {"totalCount": 0}, "done": listed(total=101)}
+                found = self.fetch(page(**{one: listed(total=101 if one in over else 100) for one in (*lists, *fronts)}))
+                # What only the fronts need whole is apart: `cut` says that the queue may lack something, and an act believes it.
+                self.assertEqual((found["cut"], found["fronts_cut"]), ([one for one in lists if one in over], [one for one in fronts if one in over]))
+        milestone = {"number": 1, "title": "Front 1", "description": "", "open": {"totalCount": 0}, "done": listed(total=101), "goals": {"nodes": []}}
         found = self.fetch(page(milestones=listed(milestone)))
-        self.assertEqual((found["cut"], found["milestones"][0]["cut"]), (["milestones"], True))
+        self.assertEqual((found["cut"], found["fronts_cut"], found["milestones"][0]["cut"]), ([], [], True))
 
     def test_the_branch_of_a_task_is_found_by_its_whole_number(self):
         others = ("main", "12-door", "feat/door-3", "v1.2")
@@ -221,7 +222,7 @@ class Fetch(Answers):
                 self.assertEqual(sorted(re.findall(r"\bp(\d+): pullRequest", " ".join(questions))), sorted(map(str, prs)))  # each one once
                 for question, command in zip(questions, commands):
                     self.assertEqual(set(re.findall(r"\.\.\.(\w+)", question)), set(re.findall(r"fragment (\w+)", question)))  # GitHub refuses one not used
-                    for name in ("waits", "ready"):
+                    for name in ("waits", "ready", "goal"):
                         self.assertEqual(f"${name}:" in question, any(part.startswith(f"{name}[]=") for part in command))
 
     def unnoticed(self) -> set[str]:
@@ -232,8 +233,9 @@ class Fetch(Answers):
         merged = {"number": 90, "title": "Red doors", "mergedAt": "2030-01-01T10:00:00Z", "headRefOid": OLD}
         task = issue(5, n4="OPEN")
         opened = task | {"updatedAt": "2030-01-01T10:00:00Z", "subIssuesSummary": {"total": 0}, "milestone": {"number": 1, "state": "OPEN"}}
-        milestone = {"number": 1, "title": "Front 1", "description": "### Em português\n\nFrente 1\nUma frase.", "updatedAt": "2030-01-01T10:00:00Z",
-                     "open": {"totalCount": 1}, "done": listed({"stateReason": "COMPLETED", "closedAt": "2030-01-01T10:00:00Z", "subIssuesSummary": {"total": 0}})}
+        milestone = {"number": 1, "title": "Front 1", "description": "### Em português\n\nFrente 1\nUma frase.", "open": {"totalCount": 1},
+                     "done": listed({"number": 3, "stateReason": "COMPLETED", "closedAt": "2030-01-01T10:00:00Z", "subIssuesSummary": {"total": 0}}),
+                     "goals": {"nodes": [{"number": 4}]}}
         whole = page(waiting=listed(task | SINCE | {"comments": {"nodes": [said]}}), ready=listed(task), opened=listed(opened),
                      milestones=listed(milestone), open=listed(closes), refs=listed({"name": "feat/5-door"}),
                      releases={"nodes": [release("v1")]}, merged={"nodes": [merged]}, i5=task, p101=pull)

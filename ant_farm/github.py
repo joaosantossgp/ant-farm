@@ -20,7 +20,7 @@ OURS = "<!-- ant-farm:"  # how each comment that this window writes begins
 CALL_S = 20  # for each call. The three of a board together take 2 to 3 s; the rest is for a slow network and many pages
 ASKED = 300  # issues and pull requests in one question: each takes up to some 85 characters, and Windows refuses a command over 32,767
 
-_QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!]) {
+_QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [String!], $goal: [String!]) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name target { oid } }
     waiting: issues(first: 100, states: OPEN, labels: $waits, orderBy: {field: CREATED_AT, direction: ASC}) {
@@ -39,12 +39,13 @@ _QUERY = """query($owner: String!, $name: String!, $waits: [String!], $ready: [S
     milestones(first: 100, states: [OPEN], orderBy: {field: NUMBER, direction: ASC}) {
       totalCount
       nodes {
-        number title description updatedAt
+        number title description
         open: issues(states: OPEN) { totalCount }
         done: issues(first: 100, states: CLOSED, orderBy: {field: UPDATED_AT, direction: DESC}) {
           totalCount
-          nodes { stateReason closedAt subIssuesSummary { total } }
+          nodes { number stateReason closedAt subIssuesSummary { total } }
         }
+        goals: issues(first: 100, states: CLOSED, labels: $goal, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number } }
       }
     }
     open: pullRequests(first: 100, states: OPEN) {
@@ -142,7 +143,7 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
         query = (_MORE if start else _QUERY) % " ".join(asked[start:start + ASKED])
         # GitHub refuses a question with a fragment or a variable that it does not use.
         query += "".join(text for name, text in (("...facts", _FACTS), ("...pull", _PULL), ("...closes", _CLOSES)) if name in query)
-        chosen = [] if start else ["-f", f"waits[]={labels['waits']}", "-f", f"ready[]={labels['ready']}"]
+        chosen = [] if start else ["-f", f"waits[]={labels['waits']}", "-f", f"ready[]={labels['ready']}", "-f", f"goal[]={labels['goal']}"]
         raw |= json.loads(run(["gh", "api", "graphql", "-f", f"query={query}", *_names(project), *chosen]))["data"]["repository"]
     base = raw["defaultBranchRef"]["name"]
     release = next((found for found in raw["releases"]["nodes"] if not found["isDraft"] and found["tagCommit"]), None)
@@ -175,8 +176,8 @@ def fetch(project: dict, issues: set[int], prs: set[int], held: set[int] = froze
         "heads": {closed["number"]: pr["headRefOid"] for pr in ours for closed in pr["closingIssuesReferences"]["nodes"]},
         "branches": {int(found[1]): name for name in (*(ref["name"] for ref in raw["refs"]["nodes"]), *local)
                      if (found := re.match(r"[a-z]+/(\d+)-", name))},
-        "cut": [what for what in ("waiting", "ready", "opened", "milestones", "open", "refs")
-                if raw[what]["totalCount"] > LIMIT or what == "milestones" and any(item["done"]["totalCount"] > LIMIT for item in raw["milestones"]["nodes"])],
+        "cut": [what for what in ("waiting", "ready", "open", "refs") if raw[what]["totalCount"] > LIMIT],
+        "fronts_cut": [what for what in ("opened", "milestones") if raw[what]["totalCount"] > LIMIT],  # apart: only the fronts need these whole
     }
 
 
@@ -329,10 +330,10 @@ def _issue(node: dict) -> dict:
 
 def _milestone(node: dict) -> dict:
     name, sentence = called(node["description"] or "")
-    done = [{"at": datetime.fromisoformat(issue["closedAt"]).astimezone()}
-            for issue in node["done"]["nodes"] if issue["stateReason"] in ("COMPLETED", None) and not _parent(issue)]
+    goals = {issue["number"] for issue in node["goals"]["nodes"]}
+    done = [{"at": datetime.fromisoformat(issue["closedAt"]).astimezone()} for issue in node["done"]["nodes"]
+            if issue["stateReason"] in ("COMPLETED", None) and not _parent(issue) and issue["number"] not in goals]
     return {"number": node["number"], "title": node["title"], "name": name, "sentence": sentence,
-            "updated": datetime.fromisoformat(node["updatedAt"]).astimezone(),
             "open_count": node["open"]["totalCount"], "done": done, "cut": node["done"]["totalCount"] > LIMIT}
 
 

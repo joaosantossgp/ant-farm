@@ -22,7 +22,7 @@ class Failures(Shared):
         super().setUp()
         self.path = self.folder / "failures.json"
         config = self.write("demo.local.json", json.dumps({"projects": [
-            {"name": PRIVATE, "repo": "example-org/bakery", "root": str(self.folder / PRIVATE), "labels": {"waits": "waits", "ready": "ready"}}]}))
+            {"name": PRIVATE, "repo": "example-org/bakery", "root": str(self.folder / PRIVATE), "labels": {"waits": "waits", "ready": "ready", "goal": "epic"}}]}))
         for patch in (mock.patch.object(failures, "_config", None), mock.patch.object(failures, "PAUSE_S", 0), mock.patch.object(threading, "excepthook", lambda _: None)):
             patch.start()
             self.addCleanup(patch.stop)

@@ -283,7 +283,7 @@ class Demo(unittest.TestCase):
         self.project.github = {
             "at": datetime.now().astimezone(), "base": "main", "head": "0" * 40, "unreleased": None, "release": None, "waiting": [],
             "ready": [issue(number, names) for number, names in ready], "opened": [], "milestones": [],
-            "closing": {}, "heads": {}, "branches": {}, "cut": [], "merged": [],
+            "closing": {}, "heads": {}, "branches": {}, "cut": [], "fronts_cut": [], "merged": [],
             "issues": {number: issue(number, names) for number, names in (labels or {}).items()}, "prs": prs or {}} | more
 
     def lock(self, pid: int, issue: int = 7, name: str = "run.lock") -> None:
