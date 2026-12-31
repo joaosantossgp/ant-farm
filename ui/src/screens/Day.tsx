@@ -173,13 +173,13 @@ export function Day({ holder, width, onUnfold, onClose, fronts, unheard, front, 
       {onUnfold ? <Folded day={day} onOpen={onUnfold} /> : (
         <div style={{ width }} className="flex min-h-0 flex-col rounded-panel border border-frame bg-cave shadow-panel">
           {onClose ? <button type="button" onClick={onClose} data-close="" aria-label={shown ? "Fechar as frentes" : "Fechar o seu dia"} className="mr-[0.6rem] mt-[0.5rem] flex min-h-[24px] items-center gap-[0.45rem] self-end rounded-control px-[0.4rem] text-soft hover:text-line"><Icon name="x" /><Key>Esc</Key></button> : null}
-          {shown ? <FrontList key={shown.land.index} {...shown} now={list.now} open={front} onOpen={onFront} /> : (
+          {shown ? <FrontList key={`fronts ${shown.land.index}`} {...shown} now={list.now} open={front} onOpen={onFront} /> : (
             <div data-lines="" className="scroll-thin min-h-0 flex-1 overflow-y-auto p-[0.5rem]">
               {!unread ? null : unread.bad ? <Lost>{unread.says}</Lost> : <Words>{unread.says}</Words>}
               <List key={list.inside?.index} day={day} {...list} />
             </div>
           )}
-          {shown ? <Rest key={shown.land.index} {...list} day={outsideOf(day, shown.list)} /> : null}
+          {shown ? <Rest key={`rest ${shown.land.index}`} {...list} day={outsideOf(day, shown.list)} /> : null}
           <Ideas land={list.inside} lands={list.lands} now={list.now} onTask={(issue) => list.onTask(list.inside!.index, issue)} />
         </div>
       )}

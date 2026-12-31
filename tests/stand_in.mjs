@@ -76,6 +76,7 @@ export const STATES = [
   { name: "fronts-that-scroll", change: fronted(SEVEN), find: "Loja", at: "nest", words: ["Pergunta 1 de 3"], then: [
     { press: "d", on: "Comprar sem dúvida", words: ["1 espera você mais abaixo"] }, { click: "1 espera você mais abaixo", words: ["1 espera você mais acima"], seen: "Portas sob medida" },
   ] },
+  { name: "fronts-gone-with-their-nest", wide: true, change: fronted(SIX), find: "Loja", at: "land", words: ["4 de 8"], then: [{ press: "Escape", on: "", words: [], gone: "Pergunta 1 de 3" }, { press: "Escape", on: "", words: ["Entregue hoje"], gone: "4 de 8" }] },
   { name: "fronts-that-nobody-read", wide: true, change: fronted(null), find: "Loja", at: "nest", words: ["As frentes não foram lidas", "Entregue hoje"] },
   { name: "question", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3", "Recomendada.", "Laranja"] },
   { name: "another-answer-and-the-next", find: "Escolher a cor do botão de comprar", at: "nest", words: ["Pergunta 1 de 3"], then: [
